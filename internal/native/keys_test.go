@@ -7,8 +7,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"SnmpLens/internal/native/i18n"
 )
 
 // A key the window asks for and English does not have is shown as the key
@@ -17,13 +15,10 @@ import (
 // names — always as a literal, which is what lets this read them — is one
 // en.json answers; the parity test holds the other four locales to English.
 func TestEveryKeyTheWindowAsksForIsTranslated(t *testing.T) {
-	en, err := i18n.Load(os.DirFS(filepath.Join("..", "..", "frontend", "src", "i18n")), "en")
-	if err != nil {
-		t.Fatal(err)
-	}
+	en := inWords(t, "en")
 	asked := regexp.MustCompile(`(?:\.T\(|key:\s*)"([a-zA-Z0-9_.]*)"`)
 	found := 0
-	err = filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
 		}

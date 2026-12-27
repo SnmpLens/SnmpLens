@@ -428,10 +428,7 @@ func TestASearchIsRead(t *testing.T) {
 // In the window's language a place is found by its name there, and by its English one.
 func TestAPlaceIsFoundInBothLanguages(t *testing.T) {
 	w := readDocs(t, 1000)
-	tr, err := i18n.Load(w.u.locales, "fr")
-	if err != nil {
-		t.Fatal(err)
-	}
+	tr := inWords(t, "fr")
 	w.u.tr = tr
 	w.until(func() bool { return w.u.docs.book.Lang == "fr" })
 	for _, q := range []string{"sauvegarde", "backup"} {
@@ -514,10 +511,7 @@ func TestWhatIsNotTranslatedSaysSo(t *testing.T) {
 	w := readDocs(t, 1000)
 	d := &w.u.docs
 	d.pages, d.book, d.at, d.back = pages, nil, docsAt{}, nil
-	tr, err := i18n.Load(w.u.locales, "fr")
-	if err != nil {
-		t.Fatal(err)
-	}
+	tr := inWords(t, "fr")
 	w.u.tr = tr
 	w.until(func() bool { return d.book != nil })
 	w.u.docsShow(d.book.Pages[0].Sections[0])

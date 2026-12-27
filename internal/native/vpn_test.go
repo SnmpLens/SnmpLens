@@ -329,10 +329,7 @@ func TestVPNsAreMasked(t *testing.T) {
 // Every fact has a name, in every language.
 func TestEveryVPNFactIsNamed(t *testing.T) {
 	for _, lang := range []string{"en", "fr", "de", "es", "zh"} {
-		tr, err := i18n.Load(os.DirFS("../../frontend/src/i18n"), lang)
-		if err != nil {
-			t.Fatal(err)
-		}
+		tr := inWords(t, lang)
 		seen := map[string]bool{}
 		for _, w := range vpn.Whats() {
 			key := vpnFacts[w].key

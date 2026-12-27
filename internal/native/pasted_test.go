@@ -1,12 +1,10 @@
 package native
 
 import (
-	"os"
 	"strings"
 	"testing"
 
 	"SnmpLens/internal/app"
-	"SnmpLens/internal/native/i18n"
 	"SnmpLens/pkg/netaddr"
 )
 
@@ -70,10 +68,7 @@ func TestAWrongRangeIsNamed(t *testing.T) {
 // A refusal is said in the window's language, one of a server's too.
 func TestARefusedAddressIsSaidInTheLanguage(t *testing.T) {
 	s := newShell(t, 1200)
-	fr, err := i18n.Load(os.DirFS("../../frontend/src/i18n"), "fr")
-	if err != nil {
-		t.Fatal(err)
-	}
+	fr := inWords(t, "fr")
 	s.u.spoken.Store(fr)
 	if said := s.u.reason(netaddr.ValidTarget("not a host")); !strings.Contains(said, "ni un nom de machine") {
 		t.Errorf("%q", said)

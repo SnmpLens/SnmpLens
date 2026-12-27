@@ -14,7 +14,6 @@ import (
 	"gioui.org/io/key"
 
 	"SnmpLens/internal/app"
-	"SnmpLens/internal/native/i18n"
 	"SnmpLens/pkg/snmp"
 )
 
@@ -290,10 +289,7 @@ func TestTheProtocolsAreNamedAsTheWebviewNamesThem(t *testing.T) {
 // What CheckProfile says is an i18n key, which the window translates as it
 // comes: each must be one en.json answers.
 func TestEveryProblemOfAProfileIsTranslated(t *testing.T) {
-	en, err := i18n.Load(os.DirFS(filepath.Join("..", "..", "frontend", "src", "i18n")), "en")
-	if err != nil {
-		t.Fatal(err)
-	}
+	en := inWords(t, "en")
 	src, err := os.ReadFile(filepath.Join("..", "app", "snmpsettings.go"))
 	if err != nil {
 		t.Fatal(err)

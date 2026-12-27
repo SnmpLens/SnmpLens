@@ -1,7 +1,7 @@
 // Command testrun runs the tests of the packages it is given as go test does, on as many
 // processes as the machine has processors and no more, each with a few tests of one package.
 //
-//	go run ./tools/testrun [-flags "BUILD FLAGS"] [-also DIR] [-run RE] PACKAGES
+//	go run ./tools/testrun [-race] [-tags TAGS] [-run RE] [-also DIR] PACKAGES
 //
 // go test gives a package one process. The tests of a window are six hundred, one after the
 // other since they share the process, and lasted alone long after every other package was done;
@@ -32,6 +32,27 @@ import (
 	"time"
 )
 
+// unwatched are the packages the race detector is not compiled into with -race. They are
+// others' and only compute, and the detector followed every byte they read: SQLite, which is C
+// translated into Go, and the hash of the passwords were most of what the tests of a server
+// took. What of ours calls them from two goroutines is still seen.
+//
+// None may hold a generic function: each package that uses one compiles a copy of it, the
+// linker keeps any, and one compiled without the detector hides from it what sync.Map or
+// atomic.Pointer order for the whole program. It then reports races there are not. So
+// modernc.org/libc is not among them, nor what loads the fonts; main_test.go holds the list to
+// that.
+var unwatched = []string{
+	"modernc.org/sqlite/lib",
+	"golang.org/x/crypto/argon2",
+	"golang.org/x/crypto/blake2b",
+	"github.com/go-text/typesetting/font/opentype",
+	"github.com/go-text/typesetting/font/opentype/tables",
+	"github.com/go-text/typesetting/harfbuzz",
+	"github.com/go-text/typesetting/segmenter",
+	"github.com/go-text/typesetting/shaping",
+}
+
 // binary is a package's tests, compiled.
 type binary struct{ pkg, dir, file string }
 
@@ -50,20 +71,40 @@ type done struct {
 }
 
 func main() {
-	flags := flag.String("flags", "", "what go test is given to compile them: tags, -race")
+	race := flag.Bool("race", false, "with the race detector")
+	tags := flag.String("tags", "", "the build tags")
 	also := flag.String("also", "", "the folder of another module whose tests are run with them")
 	only := flag.String("run", "", "of the tests, those whose name this matches")
 	each := flag.Int("each", 25, "how many tests a process has at most")
 	at := flag.Int("p", runtime.GOMAXPROCS(0), "how many processes there are at once")
 	last := flag.Duration("timeout", 20*time.Minute, "how long a process may last")
 	flag.Parse()
-	if err := run(strings.Fields(*flags), *also, *only, *each, *at, *last, flag.Args()); err != nil {
+	var how []string
+	if *tags != "" {
+		how = append(how, "-tags="+*tags)
+	}
+	if err := run(build{list: how, test: watched(*race, how)}, *also, *only, *each, *at, *last, flag.Args()); err != nil {
 		fmt.Fprintln(os.Stderr, "testrun:", err)
 		os.Exit(1)
 	}
 }
 
-func run(flags []string, also, only string, each, at int, last time.Duration, packages []string) error {
+// build is what go list and go test are told of how the tests are compiled.
+type build struct{ list, test []string }
+
+func watched(race bool, how []string) []string {
+	if !race {
+		return how
+	}
+	// The last that names a package is the one that counts, and -race comes before them all.
+	how = append(slices.Clone(how), "-race")
+	for _, pkg := range unwatched {
+		how = append(how, "-gcflags="+pkg+"=-race=false")
+	}
+	return how
+}
+
+func run(how build, also, only string, each, at int, last time.Duration, packages []string) error {
 	start := time.Now()
 	if _, err := regexp.Compile(only); err != nil {
 		return err
@@ -73,12 +114,12 @@ func run(flags []string, also, only string, each, at int, last time.Duration, pa
 		return err
 	}
 	defer os.RemoveAll(dir)
-	list, err := compile(".", dir, flags, packages)
+	list, err := compile(".", dir, how, packages)
 	if err != nil {
 		return err
 	}
 	if also != "" {
-		more, err := compile(also, dir, flags, []string{"./..."})
+		more, err := compile(also, dir, how, []string{"./..."})
 		if err != nil {
 			return err
 		}
@@ -116,8 +157,8 @@ func run(flags []string, also, only string, each, at int, last time.Duration, pa
 
 // compile makes the tests of the packages of a module, all at once, and gives those that have
 // some.
-func compile(module, dir string, flags, packages []string) ([]binary, error) {
-	args := append([]string{"list"}, tagsOf(flags)...)
+func compile(module, dir string, how build, packages []string) ([]binary, error) {
+	args := append([]string{"list"}, how.list...)
 	args = append(append(args, "-f", "{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}\t{{.Dir}}{{end}}"), packages...)
 	out, err := command(module, args...).Output()
 	if err != nil {
@@ -147,7 +188,8 @@ func compile(module, dir string, flags, packages []string) ([]binary, error) {
 		if err != nil {
 			return nil, err
 		}
-		args := append(append([]string{"test", "-c"}, flags...), "-o", into+string(filepath.Separator))
+		// Without what a debugger reads, as go test makes those it runs itself.
+		args := append(append([]string{"test", "-c", "-ldflags=-s -w"}, how.test...), "-o", into+string(filepath.Separator))
 		for name, b := range round {
 			b.file = filepath.Join(into, name)
 			args, made = append(args, b.pkg), append(made, b)
@@ -167,23 +209,9 @@ func command(dir string, args ...string) *exec.Cmd {
 	return c
 }
 
-// tagsOf are the flags go list has a use for.
-func tagsOf(flags []string) (tags []string) {
-	for i, f := range flags {
-		if f == "-tags" && i+1 < len(flags) {
-			tags = append(tags, f, flags[i+1])
-		} else if strings.HasPrefix(f, "-tags=") {
-			tags = append(tags, f)
-		}
-	}
-	return tags
-}
-
 var aTest = regexp.MustCompile(`^(Test|Example|Fuzz)`)
 
-// deal asks each binary for its tests, and makes the shares of them. The tests that follow each
-// other in a file are often of one kind and as long as each other, so they are dealt in turn.
-// The packages with the most tests go first: what is long and begins last is waited for alone.
+// deal asks each binary for its tests, and makes the shares of them. The packages with the most tests go first: what is long and begins last is waited for alone.
 func deal(list []binary, only string, each, at int) ([]share, error) {
 	names := make([][]string, len(list))
 	errs := make([]error, len(list))
@@ -212,14 +240,11 @@ func deal(list []binary, only string, each, at int) ([]share, error) {
 	}
 	var shares []share
 	for i, b := range list {
-		n := (len(names[i]) + each - 1) / each
-		for k := range n {
-			s := share{binary: b, name: b.pkg}
-			if n > 1 {
-				s.name = fmt.Sprintf("%s [%d/%d]", b.pkg, k+1, n)
-			}
-			for j := k; j < len(names[i]); j += n {
-				s.tests = append(s.tests, names[i][j])
+		dealt := hands(names[i], each)
+		for k, tests := range dealt {
+			s := share{binary: b, name: b.pkg, tests: tests}
+			if len(dealt) > 1 {
+				s.name = fmt.Sprintf("%s [%d/%d]", b.pkg, k+1, len(dealt))
 			}
 			shares = append(shares, s)
 		}
@@ -232,6 +257,17 @@ func deal(list []binary, only string, each, at int) ([]share, error) {
 		return cmp.Or(cmp.Compare(count[b.pkg], count[a.pkg]), cmp.Compare(a.pkg, b.pkg))
 	})
 	return shares, nil
+}
+
+// hands deals the tests in turn: those that follow each other in a file are often of one kind,
+// and as long as each other.
+func hands(tests []string, each int) [][]string {
+	n := (len(tests) + each - 1) / each
+	dealt := make([][]string, n)
+	for i, name := range tests {
+		dealt[i%n] = append(dealt[i%n], name)
+	}
+	return dealt
 }
 
 // runAll runs the shares, at of them at once, and gives each as it ends.

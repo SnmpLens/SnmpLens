@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
-#   .github/go-cache.sh mark    after the Go caches were restored
-#   .github/go-cache.sh trim    before they are saved
+#   .github/go-cache.sh mark FOUND WANTED    after the Go caches were restored,
+#                                            with the key of what was and the job's
+#   .github/go-cache.sh trim                 before they are saved
 #
 # Leaves in the Go caches what this run used, and nothing of the runs before.
 #
@@ -18,18 +19,26 @@
 # Go would drop them itself), and those still a day old at the end were of no
 # use.
 #
-# The zip files of the modules go too: Go reads the folders it made of them.
+# The modules have no such time. Their zip files go, Go reading the folders it
+# made of them, and all of them when what was restored was of another go.sum:
+# it would keep each version there ever was.
 set -euo pipefail
 
 here() { if command -v cygpath > /dev/null; then cygpath -u "$1"; else printf '%s\n' "$1"; fi; }
 caches=("$(here "$(go env GOCACHE)")")
-if [ -n "${STATICCHECK_CACHE:-}" ]; then caches+=("$(here "$STATICCHECK_CACHE")"); fi
+# staticcheck's is made as Go's is.
+if [ -d "$HOME/.cache/staticcheck" ]; then caches+=("$HOME/.cache/staticcheck"); fi
 modules=$(here "$(go env GOMODCACHE)")
 marked="$(here "${RUNNER_TEMP:?}")/go-cache-marked"
-size() { du -sh "${caches[@]}" "$modules" 2> /dev/null || true; }
+size() { du -sh "${caches[@]}" 2> /dev/null || true; }
 
 case "${1:-}" in
   mark)
+    found=${2:-} wanted=${3:-}
+    if [ -n "$found" ] && [[ "$found" != "${wanted%-*}"-* ]]; then
+      echo "go-cache: $found is of another go.sum: its modules are left out"
+      go clean -modcache
+    fi
     # BSD's date, then GNU's.
     yesterday=$(date -v-1d +%Y%m%d%H%M 2> /dev/null || date -d '1 day ago' +%Y%m%d%H%M)
     for cache in "${caches[@]}"; do

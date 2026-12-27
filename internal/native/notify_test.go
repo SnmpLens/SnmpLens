@@ -1,14 +1,12 @@
 package native
 
 import (
-	"os"
 	"sort"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"SnmpLens/internal/native/i18n"
 	"SnmpLens/pkg/events"
 )
 
@@ -39,10 +37,7 @@ func (f *fakeNotifier) all() []string {
 // test to run them.
 func testDesk(t *testing.T) (*desk, *fakeNotifier, *time.Time, *[]func()) {
 	t.Helper()
-	tr, err := i18n.Load(os.DirFS("../../frontend/src/i18n"), "en")
-	if err != nil {
-		t.Fatal(err)
-	}
+	tr := inWords(t, "en")
 	out := &fakeNotifier{}
 	d := newDesk(out)
 	now := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)

@@ -110,6 +110,11 @@ jobs:
             go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum') }}-
             go-${{ runner.os }}-${{ github.job }}-
 
+      - name: Mark what the Go caches hold
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: .github/go-cache.sh mark '${{ steps.gocache.outputs.cache-matched-key }}' '${{ steps.gocache.outputs.cache-primary-key }}'
+
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -161,21 +166,18 @@ jobs:
 
       - name: Vet & test
         shell: bash
-        # -race, because pkg/mib holds a package-wide lock around a library whose
-        # "read" accessors mutate: internal.(*Object).GetSmiNode memoises on
-        # first call. Two concurrent readers raced for as long as that lock was
-        # an RWMutex, and nothing in CI could see it.
+        # -race, on the three platforms: what two goroutines do to each other is
+        # seen by nothing else, and each platform schedules them in its own way.
+        # The tool says what of others' it leaves out, and why.
         #
-        # -count=1 defeats the test cache. A cached PASS is a result from a
-        # previous toolchain and a previous dependency set, reported as though
-        # this run had verified it.
+        # Each run runs them all: go test would give the PASS of a run before for
+        # what did not change, a result from a previous toolchain and a previous
+        # set of dependencies, reported as though this run had verified it.
         #
-        # pkg/mib is the longest package by far, and its tests cannot run in
-        # parallel inside one process: the loaded MIBs are the package's. So it
-        # runs as two processes beside the rest, split where its test time
-        # halves. The two are complementary by construction — one runs
-        # ^Test[A-H], the other skips exactly that — so a test added under any
-        # name runs once.
+        # The packages are of very different lengths, and go test gives each one
+        # process: those of the window's last were waited for alone. The tool has
+        # as many processes as there are processors, each with a few tests, until
+        # there are none left.
         run: |
           TAGS=""
           if [ "$RUNNER_OS" = "Linux" ]; then TAGS="-tags webkit2_41"; fi
@@ -186,18 +188,14 @@ jobs:
           # of the dependencies).
           go vet -tags nowebview .
           go build -tags nowebview -o "$RUNNER_TEMP/snmplens-nowebview" .
-          others=$(go list $TAGS ./... | grep -v '/pkg/mib$')
-          # Go's ten minutes are for a package: internal/server takes over five
-          # on the fastest of the three, beside the others, and a Mac is slower.
-          go test $TAGS -race -count=1 -timeout 20m $others & rest=$!
-          go test $TAGS -race -count=1 -run '^Test[A-H]' ./pkg/mib & first=$!
-          go test $TAGS -race -count=1 -skip '^Test[A-H]' ./pkg/mib & second=$!
           # The editor's copy of gvcode is a module of its own, which ./...
           # does not reach: its tests hold the patches SNMPLENS.md lists.
-          (cd third_party/gvcode && go test -race -count=1 ./...) & gvcode=$!
-          status=0
-          for p in $rest $first $second $gvcode; do wait $p || status=1; done
-          exit $status
+          go run ./tools/testrun -race $TAGS -also third_party/gvcode ./...
+
+      - name: Leave in them what was used
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: .github/go-cache.sh trim
 
       - name: Save the Go caches
         if: always() && github.event_name != 'pull_request'
@@ -228,7 +226,8 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      # This job's own Go caches; the build job says why.
+      # This job's own Go caches; the build job says why. What staticcheck found is in
+      # it, and is not looked for again in what did not change.
       - name: Locate the Go caches
         id: gopaths
         shell: bash
@@ -243,10 +242,16 @@ jobs:
           path: |
             ${{ steps.gopaths.outputs.build }}
             ${{ steps.gopaths.outputs.mod }}
+            ~/.cache/staticcheck
           key: go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
           restore-keys: |
             go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum') }}-
             go-${{ runner.os }}-${{ github.job }}-
+
+      - name: Mark what the Go caches hold
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: .github/go-cache.sh mark '${{ steps.gocache.outputs.cache-matched-key }}' '${{ steps.gocache.outputs.cache-primary-key }}'
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -424,6 +429,11 @@ jobs:
           go mod tidy
           git diff --exit-code go.mod go.sum
 
+      - name: Leave in them what was used
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: .github/go-cache.sh trim
+
       - name: Save the Go caches
         if: always() && github.event_name != 'pull_request'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -431,6 +441,7 @@ jobs:
           path: |
             ${{ steps.gopaths.outputs.build }}
             ${{ steps.gopaths.outputs.mod }}
+            ~/.cache/staticcheck
           key: ${{ steps.gocache.outputs.cache-primary-key }}
 
   # The server for a team (design/server.md) on PostgreSQL. The jobs above run
@@ -492,6 +503,11 @@ jobs:
             go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum') }}-
             go-${{ runner.os }}-${{ github.job }}-
 
+      - name: Mark what the Go caches hold
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: .github/go-cache.sh mark '${{ steps.gocache.outputs.cache-matched-key }}' '${{ steps.gocache.outputs.cache-primary-key }}'
+
       # Every package whose tests ask for a database of their own, found by that
       # and not listed: the one that comes to have some is run here with nothing
       # to write. None of them needs GTK or a graphics driver.
@@ -503,7 +519,12 @@ jobs:
           packages=$(go list -f "{{range .TestImports}}$asks{{end}}{{range .XTestImports}}$asks{{end}}" ./internal/... ./pkg/... | sort -u)
           echo "$packages"
           grep -qx SnmpLens/pkg/database <<< "$packages"
-          go test -race -count=1 $packages
+          go run ./tools/testrun -race $packages
+
+      - name: Leave in them what was used
+        if: github.event_name != 'pull_request' && matrix.version == '18'
+        shell: bash
+        run: .github/go-cache.sh trim
 
       - name: Save the Go caches
         if: always() && github.event_name != 'pull_request' && matrix.version == '18'
@@ -552,6 +573,11 @@ jobs:
             go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum') }}-
             go-${{ runner.os }}-${{ github.job }}-
 
+      - name: Mark what the Go caches hold
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: .github/go-cache.sh mark '${{ steps.gocache.outputs.cache-matched-key }}' '${{ steps.gocache.outputs.cache-primary-key }}'
+
       - name: Start them
         run: pkg/directory/directorytest/run.sh start "$RUNNER_TEMP/directories"
 
@@ -565,8 +591,13 @@ jobs:
           packages=$(go list -f "{{range .TestImports}}$asks{{end}}{{range .XTestImports}}$asks{{end}}" ./internal/... ./pkg/... | sort -u)
           echo "$packages"
           grep -qx SnmpLens/pkg/directory <<< "$packages"
-          go test -race -count=1 ./pkg/directory
-          go test -race -count=1 -run Directory $(grep -vx SnmpLens/pkg/directory <<< "$packages")
+          go run ./tools/testrun -race ./pkg/directory
+          go run ./tools/testrun -race -run Directory $(grep -vx SnmpLens/pkg/directory <<< "$packages")
+
+      - name: Leave in them what was used
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: .github/go-cache.sh trim
 
       - name: Save the Go caches
         if: always() && github.event_name != 'pull_request'
@@ -614,6 +645,11 @@ jobs:
             go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum') }}-
             go-${{ runner.os }}-${{ github.job }}-
 
+      - name: Mark what the Go caches hold
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: .github/go-cache.sh mark '${{ steps.gocache.outputs.cache-matched-key }}' '${{ steps.gocache.outputs.cache-primary-key }}'
+
       - name: Start it
         run: pkg/openid/openidtest/run.sh start "$RUNNER_TEMP/provider"
 
@@ -627,8 +663,13 @@ jobs:
           packages=$(go list -f "{{range .TestImports}}$asks{{end}}{{range .XTestImports}}$asks{{end}}" ./internal/... ./pkg/... | sort -u)
           echo "$packages"
           grep -qx SnmpLens/pkg/openid <<< "$packages"
-          go test -race -count=1 ./pkg/openid
-          go test -race -count=1 -run 'Provider|Browser' $(grep -vx SnmpLens/pkg/openid <<< "$packages")
+          go run ./tools/testrun -race ./pkg/openid
+          go run ./tools/testrun -race -run 'Provider|Browser' $(grep -vx SnmpLens/pkg/openid <<< "$packages")
+
+      - name: Leave in them what was used
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: .github/go-cache.sh trim
 
       - name: Save the Go caches
         if: always() && github.event_name != 'pull_request'
@@ -707,6 +748,11 @@ jobs:
             go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum') }}-
             go-${{ runner.os }}-${{ github.job }}-
 
+      - name: Mark what the Go caches hold
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: .github/go-cache.sh mark '${{ steps.gocache.outputs.cache-matched-key }}' '${{ steps.gocache.outputs.cache-primary-key }}'
+
       # No npm cache: nothing here installs the frontend, and npm audit reads
       # the lockfile.
       - name: Setup Node.js
@@ -768,6 +814,11 @@ jobs:
       - name: npm audit (production dependencies)
         run: npm audit --omit=dev --audit-level=high
         working-directory: frontend
+
+      - name: Leave in them what was used
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: .github/go-cache.sh trim
 
       - name: Save the Go caches
         if: always() && github.event_name != 'pull_request'

@@ -276,12 +276,31 @@ func (f *fakeApp) SaveGeneralSettings(_, g app.GeneralSettings) error {
 	return nil
 }
 
-func newShell(t *testing.T, width int) *shell {
+// catalogs are the words of each language a test asked for, read once: reading them for each
+// test was a quarter of what the tests of the window took.
+var catalogs = struct {
+	sync.Mutex
+	of map[string]*i18n.Catalog
+}{of: map[string]*i18n.Catalog{}}
+
+func inWords(t testing.TB, locale string) *i18n.Catalog {
 	t.Helper()
-	tr, err := i18n.Load(os.DirFS("../../frontend/src/i18n"), "en")
+	catalogs.Lock()
+	defer catalogs.Unlock()
+	if tr := catalogs.of[locale]; tr != nil {
+		return tr
+	}
+	tr, err := i18n.Load(os.DirFS("../../frontend/src/i18n"), locale)
 	if err != nil {
 		t.Fatal(err)
 	}
+	catalogs.of[locale] = tr
+	return tr
+}
+
+func newShell(t *testing.T, width int) *shell {
+	t.Helper()
+	tr := inWords(t, "en")
 	s := &shell{t: t, size: image.Pt(width, 700), version: make(chan string, 4)}
 	s.app = &fakeApp{version: s.version, general: app.GeneralSettings{
 		Port: 161, TrapPort: 162, Timeout: 5, Retries: 1, WalkRepetitions: 50, RetentionDays: 30,

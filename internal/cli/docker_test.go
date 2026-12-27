@@ -30,6 +30,21 @@ func TestTheImageIsBuiltWithOurGo(t *testing.T) {
 	}
 }
 
+// What the server embeds is among what the image is built from, which leaves out everything
+// that is not named.
+func TestTheImageIsGivenWhatTheServerEmbeds(t *testing.T) {
+	given := regexp.MustCompile(`(?m)^!(\S+)$`).FindAllStringSubmatch(read(t, "build/docker/Dockerfile.dockerignore"), -1)
+	embedded := regexp.MustCompile(`(?m)^//go:embed (\S+)$`).FindAllStringSubmatch(read(t, "embeds.go")+read(t, "embeds_server.go"), -1)
+	if len(embedded) < 3 {
+		t.Fatalf("only %v", embedded)
+	}
+	for _, e := range embedded {
+		if !slices.ContainsFunc(given, func(g []string) bool { return e[1] == g[1] || strings.HasPrefix(e[1], g[1]+"/") }) {
+			t.Errorf("%s is embedded and is not given to the image", e[1])
+		}
+	}
+}
+
 // What the image and the example of compose.yaml say to the server is something it reads: a
 // variable or a command typed wrong there is a server that starts without what was meant.
 func TestTheContainerSaysWhatTheServerReads(t *testing.T) {

@@ -23,7 +23,7 @@ const release = process.argv.includes('--release');
 const problems = [];
 
 // Tags as they are written, comments and scripts apart.
-const TAG = /<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script>|<(\/?)([a-z][a-z0-9]*)\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi;
+const TAG = /<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script\b[^>]*>|<(\/?)([a-z][a-z0-9]*)\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi;
 const VOID = new Set(['br', 'hr', 'img', 'input', 'link', 'meta', 'source', 'wbr', 'col']);
 const has = (attrs, name) => new RegExp(`(?:^|\\s)${name}(?=[\\s=]|$)`).test(attrs.replace(/"[^"]*"|'[^']*'/g, '""'));
 const line = (html, at) => html.slice(0, at).split('\n').length;

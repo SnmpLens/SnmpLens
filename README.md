@@ -324,9 +324,13 @@ In the native window, the *Network* tab drops the list of all of them, sorted by
 - **Visual indicator** — pulsing `ANON` badge in the tab bar when active
 - **Non-persistent** — automatically disabled on restart to prevent accidental data hiding
 
-### A team's server
+### Documentation
 
-Coming with the next release; [built from source](#build) until then.
+- **In SnmpLens** (`F1`, or the question mark in the header) — the pages of the site in a window of their own, open on the place you are at, without Internet access. In the native window
+- **Search** — a question in any of the five languages, an error pasted whole, a setting or an object of the loaded MIBs. The pages themselves are in English
+- **Links that open the place they speak of**, filled in, and start nothing
+
+### A team's server
 
 - **One SnmpLens for several people** — `snmplens server` watches the network day and night and keeps the targets, their SNMP identifiers, the maps, the dashboards, the events and the history. Each person works from their own window, over TLS 1.3. In the native window
 - **The server asks the devices** — a window names a target and gets the answer: no community and no passphrase ever reaches it, and only the server needs a route to the devices
@@ -334,6 +338,7 @@ Coming with the next release; [built from source](#build) until then.
 - **Your directory or your browser sign-in** — Active Directory, LDAP, or OpenID Connect (Keycloak, Entra ID, Google), with roles given by groups
 - **A log and a record** — what the server does, in journald, in Docker or in a syslog collector; and who did what, kept for two years
 - **One command to install** — a systemd service on Linux, or Docker Compose with PostgreSQL; SQLite otherwise, nothing else needed
+- **One command to update** — `snmplens server update`, with or without Internet access. It puts the version before back if the new one does not answer, and each window then takes its update from the server
 
 [How it works, what protects it and what it was tested with](https://snmplens.com/team-server.html).
 
@@ -472,7 +477,13 @@ SnmpLens updates itself from GitHub Releases. On startup (and via **Settings →
 | --- | --- |
 | Windows (installer) | downloads and runs `SnmpLens-windows-amd64-setup.exe`, then relaunches |
 | Windows / Linux (portable binary) | replaces the running executable in place, then relaunches |
-| macOS, Linux `.deb`, `.rpm` and Flatpak | opens the download in the browser (manual install) |
+| Linux `.deb`, `.rpm` and Flatpak | downloads the package, checks it, and gives the command that installs it |
+| macOS | downloads the disk image, checks it, and opens it |
+| winget, Scoop, Chocolatey, Homebrew, AUR | says which command of that program updates it |
+
+The classic window opens the download in the browser where the package is not installed by SnmpLens itself.
+
+**Without Internet access**, bring in one file, `SnmpLens-offline.tar.gz`, from the [latest release](https://github.com/SnmpLens/SnmpLens/releases/latest). It holds the packages of every system, the server and its Docker image, signed like the rest. *Settings → General → From a file…* takes it on one computer, and `snmplens server update FILE` on a server, which then updates its windows. [Updating SnmpLens](https://snmplens.com/update.html) says all of it, going back included.
 
 The running version is embedded at build time via ldflags; local (`wails build`) builds report `dev`, which disables the update check.
 

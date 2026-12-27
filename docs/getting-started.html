@@ -131,6 +131,7 @@ try {
         <strong>Start</strong>
         <a href="getting-started.html" aria-current="page">Getting started</a>
         <a class="sub" href="#install">Installing</a>
+        <a class="sub" href="#help">This documentation, in SnmpLens</a>
         <a class="sub" href="#first-query">Your first query</a>
         <a class="sub" href="#test-agent">A device to practise on</a>
         <a href="update.html">Updating</a>
@@ -209,7 +210,7 @@ try {
       </div>
     </section>
 
-    <section id="help" data-next hidden data-find="help offline manual F1 search this window">
+    <section id="help" data-find="help offline manual F1 search this window">
       <h2>This documentation, in SnmpLens</h2>
       <p>
         <kbd>F1</kbd>, or the question mark in the header, opens these pages in a window of their own, with no network
@@ -254,6 +255,11 @@ try {
         Double-clicking a node in the tree performs a GET on it directly. For a whole
         subtree, use <strong data-ui="operations.walk">WALK</strong> — or <strong data-ui="operations.getBulk">GETBULK</strong> against a v2c or v3
         device, which asks for many rows per request instead of one.
+      </p>
+      <p>
+        Under the tree, <strong data-ui="nodeDetails.title">Node Details</strong> says what the
+        chosen node is: its syntax, its access, its description, the modules that define it, and
+        whether it is part of the <code>INDEX</code> of its table.
       </p>
       <p>
         Addresses may be written the way you would write them anywhere else. An IPv6

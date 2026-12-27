@@ -7,8 +7,10 @@
 package simtest
 
 import (
+	"math/rand/v2"
 	"net"
 	"strconv"
+	"sync/atomic"
 	"testing"
 
 	"SnmpLens/pkg/simulator"
@@ -101,15 +103,34 @@ func (d *Device) Stats() simulator.Stats {
 	return s
 }
 
-// FreePort is a UDP port nothing holds on address, at the moment of asking.
+// The ports FreePort gives, below those any of the three systems gives to whoever asks for
+// no port in particular: 32768 and up on Linux, 49152 and up on Windows and macOS. One of
+// those is anybody's again as soon as it is let go of, and a test found it taken when it
+// came to open it.
+const (
+	firstPort = 20000
+	ports     = 12000
+)
+
+var lastPort atomic.Uint32
+
+func init() { lastPort.Store(rand.Uint32N(ports)) }
+
+// FreePort is a UDP port nothing holds on address, every address when it is empty, and that
+// it has not given to this process before.
 func FreePort(t testing.TB, address string) int {
 	t.Helper()
-	c, err := net.ListenPacket("udp", net.JoinHostPort(address, "0"))
-	if err != nil {
-		t.Skipf("simtest: no UDP socket on %s: %v", address, err)
+	var err error
+	for range 100 {
+		port := firstPort + int(lastPort.Add(1)%ports)
+		var c net.PacketConn
+		if c, err = net.ListenPacket("udp", net.JoinHostPort(address, strconv.Itoa(port))); err == nil {
+			c.Close()
+			return port
+		}
 	}
-	defer c.Close()
-	return c.LocalAddr().(*net.UDPAddr).Port
+	t.Skipf("simtest: no UDP socket on %s: %v", address, err)
+	return 0
 }
 
 // OwnAddress is 127.0.0.n when this machine answers on it — Windows and Linux

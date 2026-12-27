@@ -158,6 +158,7 @@ try {
         <a class="sub" href="#access">Allowing it</a>
         <a class="sub" href="#connect">Connecting an agent</a>
         <a class="sub" href="#tools">What an agent can ask</a>
+        <a class="sub" href="#tests">Testing the network</a>
         <a class="sub" href="#assistant">The Assistant</a>
         <a class="sub" href="#risks">What to be careful about</a>
 
@@ -220,7 +221,7 @@ try {
       <ol>
         <li>Tick <strong data-ui="native.agent.enable">Let an AI agent use SnmpLens</strong>.</li>
         <li>Tick the targets it may query. SnmpLens queries no other device for it, and one you untick is refused from the next question.</li>
-        <li data-next hidden>To let it ping, trace a path or look at a certificate too, tick <strong data-ui="native.agent.tests">Let an AI agent test the network</strong> and list <a href="#tests">what the tests may reach</a>.</li>
+        <li>To let it ping, trace a path or look at a certificate too, tick <strong data-ui="native.agent.tests">Let an AI agent test the network</strong> and list <a href="#tests">what the tests may reach</a>.</li>
       </ol>
       <div class="note">
         <p style="margin:0">
@@ -276,28 +277,28 @@ try {
             <tr><td><code>port_map</code></td><td>What is plugged into which port of a switch</td></tr>
             <tr><td><code>topology</code>, <code>network_path</code></td><td>The network map with its layers, where each device is, and the way an address takes through the routing tables</td></tr>
             <tr><td><code>problems</code></td><td>Everything that is wrong in one call, by severity: devices, links, tunnels, routing, open alerts</td></tr>
-            <tr data-next hidden><td><code>device_sheet</code></td><td>One device on a page: what it is, its load, memory, disks and power, then its interfaces, processes and software</td></tr>
-            <tr data-next hidden><td><code>clocks</code></td><td>What time each device has, how far off it is, and what keeps it on time</td></tr>
-            <tr data-next hidden><td><code>snmp_diagnose</code></td><td>Why a device does not answer over SNMP, or answers badly</td></tr>
+            <tr><td><code>device_sheet</code></td><td>One device on a page: what it is, its load, memory, disks and power, then its interfaces, processes and software</td></tr>
+            <tr><td><code>clocks</code></td><td>What time each device has, how far off it is, and what keeps it on time</td></tr>
+            <tr><td><code>snmp_diagnose</code></td><td>Why a device does not answer over SNMP, or answers badly</td></tr>
             <tr><td><code>events</code></td><td>The journal: traps, thresholds crossed, devices that stopped answering</td></tr>
             <tr><td><code>sessions</code>, <code>session_data</code></td><td>The monitoring sessions, and the history of their readings</td></tr>
             <tr><td><code>mib_describe</code>, <code>mib_search</code>, <code>mib_find_module</code></td><td>What an object means, objects by words of their description, and the module that defines an OID</td></tr>
             <tr><td><code>mib_source</code>, <code>mib_check</code></td><td>The text of a MIB file, and what is wrong with it</td></tr>
             <tr><td><code>preset_format</code>, <code>preset_check</code></td><td>How a <a href="snmp-dashboards.html">dashboard preset</a> is written, and whether one is valid on a device</td></tr>
-            <tr data-next hidden><td><code>docs_search</code>, <code>docs_read</code></td><td>These pages: how something is done in SnmpLens, or what an error means</td></tr>
+            <tr><td><code>docs_search</code>, <code>docs_read</code></td><td>These pages: how something is done in SnmpLens, or what an error means</td></tr>
           </tbody>
         </table>
       </div>
       <p>
         It also offers ready-made questions, which the agent's program lists as prompts: diagnose
         a device, sum up what happened, find the ports that are down, review the network, explain
-        an OID or a trap<span data-next hidden>, and find out why something does not answer</span>.
+        an OID or a trap<span>, and find out why something does not answer</span>.
       </p>
     </section>
 
-    <hr data-next hidden />
+    <hr />
 
-    <section id="tests" data-next hidden data-for="settings/agent" data-find="ping traceroute dns certificate allow address range domain refused">
+    <section id="tests" data-for="settings/agent" data-find="ping traceroute dns certificate allow address range domain refused">
       <h2>Testing the network</h2>
       <p>
         These tools send something to an address, so they have a switch of their own, off until you
@@ -358,7 +359,7 @@ try {
         out. The devices an answer names are listed under it, and lead to the map or to their
         sheet.
       </p>
-      <p data-next hidden>
+      <p>
         It reads this documentation as well: ask it how something is done in SnmpLens, or press
         <strong data-ui="native.docs.ask">Ask the Assistant</strong> at the end of a page or of a search in the
         <a href="getting-started.html#help">documentation's window</a>. A link in its answer opens
@@ -371,7 +372,7 @@ try {
         <li><strong>A dashboard</strong>, from the empty <span data-ui="app.tabs.dashboard">Dashboard</span> tab or <strong data-ui="app.settings settings.tabs.presets">Settings → Presets</strong>. It is tried on the device first, then added to your presets.</li>
         <li><strong>Values to write to a device</strong>, each shown beside the value the device has now. SnmpLens sends them when you press <strong data-ui="traps.send">Send</strong>, and keeps them in the history.</li>
         <li><strong>A view of the network map</strong>: how the devices are grouped, what is drawn over the links, and a device to go to.</li>
-        <li data-next hidden><strong>A <a href="network-tools.html">network tool</a></strong>, opened with the address filled in. Starting it is yours to do: that is how it answers for what needs a password or sends something for good, a RADIUS login, a syslog message, a DHCP request.</li>
+        <li><strong>A <a href="network-tools.html">network tool</a></strong>, opened with the address filled in. Starting it is yours to do: that is how it answers for what needs a password or sends something for good, a RADIUS login, a syslog message, a DHCP request.</li>
       </ul>
       <p>
         Writing has a switch of its own in <strong data-ui="app.settings settings.tabs.agent">Settings → Agent</strong>, off by default. An

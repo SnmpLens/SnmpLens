@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/gosnmp/gosnmp"
+
+	"SnmpLens/pkg/simulator/simtest"
 )
 
 // An INFORM is a trap that is acknowledged, and the acknowledgement is the
@@ -20,13 +22,7 @@ import (
 // freePort returns a port nothing is listening on.
 func freePort(t *testing.T) int {
 	t.Helper()
-	c, err := net.ListenPacket("udp", ":0")
-	if err != nil {
-		t.Skipf("no UDP socket: %v", err)
-	}
-	port := c.LocalAddr().(*net.UDPAddr).Port
-	c.Close()
-	return port
+	return simtest.FreePort(t, "") // where a trap listener is
 }
 
 // receiver starts a listener that answers informs, and reports what it saw.

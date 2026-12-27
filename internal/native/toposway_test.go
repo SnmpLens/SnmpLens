@@ -367,13 +367,15 @@ func TestAJoinedLinkGoesRound(t *testing.T) {
 // not drawn any more is let go of.
 func TestDevicesThatLookAlikeShareAPicture(t *testing.T) {
 	s, p := openLarge(t)
-	if n := len(p.looks.of); n == 0 || n > 10 {
-		t.Errorf("%d pictures for %d devices", n, len(p.graph.Nodes))
-	}
-	first := p.looks.of
+	// Those of this frame: the ones before had the map appear, each a little less faint.
 	kept := map[topoLook]*topoPicture{}
-	for look, pic := range first {
-		kept[look] = pic
+	for look, pic := range p.looks.of {
+		if pic.used == p.looks.frame {
+			kept[look] = pic
+		}
+	}
+	if n := len(kept); n == 0 || n > 10 {
+		t.Errorf("%d pictures for %d devices", n, len(p.graph.Nodes))
 	}
 	s.frame()
 	for look, pic := range kept {

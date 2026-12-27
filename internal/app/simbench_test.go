@@ -3,21 +3,17 @@ package app
 import (
 	"bytes"
 	"fmt"
-	"net"
 	"slices"
 	"strings"
 	"testing"
+
+	"SnmpLens/pkg/simulator/simtest"
 )
 
 // freeSimPort is a UDP port on 127.0.0.1 that nothing holds right now.
 func freeSimPort(t *testing.T) int {
 	t.Helper()
-	c, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Skipf("no UDP socket: %v", err)
-	}
-	defer c.Close()
-	return c.LocalAddr().(*net.UDPAddr).Port
+	return simtest.FreePort(t, "127.0.0.1")
 }
 
 func listedDevice(a *App, id string) SimulatedDevice {

@@ -394,6 +394,15 @@ func (l *Link) Close() {
 	l.stop()
 	<-l.ended
 	l.hold(nil)
+	// It is ended by what was just stopped too, but a moment later, and would be given for a
+	// connection meanwhile.
+	l.mu.Lock()
+	c := l.now
+	l.now = nil
+	l.mu.Unlock()
+	if c != nil {
+		c.Close()
+	}
 }
 
 // hold keeps the connection of a server this window cannot talk to in the place of the one

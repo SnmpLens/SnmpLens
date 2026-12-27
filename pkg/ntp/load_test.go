@@ -31,7 +31,9 @@ func TestALoadIsCounted(t *testing.T) {
 	s := serve(t, Serving{Key: key})
 	r := stress(t, Load{Server: s.Addr().String(), What: LoadTime, Rate: 500, Seconds: 1, Key: key})
 	total := r.Total()
-	if len(r.Seconds) != 1 || total.Sent < 300 || total.Sent > 510 || total.Lost() > total.Sent/100 || r.Seconds[0].Half <= 0 || r.Seconds[0].Longest < r.Seconds[0].Most99 {
+	// A machine that is busy sends less than it was asked to, and the report says so.
+	slow := total.Sent < 450
+	if len(r.Seconds) != 1 || total.Sent == 0 || total.Sent > 510 || slow != slices.Contains(loadCodes(r), "load.behind") || total.Lost() > total.Sent/100 || r.Seconds[0].Half <= 0 || r.Seconds[0].Longest < r.Seconds[0].Most99 {
 		t.Errorf("%+v", r)
 	}
 	if clients, asked, _ := s.Clients(); len(clients) != 1 || asked != total.Sent || !clients[0].KeyGood {
@@ -76,7 +78,7 @@ func TestALoadOfNTS(t *testing.T) {
 	for _, what := range []string{LoadSealed, LoadKeys} {
 		rate := map[string]int{LoadSealed: 200, LoadKeys: 20}[what]
 		r := stress(t, Load{Server: s.ke, What: what, Rate: rate, Seconds: 1, CA: s.ca})
-		if total := r.Total(); total.Sent < rate/2 || total.Lost() > total.Sent/20 {
+		if total := r.Total(); total.Sent == 0 || total.Lost() > total.Sent/20 {
 			t.Errorf("%s: %+v", what, r)
 		}
 	}

@@ -352,7 +352,7 @@ snmp-server user ops OPS v3 auth sha AUTH-PASSPHRASE priv aes 128 PRIV-PASSPHRAS
 
   <h2 id="what-snmplens-does">What SnmpLens does</h2>
   <p>
-    <strong>Network → Port map</strong> takes these steps for one switch, with the identifiers
+    <strong data-ui="app.tabs.network network.ports">Network → Port map</strong> takes these steps for one switch, with the identifiers
     its target has — its <a href="targets-and-credentials.html#profiles">credential profile</a>,
     its own, or the defaults:
   </p>
@@ -368,15 +368,15 @@ snmp-server user ops OPS v3 auth sha AUTH-PASSPHRASE priv aes 128 PRIV-PASSPHRAS
       are read, and the map says so when there were more. A VLAN that cannot be read is a
       warning above the table, and the others are read all the same.</li>
     <li>Q-BRIDGE-MIB is used when it has entries, and BRIDGE-MIB otherwise; the summary says
-      which — <em>from Q-BRIDGE-MIB</em>, <em>from BRIDGE-MIB</em> or <em>from BRIDGE-MIB, VLAN by
+      which — <em data-ui="portmap.source.q-bridge">from Q-BRIDGE-MIB</em>, <em data-ui="portmap.source.bridge">from BRIDGE-MIB</em> or <em data-ui="portmap.source.bridge-per-vlan">from BRIDGE-MIB, VLAN by
       VLAN</em>. From Q-BRIDGE-MIB, a station's VLAN is the number of its filtering database,
       which is the VLAN on switches that keep one database per VLAN.</li>
     <li>Every station is put on its port through <code>dot1dBasePortIfIndex</code>, never by
       reading a bridge port as an ifIndex. The switch's own addresses and entries being aged
       out are left out, and an address learnt on a bridge port no interface answers for is
       counted apart.</li>
-    <li>The routers and layer-3 switches you pick under <strong>ARP caches</strong> give the
-      stations their IP addresses, and <strong>Look up names (reverse DNS)</strong> their names.
+    <li>The routers and layer-3 switches you pick under <strong data-ui="portmap.arp">ARP caches</strong> give the
+      stations their IP addresses, and <strong data-ui="portmap.resolveNames">Look up names (reverse DNS)</strong> their names.
       LLDP and CDP name the neighbour on each port.</li>
   </ul>
   <p>
@@ -396,10 +396,10 @@ snmp-server user ops OPS v3 auth sha AUTH-PASSPHRASE priv aes 128 PRIV-PASSPHRAS
       <code>vtpVlanState</code> lists 1, 10, 20 and the four reserved VLANs. The simulated
       Catalyst 9300 numbers its front ports from ifIndex 9, so its bridge ports and interfaces
       differ as a real switch's do, and the simulated Aruba 2930F answers Q-BRIDGE-MIB instead.
-      Click <strong>Simulator</strong> in the header, <strong>New device</strong>, pick
-      <strong>Cisco Catalyst 2960, 24 ports</strong>, <strong>Save</strong>,
-      <strong>Start</strong> and <strong>Add as target</strong>;
-      then <strong>Network → Port map</strong> and <strong>Map the ports</strong>. The net-snmp
+      Click <strong data-ui="app.status.simulator">Simulator</strong> in the header, <strong data-ui="simulator.new">New device</strong>, pick
+      <strong data-ui="simulator.model.cisco-catalyst-24.name">Cisco Catalyst 2960, 24 ports</strong>, <strong data-ui="common.save">Save</strong>,
+      <strong data-ui="common.start">Start</strong> and <strong data-ui="simulator.addAsTarget">Add as target</strong>;
+      then <strong data-ui="app.tabs.network network.ports">Network → Port map</strong> and <strong data-ui="portmap.scan">Map the ports</strong>. The net-snmp
       commands above work against it too, at the loopback address it was given. More in
       <a href="snmp-simulator.html#simulator">simulated devices</a>;
       <a href="download.html">download SnmpLens</a> — free, MIT licensed, Windows, macOS and

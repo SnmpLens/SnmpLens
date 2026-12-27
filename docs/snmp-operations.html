@@ -217,10 +217,10 @@ try {
       <p>
         In the native window, a GET takes several OIDs, separated by commas or spaces, and reads
         them in one request, so that the values are of the same instant.
-        <em>Add to the GET</em> is in the menus of the MIB tree, of the results and of the tables.
+        <em data-ui="native.operations.addToGet">Add to the GET</em> is in the menus of the MIB tree, of the results and of the tables.
       </p>
       <p>
-        <em>Refresh every</em> reads a GET or a table again every 5, 10, 30 or 60 seconds, while
+        <em data-ui="native.operations.refresh">Refresh every</em> reads a GET or a table again every 5, 10, 30 or 60 seconds, while
         the tab is open. The values change in place, those that moved are marked, and nothing is
         added to the history. A round the device does not answer leaves the last values, and
         says so.
@@ -229,19 +229,19 @@ try {
       <h3 id="progress" data-find="stop cancel slow long timeout progress waiting">Following and stopping</h3>
       <p>
         In the native window, an operation that takes more than a moment says what each device is
-        doing, and <em>Execute</em> becomes <em>Stop</em>. A walk that was stopped, or that failed,
-        keeps what it read: <em>Go on</em> continues from the last object, <em>Discard</em> drops
+        doing, and its button becomes <em data-ui="common.stop">Stop</em>. A walk that was stopped, or that failed,
+        keeps what it read: <em data-ui="native.operations.goOn">Go on</em> continues from the last object, <em data-ui="native.operations.discard">Discard</em> drops
         it. A SET that was stopped may have been applied all the same, so read the object again.
       </p>
       <p>
-        Each operation can have a timeout of its own in <em>Settings &gt; General</em>, and a walk
+        Each operation can have a timeout of its own in <em data-ui="app.settings settings.tabs.general">Settings &gt; General</em>, and a walk
         a longest time.
       </p>
 
       <h3 id="walk-files">A walk as a file</h3>
       <p>
-        <em>Save the walk</em> writes it as a <code>.snmprec</code> file, which keeps the type of
-        each value. <em>Open a file…</em> reads one back, or what
+        <em data-ui="native.operations.saveWalk">Save the walk</em> writes it as a <code>.snmprec</code> file, which keeps the type of
+        each value. <em data-ui="mibEditor.openExternal">Open a file…</em> reads one back, or what
         <code>snmpwalk -On</code> printed: a colleague's walk is named by your MIBs and drawn as
         tables, with no device asked.
       </p>
@@ -292,7 +292,7 @@ try {
       <h2>History</h2>
       <p>
         <kbd>Ctrl 3</kbd>. Every operation is kept with what it was asked and what came back: filter by operation, status,
-        OID or target, and open one to read it again. <strong>Compare</strong> two walks to see what changed between them,
+        OID or target, and open one to read it again. <strong data-ui="results.compare">Compare</strong> two walks to see what changed between them,
         OID by OID. Export what you filtered or selected, delete it, or clear the whole.
       </p>
     </section>

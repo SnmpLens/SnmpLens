@@ -1,6 +1,11 @@
 package mcpserver
 
 import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -73,6 +78,15 @@ func testTheDocumentation(t *testing.T, b *bench) {
 		}
 	}
 
+	// What is in SnmpLens is called there as whoever asks sees it, as soon as they change it.
+	for locale, want := range map[string]string{"fr": "**Paramètres > Général**", "de": "**Einstellungen > Allgemein**", "en": "**Settings > General**"} {
+		b.speaks(locale)
+		b.must("docs_read", map[string]any{"section": "snmp-operations.html#progress"}, &read)
+		if !strings.Contains(read.Text, want) {
+			t.Errorf("in %s, no %s: %.400s", locale, want, read.Text)
+		}
+	}
+
 	for _, args := range []map[string]any{{"section": "../main.go"}, {"section": "snmp-alerting.html#nothing"}, {"section": "snmp-alerting.html", "after": "x"}} {
 		if msg := b.call("docs_read", args, nil); msg == "" {
 			t.Errorf("%v was read", args)
@@ -80,5 +94,29 @@ func testTheDocumentation(t *testing.T, b *bench) {
 	}
 	if msg := b.call("docs_search", map[string]any{"question": " "}, nil); msg == "" {
 		t.Error("nothing was looked for, and found")
+	}
+}
+
+// speaks has the person choose the language of their window.
+func (b *bench) speaks(locale string) {
+	b.t.Helper()
+	path := filepath.Join(b.dir, "state", "settings.state")
+	doc := map[string]any{}
+	text, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(text, &doc)
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		b.t.Fatal(err)
+	}
+	doc["locale"] = locale
+	if text, err = json.Marshal(doc); err != nil {
+		b.t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		b.t.Fatal(err)
+	}
+	if err := os.WriteFile(path, text, 0o600); err != nil {
+		b.t.Fatal(err)
 	}
 }

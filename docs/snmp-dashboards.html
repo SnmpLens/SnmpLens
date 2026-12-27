@@ -204,13 +204,13 @@ try {
 
       <h3 id="make" data-for="dashboard/new" data-find="create a dashboard add a widget arrange edit">Making one without a file</h3>
       <p>
-        In the native window, <strong>+</strong> in the Dashboard tab starts a dashboard from an
-        empty page or from a preset, whose file is not changed. The <em>Edit</em> button arranges
+        In the native window, <strong>+</strong> in the <span data-ui="app.tabs.dashboard">Dashboard</span> tab starts a dashboard from an
+        empty page or from a preset, whose file is not changed. The <em data-ui="common.edit">Edit</em> button arranges
         the one on screen: move a widget by dragging it, resize it by its corner, duplicate it,
         remove it, undo and redo. Nothing is polled or stored until you save.
       </p>
       <p>
-        <em>Add a widget</em> finds an object by name, OID or words of its description, reads the
+        <em data-ui="native.dash.addWidget">Add a widget</em> finds an object by name, OID or words of its description, reads the
         device, and draws the widget that suits the answer with its real values. For a table, take
         every row or tick the ones you want. Each widget may be of another device, so one
         dashboard can compare several. A dashboard of one device can be saved as a preset, to
@@ -219,7 +219,7 @@ try {
 
       <h3 id="preset-library" data-for="settings/presets" data-find="import a preset template">The library</h3>
       <p>
-        Presets are kept in <em>Settings &gt; Presets</em>. Add one by choosing its
+        Presets are kept in <em data-ui="app.settings settings.tabs.presets">Settings &gt; Presets</em>. Add one by choosing its
         file; open one to read what it polls, what it draws and what it
         will cost. Nine examples come with SnmpLens: interfaces (IF-MIB), switch ports, port
         traffic, disk space, Cisco equipment, a server (HOST-RESOURCES-MIB), a UPS (RFC 1628), a
@@ -230,7 +230,7 @@ try {
       <h3>Binding one to an equipment</h3>
       <p>
         A preset is bound in the target manager: choose it when you add an equipment, or use
-        <strong>Bind</strong> on one that is already there. <strong>Detect</strong> asks the
+        <strong data-ui="targets.presetBind">Bind</strong> on one that is already there. <strong data-ui="targets.presetDetect">Detect</strong> asks the
         equipment what it is — its <code>sysObjectID</code> — and puts the presets written for
         it first. That is advice, not a filter: every preset stays in the list.
       </p>
@@ -276,7 +276,7 @@ try {
         A map is a drawing whose parts are readings: boxes, lines, labels and dots placed as
         percentages of the widget, each one optionally bound to an OID and coloured by what
         that reading is actually doing. Drop a photograph of your own rack into
-        <em>Settings &gt; Presets</em> and a preset can draw over it by name — the picture
+        <em data-ui="app.settings settings.tabs.presets">Settings &gt; Presets</em> and a preset can draw over it by name — the picture
         stays on your machine, and the preset never carries one.
       </p>
       <p>
@@ -546,7 +546,7 @@ try {
       </p>
       <p>
         <code>background</code> is a file name, never a path. The file itself is added in
-        <em>Settings &gt; Presets</em> — PNG, JPEG or GIF, up to 4&nbsp;MiB — and a map whose
+        <em data-ui="app.settings settings.tabs.presets">Settings &gt; Presets</em> — PNG, JPEG or GIF, up to 4&nbsp;MiB — and a map whose
         background is missing still draws its shapes.
       </p>
       <p class="muted small">

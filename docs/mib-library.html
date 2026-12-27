@@ -197,7 +197,7 @@ try {
       </p>
       <p>
         A folder that already holds MIBs — net-snmp's, a vendor's, or a collection with a folder
-        for each vendor — is added in <em>Settings &gt; MIBs</em>, and loads from where it is
+        for each vendor — is added in <em data-ui="app.settings settings.tabs.mibs">Settings &gt; MIBs</em>, and loads from where it is
         with every folder under it: nothing is copied, and what is not a MIB is left out. A file
         in a subfolder is named by its path, <code>cisco/CISCO-SMI.my</code>. A name two added
         folders both hold is read from the first, the MIB directory before any other; when two
@@ -211,7 +211,7 @@ try {
         50&nbsp;000 files and folders is read in part, from its top down, and the settings say so.
       </p>
       <p>
-        <em>Import…</em>, in the Library and in <em>Settings &gt; MIBs</em>, copies files into the
+        <em data-ui="mibImport.action">Import…</em>, in the Library and in <em data-ui="app.settings settings.tabs.mibs">Settings &gt; MIBs</em>, copies files into the
         MIB directory instead: MIB files, or a ZIP archive of them, with nothing to extract. In the
         classic window, files, folders and archives can also be dropped anywhere on it. A file is
         stored under the module it declares, whatever it is called. A download often holds one folder
@@ -222,7 +222,7 @@ try {
       </p>
       <div class="note">
         <p style="margin:0">
-          MIBs can be switched off individually, in the <a href="#mib-library">Library</a>. An
+          MIBs can be switched off individually, in the <a href="#mib-library" data-ui="mibLibrary.viewLibrary">Library</a>. An
           empty selection means <em>none</em>, not <em>all</em> — turning everything off loads
           nothing, rather than quietly loading the whole directory.
         </p>
@@ -233,14 +233,14 @@ try {
     <section id="mib-library" data-for="mib/library" data-here="mibs">
       <h2>The MIB Library</h2>
       <p>
-        <kbd>Ctrl 7</kbd> opens the MIB tab, which has two views: the Library, which lists
-        modules, and the <a href="mib-editor.html#mib-editor">Editor</a>, which shows one file. The tab opens
+        <kbd>Ctrl 7</kbd> opens the <span data-ui="app.tabs.mib">MIB</span> tab, which has two views: the <span data-ui="mibLibrary.viewLibrary">Library</span>, which lists
+        modules, and the <a href="mib-editor.html#mib-editor" data-ui="mibLibrary.viewEditor">Editor</a>, which shows one file. The tab opens
         on the view you left it on.
       </p>
       <p>
         The Library lists every module of your library — the MIB directory and the folders you
-        added — each in one state: <em>loaded</em>, <em>loaded with errors</em>, <em>does not
-        load</em>, <em>switched off</em>, <em>built in</em>, or <em>missing</em> when a file
+        added — each in one state: <em data-ui="mibLibrary.state.loaded">loaded</em>, <em data-ui="mibLibrary.state.error">loaded with errors</em>, <em data-ui="mibLibrary.state.failed">does not
+        load</em>, <em data-ui="mibLibrary.state.off">switched off</em>, <em data-ui="mibLibrary.state.builtin">built in</em>, or <em data-ui="mibLibrary.state.missing">missing</em> when a file
         imports a module no file declares. Search by name, or type an OID to list the modules on
         its path; filter by vendor and by state, with a count beside each state. The state is
         the one the load gave, so the Library and every other screen listing files agree.
@@ -269,8 +269,8 @@ try {
         imports <code>SNMPv2-SMI</code>, <code>SNMPv2-TC</code> and <code>SNMPv2-CONF</code>
         directly, and drawn, those arrows cross the whole picture — so an import another path
         already brings is drawn only while you point at one of its ends, or always with
-        <em>Every import</em>. A missing module is marked, a cycle's closing arrow goes back up
-        beside the boxes, and a click on a module shows it. <em>Enlarge</em> draws more of the
+        <em data-ui="mibLibrary.diagram.every">Every import</em>. A missing module is marked, a cycle's closing arrow goes back up
+        beside the boxes, and a click on a module shows it. <em data-ui="mibLibrary.diagram.enlarge">Enlarge</em> draws more of the
         importers when a module has many.
       </p>
       <figure class="shot" style="margin-top:1.5rem">
@@ -307,18 +307,18 @@ try {
       <h3 id="find-mib" data-for="mib/finder" data-find="unknown oid no name numeric which mib">Finding the MIB of an OID</h3>
       <p>
         A walk's row or a GET's result whose OID your MIBs do not name down to an object offers
-        <em>Find its MIB</em>, and the MIB panel finds the MIB of any OID. The answer is the
+        <em data-ui="mibFinder.findIts">Find its MIB</em>, and the MIB panel finds the MIB of any OID. The answer is the
         modules that start on the OID's path below the node your MIBs name it after, deepest
         first — the module that defines the object, then those it hangs from — each with its
         source and the copy that would be fetched. A module a file of your library already
-        declares, switched off, is offered to switch on instead. <em>Open in the Library</em>
+        declares, switched off, is offered to switch on instead. <em data-ui="mibFinder.openInLibrary">Open in the Library</em>
         takes the question there.
       </p>
 
       <h3>In the Library</h3>
       <p>
-        <em>With the sources</em>, beside the Library's search, puts the modules the sources hold
-        in the same list, in the state <em>in a source</em>, searched by name, OID and vendor like
+        <em data-ui="mibLibrary.scope.sources">With the sources</em>, beside the Library's search, puts the modules the sources hold
+        in the same list, in the state <em data-ui="mibLibrary.state.index">in a source</em>, searched by name, OID and vendor like
         the others; one source can be kept alone. Fetch from a row, from a selection of several,
         or from a module's detail — its preferred copy, or any other copy it lists.
       </p>
@@ -342,7 +342,7 @@ try {
         The index knows the modules of the sources by their names and their OIDs. To find one by
         an object it defines, SnmpLens needs the names of those objects too: from 1 to 8 MB per
         source, 19 MB for the four, so rather than make every copy of the application that much
-        heavier, each source's are downloaded when you ask — in <em>Settings &gt; MIBs</em>, beside the source, or from the Library when a
+        heavier, each source's are downloaded when you ask — in <em data-ui="app.settings settings.tabs.mibs">Settings &gt; MIBs</em>, beside the source, or from the Library when a
         search finds nothing and a source asked has not been downloaded. A file of names is
         published with the index it belongs to, signed with the same key, checked when it
         arrives and every time it is read, and kept beside the index; a newer index brings
@@ -351,7 +351,7 @@ try {
       <p>
         Once downloaded, searching is as local as before: the names are read on this computer
         the first time a search needs them — a few seconds for all four sources — and nothing
-        you type is sent anywhere. <em>With the sources</em> on, a word finds the modules the
+        you type is sent anywhere. <em data-ui="mibLibrary.scope.sources">With the sources</em> on, a word finds the modules the
         sources hold beside your own.
       </p>
       <figure class="shot" style="margin-top:1.5rem">
@@ -382,7 +382,7 @@ try {
           about is asked again.</li>
       </ul>
       <p>
-        <em>Settings &gt; MIBs</em> says which sources are asked and in what order — a source
+        <em data-ui="app.settings settings.tabs.mibs">Settings &gt; MIBs</em> says which sources are asked and in what order — a source
         switched off is never asked — and checks for a newer index. A downloaded index is signed,
         checked against the key SnmpLens carries every time it is read, and set aside, with the
         reason, when it fails.

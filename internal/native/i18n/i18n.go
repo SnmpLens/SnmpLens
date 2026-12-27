@@ -101,6 +101,14 @@ func (c *Catalog) Has(key string) bool {
 	return ok
 }
 
+// Name is what is called by a key, "" when there is no such key.
+func (c *Catalog) Name(key string) string {
+	if !c.Has(key) {
+		return ""
+	}
+	return c.T(key)
+}
+
 // T is the message for key in the catalog's locale, English when the locale
 // lacks it, and the key itself when nobody has it. The values are given in
 // pairs: T("targets.title", "count", 3).

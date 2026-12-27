@@ -35,9 +35,13 @@ func sentences() fs.FS {
 }
 
 // The site's pages, which are the documentation SnmpLens shows and its agent reads
-// without a network (pkg/guide).
+// without a network (pkg/guide). A folder a language has what is translated into it.
 //
 //go:embed docs/*.html
+//go:embed docs/de/*.html
+//go:embed docs/es/*.html
+//go:embed docs/fr/*.html
+//go:embed docs/zh/*.html
 var pages embed.FS
 
 // docs are the pages by their names.

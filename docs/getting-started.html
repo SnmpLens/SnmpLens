@@ -197,7 +197,7 @@ try {
       </p>
       <p>
         Nothing is written outside your user configuration directory, and no service is
-        registered unless you ask for one in Settings.
+        registered unless you ask for one in <span data-ui="app.settings">Settings</span>.
       </p>
       <div class="note">
         <p style="margin:0">
@@ -224,30 +224,34 @@ try {
           They never send, start or save anything.
         </li>
         <li>
-          <strong>Follow what I do in SnmpLens</strong> has the page change with the tab, the tool or the dialog you open.
+          <strong data-ui="native.docs.follow">Follow what I do in SnmpLens</strong> has the page change with the tab, the tool or the dialog you open.
           Keep the window narrow beside SnmpLens.
         </li>
         <li>
-          <strong>Here, at this moment</strong> says how things are on your computer: whether traps are listened for, how
+          <strong data-ui="native.docs.here.title">Here, at this moment</strong> says how things are on your computer: whether traps are listened for, how
           many targets there are. Nothing is asked of a device for it.
         </li>
         <li>
-          <strong>Ask the Assistant</strong>, where an <a href="ai-agent.html#assistant">AI agent</a> is installed, sends
+          <strong data-ui="native.docs.ask">Ask the Assistant</strong>, where an <a href="ai-agent.html#assistant">AI agent</a> is installed, sends
           the same question to it. It reads these pages too.
+        </li>
+        <li>
+          <strong>The pages are in English</strong>, and call the buttons, tabs and settings by their names in the
+          language of your window.
         </li>
       </ul>
     </section>
     <section id="first-query">
       <h2>Your first query</h2>
       <ol>
-        <li>Open the <strong>Operations</strong> tab (<kbd>Ctrl 1</kbd>).</li>
+        <li>Open the <strong data-ui="app.tabs.operations">SNMP Operations</strong> tab (<kbd>Ctrl 1</kbd>).</li>
         <li>Type a target — a hostname, an IPv4 address, or an IPv6 literal.</li>
-        <li>Set the version and community, or the v3 credentials, in Settings (<kbd>Ctrl ,</kbd>).</li>
-        <li>Pick an OID from the MIB tree on the left, or type one, and press <strong>GET</strong>.</li>
+        <li>Set the version and community, or the v3 credentials, in <span data-ui="app.settings">Settings</span> (<kbd>Ctrl ,</kbd>).</li>
+        <li>Pick an OID from the MIB tree on the left, or type one, and press <strong data-ui="operations.get">GET</strong>.</li>
       </ol>
       <p>
         Double-clicking a node in the tree performs a GET on it directly. For a whole
-        subtree, use <strong>WALK</strong> — or <strong>GETBULK</strong> against a v2c or v3
+        subtree, use <strong data-ui="operations.walk">WALK</strong> — or <strong data-ui="operations.getBulk">GETBULK</strong> against a v2c or v3
         device, which asks for many rows per request instead of one.
       </p>
       <p>
@@ -264,12 +268,12 @@ try {
         devices running on your own machine — nothing to install and no equipment to touch.
       </p>
       <ol>
-        <li>Click <strong>Simulator</strong> in the header, then <strong>New device</strong>.</li>
+        <li>Click <strong data-ui="app.status.simulator">Simulator</strong> in the header, then <strong data-ui="simulator.new">New device</strong>.</li>
         <li>Keep the model — the Linux server comes first — and the address SnmpLens suggests:
           a loopback address of the device's own, such as <code>127.0.0.2</code>.</li>
-        <li><strong>Save</strong>, then <strong>Start</strong>. The device answers v2c with the
+        <li><strong data-ui="common.save">Save</strong>, then <strong data-ui="common.start">Start</strong>. The device answers v2c with the
           community <code>public</code> until you give it other identifiers.</li>
-        <li><strong>Add as target</strong> puts it in your target list with its port and
+        <li><strong data-ui="simulator.addAsTarget">Add as target</strong> puts it in your target list with its port and
           identifiers; a walk of <code>ifTable</code> then answers what a real server would.</li>
       </ol>
       <p>

@@ -3,6 +3,7 @@ package native
 import (
 	"image"
 	"slices"
+	"strings"
 
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -14,6 +15,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"SnmpLens/internal/native/i18n"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/guide"
@@ -572,8 +574,32 @@ func (u *ui) docsHeadView(gtx C, s *guide.Section) D {
 					return u.rows(gtx, 6, title, open)
 				}
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx, layout.Flexed(1, title), layout.Rigid(layout.Spacer{Width: 12}.Layout), layout.Rigid(open))
+			}),
+			layout.Rigid(func(gtx C) D {
+				said := u.docsCalled(s)
+				if said == "" {
+					return D{}
+				}
+				return layout.Inset{Top: 3}.Layout(gtx, th.Label(12, c.Muted, said).Layout)
 			}))
 	})
+}
+
+// docsCalled is what to say under a heading that is not in the window's language: where
+// what it is about is, by the names the window has, and that the text is in English when
+// others are not.
+func (u *ui) docsCalled(s *guide.Section) string {
+	if s.Lang == u.tr.Locale() {
+		return ""
+	}
+	var out []string
+	if l := u.docs.page.goOf(s); l != nil {
+		out = append(out, u.placePath(placeNamed(l.span.Go)))
+	}
+	if u.docs.translated {
+		out = append(out, i18n.Names[s.Lang])
+	}
+	return strings.Join(out, " · ")
 }
 
 func (u *ui) docsBlockView(gtx C, it *docsItem) D {

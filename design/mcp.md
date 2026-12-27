@@ -89,7 +89,7 @@ Taken on 2026-12-22.
 | Tool | What it answers |
 |---|---|
 | `docs_search` | The sections that answer a question in the person's words, in any of the window's languages, or an error pasted whole |
-| `docs_read` | A section or a page in Markdown, with the address to cite; without one, the list of the pages |
+| `docs_read` | A section or a page in Markdown, with the address to cite; without one, the list of the pages. In English, with what is in SnmpLens called as the person's window calls it |
 
 **Test the network**, on a switch of its own, and only what the person listed (step 11):
 

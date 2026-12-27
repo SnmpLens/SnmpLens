@@ -38,6 +38,12 @@ func (b *Book) Finder() *Finder {
 		for i := range s.Blocks {
 			fields = append(fields, s.Blocks[i].fields()...)
 		}
+		if e := s.english; e != nil { // what other people and the messages say
+			fields = append(fields, Field{e.Title, 4, true})
+			for i := range e.Blocks {
+				fields = append(fields, Field{e.Blocks[i].Text(), 0.5, false})
+			}
+		}
 		f.index.Add(fields...)
 	}
 	return f
@@ -53,6 +59,9 @@ func (b *Block) fields() []Field {
 		for _, s := range spans {
 			if s.Bold || s.Code {
 				out = append(out, Field{s.Text, 1, false})
+			}
+			if s.English != "" {
+				out = append(out, Field{s.English, 1.5, false})
 			}
 		}
 	}

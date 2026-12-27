@@ -34,13 +34,15 @@ type docsWindow struct {
 	overDlg kit.Dialog
 
 	// pages are the files, and book what they say, nil until they have been read.
-	pages   fs.FS
-	book    *guide.Book
-	finder  *guide.Finder
-	places  *guide.Index
-	spoken  string // the language places was made in
-	reading bool
-	failed  string
+	pages  fs.FS
+	book   *guide.Book
+	finder *guide.Finder
+	// translated says that some of the book is in the window's language, not English.
+	translated bool
+	places     *guide.Index
+	spoken     string // the language places was made in
+	reading    bool
+	failed     string
 	// english is what a place is also found by.
 	english *i18n.Catalog
 
@@ -214,10 +216,10 @@ func (d *docsWindow) init() {
 	}
 }
 
-// docsRead reads the pages the first time they are wanted.
+// docsRead reads the pages the first time they are wanted, and again in another language.
 func (u *ui) docsRead() {
 	d := &u.docs
-	if d.book != nil || d.reading || d.failed != "" {
+	if d.reading || d.failed != "" || d.book != nil && d.book.Lang == u.tr.Locale() {
 		return
 	}
 	if d.pages == nil {
@@ -225,9 +227,9 @@ func (u *ui) docsRead() {
 		return
 	}
 	d.reading = true
-	pages, locales := d.pages, u.locales
+	pages, locales, in := d.pages, u.locales, guide.Tongue{Code: u.tr.Locale(), Say: u.tr.Name}
 	go func() {
-		book, err := guide.Load(pages)
+		book, err := guide.Load(pages, in)
 		var finder *guide.Finder
 		var english *i18n.Catalog
 		if err == nil {
@@ -240,8 +242,15 @@ func (u *ui) docsRead() {
 				d.failed = err.Error()
 				return
 			}
-			d.book, d.finder, d.english = book, finder, english
-			d.query = ""
+			d.book, d.finder, d.english, d.translated = book, finder, english, book.Translated()
+			d.query, d.shown = "", nil
+			// The same pages, in the language it is now.
+			for _, l := range [][]docsAt{d.back, d.ahead} {
+				for i := range l {
+					l[i].page = pageOf(book, l[i].page)
+				}
+			}
+			d.at.page = pageOf(book, d.at.page)
 			switch {
 			case d.wanted != "":
 				u.docsFollowLink(nil, d.wanted)
@@ -251,6 +260,14 @@ func (u *ui) docsRead() {
 			}
 		})
 	}()
+}
+
+// pageOf is a page as a book has it, nil for none.
+func pageOf(b *guide.Book, p *guide.Page) *guide.Page {
+	if p == nil {
+		return nil
+	}
+	return b.Page(p.File)
 }
 
 // docsAbout shows what the pages say of a place.

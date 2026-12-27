@@ -264,7 +264,7 @@ try {
           <tbody>
             <tr><td>systemd</td><td><code>journalctl -u snmplens-server -f</code>, and <code>-p warning</code> for what went wrong</td></tr>
             <tr><td>Docker</td><td><code>docker compose logs -f server</code></td></tr>
-            <tr><td>A window</td><td><strong>Settings → Server → Activity → The server's log</strong>, for administrators: the newest 5 000 lines since it started. Press a line to read it whole</td></tr>
+            <tr><td>A window</td><td><strong data-ui="app.settings native.server.tab native.server.record native.server.byServer">Settings → Server → Activity → The server's log</strong>, for administrators: the newest 5 000 lines since it started. Press a line to read it whole</td></tr>
             <tr><td>A terminal</td><td>On the screen (standard error)</td></tr>
           </tbody>
         </table>
@@ -324,7 +324,7 @@ SNMPLENS_SYSLOG_CA_FILE=/etc/snmplens/logs-ca.pem</code></pre>
         <li><strong><code>tcp://</code> and <code>udp://</code></strong> send it in clear, and UDP does not say what was lost.</li>
         <li><strong>The files</strong> have to be readable by the account of the server, <code>snmplens-server</code>.</li>
       </ul>
-      <p><strong>When the collector is away</strong>, the server tries again by itself, waiting up to a minute, and says so in its log and in <strong>Settings → Server → Activity</strong>:</p>
+      <p><strong>When the collector is away</strong>, the server tries again by itself, waiting up to a minute, and says so in its log and in <strong data-ui="app.settings native.server.tab native.server.record">Settings → Server → Activity</strong>:</p>
       <ul>
         <li>the record waits in the database, and all of it is sent when the collector is back. A line may come twice, never be missing;</li>
         <li>the log waits in memory, up to 10 000 lines. Beyond, the oldest are dropped and the collector is told how many.</li>
@@ -358,7 +358,7 @@ if $app-name == "snmplens-server" then action(type="omfile" file="/var/log/snmpl
     <section id="record">
       <h2>Read the record</h2>
       <p>
-        In <strong>Settings → Server → Activity</strong>, for administrators: what people did, or
+        In <strong data-ui="app.settings native.server.tab native.server.record">Settings → Server → Activity</strong>, for administrators: what people did, or
         what AI agents asked, searched by person, action or device. It is kept in three parts, so
         that none pushes another out:
       </p>

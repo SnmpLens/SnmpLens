@@ -79,7 +79,7 @@ type source struct {
 	*app.AgentReaders
 	// words are read when a tool first needs them.
 	words func() *worded.Words
-	docs  func() (*library, error)
+	docs  func(locale string) (*library, error)
 }
 
 // wordsOf are the sentences what a tool finds is said in, read when one first finds something.
@@ -95,7 +95,7 @@ func wordsOf(locales fs.FS) func() *worded.Words {
 
 // New is the server, its tools reading through readers.
 func New(readers *app.AgentReaders, o Options) *mcp.Server {
-	rs := source{readers, wordsOf(o.Locales), libraryOf(o.Docs)}
+	rs := source{readers, wordsOf(o.Locales), libraryOf(o.Docs, o.Locales)}
 	s := mcp.NewServer(&mcp.Implementation{Name: "snmplens", Title: "SnmpLens", Version: o.Version, WebsiteURL: "https://snmplens.com"},
 		&mcp.ServerOptions{Instructions: instructions, Capabilities: &mcp.ServerCapabilities{}})
 	addTools(s, rs)

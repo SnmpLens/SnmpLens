@@ -5,11 +5,13 @@
 // A page is cut at its headings. What a browser ignores and SnmpLens reads is in
 // attributes: data-for, the place a section explains; data-go and data-with, a place some
 // words open; data-here, what is shown of this computer under a heading; data-find, words
-// to be found by; data-next, what a version not released yet has; data-old, what it takes
-// the place of.
+// to be found by; data-ui, the name of something in the interface, by its key in the
+// interface's language files; data-next, what a version not released yet has; data-old, what
+// it takes the place of. A translated page has data-from (tongue.go).
 package guide
 
 import (
+	"cmp"
 	"fmt"
 	"io/fs"
 	"path"
@@ -27,6 +29,8 @@ const hub = "documentation.html"
 
 // Book is the documentation.
 type Book struct {
+	// Lang is the language it was asked in: what is not translated is in English.
+	Lang   string
 	Groups []Group
 	Pages  []*Page
 	files  map[string]*Page
@@ -56,6 +60,8 @@ type Section struct {
 	ID     string
 	anchor string
 	Title  string
+	// Lang is the language it is in.
+	Lang string
 	// Level is 1 for the page's own heading, 2 and 3 below.
 	Level int
 	For   string
@@ -63,6 +69,10 @@ type Section struct {
 	Find  string
 	// Blocks are what it says, its heading left out.
 	Blocks []Block
+	// english is what it says there, when it is given in another language, and from what a
+	// translation was made from.
+	english *Section
+	from    string
 }
 
 // Kind is what a block is.
@@ -104,9 +114,12 @@ type Span struct {
 	Link string
 	// Go is the place of SnmpLens it opens, and With what that is filled in with.
 	Go, With string
+	// UI are the keys of the name it is, in the interface's language files, and English what
+	// the page has when Text is what the interface has in another language.
+	UI, English string
 }
 
-// Address is where a browser reads the section.
+// Address is where a browser reads the section: in English, which the site always has.
 func (s *Section) Address() string {
 	if s.anchor == "" {
 		return Site + s.Page.File
@@ -114,17 +127,28 @@ func (s *Section) Address() string {
 	return Site + s.Page.File + "#" + s.anchor
 }
 
-// Load reads the pages that the contents name. fsys holds them side by side, as docs/ does.
-func Load(fsys fs.FS) (*Book, error) {
+// Load reads the pages that the contents name, in a language. fsys holds them side by side,
+// as docs/ does.
+func Load(fsys fs.FS, in Tongue) (*Book, error) {
 	root, err := parse(fsys, hub)
 	if err != nil {
 		return nil, err
 	}
-	b := &Book{files: map[string]*Page{}}
+	said := map[string]string{}
+	if in.Code != English.Code {
+		if said, err = hubWords(fsys, in.Code); err != nil {
+			return nil, err
+		}
+	}
+	say := func(n *html.Node) string {
+		words := plain(n)
+		return cmp.Or(said[sum(words)], words)
+	}
+	b := &Book{Lang: in.Code, files: map[string]*Page{}}
 	for _, sec := range all(root, func(n *html.Node) bool { return n.DataAtom == atom.Section && has(n, "doc-group") }) {
 		g := Group{}
 		if h := first(sec, atom.H2); h != nil {
-			g.Name = plain(h)
+			g.Name = say(h)
 		}
 		for _, li := range all(sec, func(n *html.Node) bool { return n.DataAtom == atom.Li && !left(n) }) {
 			a := first(li, atom.A)
@@ -133,11 +157,20 @@ func Load(fsys fs.FS) (*Book, error) {
 			}
 			p := &Page{File: attr(a, "href"), Group: g.Name}
 			if s := first(li, atom.Span); s != nil {
-				p.Says = plain(s)
+				p.Says = say(s)
 			}
-			if err := p.read(fsys); err != nil {
+			if err := p.read(fsys, ""); err != nil {
 				return nil, err
 			}
+			if p.Title == "" {
+				return nil, fmt.Errorf("%s: no h1", p.File)
+			}
+			if in.Code != English.Code {
+				if err := p.translate(fsys, in.Code); err != nil {
+					return nil, err
+				}
+			}
+			in.name(p)
 			g.Pages, b.Pages = append(g.Pages, p), append(b.Pages, p)
 			b.files[p.File] = p
 		}
@@ -177,6 +210,9 @@ func (p *Page) Section(id string) *Section {
 // book. from is nil for a link of nobody's: an agent's, a result's.
 func (b *Book) Follow(from *Page, link string) (*Section, string) {
 	at := strings.TrimPrefix(link, Site)
+	if b.Lang != "" { // of a translated page, to one that is not or that is
+		at = strings.TrimPrefix(strings.TrimPrefix(at, "../"), b.Lang+"/")
+	}
 	if strings.Contains(at, "://") || strings.HasPrefix(at, "mailto:") {
 		return nil, link
 	}
@@ -219,8 +255,9 @@ func parse(fsys fs.FS, name string) (*html.Node, error) {
 	return n, nil
 }
 
-func (p *Page) read(fsys fs.FS) error {
-	root, err := parse(fsys, path.Clean(p.File))
+// read takes a page from a folder.
+func (p *Page) read(fsys fs.FS, folder string) error {
+	root, err := parse(fsys, path.Join(folder, p.File))
 	if err != nil {
 		return err
 	}
@@ -230,9 +267,6 @@ func (p *Page) read(fsys fs.FS) error {
 	}
 	r := &reader{page: p}
 	r.children(bodies[0], state{})
-	if p.Title == "" {
-		return fmt.Errorf("%s: no h1", p.File)
-	}
 	return nil
 }
 
@@ -255,7 +289,7 @@ type state struct {
 
 func (r *reader) section() *Section {
 	if len(r.page.Sections) == 0 {
-		r.page.Sections = append(r.page.Sections, &Section{Page: r.page, Level: 1})
+		r.page.Sections = append(r.page.Sections, &Section{Page: r.page, Lang: English.Code, Level: 1})
 	}
 	return r.page.Sections[len(r.page.Sections)-1]
 }
@@ -398,7 +432,7 @@ func (r *reader) heading(n *html.Node) {
 	if n.DataAtom != atom.H2 {
 		level = 3
 	}
-	s := &Section{Page: r.page, Title: title, Level: level, ID: attr(n, "id")}
+	s := &Section{Page: r.page, Title: title, Lang: English.Code, Level: level, ID: attr(n, "id")}
 	r.section() // what comes before is there, empty or not
 	r.page.Sections = append(r.page.Sections, s)
 	if r.open != nil {
@@ -426,6 +460,8 @@ func take(s *Section, n *html.Node) {
 			s.Here = a.Val
 		case "data-find":
 			s.Find = strings.TrimSpace(s.Find + " " + a.Val)
+		case "data-from":
+			s.from = a.Val
 		}
 	}
 }
@@ -464,9 +500,8 @@ func words(n *html.Node, as Span, out *[]Span) {
 		*out = append(*out, as)
 		return
 	}
+	as.Bold = as.Bold || bold(n)
 	switch n.DataAtom {
-	case atom.Strong, atom.B:
-		as.Bold = true
 	case atom.Code, atom.Samp, atom.Var:
 		as.Code = true
 	case atom.Kbd:
@@ -478,6 +513,9 @@ func words(n *html.Node, as Span, out *[]Span) {
 	}
 	if g := attr(n, "data-go"); g != "" {
 		as.Go, as.With = g, attr(n, "data-with")
+	}
+	if k := attr(n, "data-ui"); k != "" {
+		as.UI = k
 	}
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		words(c, as, out)

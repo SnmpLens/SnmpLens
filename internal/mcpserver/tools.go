@@ -248,7 +248,7 @@ func addTools(s *mcp.Server, rs source) {
 type tools struct {
 	r     *app.AgentReader
 	words func() *worded.Words
-	docs  func() (*library, error)
+	docs  func(locale string) (*library, error)
 }
 
 func (t tools) targets(ctx context.Context, in targetsIn) (targetsOut, error) {

@@ -1,11 +1,13 @@
 ---
 paths:
   - "docs/*.html"
+  - "docs/{de,es,fr,zh}/*.html"
   - "pkg/guide/**"
   - "internal/native/docs*.go"
   - "internal/native/sidewindow.go"
   - "internal/mcpserver/docs*.go"
   - "tools/{docsnext,doctoc}.mjs"
+  - "tools/docslang/**"
   - "design/offline-docs.md"
 ---
 
@@ -30,6 +32,14 @@ by `TestEveryPlaceIsExplained`:
 - `data-here`: how things are on this computer is shown under the heading (`docshere.go`). It is read from what the window has
   or from this computer's files, never asked of a device, and what Anonymous Mode hides is not said.
 - `data-find`: words somebody would look for and the text has not.
+- `data-ui`: the name of a button, a tab or a setting, by its key in `en.json`, one key for each part of a path. **Any name of
+  the interface that is quoted has it**: the window and the agent say it in the person's language, and a test fails once the
+  page and the interface no longer call it the same. On the words alone, with no tag inside, and never in a heading.
+
+**The pages are in English, and can be translated a part at a time** (`pkg/guide/tongue.go`): `docs/<language>/<page>.html`
+has the parts that are, by their ids, each with the sum of the English it was made from (`data-from`, written by `go run
+./tools/docslang LANGUAGE PAGE.html#PART`). One whose English changed is late, and is shown in English until it is looked at
+again. Only words are taken from a translation: ids, places and what is searched for are the English page's.
 
 **The search is `pkg/guide`'s own** (`index.go`), pure and with no service: words are cut, brought to their stem, put with what
 means the same in `words.tsv`, in the five languages of the interface, and read past a slip of the keys. A page that should be

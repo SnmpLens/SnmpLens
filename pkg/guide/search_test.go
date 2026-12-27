@@ -8,8 +8,7 @@ import (
 // What somebody asks, in the words they have and in the five languages of the window, and
 // the page that answers it, among the first three.
 func TestAQuestionFindsItsAnswer(t *testing.T) {
-	f := book(t).Finder()
-	for _, c := range [][2]string{
+	asked := [][2]string{
 		{"my traps do not arrive", "snmp-traps-not-received.html"},
 		{"mes traps n'arrivent pas", "snmp-traps-not-received.html"},
 		{"无法接收陷阱", "snmp-traps-not-received.html"},
@@ -35,17 +34,31 @@ func TestAQuestionFindsItsAnswer(t *testing.T) {
 		{"usmStatsNotInTimeWindows", "snmpv3-errors.html#not-in-time-window"},
 		{"unknown user name", "snmpv3-errors.html#unknown-user-name"},
 		{"listen udp :162: bind: permission denied", "snmp-traps-not-received.html"},
-	} {
-		var got []string
-		ok := false
-		for i, h := range f.Search(c[0], 3) {
-			at := strings.TrimPrefix(h.Address(), Site)
-			got = append(got, at)
-			ok = ok || i < 3 && strings.HasPrefix(at, c[1])
+	}
+	f := book(t).Finder()
+	finds := func(in string, f *Finder) {
+		for _, c := range asked {
+			var got []string
+			ok := false
+			for i, h := range f.Search(c[0], 3) {
+				at := strings.TrimPrefix(h.Address(), Site)
+				got = append(got, at)
+				ok = ok || i < 3 && strings.HasPrefix(at, c[1])
+			}
+			if !ok {
+				t.Errorf("%s: %q finds %v and not %s", in, c[0], got, c[1])
+			}
 		}
-		if !ok {
-			t.Errorf("%q finds %v and not %s", c[0], got, c[1])
+	}
+	finds("en", f)
+	// Whatever the language what is in SnmpLens is called in.
+	for _, code := range []string{"fr", "de", "es", "zh"} {
+		names := interfaceIn(t, code)
+		b, err := Load(docsDir(), Tongue{Code: code, Say: func(key string) string { return names[key] }})
+		if err != nil {
+			t.Fatal(err)
 		}
+		finds(code, b.Finder())
 	}
 	if h := f.Search("zzqx", 3); len(h) != 0 {
 		t.Errorf("nonsense finds %s", h[0].Address())
@@ -116,7 +129,7 @@ func FuzzWords(f *testing.F) {
 }
 
 func BenchmarkSearch(b *testing.B) {
-	bk, err := Load(docsDir())
+	bk, err := Load(docsDir(), English)
 	if err != nil {
 		b.Fatal(err)
 	}

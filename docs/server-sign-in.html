@@ -217,7 +217,7 @@ try {
       </div>
       <p>
         The three work side by side. Whichever is used, the rest is the same: roles, second
-        factor, lockout, computers that were let in. All of it is set in <strong>Settings →
+        factor, lockout, computers that were let in. All of it is set in <strong data-ui="app.settings native.server.tab">Settings →
         Server</strong>, in the window of an administrator.
       </p>
       <div class="note">
@@ -234,7 +234,7 @@ try {
     <section id="accounts">
       <h2>Accounts of the server</h2>
       <p>
-        <strong>Accounts → Add an account</strong>: a name, a role, what they may write, and
+        <strong data-ui="native.server.accounts native.server.addAccount">Accounts → Add an account</strong>: a name, a role, what they may write, and
         which groups of targets they see. The password is made up or typed; its owner chooses
         another the first time they sign in. On the server itself:
       </p>
@@ -248,7 +248,7 @@ sudo snmplens server user unlock bob       # after too many wrong tries</code></
 
     <section id="rules">
       <h2>What signing in takes</h2>
-      <p>In <strong>Settings → Server → Security</strong>, the same for everybody:</p>
+      <p>In <strong data-ui="app.settings native.server.tab simulator.category.security">Settings → Server → Security</strong>, the same for everybody:</p>
       <div class="table-scroll">
         <table>
           <thead><tr><th>Rule</th><th>At first</th><th>What to know</th></tr></thead>
@@ -329,14 +329,14 @@ sudo snmplens server user unlock bob       # after too many wrong tries</code></
         <li><strong>LDAPS (636) or StartTLS (389).</strong> There is no way to connect in clear.</li>
         <li><strong>Groups</strong> for those who may come in, such as <code>snmplens-operators</code> and <code>snmplens-admins</code>.</li>
       </ul>
-      <p>In <strong>Settings → Server → Directory</strong>:</p>
+      <p>In <strong data-ui="app.settings native.server.tab native.server.directory.title">Settings → Server → Directory</strong>:</p>
       <ol>
-        <li><strong>Its servers</strong>: names as their certificates have them, such as <code>dc1.corp.example</code>. The next one is asked when one does not answer.</li>
-        <li><strong>Account that reads it</strong>, and its password. For Active Directory, <code>snmplens@corp.example</code>; for LDAP, its whole name, <code>cn=snmplens,ou=services,dc=corp,dc=example</code>.</li>
-        <li><strong>Try.</strong> When no authority the server trusts vouches for the certificate, it is shown for you to compare; giving the authority of your company, in PEM, avoids doing it again at each renewal.</li>
-        <li><strong>Look for groups</strong>, add yours and say what each gives: a role, writing to the devices, groups of targets. In several groups, somebody has all that each gives. A group inside a group counts.</li>
+        <li><strong data-ui="native.server.directory.addresses">Its servers</strong>: names as their certificates have them, such as <code>dc1.corp.example</code>. The next one is asked when one does not answer.</li>
+        <li><strong data-ui="native.server.directory.reader">Account that reads it</strong>, and its password. For Active Directory, <code>snmplens@corp.example</code>; for LDAP, its whole name, <code>cn=snmplens,ou=services,dc=corp,dc=example</code>.</li>
+        <li><strong data-ui="native.server.directory.try">Try.</strong> When no authority the server trusts vouches for the certificate, it is shown for you to compare; giving the authority of your company, in PEM, avoids doing it again at each renewal.</li>
+        <li><strong data-ui="native.server.directory.search">Look for groups</strong>, add yours and say what each gives: a role, writing to the devices, groups of targets. In several groups, somebody has all that each gives. A group inside a group counts.</li>
         <li><strong>Try somebody's name</strong>, without their password: it says who they are, and what they could do here.</li>
-        <li>Tick <strong>People come in by this directory</strong> and save.</li>
+        <li>Tick <strong data-ui="native.server.directory.on">People come in by this directory</strong> and save.</li>
       </ol>
       <p>
         People then sign in with the name and password they have there: <code>jane</code>,
@@ -346,8 +346,8 @@ sudo snmplens server user unlock bob       # after too many wrong tries</code></
       <div class="note note-warn">
         <p style="margin:0">
           <strong>If your directory locks accounts after a few wrong passwords</strong>, set fewer
-          tries in <strong>Security</strong> than it allows. Otherwise somebody guessing here
-          would lock people out of their own computers. <strong>Try</strong> says how many it
+          tries in <strong data-ui="simulator.category.security">Security</strong> than it allows. Otherwise somebody guessing here
+          would lock people out of their own computers. <strong data-ui="native.server.directory.try">Try</strong> says how many it
           allows, when the directory tells.
         </p>
       </div>
@@ -403,9 +403,9 @@ sudo snmplens server directory off</code></pre>
         <figcaption>By the browser (OpenID Connect). The server never sees the password, and the window never sees a token of the provider.</figcaption>
       </figure>
       <p>
-        In <strong>Settings → Server → Browser sign-in</strong>, give the address of the provider
+        In <strong data-ui="app.settings native.server.tab native.server.provider.tab">Settings → Server → Browser sign-in</strong>, give the address of the provider
         (its <em>issuer</em>), the identifier of the application you registered there, and what
-        each claim gives. <strong>Sign in there, to see</strong> shows what the provider says of
+        each claim gives. <strong data-ui="native.server.provider.signIn">Sign in there, to see</strong> shows what the provider says of
         you, with a button beside each claim to give something to whoever has the same.
       </p>
     </section>
@@ -487,11 +487,11 @@ sudo snmplens server directory off</code></pre>
         <table>
           <thead><tr><th>What happens</th><th>Look at</th></tr></thead>
           <tbody>
-            <tr><td><em>The name or the password is wrong</em></td><td>The record, in <strong>Settings → Server → Activity</strong>, says why; the window of whoever tries never does</td></tr>
-            <tr><td>Too many wrong tries</td><td><strong>Accounts → Unlock</strong>, or <code>server user unlock</code></td></tr>
+            <tr><td><em data-ui="native.team.refusal.refused">The name or the password is wrong</em></td><td>The record, in <strong data-ui="app.settings native.server.tab native.server.record">Settings → Server → Activity</strong>, says why; the window of whoever tries never does</td></tr>
+            <tr><td>Too many wrong tries</td><td><strong data-ui="native.server.accounts native.server.unlock">Accounts → Unlock</strong>, or <code>server user unlock</code></td></tr>
             <tr><td>In the directory, but does not come in</td><td><code>server directory check NAME</code>: in no group, switched off, or password to change</td></tr>
             <tr><td>The browser shows a redirect error</td><td>The redirect address registered at the provider: <code>http://localhost</code></td></tr>
-            <tr><td>The browser signs in, SnmpLens says no</td><td><strong>Sign in there, to see</strong>: the claim or its value is not the one expected</td></tr>
+            <tr><td>The browser signs in, SnmpLens says no</td><td><strong data-ui="native.server.provider.signIn">Sign in there, to see</strong>: the claim or its value is not the one expected</td></tr>
             <tr><td>No administrator can sign in</td><td>On the server: <code>server user password admin</code>, <code>server directory off</code>, <code>server provider off</code></td></tr>
           </tbody>
         </table>

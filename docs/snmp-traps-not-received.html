@@ -623,11 +623,11 @@ snmptrap -v 3 -Ci -u informuser -l authPriv -a SHA -A 'auth passphrase' \
     arriving is between the two.
   </p>
   <p>
-    Without net-snmp, SnmpLens sends traps and informs too: <strong>Send Trap</strong> in its
-    <strong>SNMP Traps</strong> tab sends a v1 or v2c trap, or a v2c inform, to any receiver, and an
+    Without net-snmp, SnmpLens sends traps and informs too: <strong data-ui="traps.sendTrap">Send Trap</strong> in its
+    <strong data-ui="app.tabs.traps">SNMP Traps</strong> tab sends a v1 or v2c trap, or a v2c inform, to any receiver, and an
     inform's acknowledgement is reported with its round-trip time. A
     <a href="snmp-simulator.html#simulator">simulated device</a> sends any of its notifications on
-    request — <strong>Send a trap…</strong> in the Simulator's list — in v1, v2c or v3, as a trap or an
+    request — <strong data-ui="simulator.traps.send">Send a trap…</strong> in the <span data-ui="app.status.simulator">Simulator</span>'s list — in v1, v2c or v3, as a trap or an
     INFORM, to SnmpLens or to any receiver on the network.
   </p>
 
@@ -662,24 +662,24 @@ snmptrap -v 3 -Ci -u informuser -l authPriv -a SHA -A 'auth passphrase' \
 
   <ul>
     <li>
-      <strong>Whether it listens, and why not.</strong> The <strong>Trap</strong> indicator at the top
-      of the window shows the port while the listener runs and <strong>OFF</strong> otherwise.
-      <strong>Start Listening</strong> in the SNMP Traps tab opens the port set as <strong>Trap
-      Port</strong> in Settings › General; a port it cannot open is reported with the reason, read from the
+      <strong>Whether it listens, and why not.</strong> The <strong data-ui="app.status.trap">Trap</strong> indicator at the top
+      of the window shows the port while the listener runs and <strong data-ui="app.status.trapOff">OFF</strong> otherwise.
+      <strong data-ui="traps.startListening">Start Listening</strong> in the <span data-ui="app.tabs.traps">SNMP Traps</span> tab opens the port set as <strong data-ui="settings.general.trapPort">Trap
+      Port</strong> in <span data-ui="app.settings settings.tabs.general">Settings › General</span>; a port it cannot open is reported with the reason, read from the
       system's error — taken by another program, reserved by Windows, or, on Linux, <em>The trap listener
       could not open port 162: Linux lets only a privileged process open a port below 1024</em>, with what to
-      do about it — and the indicator goes back to OFF. A listener started with SnmpLens (<strong>Start the trap listener at
-      startup</strong>, with its own <strong>Trap port</strong>, in Settings › Service) that cannot open
-      its port records it in the <a href="snmp-alerting.html#events">Events</a> journal and tries again
+      do about it — and the indicator goes back to OFF. A listener started with SnmpLens (<strong data-ui="service.autoStartTraps">Start the trap listener at
+      startup</strong>, with its own <strong data-ui="service.trapPort">Trap port</strong>, in <span data-ui="app.settings settings.tabs.service">Settings › Service</span>) that cannot open
+      its port records it in the <a href="snmp-alerting.html#events" data-ui="app.tabs.events">Events</a> journal and tries again
       every 15 seconds.
     </li>
     <li>
-      <strong>Who it hears.</strong> The <strong>Trap reception</strong> line lists every SNMPv3 user it
+      <strong>Who it hears.</strong> The <strong data-ui="traps.reception.title">Trap reception</strong> line lists every SNMPv3 user it
       authenticates against: the default user and each SNMPv3
-      <a href="targets-and-credentials.html#profiles">credential profile</a> with <strong>Accept SNMPv3
+      <a href="targets-and-credentials.html#profiles">credential profile</a> with <strong data-ui="profiles.acceptTraps">Accept SNMPv3
       traps from this user</strong> ticked. A user the listener refused is marked, with the reason in
       its tooltip (<em>Refused by the listener: AuthPriv needs a privacy passphrase</em>); with no user
-      at all it reads <em>no user: v3 traps are refused</em>. For SNMPv1/v2c it reads <em>any
+      at all it reads <em data-ui="traps.reception.v3None">no user: v3 traps are refused</em>. For SNMPv1/v2c it reads <em data-ui="traps.reception.anyCommunity">any
       community</em>: SnmpLens does not check the community of a v1 or v2c notification, so a wrong one
       is never the reason it hears nothing.
     </li>
@@ -692,10 +692,10 @@ snmptrap -v 3 -Ci -u informuser -l authPriv -a SHA -A 'auth passphrase' \
     </li>
     <li>
       <strong>Its engine ID, for informs.</strong> The same line shows the listener's
-      <strong>Engine ID</strong>, made once and kept. SnmpLens answers no engine-ID discovery, so a
+      <strong data-ui="traps.reception.engineId">Engine ID</strong>, made once and kept. SnmpLens answers no engine-ID discovery, so a
       device sending it SNMPv3 informs has to be given that ID — net-snmp's <code>snmptrap -Ci</code>
       without <code>-e</code> times out against it. A simulated device's destination fills it in with
-      <strong>SnmpLens on this machine</strong>.
+      <strong data-ui="simulator.traps.useListener">SnmpLens on this machine</strong>.
     </li>
     <li>
       <strong>The journal first.</strong> Every notification is written to the

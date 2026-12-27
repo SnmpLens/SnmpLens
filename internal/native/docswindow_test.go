@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	gioapp "gioui.org/app"
@@ -121,7 +122,7 @@ func (w *docsShell) titles() string {
 // Everything in SnmpLens is explained somewhere, and what the pages name is in it: a tab, a
 // tool or a section of the settings added without a word in the documentation fails here.
 func TestEveryPlaceIsExplained(t *testing.T) {
-	b, err := guide.Load(os.DirFS("../../docs"))
+	b, err := guide.Load(os.DirFS("../../docs"), guide.English)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -432,11 +433,98 @@ func TestAPlaceIsFoundInBothLanguages(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.u.tr = tr
+	w.until(func() bool { return w.u.docs.book.Lang == "fr" })
 	for _, q := range []string{"sauvegarde", "backup"} {
 		w.search(q)
 		if got := w.titles(); !strings.HasPrefix(got, "> Paramètres › Sauvegarde") {
 			t.Errorf("%q finds:\n%s", q, got)
 		}
+	}
+}
+
+func (w *docsShell) speak(locale string) {
+	w.t.Helper()
+	tr, err := i18n.Load(w.u.locales, locale)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.u.tr = tr
+	w.until(func() bool { return w.u.docs.book.Lang == locale && !w.u.docs.reading })
+	w.page()
+	w.page()
+}
+
+// drawn is every text of the documentation's window.
+func (w *docsShell) drawn() string {
+	var texts []string
+	for _, n := range w.r.AppendSemantics(nil) {
+		if n.Desc.Label != "" {
+			texts = append(texts, n.Desc.Label)
+		}
+	}
+	return strings.Join(texts, "\n")
+}
+
+// What is in SnmpLens is called in the pages as in the window: another language chosen
+// there changes them where they are, and the way back with them.
+func TestThePagesFollowTheWindowsLanguage(t *testing.T) {
+	w := readDocs(t, 1000)
+	d := &w.u.docs
+	w.u.docsShow(d.book.Page("snmp-traps-not-received.html").Sections[0])
+	w.u.docsShow(d.book.About("settings/notify"))
+	w.page()
+	english := d.section()
+	if english == nil || english.ID != "sinks" {
+		t.Fatalf("at %+v", english)
+	}
+	if s := w.drawn(); strings.Contains(s, "Settings › Notifications") {
+		t.Errorf("in English the heading says twice where it is:\n%s", s)
+	}
+	w.speak("fr")
+	if s := d.section(); s == nil || s.ID != "sinks" || s == english || s.Page != d.book.Page("snmp-alerting.html") {
+		t.Errorf("at %+v", s)
+	}
+	if s := w.drawn(); !strings.Contains(s, "Paramètres › Notifications") || strings.Contains(s, "English") {
+		t.Errorf("the heading does not say where it is:\n%s", s)
+	}
+	w.u.docsStep(false)
+	w.page()
+	if d.at.page != d.book.Page("snmp-traps-not-received.html") {
+		t.Errorf("back is a page of the book before: %+v", d.at.page)
+	}
+	w.speak("en")
+	w.u.docsStep(true)
+	w.page()
+	if d.at.page != d.book.Page("snmp-alerting.html") {
+		t.Errorf("ahead is a page of the book before: %+v", d.at.page)
+	}
+}
+
+// Once some of the pages are translated, what is not says that it is in English.
+func TestWhatIsNotTranslatedSaysSo(t *testing.T) {
+	const hub = `<section class="doc-group"><h2>One</h2><ul><li><a href="a.html">A</a><span>says</span></li></ul></section>`
+	const page = `<div class="doc-body"><h1>Alerting</h1><section id="x"><h2>Listening</h2><p>It listens.</p></section></div>`
+	pages := fstest.MapFS{"documentation.html": {Data: []byte(hub)}, "a.html": {Data: []byte(page)}}
+	b, err := guide.Load(pages, guide.English)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages["fr/a.html"] = &fstest.MapFile{Data: []byte(`<div class="doc-body"><section id="x" data-from="` + b.Pages[0].Section("x").Sum() +
+		`"><h2>Écouter</h2><p>Il écoute.</p></section></div>`)}
+	w := readDocs(t, 1000)
+	d := &w.u.docs
+	d.pages, d.book, d.at, d.back = pages, nil, docsAt{}, nil
+	tr, err := i18n.Load(w.u.locales, "fr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.u.tr = tr
+	w.until(func() bool { return d.book != nil })
+	w.u.docsShow(d.book.Pages[0].Sections[0])
+	w.page()
+	w.page()
+	if s := w.drawn(); !strings.Contains(s, "Écouter") || !strings.Contains(s, "écoute.") || strings.Contains(s, "listens") || strings.Count(s, "English") != 1 {
+		t.Errorf("drawn:\n%s", s)
 	}
 }
 

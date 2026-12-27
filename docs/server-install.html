@@ -210,8 +210,8 @@ try {
 <pre><code>snmplens server --demo</code></pre>
       <p>
         It starts a server with simulated devices, makes the account <code>admin</code> and says
-        its password once. Then, in the window of SnmpLens: <strong>Settings → Server</strong>,
-        address <code>localhost</code>, <strong>Connect</strong>. <kbd>Ctrl</kbd>+<kbd>C</kbd>
+        its password once. Then, in the window of SnmpLens: <strong data-ui="app.settings native.server.tab">Settings → Server</strong>,
+        address <code>localhost</code>, <strong data-ui="native.server.connect">Connect</strong>. <kbd>Ctrl</kbd>+<kbd>C</kbd>
         stops it.
       </p>
     </section>
@@ -316,13 +316,13 @@ docker compose exec server snmplens server fingerprint</code></pre>
     <section id="connect" data-for="settings/server" data-here="team" data-find="join a server address fingerprint sign in">
       <h2>Connect a window</h2>
       <ol>
-        <li>Open <strong>Settings → Server</strong>, type the address of the server and press <strong>Connect</strong>.</li>
+        <li>Open <strong data-ui="app.settings native.server.tab">Settings → Server</strong>, type the address of the server and press <strong data-ui="native.server.connect">Connect</strong>.</li>
         <li><strong>Compare the fingerprint</strong> the window shows with the one the server said when it was installed, or says again with <code>sudo snmplens server fingerprint</code>. This is done once per computer, and not at all with a certificate from an authority the computer knows.</li>
         <li>Sign in. Whoever was given a password by somebody else chooses their own the first time.</li>
       </ol>
       <p>
-        SnmpLens then starts again on the server. <strong>Leave…</strong>, on the same page, goes
-        back to what your computer has. Make the accounts of the others in <strong>Settings →
+        SnmpLens then starts again on the server. <strong data-ui="native.server.leave">Leave…</strong>, on the same page, goes
+        back to what your computer has. Make the accounts of the others in <strong data-ui="app.settings native.server.tab native.server.accounts">Settings →
         Server → Accounts</strong>, or let them come from your
         <a href="server-sign-in.html">directory or provider</a>.
       </p>

@@ -40,8 +40,11 @@ function endOf(html, from, name) {
   return -1;
 }
 
+// The pages, and what is translated of them in the folder of each language.
+const files = ['', 'de/', 'es/', 'fr/', 'zh/'].flatMap((dir) => readdirSync(join(docs, dir)).filter((f) => f.endsWith('.html')).map((f) => dir + f));
+
 let left = 0;
-for (const file of readdirSync(docs).filter((f) => f.endsWith('.html'))) {
+for (const file of files) {
   const html = readFileSync(join(docs, file), 'utf8');
   const cuts = []; // [from, to, what takes its place]
   TAG.lastIndex = 0;

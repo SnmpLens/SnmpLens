@@ -19,6 +19,7 @@ What the application needs and a page has not is said by attributes, which a bro
 - `data-go="walk" data-with="ifTable"` on some words: they open that place, filled in.
 - `data-here="traps"` on a section: what is so on this computer now is shown under its heading.
 - `data-find="…"`: words somebody may look for and the text does not have.
+- `data-ui="app.tabs.events"` on the name of a button, a tab or a setting: see "Five languages".
 - `data-next hidden` on what documents a version that is not released: the site keeps it hidden, SnmpLens shows it.
   `data-old` on what it replaces: the site shows it, SnmpLens does not. `node tools/docsnext.mjs --release` settles both,
   before the tag. Without it a tool could not be explained where it is made, or the site would describe what nobody has.
@@ -83,16 +84,34 @@ the site, which SnmpLens's window opens at its own copy.
 
 ## Five languages
 
-The window is in the five; the pages are in English. What the other four would cost was measured on 2026-12-27, for the 26
-pages of the menu, 37 300 words:
+The window is in the five and the pages are in English. Chosen on 2026-12-27: they stay so, with what is in SnmpLens called
+as the window calls it, and nothing in the way of a translation later.
+
+**The names.** `data-ui="app.settings settings.tabs.notify"` on "Settings > Notifications" gives the key of each part in the
+interface's language files. A window in French shows "Paramètres > Notifications" there, and the Assistant and any agent are
+given the same. A test holds the English of the page to that of the interface, so a button that is renamed is renamed in the
+pages; another asks for the mark on every path and tab that is named. Both names are searched. A heading is what a section is
+found and linked by, and has no mark: where the place is, in the window's language, is said under it.
+
+**A translation comes a part at a time.** `docs/fr/snmp-alerting.html` is a page like the English one, with the parts that
+are translated, each by its id. `data-from` keeps a sum of the English words it was made from: when these change it is late,
+and the English is shown again rather than what is no longer so. Which pages and parts there are, what each is about and what
+it is found by are always the English page's. Once a language has something, what is not translated says that it is in English.
+The English words are searched too, less than the others.
+
+`go run ./tools/docslang fr` lists what is missing and what is late, `go run ./tools/docslang fr snmp-alerting.html#pace`
+says that a part is up to date. The four folders are embedded already, for the site's home page in each language: a page put
+there needs nothing else to be shown. Its Chinese is drawn by the system's fonts, unless `kit/fonts/han.py` is given its
+characters.
+
+What the other four would cost was measured the same day, for the 26 pages of the menu, 37 300 words:
 
 - text: 1.5 MB for the five, 0.46 MB compressed, of which English 0.09;
 - Chinese: the face carried is cut to the 935 characters of the interface, 0.18 MB a weight. Between 600 and 1 200 more, 0.13
   to 0.26 MB more a weight, in three weights;
 - so 2 to 2.5 MB in an executable of 90, and 1 to 1.3 in a download of 17 to 58.
 
-What costs is keeping them: 149 000 words to write, then each paragraph that changes to be written four times. A
-language could come page by page, the English one shown where there is none: that is not built, no language being chosen.
+What costs is keeping them: 149 000 words to write, then each paragraph that changes to be written four times.
 
 ## Not done
 

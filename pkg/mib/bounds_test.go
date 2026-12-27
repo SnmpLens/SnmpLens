@@ -73,19 +73,31 @@ func TestWhatIsWrittenLikeAMibIsRead(t *testing.T) {
 }
 
 // What is repaired costs what the file is long, a file of one line included: the place of each
-// repair was counted again from the first character, and their order put right one by one.
+// repair was counted again from the first character, and their order put right one by one. One
+// four times as long takes four times as long, or sixteen when it is counted again: compared with
+// each other, since no number of seconds is right for every machine.
 func TestRepairsCostWhatTheFileIsLong(t *testing.T) {
 	head := "SLOW-MIB DEFINITIONS ::= BEGIN "
 	for what, one := range map[string]string{
 		"dates": `REVISION"111111"`, "quotes": `"\"" `, "names": `a FROM RFC1213 `,
 	} {
-		text := head + "IMPORTS " + strings.Repeat(one, 1<<20/len(one)) + "; END"
-		at := time.Now()
-		r := repairSource(text)
-		if took := time.Since(at); took > 15*time.Second {
-			t.Errorf("%s: %v", what, took)
+		var text string
+		var r repaired
+		repair := func(long int) time.Duration {
+			text = head + "IMPORTS " + strings.Repeat(one, long/len(one)) + "; END"
+			at := time.Now()
+			r = repairSource(text)
+			return time.Since(at)
 		}
-		if len(r.Fixes) < 50_000 {
+		// The shortest of each: a machine that stops for a moment makes one longer, never shorter.
+		short, long := repair(1<<17), repair(1<<19)
+		for tries := 1; tries < 3 && long > 9*short; tries++ {
+			short, long = min(short, repair(1<<17)), min(long, repair(1<<19))
+		}
+		if long > 9*short {
+			t.Errorf("%s: %v, and %v for four times as many", what, short, long)
+		}
+		if len(r.Fixes) < 30_000 {
 			t.Fatalf("%s: %d repairs", what, len(r.Fixes))
 		}
 		// A column of what is read is brought back to the one in the file.

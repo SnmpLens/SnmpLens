@@ -2,7 +2,9 @@ package native
 
 import (
 	"context"
+	"errors"
 	"strconv"
+	"strings"
 	"time"
 
 	"gioui.org/layout"
@@ -27,6 +29,9 @@ type agentSource interface {
 	AllowAgent(on bool) error
 	AllowWrites(on bool) error
 	GrantAgent(addresses []string, on bool) error
+	AllowTests(on bool) error
+	ListPlaces(text string) error
+	UnlistPlace(place string) error
 	AgentPrograms(context.Context) (programs []agentcli.Program, seen bool)
 	ConnectAgent(ctx context.Context, id string) error
 	DisconnectAgent(ctx context.Context, id string) error
@@ -46,7 +51,24 @@ type agentForm struct {
 	all, none               widget.Clickable
 	copyCommand, copyConfig widget.Clickable
 
+	tests agentTests
+
 	programs agentPrograms
+}
+
+// agentTests is the switch of the network tests, and what the person lists for them.
+type agentTests struct {
+	on     widget.Bool
+	typed  widget.Editor
+	add    widget.Clickable
+	remove map[string]*placeButton
+	// wrong is why what was typed is not listed.
+	wrong string
+}
+
+type placeButton struct {
+	click widget.Clickable
+	tip   kit.Tip
 }
 
 // agentPrograms are the agents installed on this computer.
@@ -89,7 +111,14 @@ func (u *ui) readAgent(now time.Time) {
 
 func (v *agentForm) show(st app.AgentSettings) {
 	v.state = &st
-	v.enabled.Value, v.writes.Value = st.Enabled, st.Writes
+	v.enabled.Value, v.writes.Value, v.tests.on.Value = st.Enabled, st.Writes, st.Tests
+	places := map[string]*placeButton{}
+	for _, p := range st.Places {
+		if places[p] = v.tests.remove[p]; places[p] == nil {
+			places[p] = &placeButton{}
+		}
+	}
+	v.tests.remove = places
 	boxes := map[string]*widget.Bool{}
 	for _, t := range st.Targets {
 		b := v.targets[t.Address]
@@ -121,6 +150,69 @@ func (u *ui) changeAgent(change func(agentSource) error) {
 			}
 		})
 	}()
+}
+
+// listPlaces lists what was typed for the network tests, all of it or none: what is wrong with
+// it is said under the field, which keeps it.
+func (u *ui) listPlaces() {
+	v := &u.settings.agent
+	text := strings.TrimSpace(v.tests.typed.Text())
+	if text == "" {
+		return
+	}
+	v.saving = true
+	gen, src := v.gen, u.app
+	go func() {
+		err := src.ListPlaces(text)
+		st := src.AgentSettings()
+		wrong := ""
+		if err != nil {
+			wrong = u.reason(err)
+			if bad := (*agent.PlaceError)(nil); errors.As(err, &bad) && bad.Place != "" {
+				wrong = bad.Place + ": " + wrong
+			}
+		}
+		u.m.post(func() {
+			if v.gen != gen {
+				return
+			}
+			v.saving, v.tests.wrong = false, wrong
+			if err == nil {
+				v.tests.typed.SetText("")
+			}
+			v.show(st)
+		})
+	}()
+}
+
+func (u *ui) updateTests(gtx C) {
+	t := &u.settings.agent.tests
+	if t.on.Update(gtx) {
+		on := t.on.Value
+		u.changeAgent(func(src agentSource) error { return src.AllowTests(on) })
+	}
+	t.typed.SingleLine, t.typed.Submit = true, true
+	enter := false
+	for {
+		e, ok := t.typed.Update(gtx)
+		if !ok {
+			break
+		}
+		switch e.(type) {
+		case widget.SubmitEvent:
+			enter = true
+		case widget.ChangeEvent:
+			t.wrong = ""
+		}
+	}
+	if t.add.Clicked(gtx) || enter {
+		u.listPlaces()
+	}
+	for place, b := range t.remove {
+		if b.click.Clicked(gtx) {
+			u.changeAgent(func(src agentSource) error { return src.UnlistPlace(place) })
+		}
+	}
 }
 
 // readPrograms looks for the agents installed. Each is started to say its
@@ -219,6 +311,7 @@ func (u *ui) updateAgent(gtx C) {
 		on := v.writes.Value
 		u.changeAgent(func(src agentSource) error { return src.AllowWrites(on) })
 	}
+	u.updateTests(gtx)
 	var every []string
 	for _, t := range v.state.Targets {
 		every = append(every, t.Address)
@@ -280,6 +373,10 @@ func (u *ui) agentSection(gtx C) D {
 		}),
 		gap,
 		layout.Rigid(func(gtx C) D {
+			return u.block(gtx, tr.T("native.agent.testsTitle"), tr.T("native.agent.testsHint"), u.agentTests()...)
+		}),
+		gap,
+		layout.Rigid(func(gtx C) D {
 			return u.block(gtx, tr.T("native.agent.connectTitle"), tr.T("native.agent.programsHint"), u.agentPrograms, u.subhead(tr.T("native.agent.byHand")),
 				u.sub(tr.T("native.agent.claudeCode")), u.toCopy(&v.copyCommand, st.ClaudeCode),
 				u.sub(tr.T("native.agent.config")), u.toCopy(&v.copyConfig, st.Config),
@@ -335,6 +432,46 @@ func (u *ui) agentTargets(gtx C) D {
 			})
 		},
 	)
+}
+
+// agentTests are the switch of the network tests and what they may reach besides the targets.
+func (u *ui) agentTests() []layout.Widget {
+	v := &u.settings.agent
+	t, st, th, tr := &v.tests, v.state, u.th, u.tr
+	off := v.saving || !st.Enabled
+	rows := []layout.Widget{th.Checkbox(&t.on, tr.T("native.agent.tests")).Off(off).Layout}
+	if !st.Tests && len(st.Places) == 0 {
+		return rows // nothing to list for what is off
+	}
+	rows = append(rows, u.subhead(tr.T("native.agent.places")), u.sub(tr.T("native.agent.placesHint")))
+	if len(st.Places) > 0 {
+		rows = append(rows, func(gtx C) D {
+			chips := make([]func(C) D, len(st.Places))
+			for i, place := range st.Places {
+				b := t.remove[place]
+				chips[i] = func(gtx C) D {
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(th.Code(12.5, th.C.Text, u.anon.shownText(place)).Layout),
+						layout.Rigid(func(gtx C) D {
+							return th.Tip(&b.tip, tr.T("native.agent.placeRemove", "place", u.anon.shownText(place))).Layout(gtx, th.IconButton(&b.click, "x").Smaller().Off(v.saving).Layout)
+						}),
+					)
+				}
+			}
+			return kit.Flow(gtx, 12, chips...)
+		})
+	}
+	rows = append(rows, func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Flexed(1, th.Field(&t.typed, "192.0.2.0/24, corp.example").Code().Wrong(t.wrong != "").Off(off).Layout),
+			layout.Rigid(layout.Spacer{Width: 8}.Layout),
+			layout.Rigid(th.Button(&t.add, kit.Secondary, tr.T("common.add")).WithIcon("plus").Off(off || strings.TrimSpace(t.typed.Text()) == "").Layout),
+		)
+	})
+	if t.wrong != "" {
+		rows = append(rows, u.note(t.wrong, true))
+	}
+	return rows
 }
 
 // agentPrograms are the agents found, each with how it is connected and the

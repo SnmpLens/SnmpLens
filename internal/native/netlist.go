@@ -2,7 +2,6 @@ package native
 
 import (
 	"image"
-	"net/netip"
 	"slices"
 	"strings"
 
@@ -17,7 +16,6 @@ import (
 	"gioui.org/widget/material"
 
 	"SnmpLens/internal/native/kit"
-	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/network"
 )
 
@@ -230,6 +228,14 @@ func (u *ui) takeTo(view int, text string) {
 }
 
 func (u *ui) giveTool(view int, text string) {
+	u.fillTool(view, text)
+	if view == netAll { // which has nothing else to be told, and is asked at once
+		u.network.pages.all.look(u)
+	}
+}
+
+// fillTool puts a text where a tool is given what it is asked about, and asks nothing.
+func (u *ui) fillTool(view int, text string) {
 	p := &u.network
 	switch view {
 	case netDiscovery:
@@ -265,23 +271,10 @@ func (u *ui) giveTool(view int, text string) {
 	}
 }
 
+var typedKinds = map[string]netTyped{network.KindAddress: typedAddress, network.KindName: typedName, network.KindRange: typedRange, network.KindMAC: typedMAC}
+
 // typedAs is what a text is, when it is no tool's name.
-func typedAs(text string) netTyped {
-	if _, err := network.ParseMAC(text); err == nil {
-		return typedMAC
-	}
-	if _, err := netip.ParsePrefix(text); err == nil {
-		return typedRange
-	}
-	host, _ := netaddr.SplitTarget(text, 0)
-	switch {
-	case netaddr.IsIPLiteral(host):
-		return typedAddress
-	case netaddr.ValidTarget(host) == nil:
-		return typedName
-	}
-	return 0
-}
+func typedAs(text string) netTyped { return typedKinds[network.KindOf(text)] }
 
 // netFound is the tools that are what the text says, by their name or what they do. When
 // none is, the text may be something to give one of them: typed says what.

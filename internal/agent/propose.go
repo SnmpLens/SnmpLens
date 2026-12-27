@@ -3,9 +3,12 @@ package agent
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
+	"SnmpLens/pkg/netaddr"
+	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/preset"
 )
 
@@ -21,6 +24,7 @@ const (
 	ToolProposePreset = "preset_propose"
 	ToolProposeSet    = "snmp_set_propose"
 	ToolProposeView   = "map_view_propose"
+	ToolProposeOpen   = "open_tool_propose"
 )
 
 // AssistantFlag is the option of `SnmpLens mcp` that offers them.
@@ -107,6 +111,58 @@ func (v MapViewProposal) Check() error {
 	}
 	return nil
 }
+
+// OpenProposal is a tool of the Network tab to open, with what it would be asked about.
+type OpenProposal struct {
+	Tool    string `json:"tool" jsonschema:"which one. For the person alone to run: radius (a login on a RADIUS server), syslog (a test message to a collector), dhcp (a request to the DHCP servers), wake (wake a machine), time (a load on a time server is there too), discovery (look for devices that answer SNMP). To go on from an answer: all (everything about an address), ping, traceroute, snmp, dns, tls, ipscan, topology, ports, traffic, routes, vpn, clocks, subnet"`
+	Target  string `json:"target,omitempty" jsonschema:"what to fill it with: an address or a name; for discovery, ipscan and subnet an address or a range; for wake a MAC address; for ports an address or a MAC; nothing for traffic, vpn, clocks and dhcp"`
+	Summary string `json:"summary,omitempty" jsonschema:"what the person will find out or do there, in a line, in their language"`
+}
+
+// NetTools are the tools of the Network tab by the word each is kept under, with what each
+// takes. The window's own list is held to this one by a test.
+var NetTools = map[string][]string{
+	"topology":   {network.KindAddress, network.KindName},
+	"ports":      {network.KindAddress, network.KindMAC},
+	"traffic":    nil,
+	"routes":     {network.KindAddress},
+	"vpn":        nil,
+	"clocks":     nil,
+	"all":        {network.KindAddress, network.KindName},
+	"ping":       {network.KindAddress, network.KindName},
+	"traceroute": {network.KindAddress, network.KindName},
+	"snmp":       {network.KindAddress, network.KindName},
+	"dns":        {network.KindAddress, network.KindName},
+	"time":       {network.KindAddress, network.KindName},
+	"tls":        {network.KindAddress, network.KindName},
+	"radius":     {network.KindAddress, network.KindName},
+	"syslog":     {network.KindAddress, network.KindName},
+	"discovery":  {network.KindAddress, network.KindRange},
+	"ipscan":     {network.KindAddress, network.KindRange},
+	"dhcp":       nil,
+	"subnet":     {network.KindAddress, network.KindRange},
+	"wake":       {network.KindMAC},
+}
+
+// Check says what of a proposal there is not.
+func (o OpenProposal) Check() error {
+	takes, ok := NetTools[o.Tool]
+	if !ok {
+		return fmt.Errorf("there is no tool %q: %s", o.Tool, strings.Join(slices.Sorted(maps.Keys(NetTools)), ", "))
+	}
+	switch text := o.What(); {
+	case text == "":
+		return nil
+	case len(takes) == 0:
+		return fmt.Errorf("%s is given nothing: leave target out", o.Tool)
+	case !slices.Contains(takes, network.KindOf(text)):
+		return fmt.Errorf("%s takes no %q: give %s", o.Tool, text, strings.Join(takes, " or "))
+	}
+	return nil
+}
+
+// What is what the tool is filled with: what is pasted around an address is left out of it.
+func (o OpenProposal) What() string { return netaddr.Pasted(o.Target) }
 
 // ApplyEdits is text once each edit is made. One whose passage is not there,
 // or is there twice, is refused with everything: half a correction is a file

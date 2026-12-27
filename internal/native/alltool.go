@@ -442,10 +442,9 @@ func (t *allTool) entry(u *ui, gtx C, l allLine) D {
 func (t *allTool) running() bool { return t.ask.cancel != nil }
 
 // take asks at once: whoever chose this for an address has said all there is to say.
-func (t *allTool) take(u *ui, typed string) {
+func (t *allTool) take(_ *ui, typed string) {
 	t.ensure()
 	t.target.SetText(typed)
-	t.look(u)
 }
 
 func (t *allTool) said(u *ui, s *screenSaid, about func(string), whole bool) {

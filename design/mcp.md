@@ -209,6 +209,7 @@ evolve, where only totals and a rate over ten seconds are read.
     - *Bounds*: 1 024 addresses and 100 ports a scan, 100 echoes a ping, 60 rounds a path. There is no load, no transfer
       of a zone, no walk from the root, no key: the first three reach or weigh on servers nobody listed, and a key is a
       secret.
+    - *They end when they are switched off*, the one under way included: a scan goes on for minutes.
     - *They leave from this computer, on a server's window too.* The list is kept here and the process that reads it is
       here: a server asked to send would have to take the agent's word for what was allowed, and a stolen token would
       then test the team's network from inside it. The SNMP part of `test_address` is the exception, being the
@@ -217,8 +218,8 @@ evolve, where only totals and a rate over ten seconds are read.
     collector, a DHCP request, the packet that wakes a machine, a load on a time server. The Assistant proposes the tool
     (`open_tool_propose`): a card whose button opens it with the address filled in, and starts nothing.
   - **What a test found is said in the window's own sentences**, in English, with how bad it is
-    (`internal/worded`). The packages give codes; `en.json` has the words, and a test holds every code to
-    the sentence the window shows for it.
+    (`internal/worded`). The packages give codes; `en.json` has the words, and a test holds every code to the sentence the
+    window shows for it.
 
 ## In a team
 

@@ -51,6 +51,33 @@ func (f *fakeAgent) AllowWrites(on bool) error {
 	return nil
 }
 
+func (f *fakeAgent) AllowTests(on bool) error {
+	f.agentMu.Lock()
+	defer f.agentMu.Unlock()
+	f.agent.Tests = on
+	return nil
+}
+
+func (f *fakeAgent) ListPlaces(text string) error {
+	list, err := agent.ReadPlaces(text)
+	if err != nil {
+		return err
+	}
+	f.agentMu.Lock()
+	defer f.agentMu.Unlock()
+	for _, p := range list {
+		f.agent.Places = append(slices.Clone(f.agent.Places), p.String())
+	}
+	return nil
+}
+
+func (f *fakeAgent) UnlistPlace(place string) error {
+	f.agentMu.Lock()
+	defer f.agentMu.Unlock()
+	f.agent.Places = slices.DeleteFunc(slices.Clone(f.agent.Places), func(p string) bool { return p == place })
+	return nil
+}
+
 func (f *fakeAgent) GrantAgent(addresses []string, on bool) error {
 	f.agentMu.Lock()
 	defer f.agentMu.Unlock()
@@ -152,6 +179,55 @@ func TestTheAgentSectionWritesWhatIsTicked(t *testing.T) {
 	s.settle("the refusal", func() bool { return !v.saving })
 	if !v.enabled.Value {
 		t.Error("the box says off while the access is on")
+	}
+}
+
+// The network tests are a switch of their own, and what they reach is listed under it: what is
+// wrong with something typed is said there, and it stays to be corrected.
+func TestWhatTheNetworkTestsReachIsListed(t *testing.T) {
+	s := newShell(t, 1280)
+	v := s.openAgent()
+	t1 := &v.tests
+	if s.shows(&t1.on) {
+		t.Error("tests can be allowed while no agent is")
+	}
+	s.tick(&v.enabled)
+	s.settle("the access switched on", func() bool { return !v.saving && v.state.Enabled })
+	if t1.on.Value || s.shows(&t1.add) {
+		t.Error("the tests are on, or something is asked for them while they are off")
+	}
+	s.tick(&t1.on)
+	s.settle("the tests allowed", func() bool { return !v.saving && v.state.Tests })
+
+	list := func(text string) {
+		t.Helper()
+		t1.typed.SetText(text)
+		s.frame()
+		s.push(&t1.add)
+		s.settle("listed or not", func() bool { return !v.saving })
+		s.frame()
+	}
+	list("192.0.2.0/24, com")
+	s.wants("com: " + s.u.tr.T("native.refusal.placeOpen"))
+	if t1.typed.Text() == "" || len(v.state.Places) != 0 {
+		t.Errorf("half of it is listed, or it is lost: %q, %q", t1.typed.Text(), v.state.Places)
+	}
+	list("0.0.0.0/0")
+	s.wants(s.u.tr.T("native.refusal.placeTooBig"))
+	list("192.0.2.0/24 *.Corp.example")
+	if !slices.Equal(v.state.Places, []string{"192.0.2.0/24", "corp.example"}) || t1.typed.Text() != "" || t1.wrong != "" {
+		t.Errorf("%q, %q, %q", v.state.Places, t1.typed.Text(), t1.wrong)
+	}
+	s.wants("corp.example")
+	s.push(&t1.remove["corp.example"].click)
+	s.settle("one taken out", func() bool { return !v.saving && len(v.state.Places) == 1 })
+
+	// Off, what is listed is still there to be seen, and taken out.
+	s.tick(&t1.on)
+	s.settle("the tests taken back", func() bool { return !v.saving && !v.state.Tests })
+	s.wants("192.0.2.0/24")
+	if !s.shows(&t1.remove["192.0.2.0/24"].click) {
+		t.Error("it cannot be taken out")
 	}
 }
 

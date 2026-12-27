@@ -3,6 +3,8 @@ package native
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -306,6 +308,77 @@ func TestAProposalOnAServerTakesTheRightsOfThePerson(t *testing.T) {
 		s.frame()
 		if !s.shows(&pr.apply) {
 			t.Errorf("%s is not offered to who may: %+v", tool, pr)
+		}
+	}
+}
+
+// A tool of the Network tab is opened with what it is about, and asks nobody anything.
+func TestAProposedToolIsOpenedAndNotStarted(t *testing.T) {
+	s := newShell(t, 1280)
+	s.allowed()
+	p := s.openAssistant()
+	for _, c := range []struct {
+		in   agent.OpenProposal
+		view int
+		held func() string
+	}{
+		{agent.OpenProposal{Tool: "radius", Target: "192.0.2.12"}, netRADIUS, func() string { return s.u.network.pages.radius.server.Text() }},
+		{agent.OpenProposal{Tool: "all", Target: "https://user:hunter2xyz@nas.example/login"}, netAll, func() string { return s.u.network.pages.all.target.Text() }},
+		{agent.OpenProposal{Tool: "wake", Target: "00:00:5e:00:53:01"}, netWake, func() string { return s.u.network.tools.wake.mac.Text() }},
+		{agent.OpenProposal{Tool: "ipscan", Target: "192.0.2.0/28"}, netIPScan, func() string { return s.u.network.ips.addresses.Text() }},
+		{agent.OpenProposal{Tool: "dhcp"}, netDHCP, nil},
+	} {
+		s.u.tab.Selected = 0
+		pr := s.proposed(p, agent.ToolProposeOpen, c.in, false)
+		if pr.state != proposalOffered || tabs[s.u.tab.Selected].id == tabNetwork {
+			t.Fatalf("%s, opened before it was accepted: %+v", c.in.Tool, pr)
+		}
+		s.wants(s.u.say(toolOf(c.view).name), s.u.tr.T("native.assistant.openTool"))
+		s.push(&pr.apply)
+		s.frame()
+		if pr.state != proposalApplied || tabs[s.u.tab.Selected].id != tabNetwork || s.u.network.view != c.view {
+			t.Errorf("%s: %+v, on view %d", c.in.Tool, pr, s.u.network.view)
+		}
+		if c.held != nil && c.held() != c.in.What() {
+			t.Errorf("%s holds %q, want %q", c.in.Tool, c.held(), c.in.What())
+		}
+		if strings.Contains(s.drawn(), "hunter2xyz") {
+			t.Errorf("%s shows what was in the address", c.in.Tool)
+		}
+	}
+	if asked := s.app.netCalls(); len(asked) != 0 || s.u.network.pages.all.running() {
+		t.Errorf("asked: %q", asked)
+	}
+	if q := s.lastAsked(p, "done"); !strings.Contains(q, `the network tool "radius"`) || !strings.Contains(q, "has not necessarily run") {
+		t.Errorf("told %q", q)
+	}
+}
+
+// The words an agent has for the tools are those of the list, with what each is given.
+func TestTheToolsTheAgentNamesAreTheWindows(t *testing.T) {
+	ours := map[string]netTyped{}
+	for _, k := range netKinds {
+		for _, n := range k.tools {
+			ours[n.id] = n.takes
+		}
+	}
+	for id, takes := range agent.NetTools {
+		var typed netTyped
+		for _, k := range takes {
+			typed |= typedKinds[k]
+		}
+		if have, ok := ours[id]; !ok || have != typed {
+			t.Errorf("%s: the agent's is given %v, the window's %v, there %v", id, typed, have, ok)
+		}
+		delete(ours, id)
+	}
+	for id := range ours {
+		t.Errorf("%s: the agent has no word for it", id)
+	}
+	words := reflect.TypeFor[agent.OpenProposal]().Field(0).Tag.Get("jsonschema")
+	for id := range agent.NetTools {
+		if !regexp.MustCompile(`\b` + id + `\b`).MatchString(words) {
+			t.Errorf("%s: its schema does not say it", id)
 		}
 	}
 }

@@ -308,7 +308,13 @@ func TestADiagnosisIsStoppedWithWhatItHas(t *testing.T) {
 		t.Errorf("%v %s", err, inJSON(t, r))
 	}
 	// Stopped before anything came, there is no telling silence from what was not waited for.
-	r, err = Diagnose(ctx, community("127.0.0.1", "v2c", "public"), nil)
+	// A closed port would say so, however little it is waited for.
+	silent, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close()
+	r, err = Diagnose(ctx, community(silent.LocalAddr().String(), "v2c", "public"), nil)
 	if err == nil && (r.Done || len(r.Findings) != 0) {
 		t.Errorf("%s", inJSON(t, r))
 	}

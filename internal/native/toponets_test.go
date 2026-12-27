@@ -303,7 +303,9 @@ func TestAMapMoves(t *testing.T) {
 	place := *p.pos[phoneNode]
 	s.app.seen = aNetwork()[:1]
 	s.app.answersAs(map[string]string{"10.0.0.5": "x"}, nil)
-	p.seen["10.0.0.5"].Neighbours = nil
+	alone := *p.seen["10.0.0.5"]
+	alone.Neighbours = nil
+	p.seen["10.0.0.5"] = &alone
 	p.stale = true
 	s.frame()
 	if len(m.gone) != 2 || !slices.ContainsFunc(m.gone, func(g goneDevice) bool { return math.Hypot(g.at.X-place.X, g.at.Y-place.Y) < 10 }) ||

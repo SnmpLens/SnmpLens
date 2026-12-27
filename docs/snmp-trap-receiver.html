@@ -164,6 +164,7 @@ try {
 
         <strong>Network and reference</strong>
         <a href="network-discovery.html">Discovery and maps</a>
+        <a href="network-tools.html">Network tools</a>
         <a href="settings-and-files.html">Settings, files and privacy</a>
         <a href="troubleshooting.html">Troubleshooting</a>
 
@@ -185,7 +186,7 @@ try {
 
     <hr />
 
-    <section id="traps">
+    <section id="traps" data-for="traps" data-here="traps" data-find="notification listener receive port 162">
       <h2>Traps and informs</h2>
       <p>
         The listener receives v1, v2c and v3 notifications on a port you choose, resolves the
@@ -205,7 +206,7 @@ try {
         <a href="snmp-alerting.html#forward">forwarding traps to another manager</a>.
       </p>
 
-      <h3>Sending</h3>
+      <h3 id="sending" data-for="traps/send">Sending</h3>
       <p>
         Traps can be sent to test a receiver, and so can <strong>informs</strong> — the
         acknowledged form. The acknowledgement is reported, because it is the entire reason

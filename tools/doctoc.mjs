@@ -77,6 +77,7 @@ const GROUPS = [
     name: 'Network and reference',
     pages: [
       ['network-discovery.html', 'Discovery and maps'],
+      ['network-tools.html', 'Network tools'],
       ['settings-and-files.html', 'Settings, files and privacy'],
       ['troubleshooting.html', 'Troubleshooting'],
     ],
@@ -142,6 +143,8 @@ function sectionsOf(file, html) {
     const [tag, kind] = m;
     const id = attr(tag, 'id');
     if (!id || taken.has(m.index)) continue;
+    // What the next release brings is hidden until then (tools/docsnext.mjs).
+    if (/\shidden\b/.test(tag)) continue;
     let label = attr(tag, 'data-toc');
     if (kind === 'section') {
       // Its own heading, never the next section's: looked for before its end.

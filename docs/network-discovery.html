@@ -167,6 +167,7 @@ try {
         <a class="sub" href="#network-map">The network map</a>
         <a class="sub" href="#traffic">Traffic, routes and VPN</a>
         <a class="sub" href="#device-sheet">A device's sheet</a>
+        <a href="network-tools.html">Network tools</a>
         <a href="settings-and-files.html">Settings, files and privacy</a>
         <a href="troubleshooting.html">Troubleshooting</a>
 
@@ -188,13 +189,14 @@ try {
 
     <hr />
 
-    <section id="discovery">
+    <section id="discovery" data-for="network/discovery" data-find="find devices scan subnet cidr sweep">
       <h2>Discovery and network tools</h2>
       <p>
         <kbd>Ctrl 5</kbd>. Sweep a CIDR range for devices that answer SNMP with the
-        credentials you gave, then ping or traceroute any of them. Ping is pure Go; traceroute runs the system's
+        credentials you gave, then ping or traceroute any of them.
+        <span data-old>Ping is pure Go; traceroute runs the system's
         own <code>traceroute</code>, <code>traceroute6</code> or <code>tracert</code>. Neither
-        needs elevated privileges.
+        needs elevated privileges.</span>
       </p>
       <p>
         In the native window, one scan can try several <strong>identifiers</strong>: the default
@@ -219,10 +221,11 @@ try {
           <code>/64</code> would never have finished expanding at all.
         </p>
       </div>
-      <p class="muted small">
+      <p class="muted small" data-old>
         On macOS, an IPv6 traceroute runs <code>traceroute6</code>, because the system
         <code>traceroute</code> there is IPv4-only.
       </p>
+      <div data-old>
       <h3 id="ip-scanner">IP scanner</h3>
       <p>
         In the native window, <strong>Network → IP scanner</strong> lists every host that answers on
@@ -250,7 +253,12 @@ try {
           the masks and the size of an IPv4 or IPv6 network, and divides it into smaller ones.
         </li>
       </ul>
-      <h3 id="port-map">Port map</h3>
+      </div>
+      <p data-next hidden>
+        The other tools of the Network tab, from the ping to the RADIUS test, have
+        <a href="network-tools.html">a page of their own</a>.
+      </p>
+      <h3 id="port-map" data-for="network/ports" data-find="mac address which port plugged switch port cam table">Port map</h3>
       <p>
         <strong>Network → Port map</strong> says what is plugged into which port of a switch: the
         MAC addresses it learnt on each port, in their VLAN, from Q-BRIDGE-MIB or BRIDGE-MIB — a
@@ -278,7 +286,7 @@ try {
 
     <hr />
 
-    <section id="network-map" data-toc="The network map">
+    <section id="network-map" data-for="network/topology" data-find="topology map diagram links lldp cdp neighbours" data-toc="The network map">
       <h2>The network map</h2>
       <p>
         <strong>Network → Topology</strong> draws your targets and the neighbours their LLDP and
@@ -375,23 +383,23 @@ try {
 
     <hr />
 
-    <section id="traffic" data-toc="Traffic, routes and VPN">
+    <section id="traffic" data-for="network/traffic network/routes network/vpn" data-find="bandwidth throughput usage rate routing table tunnel ipsec" data-toc="Traffic, routes and VPN">
       <h2>Traffic, routes and VPN</h2>
       <p>Three views of the Network tab, in the native window. None of them writes to a device.</p>
       <ul>
         <li>
-          <strong>Traffic</strong> reads the ports of a device every 5 to 60 seconds while it is on
+          <strong data-go="network/traffic">Traffic</strong> reads the ports of a device every 5 to 60 seconds while it is on
           screen: in and out, the share of the port's speed in use, and the errors. Tick ports and
           press <em>Keep watching</em> to have a history and alerts in the
           <a href="snmp-monitoring.html#monitoring">Monitor</a> tab.
         </li>
         <li>
-          <strong>Routes</strong> reads the routing tables of one or several devices, IPv4 and
+          <strong data-go="network/routes">Routes</strong> reads the routing tables of one or several devices, IPv4 and
           IPv6, up to 100,000 routes each. Type an address to see which route it takes on each
           device.
         </li>
         <li>
-          <strong>VPN</strong> lists the IKE associations, the IPsec tunnels and their security
+          <strong data-go="network/vpn">VPN</strong> lists the IKE associations, the IPsec tunnels and their security
           associations on Cisco and FortiGate devices. Type an address to see which tunnel carries
           it. A Cisco lists a tunnel only while it is up, so one that is down is missing rather
           than shown as down.
@@ -402,7 +410,7 @@ try {
 
     <hr />
 
-    <section id="device-sheet" data-toc="A device's sheet">
+    <section id="device-sheet" data-for="sheet" data-find="cpu memory disk interfaces of one device summary" data-toc="A device's sheet">
       <h2>A device's sheet</h2>
       <p>
         One page about one device: what it is, its processors, memory and disks, its interfaces
@@ -416,7 +424,7 @@ try {
 
     <nav class="doc-pager" aria-label="Documentation pages">
       <a class="prev" href="server-log.html"><span>Previous</span>Log and record</a>
-      <a class="next" href="settings-and-files.html"><span>Next</span>Settings, files and privacy</a>
+      <a class="next" href="network-tools.html"><span>Next</span>Network tools</a>
     </nav>
 
     <hr />

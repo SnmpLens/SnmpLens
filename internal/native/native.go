@@ -9,6 +9,7 @@ package native
 import (
 	"context"
 	"errors"
+	"image"
 	"io/fs"
 	"log"
 	"os"
@@ -62,13 +63,19 @@ func Run(opts app.Options, locales fs.FS) error {
 	n := &names{}
 	src := appOf{a, life}
 	u := newUI(m, n, updater.Version, tr, src, locales)
+	u.docs.pages = opts.Docs
 	u.mib.loading = true // until those the person switched on have been, below
 	life.TeamWords(u.refusal)
 	if runtime.GOOS != "js" { // a page has one canvas
 		u.raise = func() { go ws.show() }
-		u.aside.begin = func(title string) { ws.openAside(u, title) }
-		u.aside.raise = func() { go ws.show() } // never while a frame is laid out: the other window waits for it
-		u.aside.wake = ws.invalidate
+		for _, s := range []sideLaid{
+			{&u.aside.sideWindow, image.Pt(1200, 820), u.asideFrame, u.attachMap, u.aside.mode},
+			{&u.docs.sideWindow, image.Pt(1040, 800), u.docsFrame, u.docs.end, func(bool) {}},
+		} {
+			s.begin = func(title string) { ws.openSide(u, title, s) }
+			s.raise = u.raise // never while a frame is laid out: the other window waits for it
+			s.wake = ws.invalidate
+		}
 	}
 
 	release, err := life.Claim()
@@ -231,6 +238,8 @@ type windowSource interface {
 	updateSource
 	// StateSave writes one of the interface's documents: the favourites.
 	StateSave(key, value string) error
+	// KeptIn is where this computer keeps everything.
+	KeptIn() string
 	// StateRemove and SettingsForgetKey are the settings' Reset: the
 	// document removed and the key its credentials are sealed with forgotten.
 	StateRemove(key string) error

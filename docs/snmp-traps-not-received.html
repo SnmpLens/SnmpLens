@@ -140,6 +140,7 @@ try {
 
         <strong>Network and reference</strong>
         <a href="network-discovery.html">Discovery and maps</a>
+        <a href="network-tools.html">Network tools</a>
         <a href="settings-and-files.html">Settings, files and privacy</a>
         <a href="troubleshooting.html">Troubleshooting</a>
 
@@ -166,7 +167,7 @@ try {
   <div class="doc-body">
 
   <p class="eyebrow"><a href="documentation.html">Documentation</a> · Guide</p>
-  <h1 style="margin-bottom:0.3em">SNMP traps not received: finding where they stop</h1>
+  <h1 data-find="traps never arrive, not received, missing, fail to arrive, nothing arrives, wrong" style="margin-bottom:0.3em">SNMP traps not received: finding where they stop</h1>
   <p class="lede">
     The device is configured, the receiver is running, and nothing arrives. Sometimes there is
     a message to go on — <code>listen udp :162: bind: permission denied</code>, or snmptrapd's
@@ -235,7 +236,7 @@ try {
     </table>
   </div>
 
-  <h2 id="why-silent">Why a lost trap leaves no trace</h2>
+  <h2 id="why-silent" data-here="traps">Why a lost trap leaves no trace</h2>
   <p>
     RFC 3416 says it of the SNMPv2 trap in so many words (§4.2.6): <em>"There is no
     confirmation associated with this notification delivery mechanism."</em> The device sends

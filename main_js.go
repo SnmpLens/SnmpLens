@@ -20,6 +20,7 @@ func main() {
 	opts := app.Options{
 		MIBs:    mibs,
 		Presets: presets,
+		Docs:    docs(),
 		TrayPNG: iconPNG,
 		TrayICO: iconICO,
 		Window:  string(windowpref.Native),

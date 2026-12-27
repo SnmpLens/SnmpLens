@@ -166,6 +166,7 @@ try {
 
         <strong>Network and reference</strong>
         <a href="network-discovery.html">Discovery and maps</a>
+        <a href="network-tools.html">Network tools</a>
         <a href="settings-and-files.html">Settings, files and privacy</a>
         <a href="troubleshooting.html">Troubleshooting</a>
 
@@ -187,7 +188,7 @@ try {
 
     <hr />
 
-    <section id="mibs">
+    <section id="mibs" data-for="settings/mibs" data-find="import a mib folder zip add mibs">
       <h2>Managing MIBs</h2>
       <p>
         The standard SNMPv2 MIBs are compiled into the binary and extracted on first run
@@ -229,7 +230,7 @@ try {
       <p><kbd>F5</kbd> reloads every MIB from disk without restarting.</p>
     </section>
 
-    <section id="mib-library">
+    <section id="mib-library" data-for="mib/library" data-here="mibs">
       <h2>The MIB Library</h2>
       <p>
         <kbd>Ctrl 7</kbd> opens the MIB tab, which has two views: the Library, which lists
@@ -303,7 +304,7 @@ try {
         the computer.
       </p>
 
-      <h3>Finding the MIB of an OID</h3>
+      <h3 id="find-mib" data-for="mib/finder" data-find="unknown oid no name numeric which mib">Finding the MIB of an OID</h3>
       <p>
         A walk's row or a GET's result whose OID your MIBs do not name down to an object offers
         <em>Find its MIB</em>, and the MIB panel finds the MIB of any OID. The answer is the

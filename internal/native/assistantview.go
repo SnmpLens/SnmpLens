@@ -313,6 +313,7 @@ func (u *ui) chatView(gtx C, i int) D {
 		shown := u.anon.shownText(e.text)
 		if e.readFrom != shown {
 			e.blocks, e.readFrom = parseNotes(shown), shown
+			e.pages = pageLinks(e.blocks)
 		}
 		rows := make([]layout.FlexChild, 0, len(e.blocks)+1)
 		for j := range e.blocks {

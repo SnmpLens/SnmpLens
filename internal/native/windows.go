@@ -1,6 +1,7 @@
 package native
 
 import (
+	"slices"
 	"sync"
 
 	"gioui.org/io/system"
@@ -24,8 +25,8 @@ type gioWindow interface {
 type windows struct {
 	mu sync.Mutex
 	w  gioWindow
-	// aside is the map's own window while there is one (mapwindow.go).
-	aside    gioWindow
+	// others are the windows beside it (sidewindow.go).
+	others   []gioWindow
 	quitting bool
 	// reveal asks for a window while none is open, or to quit.
 	reveal chan struct{}
@@ -53,22 +54,27 @@ func (ws *windows) current() gioWindow {
 	return ws.w
 }
 
-func (ws *windows) setAside(w gioWindow) {
+// beside is a window beside this one that opened, or is gone.
+func (ws *windows) beside(w gioWindow, there bool) {
 	ws.mu.Lock()
-	ws.aside = w
-	ws.mu.Unlock()
+	defer ws.mu.Unlock()
+	if there {
+		ws.others = append(slices.Clone(ws.others), w)
+		return
+	}
+	ws.others = slices.DeleteFunc(slices.Clone(ws.others), func(o gioWindow) bool { return o == w })
 }
 
 // invalidate draws the windows there are again.
 func (ws *windows) invalidate() {
 	ws.mu.Lock()
-	w, aside := ws.w, ws.aside
+	w, others := ws.w, ws.others
 	ws.mu.Unlock()
 	if w != nil {
 		w.Invalidate()
 	}
-	if aside != nil {
-		aside.Invalidate()
+	for _, o := range others {
+		o.Invalidate()
 	}
 }
 

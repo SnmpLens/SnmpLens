@@ -42,6 +42,8 @@ Follow these conventions **exactly** — they must match the existing releases (
    latest release into `pkg/mibindex/index/`, checked against the index's key. If it changed anything, that goes
    to `main` by a pull request BEFORE the tag: the index a release embeds is the one a person without network
    searches.
+   Then **settle the documentation**: `node tools/docsnext.mjs --release` shows on the site what waited for this version
+   and takes out what it replaces. What it changed goes to `main` by the same pull request.
 1. **Verify it builds** (CI gate) from the repo root:
    ```bash
    go vet -tags webkit2_41 ./...

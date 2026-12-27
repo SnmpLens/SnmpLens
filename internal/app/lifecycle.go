@@ -33,6 +33,8 @@ type Options struct {
 	// Locales holds the interface's sentences, en.json at the least: `SnmpLens mcp` says
 	// what a tool found with them.
 	Locales fs.FS
+	// Docs holds the documentation's pages, the site's (pkg/guide).
+	Docs fs.FS
 	// DataDir is where everything is kept, the account's own when empty.
 	DataDir string
 	// TrayPNG and TrayICO are the tray artwork: Windows needs an .ico, the
@@ -222,6 +224,9 @@ func (l *Lifecycle) Locale() string { return l.a.windowSettings().Locale }
 
 // Settings is what a window drawn in Go shows of the settings: the targets,
 // the SNMP version, the trap port, with the webview's defaults.
+// KeptIn is the directory this computer's settings and history are kept in.
+func (l *Lifecycle) KeptIn() string { return l.a.dataDir }
+
 func (l *Lifecycle) Settings() WindowSettings { return l.a.windowSettings() }
 
 // SetAutoGet is the Operations tab's Auto GET: a GET each time a scalar or

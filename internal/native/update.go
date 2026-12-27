@@ -314,7 +314,7 @@ func (u *ui) noteView(gtx C, blocks []noteBlock, i int) D {
 		case noteCode:
 			return th.Code(12, c.TextLight, b.code).Wrapped(8).Layout(gtx)
 		case noteTable:
-			return u.noteTableView(gtx, b.rows)
+			return u.spanTable(gtx, 12, b.rows, true, nil)
 		case noteRule:
 			return th.Rule(gtx)
 		}
@@ -322,9 +322,9 @@ func (u *ui) noteView(gtx C, blocks []noteBlock, i int) D {
 	})
 }
 
-// noteTableView draws a table's rows, each column as wide as what it holds
+// spanTable draws a table's rows, each column as wide as what it holds
 // asks for among the others.
-func (u *ui) noteTableView(gtx C, rows [][][]kit.Span) D {
+func (u *ui) spanTable(gtx C, size unit.Sp, rows [][][]kit.Span, head bool, lit func(string) bool) D {
 	th, c := u.th, u.th.C
 	var widths []float32
 	for _, r := range rows {
@@ -354,7 +354,7 @@ func (u *ui) noteTableView(gtx C, rows [][][]kit.Span) D {
 						return D{Size: image.Pt(gtx.Constraints.Max.X, 0)}
 					}
 					spans, col := r[j], c.Text
-					if i == 0 {
+					if i == 0 && head {
 						col = c.Muted
 						spans = slices.Clone(spans)
 						for k := range spans {
@@ -362,7 +362,7 @@ func (u *ui) noteTableView(gtx C, rows [][][]kit.Span) D {
 						}
 					}
 					return layout.Inset{Top: 4, Bottom: 4, Right: 8}.Layout(gtx, func(gtx C) D {
-						d := th.Rich(12, col, spans...).Layout(gtx)
+						d := th.Rich(size, col, spans...).Seeing(lit).Layout(gtx)
 						d.Size.X = gtx.Constraints.Max.X
 						return d
 					})

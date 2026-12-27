@@ -134,6 +134,7 @@ try {
         <strong>Reading devices</strong>
         <a href="snmp-operations.html" aria-current="page">Operations and versions</a>
         <a class="sub" href="#operations">Operations</a>
+        <a class="sub" href="#history">History</a>
         <a class="sub" href="#versions">Versions and credentials</a>
         <a href="targets-and-credentials.html">Targets and credentials</a>
         <a href="snmp-tables.html">SNMP tables</a>
@@ -165,6 +166,7 @@ try {
 
         <strong>Network and reference</strong>
         <a href="network-discovery.html">Discovery and maps</a>
+        <a href="network-tools.html">Network tools</a>
         <a href="settings-and-files.html">Settings, files and privacy</a>
         <a href="troubleshooting.html">Troubleshooting</a>
 
@@ -186,7 +188,7 @@ try {
 
     <hr />
 
-    <section id="operations">
+    <section id="operations" data-for="operations" data-find="get set walk getnext getbulk read a value query">
       <h2>Operations</h2>
       <p>
         GET, SET, GETNEXT, GETBULK and WALK. Give several targets — separated by commas or
@@ -224,7 +226,7 @@ try {
         says so.
       </p>
 
-      <h3 id="progress">Following and stopping</h3>
+      <h3 id="progress" data-find="stop cancel slow long timeout progress waiting">Following and stopping</h3>
       <p>
         In the native window, an operation that takes more than a moment says what each device is
         doing, and <em>Execute</em> becomes <em>Stop</em>. A walk that was stopped, or that failed,
@@ -286,6 +288,14 @@ try {
       </figure>
     </section>
 
+    <section id="history" data-for="history" data-find="past operations previous results compare two walks what changed diff export">
+      <h2>History</h2>
+      <p>
+        <kbd>Ctrl 3</kbd>. Every operation is kept with what it was asked and what came back: filter by operation, status,
+        OID or target, and open one to read it again. <strong>Compare</strong> two walks to see what changed between them,
+        OID by OID. Export what you filtered or selected, delete it, or clear the whole.
+      </p>
+    </section>
     <section id="versions">
       <h2>Versions and credentials</h2>
       <p>SNMP v1, v2c and v3 are supported everywhere, including traps and informs.</p>

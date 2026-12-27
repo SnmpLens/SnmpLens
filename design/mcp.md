@@ -84,6 +84,13 @@ Taken on 2026-12-22.
 | `device_sheet` | One granted device: what it is, what it runs on, its interfaces, its processes, its software | 11 |
 | `open_tool_propose` | A tool of the Network tab opened on an address, for the person to use: the assistant alone has it | 11 |
 
+**Read the documentation** (`offline-docs.md`), which is on the site for anybody:
+
+| Tool | What it answers |
+|---|---|
+| `docs_search` | The sections that answer a question in the person's words, in any of the window's languages, or an error pasted whole |
+| `docs_read` | A section or a page in Markdown, with the address to cite; without one, the list of the pages |
+
 **Test the network**, on a switch of its own, and only what the person listed (step 11):
 
 | Tool | What it answers |
@@ -220,6 +227,9 @@ evolve, where only totals and a rate over ten seconds are read.
   - **What a test found is said in the window's own sentences**, in English, with how bad it is
     (`internal/worded`). The packages give codes; `en.json` has the words, and a test holds every code to the sentence the
     window shows for it.
+  - **What SnmpLens does is read and not remembered.** `docs_search` and `docs_read` give the pages the window shows, by
+    the window's own search, and the agent cites the address of what it read. In the Assistant that link opens the page
+    in the documentation's window: any other link an agent writes is drawn as its words.
 
 ## In a team
 

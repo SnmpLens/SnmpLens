@@ -3,6 +3,7 @@ package native
 import (
 	"cmp"
 	"image"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -290,6 +291,15 @@ func (u *ui) saveSettings() {
 		return
 	}
 	u.settings.open = false
+}
+
+// unsaved says that closing the settings would lose something: what waits for Save, what
+// is being written in a section, or what is being done.
+func (u *ui) unsaved() bool {
+	s := &u.settings
+	v, ok := s.general.read(s.general.langChosen())
+	return !ok || !reflect.DeepEqual(v, s.general.loaded) || s.general.anon.Value != u.anon.on || s.snmp.changed() || s.saving ||
+		s.service.busy || s.service.saving || s.notify.sink != nil || s.notify.route != nil || s.backup.restoring || s.backup.summary != nil
 }
 
 // langChosen says whether the language differs from the one loaded, or was

@@ -74,6 +74,7 @@ func (s DialogStyle) WithHead(w layout.Widget) DialogStyle { s.Head = w; return 
 // whose body holds its own actions passes nil for actions, and has no row
 // for them.
 func (s DialogStyle) Layout(gtx C, body, actions layout.Widget) D {
+	s.th.dialogs = append(s.th.dialogs, s.d)
 	c := s.th.C
 	win := gtx.Constraints.Max
 	s.d.backdrop.Layout(gtx, func(gtx C) D {

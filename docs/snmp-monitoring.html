@@ -144,7 +144,6 @@ try {
         <a href="snmp-trap-receiver.html">Traps and informs</a>
         <a href="snmp-monitoring.html" aria-current="page">Monitoring</a>
         <a class="sub" href="#monitoring">Sessions and thresholds</a>
-        <a class="sub" href="#background">Running in the background</a>
         <a class="sub" href="#system-service">The system service</a>
         <a href="snmp-dashboards.html">Dashboards and presets</a>
 
@@ -166,6 +165,7 @@ try {
 
         <strong>Network and reference</strong>
         <a href="network-discovery.html">Discovery and maps</a>
+        <a href="network-tools.html">Network tools</a>
         <a href="settings-and-files.html">Settings, files and privacy</a>
         <a href="troubleshooting.html">Troubleshooting</a>
 
@@ -187,7 +187,7 @@ try {
 
     <hr />
 
-    <section id="monitoring" data-toc="Sessions and thresholds">
+    <section id="monitoring" data-for="monitor" data-here="monitoring" data-find="poll polling session graph chart threshold interval supervise" data-toc="Sessions and thresholds">
       <h2>Monitoring</h2>
       <p>
         A monitoring session polls a set of OIDs on a set of targets at an interval, stores
@@ -263,7 +263,7 @@ try {
       </figure>
     </section>
 
-    <section id="background">
+    <section id="background" data-find="close window tray login start hidden minimise">
       <h2>Running in the background</h2>
       <p>
         The poll clock lives in the Go backend, one scheduler per session, so closing the
@@ -279,7 +279,7 @@ try {
       </p>
     </section>
 
-    <section id="system-service">
+    <section id="system-service" data-for="settings/service" data-here="service" data-find="daemon systemd windows service boot nobody signed in">
       <h2>The system service</h2>
       <p>
         A tray icon still needs somebody signed in. To supervise from the moment the computer

@@ -249,7 +249,7 @@ func TestTheWayToAHost(t *testing.T) {
 // Everything about an address is each tool's own answer, and what it is not is said.
 func TestEverythingAboutAnAddress(t *testing.T) {
 	b := newBench(t)
-	tool := tools{b.readers.Now(), wordsOf(os.DirFS("../../frontend/src/i18n"))}
+	tool := tools{b.readers.Now(), wordsOf(os.DirFS("../../frontend/src/i18n")), nil}
 	now := time.Now()
 	went := func(parts ...string) (out []app.AddressWent) {
 		for _, p := range parts {

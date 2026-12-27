@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Network tools: SNMP diagnostic, DNS, NTP, TLS, RADIUS, DHCP</title>
+<meta name="description" content="Find out why a device does not answer over SNMP, follow a path, and look into DNS, time, TLS, RADIUS, syslog and DHCP servers from one window." />
+<meta name="robots" content="max-image-preview:large" />
+<link rel="canonical" href="https://snmplens.com/network-tools.html" />
+<link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/img/favicon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
+
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="SnmpLens" />
+<meta property="og:locale" content="en_GB" />
+<meta property="og:title" content="Network tools: SNMP diagnostic, DNS, NTP, TLS, RADIUS, DHCP" />
+<meta property="og:description" content="Find out why a device does not answer over SNMP, follow a path, and look into DNS, time, TLS, RADIUS, syslog and DHCP servers from one window." />
+<meta property="og:url" content="https://snmplens.com/network-tools.html" />
+<meta property="og:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Network tools: SNMP diagnostic, DNS, NTP, TLS, RADIUS, DHCP" />
+<meta name="twitter:description" content="Find out why a device does not answer over SNMP, follow a path, and look into DNS, time, TLS, RADIUS, syslog and DHCP servers from one window." />
+<meta name="twitter:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta name="twitter:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+<script>
+/* Stamp the chosen theme on <html> BEFORE the stylesheet is parsed.
+   Synchronous and inline on purpose: anything deferred paints one theme and
+   then corrects it, which is the flash this exists to prevent. Absent or
+   unreadable storage means "follow the system", which is the default the
+   stylesheet already implements — so this does nothing at all for most
+   readers, and that is the correct amount. */
+try {
+  var t = localStorage.getItem('snmplens-theme');
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+} catch (e) {}
+</script>
+<link rel="stylesheet" href="assets/site.css" />
+
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://snmplens.com/network-tools.html#article",
+   "headline": "Network tools",
+   "description": "Find out why a device does not answer over SNMP, follow a path, and look into DNS, time, TLS, RADIUS, syslog and DHCP servers from one window.",
+   "url": "https://snmplens.com/network-tools.html",
+   "inLanguage": "en",
+   "isPartOf": {
+    "@id": "https://snmplens.com/documentation.html#docs"
+   },
+   "author": {
+    "@type": "Person",
+    "name": "Geoffrey Lecoq"
+   },
+   "about": {
+    "@id": "https://snmplens.com/#app"
+   },
+   "image": "https://snmplens.com/assets/img/og-card-docs.png"
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "SnmpLens",
+     "item": "https://snmplens.com/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Documentation",
+     "item": "https://snmplens.com/documentation.html"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "Network tools",
+     "item": "https://snmplens.com/network-tools.html"
+    }
+   ]
+  }
+ ]
+}
+</script>
+
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+    <nav class="nav" aria-label="Main">
+      <a href="documentation.html" aria-current="page">Documentation</a>
+      <a href="download.html">Download</a>
+      <a href="demo.html">Demo</a>
+      <a href="comparison.html" class="hide-sm">Comparison</a>
+      <a href="changelog.html" class="hide-sm">Changelog</a>
+      <a href="contributing.html" class="hide-sm">Contributing</a>
+      <a class="gh" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+      <div data-theme-toggle hidden></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap docs">
+
+  <nav class="toc" aria-label="Documentation">
+    <details>
+      <summary>Documentation</summary>
+      <div class="toc-list">
+        <a href="documentation.html">Overview</a>
+
+        <strong>Start</strong>
+        <a href="getting-started.html">Getting started</a>
+
+        <strong>Reading devices</strong>
+        <a href="snmp-operations.html">Operations and versions</a>
+        <a href="targets-and-credentials.html">Targets and credentials</a>
+        <a href="snmp-tables.html">SNMP tables</a>
+
+        <strong>MIBs</strong>
+        <a href="mib-library.html">Managing MIBs</a>
+        <a href="mib-editor.html">Diagnostics and editor</a>
+
+        <strong>Watching</strong>
+        <a href="snmp-trap-receiver.html">Traps and informs</a>
+        <a href="snmp-monitoring.html">Monitoring</a>
+        <a href="snmp-dashboards.html">Dashboards and presets</a>
+
+        <strong>Alerting</strong>
+        <a href="snmp-alerting.html">Events and alerts</a>
+
+        <strong>Simulator</strong>
+        <a href="snmp-simulator.html">Simulated devices</a>
+
+        <strong>AI agents</strong>
+        <a href="ai-agent.html">Agents and the Assistant</a>
+
+        <strong>A team's server</strong>
+        <a href="team-server.html">How it works</a>
+        <a href="server-install.html">Install a server</a>
+        <a href="server-sign-in.html">Accounts and sign-in</a>
+        <a href="server-security.html">Security</a>
+        <a href="server-log.html">Log and record</a>
+
+        <strong>Network and reference</strong>
+        <a href="network-discovery.html">Discovery and maps</a>
+        <a href="network-tools.html" aria-current="page">Network tools</a>
+        <a class="sub" href="#list">Finding the tool</a>
+        <a class="sub" href="#everything">Everything about an address</a>
+        <a class="sub" href="#ping">Ping</a>
+        <a class="sub" href="#traceroute">Traceroute</a>
+        <a class="sub" href="#snmp">Why a device does not answer</a>
+        <a class="sub" href="#dns">DNS lookup</a>
+        <a class="sub" href="#time">Time servers</a>
+        <a class="sub" href="#clocks">The clocks of the devices</a>
+        <a class="sub" href="#tls">TLS and certificates</a>
+        <a class="sub" href="#radius">RADIUS</a>
+        <a class="sub" href="#syslog">Syslog</a>
+        <a class="sub" href="#ipscan">IP scanner</a>
+        <a class="sub" href="#dhcp">DHCP servers</a>
+        <a class="sub" href="#subnet">Subnets</a>
+        <a class="sub" href="#wake">Wake-on-LAN</a>
+        <a href="settings-and-files.html">Settings, files and privacy</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+
+        <strong>Guides</strong>
+        <a href="snmpv3-errors.html">SNMPv3 errors</a>
+        <a href="snmp-traps-not-received.html">Traps not received</a>
+        <a href="mib-not-loading.html">Why a MIB will not load</a>
+        <a href="cisco-mac-table-snmp.html">A Cisco MAC table over SNMP</a>
+        <a href="snmp-counter-wrap.html">Counter wraps</a>
+      </div>
+    </details>
+  </nav>
+
+  <div class="doc-body">
+
+    <p class="eyebrow"><a href="documentation.html">Documentation</a> · Network and reference</p>
+    <h1 style="margin-bottom:0.35em">Network tools</h1>
+    <p class="lede">Fourteen tools for the questions a network raises every day, beside the devices and with one way of answering: the verdict, then why.</p>
+    <p class="note" data-old>These tools come with the next release of SnmpLens. They are in its source already.</p>
+
+    <hr />
+
+    <section id="list" data-for="network" data-find="toolbox utility utilities list of tools Ctrl 5">
+      <h2>Finding the tool</h2>
+      <p>
+        <kbd>Ctrl 5</kbd>. The tools are in one list, by what they are for: see the network, test, find, handy. Type
+        some of a name to find one, or type an <strong>address</strong>, a name, a range or a MAC address: the list
+        then keeps the tools that take it, and opens the one you choose filled in. The button at the left of a tool's
+        name brings the list back, and a tool that is running goes on meanwhile.
+      </p>
+      <p>
+        They all work alike. A verdict comes first, then what it rests on; anything can be stopped, and keeps what it
+        has so far. A report is copied as text or saved whole as JSON, with no password, community or key in it. What is
+        typed as a password or a secret is kept nowhere.
+      </p>
+      <p>
+        With a <a href="team-server.html">team's server</a>, <strong>Leaves from</strong> chooses between this computer
+        and the server. What one reaches and the other does not is often the answer.
+      </p>
+    </section>
+
+    <section id="everything" data-for="network/all" data-toc="Everything about an address" data-find="one address all tests at once is it up overview check a machine">
+      <h2>Everything about one address</h2>
+      <p>
+        <strong>Test everything</strong> asks each tool with the least it needs and gives a line each: the name, the ping,
+        the usual ports, SNMP, the certificates of the ports that have one, the time. Press a line and its tool opens with
+        what was found already in it. A target's identifiers are sent to that target alone.
+      </p>
+    </section>
+
+    <section id="ping" data-for="network/ping" data-find="icmp echo reachable latency mtu tcp ping packet loss jitter does it answer">
+      <h2>Ping</h2>
+      <p>
+        A number of echoes, or until you stop, each said as its fate is known. Choose the interval, how long each may
+        take, its size and whether it may be fragmented. The button beside the size finds the <strong>largest packet</strong>
+        that goes through. For a machine behind a firewall that drops ICMP, ping a <strong>TCP port</strong> instead: a
+        refused connection counts as an answer, since only a machine that is there refuses.
+      </p>
+    </section>
+
+    <section id="traceroute" data-for="network/traceroute" data-find="mtr tracert path hops route loss slow way where is it lost">
+      <h2>Traceroute</h2>
+      <p>
+        Each step of the way to a machine, once or a round a second until you stop, over ICMP, UDP or TCP to a port. For
+        each step: what was lost, the times, how much they vary, and every address seen there. Press a step for its
+        chart.
+      </p>
+      <p>
+        A router that answers little while everything past it answers is <strong>not losing anything</strong>: it limits
+        how often it says that a packet ran out of time. The verdict is about the machine you asked for, and names the
+        steps between which a loss or a delay begins and goes on to the end. It also says when the way changed, and which
+        step refuses large packets.
+      </p>
+      <p>
+        On Linux and macOS all three ways are offered; Windows allows echoes alone. No administrator rights are needed.
+      </p>
+    </section>
+
+    <section id="snmp" data-for="network/snmp" data-toc="Why a device does not answer" data-find="switch router printer server firewall no response timeout silent snmp diagnostic does not answer wrong community unreachable walk stops half way slow walk large response fragments repetitions">
+      <h2>Why a device does not answer over SNMP</h2>
+      <p>
+        <strong>SNMP diagnostic</strong> asks each thing apart, so that one failing says nothing of the others: the name,
+        the address this computer asks from (an access list on the device names that one), an echo, the port, the SNMPv3
+        engine, then each version your identifiers are for.
+      </p>
+      <ul>
+        <li>
+          The <strong>SNMPv3 engine answers without identifiers</strong>. A device whose engine answers is reached, and
+          refuses; one whose engine is silent too is not reached, or does not speak SNMPv3.
+        </li>
+        <li>
+          A <strong>wrong community is met with silence</strong>, never with an error. It is said as silence.
+        </li>
+        <li>
+          In v3 the device often names the reason: unknown user, wrong password, clock out of the window, level refused.
+          <a href="snmpv3-errors.html">What each error means</a>.
+        </li>
+        <li>
+          It tells an answer that came <strong>from another address</strong> than the one asked, which SnmpLens never
+          hears and <code>snmpget</code> does.
+        </li>
+      </ul>
+      <p>
+        For a <strong>walk that is slow or stops half way</strong>, it asks for larger and larger answers until none comes
+        back. Large answers travel in fragments, and a firewall that drops fragments cuts a table in the middle. It ends
+        with the number of values a walk should ask this device for, and one button sets it for that target.
+      </p>
+      <p>
+        It asks at most a hundred questions, never writes, and never asks for the device's users or communities.
+      </p>
+    </section>
+
+    <section id="dns" data-for="network/dns" data-find="dig nslookup resolve name lookup dnssec record mx txt aaaa ptr reverse doh dot whois">
+      <h2>DNS lookup</h2>
+      <p>
+        A name and <kbd>Enter</kbd> is one question to each server, the system's or those you name, with each record, how
+        long it may be kept and who answered. An address is looked up as its name. Four boxes look further:
+      </p>
+      <ul>
+        <li><strong>Compare the servers</strong>, the zone's own included, and name the odd one or the late one.</li>
+        <li><strong>The way down from the root</strong>, with each server on it and what a parent and a child disagree on.</li>
+        <li>
+          <strong>DNSSEC</strong>, checked here from the root's keys and not taken from the resolver, with what breaks the
+          chain: a signature that expired, a DS that matches no key.
+        </li>
+        <li><strong>The server itself</strong>: TCP, large datagrams, cookies, whether it answers for strangers.</li>
+      </ul>
+      <p>
+        <code>tls://</code> or <code>https://</code> before a server asks it over TLS or over HTTPS, and shows its
+        certificate.
+      </p>
+    </section>
+
+    <section id="time" data-for="network/time" data-toc="Time servers" data-find="ntp nts clock server synchronisation stratum offset chrony ntpd w32time load test hour time wrong">
+      <h2>Time servers: NTP and NTS</h2>
+      <p>
+        Asks one server in versions 4, 3, 2 and 1 of NTP and says what it is worth: how far its time is and how sure that
+        is, its stratum, where it has its time from, whether it checks the key you give, and what it tells strangers.
+        <strong>Follow to the source</strong> asks each server in turn who it follows. With <strong>NTS</strong>, it also
+        exchanges keys over TLS, checks the certificate and asks for the time in sealed requests.
+      </p>
+      <p>
+        The <strong>load test</strong> sends real requests to a server of yours, at a rate or climbing until answers are
+        lost. It refuses any address that is neither private nor on a network of this computer, and stops at 100,000
+        requests a second or five minutes.
+      </p>
+      <p>
+        To try clients instead, the <span data-go="simulator">Simulator</span> has this computer answer as a time server,
+        a wrong one if you like, and says who asks.
+      </p>
+    </section>
+
+    <section id="clocks" data-for="network/clocks" data-here="references" data-find="clock time device wrong hour date drift ntp synchronised log timestamps">
+      <h2>The clocks of the devices</h2>
+      <p>
+        <strong>Clocks</strong> asks each device over SNMP what time it is, how it keeps it and from which servers, and
+        says which are off by more than the limit you set. The time the question took is counted in. A device whose date
+        has no time zone is shown and not compared, and one with no NTP MIB is "not said", never "synchronised". When the
+        devices agree with each other and not with this computer, it is this computer that is wrong.
+      </p>
+      <p>
+        Name the time servers of your network once, in <span data-go="settings/general">Settings › General</span>: a
+        device that follows another is pointed out.
+      </p>
+    </section>
+
+    <section id="tls" data-for="network/tls" data-toc="TLS and certificates" data-find="ssl https certificate expired expiry cipher chain starttls sslscan testssl openssl s_client">
+      <h2>TLS and certificates</h2>
+      <p>
+        The certificate first: its names against the one you asked, its dates, its key, and the chain that was sent, with
+        what is missing from it. Then what the server accepts, from SSL 3 to TLS 1.3, each cipher and group, and what is
+        wrong with any of it. SMTP, IMAP, POP3, FTP, LDAP, PostgreSQL and RDP begin TLS after a few words of their own;
+        the port says which, unless you choose.
+      </p>
+      <p>
+        Each cipher is one connection: about 25 for a server of today, 100 at most, four at a time. Nothing is asked of a
+        third party, and no attack is tried.
+      </p>
+    </section>
+
+    <section id="radius" data-for="network/radius" data-find="802.1x wifi wi-fi nps freeradius ise clearpass peap ttls eap mschap vlan login account">
+      <h2>RADIUS</h2>
+      <p>
+        Whether a server lets an account in, and with what: PAP, CHAP, MS-CHAPv2, and what Wi-Fi and 802.1X use, PEAP,
+        TTLS and EAP-TLS, over UDP or TLS. The answer's attributes are named, the VLAN among them.
+      </p>
+      <ul>
+        <li>
+          The certificate a telephone would be shown is checked <strong>before the password leaves</strong>. If it is not
+          trusted the try ends there, unless you compare its fingerprint and accept that one.
+        </li>
+        <li>
+          <strong>Silence</strong> means that the server does not know this computer as a client, or has another shared
+          secret. It says nothing in either case, so neither can be told from here.
+        </li>
+        <li>One press is one try: a directory locks an account after a few.</li>
+      </ul>
+    </section>
+
+    <section id="syslog" data-for="network/syslog" data-find="log collector rsyslog syslog-ng siem splunk graylog 514 messages arrive send receive">
+      <h2>Syslog</h2>
+      <p>
+        <strong>Send</strong> test lines to a collector over UDP, TCP or TLS, each with a mark to look for. Nothing in
+        syslog answers, so SnmpLens says what can be seen: a closed port, a connection the collector ends, a certificate
+        that is wrong. <strong>Receive</strong> listens on one port for all three and shows each line with what is wrong
+        with it: no priority, a clock never set, no host name, a line that was cut. It is always this computer that
+        listens. On Linux port 514 takes a right, so 5514 is offered.
+      </p>
+    </section>
+
+    <section id="ipscan" data-for="network/ipscan" data-find="scan range subnet hosts machines nmap angry ip scanner open ports netbios mdns new device unknown">
+      <h2>IP scanner</h2>
+      <p>
+        Every machine that answers in a range, whether or not it speaks SNMP, by an echo and by the ports you choose: its
+        name, its MAC address and who made its card, and what answers on each port. A machine the DNS does not know is
+        asked for its own name. The last scans of a range are kept on this computer and compared: what came, what went, a
+        port that opened, an address that has another card.
+      </p>
+      <p>
+        Only scan networks you look after. A banner is read, and nothing tries to log in.
+      </p>
+    </section>
+
+    <section id="dhcp" data-for="network/dhcp" data-find="rogue dhcp lease address offered option gateway who gives addresses bootp pxe">
+      <h2>DHCP servers</h2>
+      <p>
+        Who gives addresses here. A <code>DISCOVER</code> goes out on every card and each <code>OFFER</code> is shown whole;
+        nothing is ever requested, so no address is taken. Two servers that disagree, a gateway out of the network or a
+        server you do not know are pointed out. Say which are yours in
+        <span data-go="settings/general">Settings › General</span>, or none is called a stranger.
+      </p>
+      <p>
+        On Linux the answers come to port 68, which takes a right a desktop program does not have. It is said, and who gave
+        this computer its own address is shown all the same.
+      </p>
+    </section>
+
+    <section id="subnet" data-for="network/subnet" data-toc="Subnets" data-find="cidr netmask mask calculator broadcast hosts divide split ipcalc prefix">
+      <h2>Subnet calculator</h2>
+      <p>
+        The first and last machine, the broadcast address, the masks and the size of an IPv4 or IPv6 network, and how it
+        divides into smaller ones.
+      </p>
+    </section>
+
+    <section id="wake" data-for="network/wake" data-find="wol magic packet wake on lan turn on computer sleeping power on">
+      <h2>Wake-on-LAN</h2>
+      <p>
+        Sends the packet a sleeping machine watches for on every network of this computer, or to the address you give, and
+        keeps a list of machines. The IP scanner adds one from its row. Nothing answers such a packet: check with
+        <span data-go="network/ping">a ping</span>.
+      </p>
+    </section>
+
+    <hr />
+
+    <nav class="doc-pager" aria-label="Documentation pages">
+      <a class="prev" href="network-discovery.html"><span>Previous</span>Discovery and maps</a>
+      <a class="next" href="settings-and-files.html"><span>Next</span>Settings, files and privacy</a>
+    </nav>
+
+    <hr />
+
+    <p class="muted">
+      Something missing or wrong here?
+      <a href="https://github.com/SnmpLens/SnmpLens/issues/new">Open an issue</a> — the
+      documentation is part of the repository and takes patches like anything else.
+    </p>
+
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="./" style="margin-bottom:0.6rem"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+        <p class="muted small" style="max-width:34ch">A desktop SNMP MIB browser, editor and alert router. MIT licensed, built in the open.</p>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="documentation.html">Documentation</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Contribute</h2>
+        <ul>
+          <li><a href="contributing.html">Contributing guide</a></li>
+          <li><a href="security.html">Security policy</a></li>
+          <li><a href="code-signing.html">Code signing policy</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/issues">Issue tracker</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Source</h2>
+        <ul>
+          <li><a href="https://github.com/SnmpLens/SnmpLens">Repository</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/releases">Releases</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/blob/main/LICENSE">MIT licence</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <p>© 2026 Geoffrey Lecoq · Released under the MIT licence.</p>
+      <p>Built with <a href="https://wails.io/">Wails</a>, <a href="https://go.dev/">Go</a> and <a href="https://svelte.dev/">Svelte</a>.</p>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>

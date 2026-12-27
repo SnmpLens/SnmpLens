@@ -198,7 +198,9 @@ type Theme struct {
 	// window is the window's size, pressAt where the pointer last pressed
 	// in it and pointerAt where it last was, all from Root: what an overlay
 	// needs to open where there is room.
-	window    image.Point
+	window image.Point
+	// dialogs are those drawn in this frame.
+	dialogs   []*Dialog
 	pressAt   image.Point
 	pointerAt image.Point
 	root      int
@@ -211,6 +213,7 @@ type Theme struct {
 // areas enclosing the one it hit — so that a select knows where it is.
 // What it returns is popped once the window is laid out.
 func (th *Theme) Root(gtx C) clip.Stack {
+	th.dialogs = th.dialogs[:0]
 	th.window = gtx.Constraints.Max
 	for {
 		ev, ok := gtx.Event(pointer.Filter{Target: &th.root, Kinds: pointer.Press | pointer.Move | pointer.Enter | pointer.Drag})
@@ -229,6 +232,9 @@ func (th *Theme) Root(gtx C) clip.Stack {
 	event.Op(gtx.Ops, &th.root)
 	return st
 }
+
+// Dialogs are those drawn since the frame began, the one on top last.
+func (th *Theme) Dialogs() []*Dialog { return th.dialogs }
 
 // NewTheme is the theme in its dark colours; SetDark switches them.
 func NewTheme() *Theme {

@@ -24,7 +24,7 @@ func main() {
 
 	// The supervision with no window, the server, the help: before anything of
 	// the desktop application exists.
-	if handled, code := cli.Run(os.Args[1:], app.Options{MIBs: mibs, Presets: presets, Locales: sentences()}); handled {
+	if handled, code := cli.Run(os.Args[1:], app.Options{MIBs: mibs, Presets: presets, Locales: sentences(), Docs: docs()}); handled {
 		os.Exit(code)
 	}
 	if err := open(); err != nil {
@@ -38,6 +38,7 @@ func open() error {
 	opts := app.Options{
 		MIBs:    mibs,
 		Presets: presets,
+		Docs:    docs(),
 		TrayPNG: iconPNG,
 		TrayICO: iconICO,
 	}

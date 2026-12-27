@@ -69,6 +69,7 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 		key.Filter{Required: key.ModShortcut, Name: "I"},
 		key.Filter{Required: key.ModShortcut, Name: "L"},
 		key.Filter{Required: key.ModShortcut | key.ModShift, Name: "A"},
+		key.Filter{Name: key.NameF1},
 		key.Filter{Name: key.NameEscape},
 	}
 	filters = append(filters, mapKeys...)
@@ -94,6 +95,11 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 		// as App.svelte reads Ctrl+Shift+A before anything else.
 		if e.Name == "A" && e.Modifiers.Contain(key.ModShortcut|key.ModShift) {
 			u.setAnonymous(!u.anon.on)
+			continue
+		}
+		if e.Name == key.NameF1 {
+			// What is said of the very place this is, whatever is over the page.
+			u.openDocs(u.placeNow())
 			continue
 		}
 		switch {
@@ -353,8 +359,10 @@ func (u *ui) panelAndPage(gtx C, f frame, view panelView) D {
 // announce shows a toast, and tells a test listening what it said.
 func (u *ui) announce(gtx C, text string, state kit.State) {
 	u.toasts.Add(text, state, gtx.Now)
-	if u.aside.open {
-		u.aside.toasts.Add(text, state, gtx.Now)
+	for _, s := range u.sides() {
+		if s.open {
+			s.toasts.Add(text, state, gtx.Now)
+		}
 	}
 	if u.heard != nil {
 		u.heard(text)
@@ -443,6 +451,7 @@ func (u *ui) layout(gtx C) D {
 	u.welcomeDialog(gtx)
 	u.insteadDialog(gtx)
 	u.sureOverlay(gtx)
+	u.docsOverlay(gtx)
 	u.doorDialog(gtx)
 	said := gtx
 	if p := u.m.assist; p.open && !p.over {
@@ -451,6 +460,8 @@ func (u *ui) layout(gtx C) D {
 	}
 	u.th.Toasts(&u.toasts).Layout(said)
 	u.shortcuts(gtx, class)
+	u.dialogs = append(u.dialogs[:0], u.th.Dialogs()...)
+	u.docsFollows()
 	return dims
 }
 
@@ -467,6 +478,9 @@ func (u *ui) update(gtx C, f frame, class widthClass) {
 	u.updateDebug(gtx)
 	u.keepLayout(gtx)
 	u.keepMaps(gtx)
+	if u.hdr.docs.Clicked(gtx) {
+		u.openDocs("")
+	}
 	if u.hdr.report.Clicked(gtx) {
 		u.reportProblem()
 	}

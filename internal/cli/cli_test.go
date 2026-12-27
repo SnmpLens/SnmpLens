@@ -125,7 +125,7 @@ func TestTheAgentsServerSpeaksOnStandardOutputOnly(t *testing.T) {
 
 	done := make(chan int, 1)
 	go func() {
-		done <- mcpCommand([]string{"--data-dir", t.TempDir()}, nil, in, io.Discard)
+		done <- mcpCommand([]string{"--data-dir", t.TempDir()}, app.Options{}, in, io.Discard)
 		out.Close()
 	}()
 	answers := bufio.NewScanner(read)

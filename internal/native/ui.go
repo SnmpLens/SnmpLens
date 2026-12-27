@@ -115,12 +115,15 @@ type ui struct {
 	// the other may be waiting for it.
 	frames sync.Mutex
 	aside  mapWindow
+	docs   docsWindow
 	// view is the window's handle, for the dialogs modal to it.
 	view gioapp.ViewEvent
 	th   *kit.Theme
 	// shut says that this window may not work, since the account has another: it says why
 	// in the place of everything else.
 	shut bool
+	// dialogs are those SnmpLens's own window drew in its last frame.
+	dialogs []*kit.Dialog
 	// welcome is said the first time this window is the one SnmpLens opens.
 	welcome welcome
 	instead instead

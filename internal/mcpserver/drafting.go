@@ -11,7 +11,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"SnmpLens/internal/agent"
-	"SnmpLens/internal/app"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/snmp"
@@ -88,7 +87,7 @@ type cost struct {
 	Watched  int  `json:"thresholds,omitempty"`
 }
 
-func addDrafting(s *mcp.Server, rs *app.AgentReaders, proposes bool) {
+func addDrafting(s *mcp.Server, rs source, proposes bool) {
 	add(s, rs, tool[mibSourceIn, mibSourceOut]{
 		name: "mib_source", title: "Read a MIB file",
 		description: "The text of a MIB file of SnmpLens, as the person has it in the editor when it has changes not saved. Asks no device.",
@@ -165,6 +164,14 @@ func addDrafting(s *mcp.Server, rs *app.AgentReaders, proposes bool) {
 			return "", strings.TrimSpace(strings.Join(append([]string{in.View, in.Group, in.Shape, in.Device}, in.Layers...), " "))
 		},
 		run: func(_ tools, _ context.Context, in agent.MapViewProposal) (viewOut, error) {
+			return viewOut{Note: proposed}, in.Check()
+		},
+	})
+	add(s, rs, tool[agent.OpenProposal, viewOut]{
+		name: agent.ToolProposeOpen, title: "Propose to open a network tool",
+		description: "Shows the person a button that opens a tool of SnmpLens's Network tab, filled with what it is about, and starts nothing: they do. For what is theirs alone, since it takes a password or sends something: a login on a RADIUS server, a test message to a syslog collector, a DHCP request, waking a machine, a load on a time server. Or to go on in the window from an answer.",
+		asked:       func(in agent.OpenProposal) (string, string) { return "", strings.TrimSpace(in.Tool + " " + in.What()) },
+		run: func(_ tools, _ context.Context, in agent.OpenProposal) (viewOut, error) {
 			return viewOut{Note: proposed}, in.Check()
 		},
 	})

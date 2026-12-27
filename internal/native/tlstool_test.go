@@ -235,6 +235,15 @@ func TestEveryTLSFindingIsSaid(t *testing.T) {
 			t.Errorf("%s is said as %q", c, text)
 		}
 	}
+	for c := range codes {
+		f := finding.Finding{Code: c, Args: []any{"days", 3.0, "names", "b, c", "name", "a.test", "issuer", "R11", "subject", "CN=x", "text", "x", "address", "http://ca.example/r11.crt",
+			"hash", "SHA-1", "bits", 1024, "count", 2, "most", 398, "versions", "TLS 1.0", "said", "go away", "error", "no"}}
+		for _, protocol := range []string{"", tlscheck.PostgreSQL, "smtp"} {
+			if said, want := agentWords(t).TLS(f, protocol), s.u.tlsFound(f, &tlscheck.Report{Protocol: protocol}); said != want {
+				t.Errorf("an agent is told %q where the window says %q", said, want)
+			}
+		}
+	}
 	for want, f := range map[string]finding.Finding{
 		"sends 2 certificates":        {Code: "cert.extra", Args: []any{"count", 2}},
 		"after 41 connections, as":    {Code: "tls.cut", Args: []any{"count", 41.0}}, // as JSON has it

@@ -198,7 +198,7 @@ var rights = map[string]right{
 
 	// A target is asked with its own identifiers, which stay here; naming others, or another
 	// address, is an administrator's.
-	"DeviceDiagnose": {least: operator, did: "tool.snmp", about: given(0)},
+	"DeviceDiagnose": {least: operator, agent: true, did: "tool.snmp", about: given(0)},
 	"TeamDiagnose":   {least: admin, did: "tool.snmp", about: aboutDiagnosis},
 	"TeamCheckTLS":   {least: operator, did: "tool.tls", about: aboutTLS},
 	"TeamPath":       {least: operator, did: "tool.trace", about: aboutPath},

@@ -17,7 +17,7 @@ func read(t *testing.T, name string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(raw)
+	return strings.ReplaceAll(string(raw), "\r\n", "\n") // as git writes them on Windows
 }
 
 // The image is built with the Go that go.mod names, as everything else is: Dependabot moves
@@ -27,6 +27,21 @@ func TestTheImageIsBuiltWithOurGo(t *testing.T) {
 	image := regexp.MustCompile(`golang:([0-9.]+)-alpine@sha256:[0-9a-f]{64} AS build`).FindStringSubmatch(read(t, "build/docker/Dockerfile"))
 	if toolchain == nil || image == nil || toolchain[1] != image[1] {
 		t.Errorf("go.mod has %q and the Dockerfile %q", toolchain, image)
+	}
+}
+
+// What the server embeds is among what the image is built from, which leaves out everything
+// that is not named.
+func TestTheImageIsGivenWhatTheServerEmbeds(t *testing.T) {
+	given := regexp.MustCompile(`(?m)^!(\S+)$`).FindAllStringSubmatch(read(t, "build/docker/Dockerfile.dockerignore"), -1)
+	embedded := regexp.MustCompile(`(?m)^//go:embed (\S+)$`).FindAllStringSubmatch(read(t, "embeds.go")+read(t, "embeds_server.go"), -1)
+	if len(embedded) < 3 {
+		t.Fatalf("only %v", embedded)
+	}
+	for _, e := range embedded {
+		if !slices.ContainsFunc(given, func(g []string) bool { return e[1] == g[1] || strings.HasPrefix(e[1], g[1]+"/") }) {
+			t.Errorf("%s is embedded and is not given to the image", e[1])
+		}
 	}
 }
 

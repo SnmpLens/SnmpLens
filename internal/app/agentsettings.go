@@ -24,6 +24,10 @@ type AgentSettings struct {
 	Enabled bool
 	// Writes is whether the assistant may propose values to write.
 	Writes bool
+	// Tests is whether an agent may test the network, and Places what the person listed for
+	// it beside the targets granted.
+	Tests  bool
+	Places []string
 	// Problem is why the access could not be read; nothing is allowed then.
 	Problem string
 	// Targets is the target list, each with whether it is granted.
@@ -49,7 +53,7 @@ const recentCalls = 15
 func (a *App) agentSettings() AgentSettings {
 	dir := a.agentDir()
 	acc, err := agent.Load(dir)
-	s := AgentSettings{Enabled: acc.Enabled, Writes: acc.Writes}
+	s := AgentSettings{Enabled: acc.Enabled, Writes: acc.Writes, Tests: acc.Tests, Places: acc.Places}
 	if err != nil {
 		s.Problem = err.Error()
 	}
@@ -203,6 +207,44 @@ func (l *Lifecycle) AllowAgent(on bool) error { return l.a.allowAgent(on) }
 // write.
 func (l *Lifecycle) AllowWrites(on bool) error {
 	_, err := agent.Change(l.a.agentDir(), func(acc *agent.Access) { acc.Writes = on })
+	return err
+}
+
+// AllowTests switches on or off that an agent may test the network.
+func (l *Lifecycle) AllowTests(on bool) error {
+	_, err := agent.Change(l.a.agentDir(), func(acc *agent.Access) { acc.Tests = on })
+	return err
+}
+
+// ListPlaces adds to where the tests may go what was typed, all of it or none.
+func (l *Lifecycle) ListPlaces(text string) error {
+	places, err := agent.ReadPlaces(text)
+	if err != nil {
+		return err
+	}
+	full := false
+	_, err = agent.Change(l.a.agentDir(), func(acc *agent.Access) {
+		list := slices.Clone(acc.Places)
+		for _, p := range places {
+			if s := p.String(); !slices.Contains(list, s) {
+				list = append(list, s)
+			}
+		}
+		if full = len(list) > agent.MaxPlaces; !full {
+			acc.Places = list
+		}
+	})
+	if err == nil && full {
+		return agent.ErrPlacesFull
+	}
+	return err
+}
+
+// UnlistPlace takes one out.
+func (l *Lifecycle) UnlistPlace(place string) error {
+	_, err := agent.Change(l.a.agentDir(), func(acc *agent.Access) {
+		acc.Places = slices.DeleteFunc(acc.Places, func(p string) bool { return p == place })
+	})
 	return err
 }
 

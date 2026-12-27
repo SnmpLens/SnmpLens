@@ -17,6 +17,7 @@ import (
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/internal/worded"
 	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/preset"
 )
@@ -468,14 +469,8 @@ func (u *ui) pingStatus(r network.PingReply, tcp bool) string {
 	return tr.T("network.pingNotSent", "error", r.Err)
 }
 
-// msText is a round trip as ping writes it: three decimals below a
-// millisecond, two above.
-func msText(ms float64) string {
-	if ms < 1 {
-		return strconv.FormatFloat(ms, 'f', 3, 64)
-	}
-	return strconv.FormatFloat(ms, 'f', 2, 64)
-}
+// msText is a round trip as ping writes it.
+func msText(ms float64) string { return worded.Millis(ms) }
 
 // toolSelect is a .form-group of the tools: its label beside a list.
 func (u *ui) toolSelect(label string, s *kit.Select, width unit.Dp, options ...string) func(C) D {

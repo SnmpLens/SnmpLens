@@ -17,7 +17,9 @@ import (
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/internal/worded"
 	"SnmpLens/pkg/finding"
+	"SnmpLens/pkg/netaddr"
 )
 
 // What the tools of the Network tab that end with a report have in common: a form, what
@@ -78,18 +80,7 @@ func (u *ui) saveJSON(name string, at time.Time, report any) {
 	u.saveExport(export{name: "snmplens-" + name + "-" + fileStamp(at) + ".json", filter: jsonFilter, data: body})
 }
 
-// pasted is the machine a text names: a page's address is often what is at hand, and its host
-// is what is meant. A password in it goes no further.
-func pasted(text string) string {
-	text = strings.TrimSpace(text)
-	if _, page, ok := strings.Cut(text, "://"); ok {
-		if text = page; strings.ContainsAny(page, "/?#") {
-			text = page[:strings.IndexAny(page, "/?#")]
-		}
-		text = text[strings.LastIndex(text, "@")+1:]
-	}
-	return text
-}
+func pasted(text string) string { return netaddr.Pasted(text) }
 
 // begin has a page ask: do is given where to say what it has so far.
 func begin[R any](u *ui, r *toolRun[R], do func(ctx context.Context, tools app.NetTools, said func(R)) (R, error)) {
@@ -510,30 +501,7 @@ func (u *ui) gradeColour(g kit.State) color.NRGBA {
 	return u.th.C.TextLight
 }
 
-// lengthText is a length of time in a unit that shows it.
-func lengthText(d time.Duration) string {
-	sign := ""
-	if d < 0 {
-		sign, d = "-", -d
-	}
-	in := func(unit time.Duration, digits int, name string) string {
-		return sign + strconv.FormatFloat(float64(d)/float64(unit), 'f', digits, 64) + " " + name
-	}
-	switch {
-	case d >= time.Minute:
-		text := duration(float64(d.Round(time.Second)) / float64(10*time.Millisecond))
-		for _, none := range []string{" 0s", " 0m", " 0h"} {
-			text = strings.TrimSuffix(text, none)
-		}
-		return sign + text
-	case d >= time.Second:
-		return in(time.Second, 3, "s")
-	case d >= time.Millisecond:
-		return in(time.Millisecond, 3, "ms")
-	case d >= time.Microsecond:
-		return in(time.Microsecond, 1, "µs")
-	}
-	return in(time.Nanosecond, 0, "ns")
-}
+// lengthText is a length of time in a unit that shows it, as an agent is told it too.
+func lengthText(d time.Duration) string { return worded.Length(d) }
 
 func counted(n int, locale string) string { return grouped(int64(n), 0, locale) }

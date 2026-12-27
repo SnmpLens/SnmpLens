@@ -68,6 +68,9 @@ type AgentReader struct {
 	// where is what the devices say of where they are, asked apart: a map being
 	// made would hold it up.
 	where agentScans
+	// each are the readings of one device or of one address, which are light
+	// enough to go on several at a time (agentdevices.go, agenttests.go).
+	each agentScans
 }
 
 // ErrAgentOff is any question asked while the person allows no agent.

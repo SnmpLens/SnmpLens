@@ -1236,9 +1236,18 @@ reports it as the fault. The notes of a target are not given: they are written f
 What both say of the map belongs in `pkg/topology`, never in the window: a rule written twice is a map that says one
 thing and an agent that says another.
 
-Settings > Agent is the native window's alone (`internal/native/agent.go`): the switch, the targets, the agents found
-on the computer, the command and the configuration to paste, the newest calls. It is written as it is ticked, never
-by Save.
+**A network test sends something, so it is another permission** (`Access.Tests` and `Places`,
+`internal/agent/places.go`, `internal/app/agenttests.go`): ping, trace_path, dns_lookup, tls_check, time_check, ip_scan
+and test_address reach the granted targets, the reference servers and what the person listed, and nothing else, since a
+text on a device could have an agent carry data out in a name it asks a DNS server. The name looked up is held to that
+list whoever is asked; what is found on the way (a redirect, a mail server, an NTS time server) is said and not followed.
+They leave from this computer in a team too, and end when they are switched off. `snmp_diagnose`, `clocks` and
+`device_sheet` need the grant alone (`agentdevices.go`). What a tool found is said in the window's own sentences
+(`internal/worded`, over the embedded `en.json`), held to them by the tests of each tool's findings.
+
+Settings > Agent is the native window's alone (`internal/native/agent.go`): the switches, the targets, what the network
+tests reach, the agents found on the computer, the command and the configuration to paste, the newest calls. It is
+written as it is ticked, never by Save.
 
 **The Assistant is the person's own agent, held to SnmpLens's tools** (`internal/assistant`, `internal/app/assistant.go`,
 `internal/native/assistant.go`): a panel at the right of the page (Ctrl+I), offered where Claude Code is installed. It
@@ -1263,18 +1272,19 @@ under it** (`assistantnames.go`), found among the targets and the map's devices 
 ended: one leads to the map when it is on screen, else to its sheet, and nothing the agent writes says where.
 
 **What it proposes is a call the window draws, and the window writes** (`internal/agent/propose.go`,
-`internal/mcpserver/drafting.go`, `internal/native/proposal.go`). The panel receives every call with its whole input,
-so `mib_propose` and `preset_propose` need no channel back: the agent's process checks what it is given, as
-`mib_check` and `preset_check` do, and writes nothing, and the panel draws a call that ended well as a card. Its
-button puts a correction in the editor as one undoable edit, over the text as it is THEN — each passage found exactly
-once or nothing is written — and unsaved; or adds the preset to the library through `Lifecycle.AddPreset`, which
-validates it again and never writes over a file; or has the map looked at another way (`map_view_propose`, a ready
-view or its settings and a device to go to), which is the person's to accept too: the map is theirs, and a view
-changes what they were looking at. The words it may use are `agent.MapViews` and its neighbours, held to the window's
-own lists by a test. The proposing tools are offered by `mcp --assistant` alone: anywhere else nothing would show
-them. The agent reads the editor's DRAFT when there is one (`AgentReader.MibFile`), so the draft is flushed
-before a question goes, and what became of a proposal is said in a line before the next question. `preset_format` is
-prose beside a schema: a test holds it to every widget kind and shape, and its example to `preset.Validate`.
+`internal/mcpserver/drafting.go`, `internal/native/proposal.go`). The panel receives every call with its whole input, so
+`mib_propose` and `preset_propose` need no channel back: the agent's process checks what it is given, as `mib_check` and
+`preset_check` do, and writes nothing, and the panel draws a call that ended well as a card. Its button puts a
+correction in the editor as one undoable edit, over the text as it is THEN — each passage found exactly once or nothing
+is written — and unsaved; or adds the preset to the library through `Lifecycle.AddPreset`, which validates it again and
+never writes over a file; or has the map looked at another way (`map_view_propose`, a ready view or its settings and a
+device to go to), which is the person's to accept too: the map is theirs, and a view changes what they were looking at.
+Or a network tool is opened, filled and not started (`open_tool_propose`): what takes a password or sends something for
+good stays theirs. The words it may use are `agent.MapViews`, `NetTools` and their neighbours, held to the window's own
+lists by a test. The proposing tools are offered by `mcp --assistant` alone: anywhere else nothing would show them. The
+agent reads the editor's DRAFT when there is one (`AgentReader.MibFile`), so the draft is flushed before a question
+goes, and what became of a proposal is said in a line before the next question. `preset_format` is prose beside a
+schema: a test holds it to every widget kind and shape, and its example to `preset.Validate`.
 
 **A value for a device is proposed the same way, and sent by the window alone** (`snmp_set_propose`,
 `internal/app/agentset.go`), on a switch of its own, `Access.Writes`, off until ticked. What a device sends can steer

@@ -9,6 +9,7 @@ import (
 
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/internal/worded"
 	"SnmpLens/pkg/snmpdiag"
 )
 
@@ -46,16 +47,7 @@ func (u *ui) snmpArgs(f snmpdiag.Finding) []any {
 }
 
 // tookMs is how long an answer took, in as many figures as say something.
-func tookMs(ms float64) string {
-	digits := 0
-	if ms < 10 {
-		digits = 1
-	}
-	if ms < 1 {
-		digits = 2
-	}
-	return strconv.FormatFloat(ms, 'f', digits, 64) + " ms"
-}
+func tookMs(ms float64) string { return worded.Took(ms) }
 
 // snmpFindingText is a finding in the window's language. Every code pkg/snmpdiag has is here
 // (snmptool_test.go).

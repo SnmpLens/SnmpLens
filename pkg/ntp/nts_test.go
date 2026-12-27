@@ -33,6 +33,7 @@ type ntsHow struct {
 	cert                                            func(c *x509.Certificate)
 	warn                                            bool
 	silent                                          bool // once it was asked for keys
+	sends                                           string
 }
 
 func newNTSServer(t *testing.T, how ntsHow) *ntsServer {
@@ -116,6 +117,9 @@ func (s *ntsServer) exchange(conn *tls.Conn) {
 	}
 	b = appendRecord(b, recordAEAD, numbers(SIV256))
 	b = appendRecord(b, recordPort, numbers(s.time.Port()))
+	if s.how.sends != "" {
+		b = appendRecord(b, recordServer, []byte(s.how.sends))
+	}
 	state := conn.ConnectionState()
 	var keys []byte
 	for i := range 2 {
@@ -258,6 +262,21 @@ func TestAServerOfNTSThatIsWrong(t *testing.T) {
 				t.Errorf("gone on: %+v", r)
 			}
 		})
+	}
+}
+
+// A server may send to another for the time: whoever says that it may not be asked is heard.
+func TestAnotherServerIsAskedOnlyIfItMayBe(t *testing.T) {
+	t.Parallel()
+	s := newNTSServer(t, ntsHow{sends: "127.0.0.1"})
+	var offered []string
+	r := testNTS(t, s, NTSRequest{CA: s.ca, Follows: func(to string) bool { offered = append(offered, to); return false }})
+	if got := ntsCodes(r, Note); !slices.Equal(got, []string{"nts.stayed"}) || r.TimeServer != "" || len(r.Readings) != 0 || !slices.Equal(offered, []string{"127.0.0.1"}) {
+		t.Errorf("%v, asked %q %v, offered %q", got, r.TimeServer, r.Readings, offered)
+	}
+	r = testNTS(t, s, NTSRequest{CA: s.ca, Follows: func(string) bool { return true }})
+	if r.TimeServer != s.time.String() || r.Best() == nil {
+		t.Errorf("one that may be asked: %q, %+v", r.TimeServer, r.Readings)
 	}
 }
 

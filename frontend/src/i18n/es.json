@@ -2617,7 +2617,9 @@
       "screenBack": "Enviarlo",
       "openSheet": "Abrir la ficha de este dispositivo",
       "goOnMap": "Ir a este dispositivo en el mapa",
-      "moreNamed": "+{count} más"
+      "moreNamed": "+{count} más",
+      "openTool": "Abrirla",
+      "toolOpened": "Abierta en la pestaña Red. No se envía nada hasta que usted la inicie."
     },
     "agent": {
       "title": "Acceso de un agente de IA",
@@ -2628,7 +2630,7 @@
       "writesHint": "El asistente muestra cada valor que propone junto al que tiene el equipo, y SnmpLens solo lo envía cuando usted pulsa Enviar. Un agente conectado desde fuera solo lee.",
       "writes": "Permitir que el asistente proponga valores que escribir en estos objetivos",
       "targetsTitle": "Objetivos que puede consultar",
-      "targetsHint": "Ninguna otra dirección es accesible. Un objetivo retirado se rechaza desde la siguiente pregunta.",
+      "targetsHint": "SnmpLens no consulta ningún otro equipo para él. Un objetivo retirado se rechaza desde la siguiente pregunta.",
       "noTargets": "Todavía no hay objetivos: añádalos en la ventana Objetivos.",
       "all": "Todos",
       "none": "Ninguno",
@@ -2662,7 +2664,13 @@
       "refused": "Rechazada",
       "problem": "No se pudo leer el acceso, así que no se permite nada: {error}",
       "notAllowed": "En este servidor, un administrador decide, cuenta por cuenta, quién puede hacer que un agente de IA lea lo que ve. Su cuenta no puede.",
-      "onServer": "Trabaja en un servidor: el agente lee sus equipos y lo que supervisa, tal como usted los ve, y nada de lo propio de este ordenador. Se conecta al servidor por sí mismo, también con esta ventana cerrada, y solo puede leer. Cada una de sus preguntas queda escrita en la actividad del servidor."
+      "onServer": "Trabaja en un servidor: el agente lee sus equipos y lo que supervisa, tal como usted los ve, y nada de lo propio de este ordenador. Se conecta al servidor por sí mismo, también con esta ventana cerrada, y solo puede leer. Cada una de sus preguntas queda escrita en la actividad del servidor.",
+      "testsTitle": "Pruebas de red",
+      "testsHint": "Ping, camino hasta una máquina, DNS, certificados, servidores de hora y lo que responde en un rango, enviados desde este equipo. Solo alcanzan los objetivos marcados arriba, los servidores de referencia de los ajustes y lo que usted indique aquí: un texto escrito en un equipo podría empujar a un agente a enviar sus datos a otra parte.",
+      "tests": "Permitir que un agente de IA pruebe la red",
+      "places": "También accesibles",
+      "placesHint": "Una dirección, un rango o un dominio con todo lo que contiene.",
+      "placeRemove": "Quitar {place} de la lista"
     },
     "operations": {
       "addToGet": "Añadir al GET",
@@ -4197,7 +4205,8 @@
         "loadFollowed": "El servidor aguantó: al menos 99 de cada 100 peticiones tuvieron respuesta.",
         "loadHeld": "El servidor aguanta hasta {held} peticiones por segundo y pierde algunas a {broke}.",
         "loadHeldAll": "El servidor aguantó hasta el ritmo más alto pedido, {held} peticiones por segundo.",
-        "loadBehind": "El equipo que envía no pudo mantener el ritmo pedido: las cifras son de lo que envió de verdad."
+        "loadBehind": "El equipo que envía no pudo mantener el ritmo pedido: las cifras son de lo que envió de verdad.",
+        "stayed": "Las claves están acordadas. El servidor remite a {server} para la hora, y a ese no se le ha preguntado."
       },
       "withNTS": "Probar también NTS",
       "ntsPortLabel": "Puerto NTS:",
@@ -5770,7 +5779,11 @@
     },
     "refusal": {
       "notATarget": "No es ni una dirección ni el nombre de una máquina",
-      "noAuthority": "No hay ningún certificado en lo indicado como el de la autoridad"
+      "noAuthority": "No hay ningún certificado en lo indicado como el de la autoridad",
+      "notAPlace": "No es una dirección, ni un rango de direcciones, ni un dominio",
+      "placeTooBig": "Este rango es demasiado amplio: un /8 como máximo, o un /16 en IPv6",
+      "placeOpen": "Cualquiera puede tener un nombre bajo este dominio: indique el suyo",
+      "placesFull": "La lista está llena"
     }
   }
 }

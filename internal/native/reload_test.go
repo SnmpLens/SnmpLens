@@ -85,10 +85,11 @@ func withReadings(s *shell, n int) *keptReadings {
 
 func (s *shell) isRead(id string) func() bool {
 	return func() bool {
-		s.frame()
 		s.u.m.mu.Lock()
-		defer s.u.m.mu.Unlock()
-		return s.u.m.stored[id] == curvesRead
+		read := s.u.m.stored[id] == curvesRead
+		s.u.m.mu.Unlock()
+		s.frame() // so that it is drawn, once it is there
+		return read
 	}
 }
 

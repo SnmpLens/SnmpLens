@@ -163,7 +163,7 @@ type point struct {
 	Errors int      `json:"errors,omitempty"`
 }
 
-func addSupervisionTools(s *mcp.Server, rs *app.AgentReaders) {
+func addSupervisionTools(s *mcp.Server, rs source) {
 	add(s, rs, tool[eventsIn, eventsOut]{
 		name: "events", title: "Read the journal",
 		description: "What SnmpLens recorded of the devices, newest first, a page at a time: the traps they sent, the readings that left their bounds, the devices that stopped answering. Asks no device.",

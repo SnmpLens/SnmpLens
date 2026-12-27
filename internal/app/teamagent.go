@@ -231,7 +231,7 @@ func newAgentReader(dir string, at connection) *AgentReader {
 		a.snmpClient = farDevices{Devices: team.Devices{Asker: a.team}, own: own}
 	}
 	a.mibService = mib.NewService(a.mibDir())
-	return &AgentReader{a: a, busy: map[string]chan struct{}{}}
+	return &AgentReader{a: a, busy: map[string]chan struct{}{}, each: agentScans{atOnce: eachAtOnce}}
 }
 
 // agentIdle is how long the connection to the server outlives the last question.

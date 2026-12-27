@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/internal/worded"
 	"SnmpLens/pkg/finding"
 	"SnmpLens/pkg/tlscheck"
 )
@@ -15,15 +16,7 @@ import (
 // report copied is written from.
 
 // protocolText is the name of what is spoken before TLS.
-func protocolText(protocol string) string {
-	switch protocol {
-	case tlscheck.PostgreSQL:
-		return "PostgreSQL"
-	case "":
-		return "TLS"
-	}
-	return strings.ToUpper(protocol)
-}
+func protocolText(protocol string) string { return worded.Protocol(protocol) }
 
 // tlsFound is a finding in the window's language. Every code pkg/tlscheck and
 // pkg/certificate have is here (tlstool_test.go).

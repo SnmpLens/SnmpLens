@@ -81,7 +81,7 @@ type surveyed struct {
 	matched bool
 }
 
-func addSurvey(s *mcp.Server, rs *app.AgentReaders) {
+func addSurvey(s *mcp.Server, rs source) {
 	add(s, rs, tool[surveyIn, surveyOut]{
 		name: "snmp_survey", title: "Ask several devices", device: true,
 		description: "Reads the same objects from several devices at once, keeping only the rows that match: which ports are down on every switch, which uptimes, which firmware. One call instead of one for each device.",

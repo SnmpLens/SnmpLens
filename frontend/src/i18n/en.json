@@ -2617,7 +2617,9 @@
       "screenBack": "Send it",
       "openSheet": "Open the sheet of this device",
       "goOnMap": "Go to this device on the map",
-      "moreNamed": "+{count} more"
+      "moreNamed": "+{count} more",
+      "openTool": "Open it",
+      "toolOpened": "Open in the Network tab. Nothing is sent until you start it."
     },
     "agent": {
       "title": "AI agent access",
@@ -2628,7 +2630,7 @@
       "writesHint": "The Assistant shows each value it proposes beside the one the device has, and SnmpLens sends it only when you press Send. An agent connected from outside only reads.",
       "writes": "Let the Assistant propose values to write to these targets",
       "targetsTitle": "Targets it may query",
-      "targetsHint": "No other address can be reached. A target taken back is refused from the next question.",
+      "targetsHint": "SnmpLens queries no other device for it. A target taken back is refused from the next question.",
       "noTargets": "There is no target yet: add them in the Targets dialog.",
       "all": "All",
       "none": "None",
@@ -2662,7 +2664,13 @@
       "refused": "Refused",
       "problem": "The access could not be read, so nothing is allowed: {error}",
       "notAllowed": "On this server an administrator decides, account by account, who may have an AI agent read what they see. Your account may not.",
-      "onServer": "You work on a server: the agent reads its devices and what it supervises, as you see them, and nothing of this computer’s own. It connects to the server by itself, with this window closed too, and may only read. Each of its questions is written in the server’s activity."
+      "onServer": "You work on a server: the agent reads its devices and what it supervises, as you see them, and nothing of this computer’s own. It connects to the server by itself, with this window closed too, and may only read. Each of its questions is written in the server’s activity.",
+      "testsTitle": "Network tests",
+      "testsHint": "Ping, the way to a host, DNS, certificates, time servers, and what answers in a range, sent from this computer. They reach the targets ticked above, the reference servers of the settings and what you list here, and nothing else: a text written on a device could push an agent to send your data elsewhere.",
+      "tests": "Let an AI agent test the network",
+      "places": "Also reachable",
+      "placesHint": "An address, a range, or a domain with everything below it.",
+      "placeRemove": "Take {place} off the list"
     },
     "operations": {
       "addToGet": "Add to the GET",
@@ -4197,7 +4205,8 @@
         "loadFollowed": "The server followed: at least 99 requests in 100 were answered.",
         "loadHeld": "The server follows up to {held} requests a second, and loses some at {broke}.",
         "loadHeldAll": "The server followed up to the highest rate asked for, {held} requests a second.",
-        "loadBehind": "The computer that sends could not keep up with the rate asked for: the figures are of what it really sent."
+        "loadBehind": "The computer that sends could not keep up with the rate asked for: the figures are of what it really sent.",
+        "stayed": "The keys are agreed. The server sends to {server} for the time, and that one was not asked."
       },
       "withNTS": "Test NTS too",
       "ntsPortLabel": "NTS port:",
@@ -5770,7 +5779,11 @@
     },
     "refusal": {
       "notATarget": "This is neither an address nor the name of a machine",
-      "noAuthority": "There is no certificate in what was given as the authority’s"
+      "noAuthority": "There is no certificate in what was given as the authority’s",
+      "notAPlace": "This is not an address, a range of addresses or a domain",
+      "placeTooBig": "This range is too wide: a /8 at most, or a /16 in IPv6",
+      "placeOpen": "Anybody can have a name under this domain: list your own",
+      "placesFull": "The list is full"
     }
   }
 }

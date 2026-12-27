@@ -228,6 +228,9 @@ func (v *visit) before(method string, params []json.RawMessage) (func(error), er
 		v.s.record.Refused(d)
 		return nil, err
 	}
+	if v.agent {
+		return nil, nil // its question is written down already, among those of its like (AgentAsks)
+	}
 	// What could not be written down is not done.
 	if err := v.s.db.Answers(); err != nil {
 		return nil, err

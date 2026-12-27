@@ -39,6 +39,8 @@ type bench struct {
 	client          *mcp.ClientSession
 	// allows is the person saying what may be asked.
 	allows func(on bool, targets ...string)
+	// lists is them switching the network tests on or off, and listing places for them.
+	lists func(on bool, places string) error
 }
 
 // shortDir is a directory in which a supervision's socket has a path a
@@ -90,6 +92,19 @@ func newBench(t *testing.T) *bench {
 			b.t.Fatal(err)
 		}
 	}
+	b.lists = func(on bool, places string) error {
+		list, err := agent.ReadPlaces(places)
+		if err != nil && places != "" {
+			return err
+		}
+		_, err = agent.Change(b.dir, func(a *agent.Access) {
+			a.Tests, a.Places = on, nil
+			for _, p := range list {
+				a.Places = append(a.Places, p.String())
+			}
+		})
+		return err
+	}
 	if err := os.CopyFS(filepath.Join(b.dir, "mibs"), os.DirFS("../../mibs")); err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +125,7 @@ func (b *bench) connect() {
 	ctx := context.Background()
 	here, there := mcp.NewInMemoryTransports()
 	b.readers = app.NewAgentReaders(b.dir)
-	server, err := New(b.readers, "v0.0.0-test", true).Connect(ctx, there, nil)
+	server, err := New(b.readers, Options{Version: "v0.0.0-test", Proposes: true, Locales: os.DirFS("../../frontend/src/i18n")}).Connect(ctx, there, nil)
 	if err != nil {
 		b.t.Fatal(err)
 	}
@@ -173,13 +188,13 @@ func TestTheToolsSayTheyOnlyRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Tools) != 23 {
+	if len(res.Tools) != 34 {
 		t.Errorf("%d tools", len(res.Tools))
 	}
 	// Those that propose are the Assistant's: elsewhere nothing would show
 	// what they were given.
 	here, there := mcp.NewInMemoryTransports()
-	server, err := New(app.NewAgentReaders(b.dir), "v0.0.0-test", false).Connect(context.Background(), there, nil)
+	server, err := New(app.NewAgentReaders(b.dir), Options{Version: "v0.0.0-test"}).Connect(context.Background(), there, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +204,7 @@ func TestTheToolsSayTheyOnlyRead(t *testing.T) {
 	}
 	defer func() { outside.Close(); server.Wait() }()
 	plain, err := outside.ListTools(context.Background(), nil)
-	if err != nil || len(plain.Tools) != 19 || slices.ContainsFunc(plain.Tools, func(t *mcp.Tool) bool { return strings.Contains(t.Name, "propose") }) {
+	if err != nil || len(plain.Tools) != 29 || slices.ContainsFunc(plain.Tools, func(t *mcp.Tool) bool { return strings.Contains(t.Name, "propose") }) {
 		t.Errorf("an agent connected from outside has %d tools (%v)", len(plain.Tools), err)
 	}
 	for _, tool := range res.Tools {
@@ -197,7 +212,8 @@ func TestTheToolsSayTheyOnlyRead(t *testing.T) {
 			t.Errorf("%s does not say what it does", tool.Name)
 			continue
 		}
-		if snmp := strings.HasPrefix(tool.Name, "snmp_") || tool.Name == "port_map" || tool.Name == "targets" || tool.Name == "problems" || tool.Name == "topology" || tool.Name == "network_path" || tool.Name == "preset_check"; *tool.Annotations.OpenWorldHint != snmp {
+		if snmp := strings.HasPrefix(tool.Name, "snmp_") || slices.Contains([]string{"port_map", "targets", "problems", "topology", "network_path", "preset_check", "clocks", "device_sheet",
+			"test_address", "ping", "trace_path", "dns_lookup", "tls_check", "time_check", "ip_scan"}, tool.Name); *tool.Annotations.OpenWorldHint != snmp {
 			t.Errorf("%s: reaching a device is said %v", tool.Name, !snmp)
 		}
 	}

@@ -303,7 +303,9 @@ func TestAMapMoves(t *testing.T) {
 	place := *p.pos[phoneNode]
 	s.app.seen = aNetwork()[:1]
 	s.app.answersAs(map[string]string{"10.0.0.5": "x"}, nil)
-	p.seen["10.0.0.5"].Neighbours = nil
+	alone := *p.seen["10.0.0.5"]
+	alone.Neighbours = nil
+	p.seen["10.0.0.5"] = &alone
 	p.stale = true
 	s.frame()
 	if len(m.gone) != 2 || !slices.ContainsFunc(m.gone, func(g goneDevice) bool { return math.Hypot(g.at.X-place.X, g.at.Y-place.Y) < 10 }) ||
@@ -398,7 +400,9 @@ func TestALinkIsSupposedFromTheSwitchesTables(t *testing.T) {
 	s.app.netMu.Lock()
 	s.app.seen = alone
 	s.app.netMu.Unlock()
-	p.seen["10.0.0.5"].Behind = &topology.Behind{Switch: "10.0.0.1", Port: "Gi1/0/7"}
+	again := *p.seen["10.0.0.5"] // another in its place, as the page does: they may be being written
+	again.Behind = &topology.Behind{Switch: "10.0.0.1", Port: "Gi1/0/7"}
+	p.seen["10.0.0.5"] = &again
 	s.fromPanel(p, panelMore, &p.setup)
 	s.tick(&p.tables)
 	s.frame()

@@ -27,12 +27,26 @@ var prompts = []prompt{
 		text: func(target string) string {
 			return fmt.Sprintf(`Diagnose the device %q with SnmpLens.
 
-1. Read what it is: sysDescr, sysName, sysLocation, sysUpTime, sysObjectID.
+1. Read its device_sheet: what it is, how loaded it is, its memory, its disks, its power. If it does not answer, or answers badly, snmp_diagnose says why.
 2. Read what is wrong with it: problems, with around the device. Then with snmp_survey, find the interfaces that are administratively up and operationally down, then those with errors or discards (ifInErrors, ifOutErrors, ifInDiscards, ifOutDiscards not 0).
-3. Read what its kind of device says of its health when its MIB is loaded (hrProcessorLoad and hrStorageTable for a server, ENTITY-SENSOR-MIB, UPS-MIB, the vendor's own).
+3. Read what else its kind of device says of its health when its MIB is loaded (ENTITY-SENSOR-MIB, UPS-MIB, the vendor's own).
 4. Read its events of the last 7 days, and the monitoring sessions that poll it.
 
 Report the state in a few lines, then the problems from the worst, each with the reading that shows it, then what to check next. Say what could not be read.`, target)
+		},
+	},
+	{
+		name: "unreachable", title: "Find out why something does not answer", description: "A machine, a site or a service that does not answer: where it stops, and why",
+		argument: "address", about: "its address, its name or its label", required: true,
+		text: func(address string) string {
+			return fmt.Sprintf(`Somebody says that %q does not answer. Find out where it stops, with SnmpLens.
+
+1. Ask test_address about it, or tls_check and time_check for one service of it. If the network tests are switched off, or do not reach it, say that the person can allow it in SnmpLens, Settings > Agent, and go on with the rest.
+2. If it is a granted device, snmp_diagnose tells whether it is the device, its identifiers or the way there.
+3. Find where it is on the network: port_map for the switch and the port, topology around the device next to it, network_path towards it. A port that is down, a link that loses packets or a route that is missing explains more than the machine does.
+4. Read the events of the last 7 days about it and about the switch it is on.
+
+Report where it stops first, with what shows it, then why, then what to do. What answers is worth saying too: it says what the fault is not. Say what could not be tested.`, address)
 		},
 	},
 	{

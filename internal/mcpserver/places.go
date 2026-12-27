@@ -9,7 +9,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"SnmpLens/internal/app"
 	"SnmpLens/pkg/portmap"
 )
 
@@ -69,7 +68,7 @@ type station struct {
 	Names []string `json:"names,omitempty"`
 }
 
-func addPlaces(s *mcp.Server, rs *app.AgentReaders) {
+func addPlaces(s *mcp.Server, rs source) {
 	add(s, rs, tool[portMapIn, portMapOut]{
 		name: "port_map", title: "What is plugged in where", device: true,
 		description: "What is behind each port of a switch: the MAC addresses learnt on it, their IP addresses, the neighbour LLDP or CDP names. Finds the port a MAC or an IP address is on. A large switch takes a few minutes: ask again when told to.",

@@ -2617,7 +2617,9 @@
       "screenBack": "L’envoyer",
       "openSheet": "Ouvrir la fiche de cet équipement",
       "goOnMap": "Aller à cet équipement sur la carte",
-      "moreNamed": "+{count} autres"
+      "moreNamed": "+{count} autres",
+      "openTool": "L’ouvrir",
+      "toolOpened": "Ouvert dans l’onglet Réseau. Rien n’est envoyé tant que vous ne le lancez pas."
     },
     "agent": {
       "title": "Accès d’un agent IA",
@@ -2628,7 +2630,7 @@
       "writesHint": "L’Assistant montre chaque valeur qu’il propose à côté de celle de l’équipement, et SnmpLens ne l’envoie que lorsque vous appuyez sur Envoyer. Un agent connecté de l’extérieur ne fait que lire.",
       "writes": "Laisser l’Assistant proposer des valeurs à écrire sur ces cibles",
       "targetsTitle": "Cibles qu’il peut interroger",
-      "targetsHint": "Aucune autre adresse n’est accessible. Une cible retirée est refusée dès la question suivante.",
+      "targetsHint": "SnmpLens n’interroge aucun autre équipement pour lui. Une cible retirée est refusée dès la question suivante.",
       "noTargets": "Aucune cible pour l’instant : ajoutez-les dans la fenêtre Cibles.",
       "all": "Toutes",
       "none": "Aucune",
@@ -2662,7 +2664,13 @@
       "refused": "Refusé",
       "problem": "L’accès n’a pas pu être lu, rien n’est donc autorisé : {error}",
       "notAllowed": "Sur ce serveur, un administrateur décide, compte par compte, qui peut faire lire ce qu’il voit par un agent IA. Votre compte ne le peut pas.",
-      "onServer": "Vous travaillez sur un serveur : l’agent lit ses équipements et ce qu’il supervise, tels que vous les voyez, et rien de ce qui est propre à cet ordinateur. Il se connecte au serveur par lui-même, même fenêtre fermée, et ne peut que lire. Chacune de ses questions est écrite dans l’activité du serveur."
+      "onServer": "Vous travaillez sur un serveur : l’agent lit ses équipements et ce qu’il supervise, tels que vous les voyez, et rien de ce qui est propre à cet ordinateur. Il se connecte au serveur par lui-même, même fenêtre fermée, et ne peut que lire. Chacune de ses questions est écrite dans l’activité du serveur.",
+      "testsTitle": "Tests du réseau",
+      "testsHint": "Ping, chemin vers une machine, DNS, certificats, serveurs de temps et ce qui répond dans une plage, envoyés depuis cet ordinateur. Ils n’atteignent que les cibles cochées ci-dessus, les serveurs de référence des paramètres et ce que vous listez ici : un texte écrit sur un équipement pourrait pousser un agent à envoyer vos données ailleurs.",
+      "tests": "Permettre à un agent IA de tester le réseau",
+      "places": "Aussi accessibles",
+      "placesHint": "Une adresse, une plage, ou un domaine avec tout ce qu’il contient.",
+      "placeRemove": "Retirer {place} de la liste"
     },
     "operations": {
       "addToGet": "Ajouter au GET",
@@ -4197,7 +4205,8 @@
         "loadFollowed": "Le serveur a suivi : au moins 99 requêtes sur 100 ont eu une réponse.",
         "loadHeld": "Le serveur suit jusqu’à {held} requêtes par seconde, et en perd à {broke}.",
         "loadHeldAll": "Le serveur a suivi jusqu’au rythme le plus haut demandé, {held} requêtes par seconde.",
-        "loadBehind": "L’ordinateur qui envoie n’a pas tenu le rythme demandé : les chiffres sont ceux de ce qu’il a vraiment envoyé."
+        "loadBehind": "L’ordinateur qui envoie n’a pas tenu le rythme demandé : les chiffres sont ceux de ce qu’il a vraiment envoyé.",
+        "stayed": "Les clés sont convenues. Le serveur renvoie vers {server} pour l’heure, et celui-là n’a pas été interrogé."
       },
       "withNTS": "Tester aussi NTS",
       "ntsPortLabel": "Port NTS :",
@@ -5770,7 +5779,11 @@
     },
     "refusal": {
       "notATarget": "Ce n’est ni une adresse ni un nom de machine",
-      "noAuthority": "Il n’y a aucun certificat dans ce qui est donné comme celui de l’autorité"
+      "noAuthority": "Il n’y a aucun certificat dans ce qui est donné comme celui de l’autorité",
+      "notAPlace": "Ce n’est ni une adresse, ni une plage d’adresses, ni un domaine",
+      "placeTooBig": "Cette plage est trop large : un /8 au plus, ou un /16 en IPv6",
+      "placeOpen": "N’importe qui peut avoir un nom sous ce domaine : indiquez le vôtre",
+      "placesFull": "La liste est pleine"
     }
   }
 }

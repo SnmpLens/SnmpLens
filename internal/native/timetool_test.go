@@ -375,8 +375,14 @@ func TestEveryFindingIsSaid(t *testing.T) {
 		t.Errorf("only %d were found", len(codes))
 	}
 	for c := range codes {
-		if text := s.u.findingText(ntp.Finding{Code: c}); text == c || !strings.Contains(text, " ") {
+		text := s.u.findingText(ntp.Finding{Code: c})
+		if text == c || !strings.Contains(text, " ") {
 			t.Errorf("%s is said as %q", c, text)
+		}
+		f := ntp.Finding{Code: c, Args: []any{"ms", 90000.0, "seconds", 59, "code", "RATE", "stratum", 2, "lost", 1200, "of", 4000.0, "count", 3, "id", 7, "kind", "MD5",
+			"octets", 4096, "asked", 48, "days", 1, "held", 1000, "broke", 2000, "second", 61, "server", "time.example"}}
+		if said, want := agentWords(t).Time(f), s.u.findingText(f); said != want {
+			t.Errorf("an agent is told %q where the window says %q", said, want)
 		}
 	}
 }

@@ -2617,7 +2617,9 @@
       "screenBack": "Senden",
       "openSheet": "Datenblatt dieses Geräts öffnen",
       "goOnMap": "Zu diesem Gerät auf der Karte gehen",
-      "moreNamed": "+{count} weitere"
+      "moreNamed": "+{count} weitere",
+      "openTool": "Öffnen",
+      "toolOpened": "Im Tab „Netzwerk“ geöffnet. Gesendet wird erst, wenn Sie es starten."
     },
     "agent": {
       "title": "Zugriff für KI-Agenten",
@@ -2628,7 +2630,7 @@
       "writesHint": "Der Assistent zeigt jeden vorgeschlagenen Wert neben dem des Geräts, und SnmpLens sendet ihn erst, wenn Sie auf Senden drücken. Ein von außen verbundener Agent liest nur.",
       "writes": "Den Assistenten Werte zum Schreiben auf diese Ziele vorschlagen lassen",
       "targetsTitle": "Ziele, die er abfragen darf",
-      "targetsHint": "Keine andere Adresse ist erreichbar. Ein entzogenes Ziel wird ab der nächsten Frage abgelehnt.",
+      "targetsHint": "SnmpLens fragt kein anderes Gerät für ihn ab. Ein entzogenes Ziel wird ab der nächsten Frage abgelehnt.",
       "noTargets": "Noch keine Ziele: Fügen Sie sie im Dialog „Ziele“ hinzu.",
       "all": "Alle",
       "none": "Keine",
@@ -2662,7 +2664,13 @@
       "refused": "Abgelehnt",
       "problem": "Der Zugriff konnte nicht gelesen werden, daher ist nichts erlaubt: {error}",
       "notAllowed": "Auf diesem Server entscheidet ein Administrator für jedes Konto, wer einen KI-Agenten lesen lassen darf, was er sieht. Ihr Konto darf es nicht.",
-      "onServer": "Sie arbeiten auf einem Server: Der Agent liest dessen Geräte und was er überwacht, so wie Sie es sehen, und nichts von diesem Computer selbst. Er verbindet sich eigenständig mit dem Server, auch wenn dieses Fenster geschlossen ist, und darf nur lesen. Jede seiner Fragen wird in der Aktivität des Servers festgehalten."
+      "onServer": "Sie arbeiten auf einem Server: Der Agent liest dessen Geräte und was er überwacht, so wie Sie es sehen, und nichts von diesem Computer selbst. Er verbindet sich eigenständig mit dem Server, auch wenn dieses Fenster geschlossen ist, und darf nur lesen. Jede seiner Fragen wird in der Aktivität des Servers festgehalten.",
+      "testsTitle": "Netzwerktests",
+      "testsHint": "Ping, Weg zu einem Rechner, DNS, Zertifikate, Zeitserver und was in einem Bereich antwortet, von diesem Computer aus gesendet. Erreichbar sind nur die oben angekreuzten Ziele, die Referenzserver der Einstellungen und was Sie hier aufführen: Ein auf einem Gerät hinterlegter Text könnte einen Agenten dazu bringen, Ihre Daten anderswohin zu senden.",
+      "tests": "Einem KI-Agenten Netzwerktests erlauben",
+      "places": "Außerdem erreichbar",
+      "placesHint": "Eine Adresse, ein Bereich oder eine Domain mit allem, was darunter liegt.",
+      "placeRemove": "{place} aus der Liste nehmen"
     },
     "operations": {
       "addToGet": "Zum GET hinzufügen",
@@ -4197,7 +4205,8 @@
         "loadFollowed": "Der Server kam mit: Mindestens 99 von 100 Anfragen wurden beantwortet.",
         "loadHeld": "Der Server schafft bis zu {held} Anfragen pro Sekunde und verliert welche ab {broke}.",
         "loadHeldAll": "Der Server schaffte auch die höchste verlangte Rate, {held} Anfragen pro Sekunde.",
-        "loadBehind": "Der sendende Computer hielt die verlangte Rate nicht: Die Zahlen gelten für das wirklich Gesendete."
+        "loadBehind": "Der sendende Computer hielt die verlangte Rate nicht: Die Zahlen gelten für das wirklich Gesendete.",
+        "stayed": "Die Schlüssel sind vereinbart. Für die Uhrzeit verweist der Server auf {server}, und dieser wurde nicht gefragt."
       },
       "withNTS": "Auch NTS prüfen",
       "ntsPortLabel": "NTS-Port:",
@@ -5770,7 +5779,11 @@
     },
     "refusal": {
       "notATarget": "Das ist weder eine Adresse noch der Name eines Rechners",
-      "noAuthority": "In dem, was als Zertifikat der Zertifizierungsstelle angegeben ist, steht kein Zertifikat"
+      "noAuthority": "In dem, was als Zertifikat der Zertifizierungsstelle angegeben ist, steht kein Zertifikat",
+      "notAPlace": "Das ist weder eine Adresse noch ein Adressbereich noch eine Domain",
+      "placeTooBig": "Dieser Bereich ist zu groß: höchstens ein /8, bei IPv6 ein /16",
+      "placeOpen": "Unter dieser Domain kann jeder einen Namen haben: Geben Sie Ihre eigene an",
+      "placesFull": "Die Liste ist voll"
     }
   }
 }

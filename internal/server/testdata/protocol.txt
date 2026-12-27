@@ -939,6 +939,7 @@ field ntp.NTSReport.readings [ntp.SealedReading]
 field ntp.NTSReport.secured ntp.Secured
 field ntp.NTSReport.server string
 field ntp.NTSReport.timeServer string
+field ntp.NTSRequest.Follows is not sent
 field ntp.NTSRequest.anyway bool
 field ntp.NTSRequest.ca string
 field ntp.NTSRequest.every int

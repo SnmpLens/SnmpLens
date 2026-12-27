@@ -32,6 +32,11 @@ type Access struct {
 	// Writes is whether the assistant may propose values to write to them.
 	// Each is shown to the person, and sent by the window when they say so.
 	Writes bool `json:"writes,omitempty"`
+	// Tests is whether it may test the network, and Places where it may besides
+	// the targets above and the reference servers of the settings: addresses,
+	// ranges and domains, as ParsePlace reads them.
+	Tests  bool     `json:"tests,omitempty"`
+	Places []string `json:"places,omitempty"`
 }
 
 // Allows says whether the agent may query address.

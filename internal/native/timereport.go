@@ -111,6 +111,8 @@ func (u *ui) ntsFindingText(code string, args []any) string {
 		return tr.T("native.time.found.noProtocol")
 	case "nts.noServer":
 		return tr.T("native.time.found.noServer")
+	case "nts.stayed":
+		return tr.T("native.time.found.stayed", args...)
 	case "nts.noTime":
 		return tr.T("native.time.found.noTime")
 	case "nts.noTLS":

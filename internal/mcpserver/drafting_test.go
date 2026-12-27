@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"SnmpLens/internal/agent"
 	"SnmpLens/pkg/preset"
 )
 
@@ -177,5 +178,33 @@ func TestAViewOfTheMapIsProposed(t *testing.T) {
 		if err := b.call("map_view_propose", in, nil); !strings.Contains(err, what) {
 			t.Errorf("%v: %q", in, err)
 		}
+	}
+}
+
+// A network tool is proposed with what it takes, and started by nobody: what the person ticked
+// for the tests is not asked, since it is they who run it.
+func TestANetworkToolIsProposed(t *testing.T) {
+	b := newBench(t)
+	var out viewOut
+	for _, in := range []map[string]any{
+		{"tool": "radius", "target": "192.0.2.12", "summary": "try a login"}, {"tool": "dhcp"}, {"tool": "wake", "target": "00:00:5e:00:53:01"},
+		{"tool": "tls", "target": "admin:hunter2xyz@nas.example"},
+	} {
+		if err := b.call("open_tool_propose", in, &out); err != "" || out.Note != proposed {
+			t.Errorf("%v: %s %+v", in, err, out)
+		}
+	}
+	for what, in := range map[string]map[string]any{
+		"no tool":     {"tool": "nmap"},
+		"give mac":    {"tool": "wake", "target": "nas.example"},
+		"leave targe": {"tool": "vpn", "target": "192.0.2.12"},
+	} {
+		if err := b.call("open_tool_propose", in, nil); !strings.Contains(err, what) {
+			t.Errorf("%v: %q", in, err)
+		}
+	}
+	calls, err := agent.Recent(b.readers.Now().Dir(), 100)
+	if err != nil || !slices.ContainsFunc(calls, func(c agent.Call) bool { return c.Asked == "tls nas.example" }) {
+		t.Errorf("what is written down: %+v, %v", calls, err)
 	}
 }

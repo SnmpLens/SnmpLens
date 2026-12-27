@@ -231,6 +231,9 @@ func TestEveryDNSFindingIsSaid(t *testing.T) {
 			}
 		}
 		text := s.u.dnsFound(f)
+		if said := agentWords(t).DNS(f); said != text {
+			t.Errorf("an agent is told %q where the window says %q", said, text)
+		}
 		if text == m[1] || !strings.Contains(text, " ") || strings.Contains(text, "{") {
 			t.Errorf("%s is said as %q", m[1], text)
 		}

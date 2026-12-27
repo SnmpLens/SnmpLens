@@ -16,6 +16,7 @@ import (
 	"gioui.org/widget"
 
 	"SnmpLens/internal/accounts"
+	"SnmpLens/internal/agent"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/library"
@@ -74,6 +75,11 @@ type teamUI struct {
 var refusals = map[string]message{
 	"notATarget":  {key: "native.refusal.notATarget"},
 	"noAuthority": {key: "native.refusal.noAuthority"},
+
+	agent.ErrNotAPlace.ErrorCode():   {key: "native.refusal.notAPlace"},
+	agent.ErrPlaceTooBig.ErrorCode(): {key: "native.refusal.placeTooBig"},
+	agent.ErrPlaceOpen.ErrorCode():   {key: "native.refusal.placeOpen"},
+	agent.ErrPlacesFull.ErrorCode():  {key: "native.refusal.placesFull"},
 
 	team.Refused.Code:   {key: "native.team.refusal.refused"},
 	team.Disabled.Code:  {key: "native.team.refusal.disabled"},

@@ -66,6 +66,7 @@ type proposal struct {
 	armed time.Time
 
 	view *agent.MapViewProposal
+	open *agent.OpenProposal
 
 	all                      bool
 	apply, decline, more, to widget.Clickable
@@ -118,6 +119,12 @@ func proposalOf(tool, input string) *proposal {
 			return nil
 		}
 		return &proposal{view: &in, summary: in.Summary}
+	case agent.ToolProposeOpen:
+		var in agent.OpenProposal
+		if json.Unmarshal([]byte(input), &in) != nil || in.Check() != nil {
+			return nil
+		}
+		return &proposal{open: &in, summary: in.Summary}
 	}
 	return nil
 }
@@ -188,6 +195,8 @@ func (u *ui) updateProposals(gtx C) {
 			case pr.view != nil:
 				pr.problem = ""
 				u.applyView(pr)
+			case pr.open != nil:
+				u.openProposed(pr)
 			case !gtx.Now.Before(pr.armed):
 				pr.problem = ""
 				u.sendSet(pr)
@@ -205,6 +214,9 @@ func (p *assistantPanel) tell(pr *proposal, what string) {
 	}
 	if pr.view != nil {
 		name = "the view of the map proposed"
+	}
+	if pr.open != nil {
+		name = "the network tool " + strconv.Quote(pr.open.Tool)
 	}
 	if pr.mib != nil {
 		name = "the proposal for " + strconv.Quote(pr.mib.File)
@@ -308,6 +320,23 @@ func (u *ui) sendSet(pr *proposal) {
 	}()
 }
 
+// openProposed opens a tool of the Network tab, filled and not started: what it sends is the
+// person's to send.
+func (u *ui) openProposed(pr *proposal) {
+	view, ok := viewOf(pr.open.Tool)
+	if !ok {
+		return
+	}
+	u.tab.Selected = indexOf(tabNetwork)
+	u.network.ensure()
+	u.network.view, u.network.list.open, u.network.list.known = view, false, true
+	if text := pr.open.What(); text != "" {
+		u.fillTool(view, text)
+	}
+	pr.state = proposalApplied
+	u.m.assist.tell(pr, "opened, and has not necessarily run,")
+}
+
 // proposalView is the card.
 func (u *ui) proposalView(gtx C, pr *proposal) D {
 	th, tr, c := u.th, u.tr, u.th.C
@@ -322,6 +351,10 @@ func (u *ui) proposalView(gtx C, pr *proposal) D {
 		title, glyph = tr.T("native.assistant.writeTo", "name", u.anon.shownTarget(map[string]string{pr.plan.Target: pr.plan.Label}, cmpOr(pr.plan.Target, pr.set.Target))), "pencil"
 	case pr.view != nil:
 		title, glyph = u.viewTitle(pr.view), "network"
+	case pr.open != nil:
+		view, _ := viewOf(pr.open.Tool)
+		t := toolOf(view)
+		title, glyph = u.say(t.name), t.icon
 	default:
 		title, glyph = pr.preset.Name, "layers"
 	}
@@ -349,6 +382,10 @@ func (u *ui) proposalView(gtx C, pr *proposal) D {
 		rows = append(rows, u.proposalSet(pr)...)
 	case pr.view != nil:
 		rows = append(rows, u.proposalLook(pr)...)
+	case pr.open != nil:
+		if text := pr.open.What(); text != "" {
+			rows = append(rows, th.Code(12, c.Text, u.anon.shownText(text)).Wrapped(2).Layout)
+		}
 	default:
 		rows = append(rows, u.proposalPreset(pr)...)
 	}
@@ -367,6 +404,9 @@ func (u *ui) proposalView(gtx C, pr *proposal) D {
 		if pr.view != nil {
 			said = tr.T("native.assistant.appliedView")
 		}
+		if pr.open != nil {
+			said = tr.T("native.assistant.toolOpened")
+		}
 		rows = append(rows, func(gtx C) D { return u.proposalOutcome(gtx, "check", said) })
 		if pr.preset != nil {
 			rows = append(rows, th.Button(&pr.to, kit.Secondary, tr.T("native.assistant.openPresets")).Smaller().Layout)
@@ -381,6 +421,9 @@ func (u *ui) proposalView(gtx C, pr *proposal) D {
 		}
 		if pr.view != nil {
 			label = tr.T("native.assistant.showView")
+		}
+		if pr.open != nil {
+			label = tr.T("native.assistant.openTool")
 		}
 		off, kind := pr.state != proposalOffered, kit.Primary
 		if pr.set != nil {

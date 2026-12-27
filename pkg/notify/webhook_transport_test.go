@@ -347,7 +347,7 @@ func TestADeliveryKeepsNoConnection(t *testing.T) {
 		defer mu.Unlock()
 		return len(open)
 	}
-	for end := time.Now().Add(5 * time.Second); left() > 0 && time.Now().Before(end); {
+	for end := time.Now().Add(30 * time.Second); left() > 0 && time.Now().Before(end); {
 		time.Sleep(10 * time.Millisecond)
 	}
 	if n := left(); n > 0 || came != sent {

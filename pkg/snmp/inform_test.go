@@ -63,7 +63,7 @@ func startReceiver(t *testing.T, port int) *receiver {
 	}()
 	select {
 	case <-r.tl.Listening():
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Skip("the receiver never came up")
 	}
 	t.Cleanup(func() {

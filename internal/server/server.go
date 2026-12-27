@@ -309,7 +309,7 @@ func (s *Server) check() {
 			s.place.forgetBefore(now)
 		}
 		if list, err := s.book.List(); err == nil {
-			s.presences.keep(list)
+			s.presences.keep(list, now)
 		}
 		for _, v := range s.here() {
 			if err := cmp.Or(v.still(), v.sees()); err != nil {

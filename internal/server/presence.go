@@ -18,6 +18,8 @@ type presence struct {
 	// touched is when somebody was last seen to use the window, and proved when they last gave
 	// all that proves who they are.
 	touched, proved time.Time
+	// known is since when there is something to know of them.
+	known time.Time
 	// locked says that they locked it, or left it alone for too long.
 	locked bool
 	// question is what a security key was last asked to sign, good for one answer.
@@ -134,7 +136,7 @@ func (p *presences) at(token string, r accounts.Rules, now time.Time) *presence 
 	defer p.mu.Unlock()
 	is := p.of[token]
 	if is == nil {
-		is = &presence{touched: now, locked: r.IdleMinutes > 0}
+		is = &presence{known: now, touched: now, locked: r.IdleMinutes > 0}
 		p.of[token] = is
 	}
 	return is
@@ -142,15 +144,17 @@ func (p *presences) at(token string, r accounts.Rules, now time.Time) *presence 
 
 // begins is that of somebody who has just proved who they are.
 func (p *presences) begins(token string, now time.Time) *presence {
-	is := &presence{touched: now, proved: now}
+	is := &presence{known: now, touched: now, proved: now}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.of[token] = is
 	return is
 }
 
-// keep forgets those of the tokens that are no more.
-func (p *presences) keep(list []accounts.Account) {
+// keep forgets those of the tokens that are no more, by a list that was asked for at read.
+// Whoever signed in since is not in it, and is not gone: forgotten, they would be asked for
+// their password again as soon as their window lost the server.
+func (p *presences) keep(list []accounts.Account, read time.Time) {
 	there := map[string]bool{}
 	for _, a := range list {
 		for _, t := range a.Tokens {
@@ -159,7 +163,7 @@ func (p *presences) keep(list []accounts.Account) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	maps.DeleteFunc(p.of, func(token string, _ *presence) bool { return !there[token] })
+	maps.DeleteFunc(p.of, func(token string, is *presence) bool { return !there[token] && is.known.Before(read) })
 }
 
 // --- What a window says of it ---

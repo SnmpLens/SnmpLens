@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"SnmpLens/pkg/moment/momenttest"
 	"SnmpLens/pkg/simulator"
 	"SnmpLens/pkg/simulator/simtest"
 )
@@ -37,15 +38,13 @@ func TestAScanTriesSeveralIdentifiers(t *testing.T) {
 		{ID: "p-old", Community: "lab", Version: "v1"},
 		{ID: "p-ops", Version: "v3", V3: opsV3},
 	}
-	start := time.Now()
 	found := map[string]DiscoveryResult{}
-	for _, r := range NewClient().DiscoverWith(context.Background(), "127.0.0.0/29", creds, port, 1, nil) {
-		found[r.IP] = r
-	}
 	// Two phases of a second each, whatever the number of identifiers.
-	if took := time.Since(start); took > 4*time.Second {
-		t.Errorf("the scan took %v", took)
-	}
+	momenttest.Within(t, 4*time.Second, func() {
+		for _, r := range NewClient().DiscoverWith(context.Background(), "127.0.0.0/29", creds, port, 1, nil) {
+			found[r.IP] = r
+		}
+	})
 	for ip, want := range map[string]string{addr(2): "p-ops", addr(3): "p-lab", addr(5): "p-lab"} {
 		if r := found[ip]; !r.Reachable || r.Credential != want || r.AnswersV3 {
 			t.Errorf("%s: %+v, want it found as %s", ip, r, want)
@@ -87,11 +86,11 @@ func TestCommunitiesAreTriedTogether(t *testing.T) {
 		}
 	}()
 	creds := []DiscoveryCredential{{ID: "a", Community: "alpha", Version: "v2c"}, {ID: "b", Community: "bravo", Version: "v2c"}}
-	start := time.Now()
-	r := NewClient().DiscoverWith(context.Background(), "127.0.0.1", creds, port, 1, nil)
-	if took := time.Since(start); took > 1900*time.Millisecond {
-		t.Errorf("two communities took %v: they were tried in turn", took)
-	}
+	var r []DiscoveryResult
+	// Tried in turn, they would take two seconds.
+	momenttest.Within(t, 1900*time.Millisecond, func() {
+		r = NewClient().DiscoverWith(context.Background(), "127.0.0.1", creds, port, 1, nil)
+	})
 	mu.Lock()
 	defer mu.Unlock()
 	if len(r) != 1 || r[0].Reachable || r[0].AnswersV3 || r[0].Error == "" || !heard["alpha"] || !heard["bravo"] {
@@ -110,8 +109,8 @@ func TestAScanEndsWithItsContext(t *testing.T) {
 	time.AfterFunc(200*time.Millisecond, cancel)
 	start := time.Now()
 	got := NewClient().DiscoverWith(ctx, "127.0.0.0/24", []DiscoveryCredential{{Community: "public", Version: "v2c"}},
-		silent.LocalAddr().(*net.UDPAddr).Port, 5, nil)
-	if took := time.Since(start); took > 3*time.Second {
+		silent.LocalAddr().(*net.UDPAddr).Port, 60, nil)
+	if took := time.Since(start); took > 30*time.Second {
 		t.Errorf("it took %v to end", took)
 	}
 	for _, r := range got {

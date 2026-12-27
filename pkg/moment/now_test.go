@@ -15,7 +15,12 @@ func TestTheTimeIsFine(t *testing.T) {
 	if len(seen) < 100 {
 		t.Errorf("%d different times in 20 ms", len(seen))
 	}
-	if off := time.Since(start) - Since(start); off.Abs() > 30*time.Millisecond {
+	// The nearest of several: this may be left aside between the two.
+	off := time.Hour
+	for range 5 {
+		off = min(off, (time.Since(start) - Since(start)).Abs())
+	}
+	if off > 30*time.Millisecond {
 		t.Errorf("%s from Go's own", off)
 	}
 }

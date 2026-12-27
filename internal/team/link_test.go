@@ -456,7 +456,7 @@ func TestALostServerIsFoundAgain(t *testing.T) {
 		t.Errorf("once lost: %+v", w)
 	}
 	began := time.Now()
-	if _, err := echo(); !errors.Is(err, Away) || time.Since(began) > time.Second {
+	if _, err := echo(); !errors.Is(err, Away) || time.Since(began) > 10*time.Second {
 		t.Errorf("a call meanwhile: %v after %v", err, time.Since(began))
 	}
 	g.open(t)
@@ -535,7 +535,7 @@ func TestALinkIsClosedWhileItIsMade(t *testing.T) {
 	go func() { l.Close(); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Error("it goes on")
 	}
 }

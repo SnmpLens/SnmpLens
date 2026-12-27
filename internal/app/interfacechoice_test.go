@@ -257,7 +257,7 @@ func TestAHiddenHandOverIsShownWhenTheRendererNeverSays(t *testing.T) {
 	a.window.webview, a.window.handOver = true, true
 	a.window.relaunch = func() error { t.Fatal("started after the window was shown"); return nil }
 	a.awaitHandOver(50 * time.Millisecond)
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for desk.shows.Load() == 0 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}

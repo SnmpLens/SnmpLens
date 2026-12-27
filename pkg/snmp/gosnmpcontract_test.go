@@ -236,7 +236,7 @@ func TestGosnmpHearsAPrivacyUserInClear(t *testing.T) {
 	t.Cleanup(tl.Close)
 	select {
 	case <-tl.Listening():
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("the listener never bound")
 	}
 
@@ -248,7 +248,7 @@ func TestGosnmpHearsAPrivacyUserInClear(t *testing.T) {
 		if flags&gosnmp.AuthPriv != gosnmp.AuthNoPriv {
 			t.Errorf("gosnmp delivered msgFlags %v, not the authNoPriv sent", flags)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("gosnmp now refuses an unencrypted notification from a user configured with " +
 			"privacy on its own: belowItsLevel may no longer be the only thing doing it")
 	}

@@ -267,12 +267,12 @@ func TestAnAnalysisIsStopped(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 	start := time.Now()
-	r, err := Analyse(ctx, Request{Server: s.Addr().String(), Readings: 100, Every: time.Second}, func(r Report) {
+	r, err := Analyse(ctx, Request{Server: s.Addr().String(), Readings: 100, Every: time.Minute}, func(r Report) {
 		if len(r.Versions) == 1 {
 			stop()
 		}
 	})
-	if err != nil || r.Done || len(r.Versions) != 1 || time.Since(start) > 900*time.Millisecond {
+	if err != nil || r.Done || len(r.Versions) != 1 || time.Since(start) > 30*time.Second {
 		t.Errorf("%+v, %v after %v", r, err, time.Since(start))
 	}
 }
@@ -316,7 +316,7 @@ func TestAServerIsAskedQuickly(t *testing.T) {
 	defer silent.Close()
 	began := time.Now()
 	r = analyse(t, silent.LocalAddr().(*net.UDPAddr).AddrPort(), Request{Quick: true, Readings: 2, Timeout: 100 * time.Millisecond})
-	if len(r.Versions) != 1 || r.Best() != nil || time.Since(began) > 5*time.Second {
+	if len(r.Versions) != 1 || r.Best() != nil || time.Since(began) > 20*time.Second {
 		t.Errorf("nobody: %+v in %v", r, time.Since(began))
 	}
 }

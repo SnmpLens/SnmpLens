@@ -289,7 +289,7 @@ func TestADiagnosisIsStoppedWithWhatItHas(t *testing.T) {
 			stop()
 		}
 	})
-	if err != nil || r.Done || len(r.Opens) < 2 || len(r.Opens) > 3 || r.Speed != nil || time.Since(began) > 5*time.Second {
+	if err != nil || r.Done || len(r.Opens) < 2 || len(r.Opens) > 3 || r.Speed != nil || time.Since(began) > 20*time.Second {
 		t.Errorf("%v %s", err, inJSON(t, r))
 	}
 	stop()

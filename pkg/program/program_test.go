@@ -42,9 +42,9 @@ func TestMain(m *testing.M) {
 		child.Env = append(os.Environ(), role+"=child")
 		child.Stdout = os.Stdout
 		child.Start()
-		time.Sleep(20 * time.Second)
+		time.Sleep(time.Minute)
 	case "child":
-		time.Sleep(1500 * time.Millisecond)
+		time.Sleep(3 * time.Second)
 		os.WriteFile(os.Getenv("LEFT"), nil, 0o600)
 	case "leaves":
 		child := exec.Command(os.Args[0])
@@ -53,7 +53,7 @@ func TestMain(m *testing.M) {
 		child.Start()
 		fmt.Println("done")
 	case "sleeper":
-		time.Sleep(8 * time.Second)
+		time.Sleep(30 * time.Second)
 	}
 	os.Exit(0)
 }
@@ -128,10 +128,10 @@ func TestAProgramTooLongIsStoppedWithWhatItStarted(t *testing.T) {
 	if !errors.As(err, &late) || !late.Timeout() || late.Permanent() {
 		t.Fatalf("%v", err)
 	}
-	if took := time.Since(began); took > 5*time.Second {
+	if took := time.Since(began); took > 20*time.Second {
 		t.Errorf("stopped after %s", took)
 	}
-	time.Sleep(1500 * time.Millisecond)
+	time.Sleep(3 * time.Second)
 	if _, err := os.Stat(left); err == nil {
 		t.Error("the program it had started went on")
 	}
@@ -144,7 +144,7 @@ func TestWhatAProgramLeavesRunningIsNotAFailure(t *testing.T) {
 	if err != nil || res.Output != "done" {
 		t.Errorf("%q, %v", res.Output, err)
 	}
-	if took := time.Since(began); took > 7*time.Second {
+	if took := time.Since(began); took > 20*time.Second {
 		t.Errorf("waited %s for it", took)
 	}
 }

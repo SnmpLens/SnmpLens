@@ -309,9 +309,11 @@ func TestSilenceAndWhoAnswers(t *testing.T) {
 		s.start()
 		ctx, stop := context.WithCancel(context.Background())
 		time.AfterFunc(50*time.Millisecond, stop)
+		q := s.request(PAP)
+		q.Timeout = time.Minute
 		started := time.Now()
-		r, err := Try(ctx, s.request(PAP), nil)
-		if err != nil || r.Done || time.Since(started) > 2*time.Second {
+		r, err := Try(ctx, q, nil)
+		if err != nil || r.Done || time.Since(started) > 20*time.Second {
 			t.Errorf("%v %v", err, r.Done)
 		}
 		if r.Outcome != "" || len(r.Findings) > 0 {

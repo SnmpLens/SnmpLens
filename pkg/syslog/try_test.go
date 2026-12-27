@@ -168,7 +168,7 @@ func (h *heard) tell(list []Heard, lost int) {
 
 func (h *heard) wait(t *testing.T, n int) []Heard {
 	t.Helper()
-	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		h.mu.Lock()
 		list := slices.Clone(h.list)
 		h.mu.Unlock()
@@ -200,7 +200,7 @@ func listens(t *testing.T) (*heard, string) {
 		cancel()
 		select {
 		case <-over:
-		case <-time.After(10 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Error("it goes on")
 		}
 	})

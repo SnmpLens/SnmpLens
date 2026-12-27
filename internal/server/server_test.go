@@ -211,7 +211,7 @@ func (c *caller) hears(what string) bool {
 
 func eventually(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 		if ok() {
 			return
 		}
@@ -262,7 +262,7 @@ func TestComingIn(t *testing.T) {
 	refused("a token given back", by, team.SignedOut)
 	select {
 	case <-alice.Done():
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Error("whoever signed out stays")
 	}
 
@@ -314,7 +314,7 @@ func TestAWindowOfAnotherVersion(t *testing.T) {
 	g.Came(func() { close(left) })
 	select {
 	case <-left:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Error("they stay, whatever becomes of their account")
 	}
 	if _, err := r.enter(json.RawMessage(`{"team":0,"user":"alice","password":"another"}`), "here", nil); !errors.Is(err, team.Refused) {
@@ -341,7 +341,7 @@ func TestRightsAreThoseOfNow(t *testing.T) {
 		t.Helper()
 		select {
 		case <-c.Done():
-		case <-time.After(5 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Errorf("%s: they stay", what)
 		}
 	}
@@ -358,7 +358,7 @@ func TestRightsAreThoseOfNow(t *testing.T) {
 	}
 	select {
 	case <-c.Done():
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Error("somebody without an account stays")
 	}
 	if _, _, err := by.Come(t.Context(), "v2.0.0", nil, nil); !errors.Is(err, team.SignedOut) {

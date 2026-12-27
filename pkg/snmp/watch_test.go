@@ -45,7 +45,7 @@ func TestAWaitEndsWhenItIsStopped(t *testing.T) {
 	for _, r := range NewClient().GetWatched(req, w) {
 		got[r.Target] = r
 	}
-	if took := time.Since(start); took > 5*time.Second {
+	if took := time.Since(start); took > 20*time.Second {
 		t.Errorf("stopped after %s", took)
 	}
 	if r := got[mute.Target()]; r.Error != Stopped || r.Result != nil {

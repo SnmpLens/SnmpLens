@@ -188,7 +188,7 @@ func TestSymbolsFollowTheIndexAnswering(t *testing.T) {
 // as the renderer waits for symbolsChanged.
 func waitForSymbols(t *testing.T, a *App) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for a.symbolSearch(false) == nil {
 		if time.Now().After(deadline) {
 			t.Fatal("the symbols were never read")

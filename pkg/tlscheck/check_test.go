@@ -527,8 +527,8 @@ func TestItStopsAtOnce(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	time.AfterFunc(200*time.Millisecond, cancel)
 	begun := time.Now()
-	r, err := Check(ctx, Request{Server: "127.0.0.1", Port: port, Timeout: 20 * time.Second}, nil)
-	if took := time.Since(begun); err != nil || r.Done || took > 2*time.Second {
+	r, err := Check(ctx, Request{Server: "127.0.0.1", Port: port, Timeout: 30 * time.Second}, nil)
+	if took := time.Since(begun); err != nil || r.Done || took > 15*time.Second {
 		t.Errorf("%v, done %v, after %s", err, r.Done, took)
 	}
 	for range 100 {

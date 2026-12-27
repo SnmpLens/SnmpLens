@@ -291,7 +291,7 @@ func TestTwoProgramsKeepTheAccounts(t *testing.T) {
 	wg.Wait()
 	// What the other did is seen soon after.
 	for _, b := range []*Book{server, command} {
-		for end := time.Now().Add(5 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		for end := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 			if a, err := b.Get("root"); err != nil || len(a.Tokens) == 20 || time.Now().After(end) {
 				if err != nil || len(a.Tokens) != 20 {
 					t.Errorf("%d computers of 20 are signed in, %v", len(a.Tokens), err)

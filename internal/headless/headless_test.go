@@ -60,7 +60,7 @@ func TestTheTrapListenerStartsWhenTheDirectorySaysSo(t *testing.T) {
 	if h == nil {
 		t.Fatal(<-done)
 	}
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for !h.Engine().TrapListenerRunning() && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}

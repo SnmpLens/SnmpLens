@@ -88,7 +88,7 @@ func TestAServerStopsOnceADeviceOfAMapIsGone(t *testing.T) {
 	go func() { r.stop(); close(stopped) }()
 	select {
 	case <-stopped:
-	case <-time.After(20 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("it does not stop")
 	}
 }
@@ -531,7 +531,7 @@ func TestAPersonHasSoManyWindows(t *testing.T) {
 	}
 	select {
 	case <-first.Done():
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Error("the oldest stays")
 	}
 	for _, c := range []*remote.Client{bob.Client, last} {

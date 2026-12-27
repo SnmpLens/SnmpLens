@@ -347,7 +347,7 @@ func TestAcceptSlowRestoresTheCadenceOfARunningSession(t *testing.T) {
 
 	select {
 	case <-reported:
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("the session never reported that it could not keep up")
 	}
 

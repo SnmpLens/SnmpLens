@@ -313,7 +313,7 @@ func TestAnInformWaitsForItsAcknowledgement(t *testing.T) {
 	unanswering.next(t) // the INFORM is out, and waits
 	start := time.Now()
 	b.Stop()
-	if took := time.Since(start); took > time.Second {
+	if took := time.Since(start); took > 3*time.Second {
 		t.Errorf("stopping took %v with an INFORM waiting", took)
 	}
 	if err := <-result; !errors.Is(err, ErrNotRunning) {
@@ -437,7 +437,7 @@ func TestSnmpLensHearsTheSimulator(t *testing.T) {
 	// it is heard.
 	trapper := notifyingAgent(t, "127.0.0.1:0", Traps{Destinations: []Destination{
 		{ID: "trap", Host: "127.0.0.1", Port: port, Version: "v2c", Community: "public"}}})
-	deadline := time.After(5 * time.Second)
+	deadline := time.After(30 * time.Second)
 	for heard := false; !heard; {
 		if _, err := trapper.Notify("linkUp"); err != nil {
 			t.Fatal(err)

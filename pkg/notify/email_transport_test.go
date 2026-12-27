@@ -10,7 +10,7 @@ import (
 	"SnmpLens/pkg/events"
 )
 
-func timeoutAfter() <-chan time.Time { return time.After(10 * time.Second) }
+func timeoutAfter() <-chan time.Time { return time.After(30 * time.Second) }
 
 func mailEvent() events.Event {
 	return events.Event{

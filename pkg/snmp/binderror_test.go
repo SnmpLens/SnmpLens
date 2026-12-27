@@ -89,7 +89,7 @@ func TestABindFailureOutlivesTheListener(t *testing.T) {
 		defer c.trapMu.Unlock()
 		return c.trapListener == nil
 	}
-	for deadline := time.Now().Add(2 * time.Second); !gone(); time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(30 * time.Second); !gone(); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			c.StopTrapListener()
 			holder.Close()
@@ -135,7 +135,7 @@ func TestAPortThatStaysRefusedIsSaidOnce(t *testing.T) {
 			c.StopTrapListener()
 			t.Skip("the system let two sockets share the port")
 		}
-		for deadline := time.Now().Add(2 * time.Second); c.TrapListenerRunning() && time.Now().Before(deadline); {
+		for deadline := time.Now().Add(30 * time.Second); c.TrapListenerRunning() && time.Now().Before(deadline); {
 			time.Sleep(5 * time.Millisecond)
 		}
 	}

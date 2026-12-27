@@ -53,7 +53,7 @@ func TestNetworksAreLaidOutApart(t *testing.T) {
 			at, k := l.places, l.k
 			took := time.Since(start)
 			t.Logf("%s, %d devices: %.2f times the size, %v", shape, len(g.Nodes), k, took)
-			if len(at) != len(g.Nodes) || k < 1 || took > 5*time.Second {
+			if len(at) != len(g.Nodes) || k < 1 || took > 30*time.Second {
 				t.Fatalf("%d of %d placed, %v times the size, in %v", len(at), len(g.Nodes), k, took)
 			}
 			members := map[string][]topoPoint{}

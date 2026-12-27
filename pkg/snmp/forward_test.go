@@ -32,7 +32,7 @@ func (j *journal) Record(e events.Event, payload string) error {
 
 func (j *journal) wait(t *testing.T) (events.Event, string) {
 	t.Helper()
-	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
 		j.mu.Lock()
 		if len(j.events) > 0 {
 			defer j.mu.Unlock()

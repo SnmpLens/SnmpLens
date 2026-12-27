@@ -129,7 +129,7 @@ func TestALoadIsStopped(t *testing.T) {
 	defer stop()
 	start := time.Now()
 	r, err := Stress(ctx, Load{Server: s.Addr().String(), What: LoadTime, Rate: 100, Seconds: 60}, nil)
-	if err != nil || r.Done || len(r.Seconds) != 1 || r.Seconds[0].Sent == 0 || time.Since(start) > 3*time.Second {
+	if err != nil || r.Done || len(r.Seconds) != 1 || r.Seconds[0].Sent == 0 || time.Since(start) > 20*time.Second {
 		t.Errorf("%+v, %v after %v", r, err, time.Since(start))
 	}
 	_, asked, _ := s.Clients()

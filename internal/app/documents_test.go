@@ -72,7 +72,7 @@ func TestADocumentThatCannotBeWrittenIsKept(t *testing.T) {
 	if err := docs.save("settings", "", `{"theme":"dark"}`); err != nil {
 		t.Fatal(err)
 	}
-	for end := time.Now().Add(5 * time.Second); len(desk.names()) == 0 && time.Now().Before(end); {
+	for end := time.Now().Add(30 * time.Second); len(desk.names()) == 0 && time.Now().Before(end); {
 		time.Sleep(time.Millisecond)
 	}
 	if got := desk.names(); len(got) != 1 || got[0] != documentFailed {

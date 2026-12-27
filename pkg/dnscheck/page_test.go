@@ -63,7 +63,7 @@ func TestAConnectionThatComesTooLateIsNobodys(t *testing.T) {
 		}
 	}
 	l.close()
-	for end := time.Now().Add(3 * time.Second); open.Load() > 0; time.Sleep(10 * time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); open.Load() > 0; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatalf("%d connections are still open", open.Load())
 		}

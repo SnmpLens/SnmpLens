@@ -439,7 +439,7 @@ func TestThePacerLetsGoByItself(t *testing.T) {
 	defer p.eng.pacer.stop()
 	p.trap("10.0.0.1", trapDown, 1)
 	p.trap("10.0.0.1", trapDown, 2)
-	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
 		if len(p.log("pending")) == 1 {
 			return
 		}
@@ -490,7 +490,7 @@ func TestWhatIsHeldOutlivesARestart(t *testing.T) {
 				t.Errorf("the request does not say %q:\n%s", want, body)
 			}
 		}
-	case <-time.After(20 * time.Second):
+	case <-time.After(30 * time.Second):
 		p.want("pending", 1)
 		t.Fatal("nothing was sent")
 	}

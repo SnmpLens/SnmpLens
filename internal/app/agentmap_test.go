@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"SnmpLens/pkg/layers"
+	"SnmpLens/pkg/moment/momenttest"
 	"SnmpLens/pkg/routes"
 	"SnmpLens/pkg/topology"
 )
@@ -202,12 +203,10 @@ func TestManyTargetsAreReadAtOnce(t *testing.T) {
 	if err := a.grantAgent(granted, true); err != nil {
 		t.Fatal(err)
 	}
-	began := time.Now()
-	all, err := NewAgentReaders(a.dataDir).Now().Devices()
-	if err != nil || len(all) != many || all[many-1].Version != "v1" {
-		t.Fatalf("%d devices, %v", len(all), err)
-	}
-	if took := time.Since(began); took > 2*time.Second {
-		t.Errorf("%d targets took %v", many, took)
-	}
+	momenttest.Within(t, 2*time.Second, func() {
+		all, err := NewAgentReaders(a.dataDir).Now().Devices()
+		if err != nil || len(all) != many || all[many-1].Version != "v1" {
+			t.Fatalf("%d devices, %v", len(all), err)
+		}
+	})
 }

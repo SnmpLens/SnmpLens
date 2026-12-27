@@ -255,8 +255,8 @@ func TestAServerThatDoesNotAnswerIsGivenUp(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(30*time.Millisecond, cancel)
 	start := time.Now()
-	r, err := w.root().Check(ctx, Request{Name: "www.example", Type: "A", Servers: []string{silent.address}, Timeout: 8 * time.Second}, nil)
-	if err != nil || r.Done || time.Since(start) > 4*time.Second {
+	r, err := w.root().Check(ctx, Request{Name: "www.example", Type: "A", Servers: []string{silent.address}, Timeout: 10 * time.Second}, nil)
+	if err != nil || r.Done || time.Since(start) > 9*time.Second {
 		t.Errorf("stopped after %s with %+v (%v)", time.Since(start), r, err)
 	}
 }

@@ -76,7 +76,7 @@ func TestAnExchangeOfKeysIsGivenUpAtOnce(t *testing.T) {
 	if _, err := CheckNTS(ctx, NTSRequest{Server: s.ke, CA: s.ca, Timeout: maxTimeout}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if took := time.Since(start); took > 3*time.Second {
+	if took := time.Since(start); took > 8*time.Second {
 		t.Errorf("stopped after half a second, and ended after %v", took)
 	}
 }

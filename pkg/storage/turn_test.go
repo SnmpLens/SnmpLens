@@ -35,7 +35,7 @@ func TestReadersPassWhileWritersWaitForTheirTurn(t *testing.T) {
 		if n != 0 {
 			t.Errorf("%d written before their turn", n)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Error("a reader waits for the writers")
 	}
 	if err := tx.Commit(); err != nil {

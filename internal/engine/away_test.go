@@ -43,7 +43,7 @@ func TestWhatTheDatabaseDidNotKeepIsSaid(t *testing.T) {
 		}
 	}
 	wire.Mend()
-	for end := time.Now().Add(15 * time.Second); eng.recordEvent(trapEvent(5), "") != nil; time.Sleep(50 * time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); eng.recordEvent(trapEvent(5), "") != nil; time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("it answers again, and nothing is kept")
 		}

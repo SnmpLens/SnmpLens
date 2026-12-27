@@ -179,7 +179,7 @@ func TestTheToolsLeaveFromTheServer(t *testing.T) {
 		if len(p) != 102 {
 			t.Errorf("a packet of %d", len(p))
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Error("nothing was sent")
 	}
 	if c, err := tools.From(ctx); err != nil || c.DontFragment != network.DontFragmentSupported {

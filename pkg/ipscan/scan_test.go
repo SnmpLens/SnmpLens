@@ -191,7 +191,7 @@ func TestAStoppedScanReportsWhatItFound(t *testing.T) {
 		if !rep.Stopped || rep.Scanned != 0 || len(rep.Hosts) != 0 || rep.Total != 254 {
 			t.Errorf("stopped: %+v", rep)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("the scan did not stop")
 	}
 }

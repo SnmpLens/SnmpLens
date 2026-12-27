@@ -185,7 +185,7 @@ func TestTheJournalIsReadOfTheGrantedDevices(t *testing.T) {
 	if _, err := eng.StartTrapListener(snmp.TrapListenerRequest{Port: port}); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for {
 		if err := snmp.NewClient().SendTrap("127.0.0.1", port, community, "v2c", "1.3.6.1.6.3.1.1.5.3", []snmp.TrapVariable{
 			{Oid: "1.3.6.1.2.1.2.2.1.8.7", Type: "Integer", Value: "2"},

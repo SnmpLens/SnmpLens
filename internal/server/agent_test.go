@@ -109,7 +109,7 @@ func TestAnAgentIsSentAway(t *testing.T) {
 		t.Helper()
 		select {
 		case <-c.Done():
-		case <-time.After(10 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Error("it is still there")
 		}
 	}
@@ -200,7 +200,7 @@ func TestAnAgentSeesWhatItsOwnerSees(t *testing.T) {
 	}
 	select {
 	case <-agents[0].Done():
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Error("as many agents as one likes")
 	}
 	select {

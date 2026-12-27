@@ -155,7 +155,7 @@ func TestEachPersonIsAnsweredByTheirOwn(t *testing.T) {
 		select {
 		case s := <-heard:
 			got[s] = true
-		case <-time.After(5 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Fatalf("heard only %v", got)
 		}
 	}
@@ -192,7 +192,7 @@ func TestACallIsFollowedAndGivenUp(t *testing.T) {
 	}
 	select {
 	case <-stopped:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Error("it goes on where it runs")
 	}
 }
@@ -233,7 +233,7 @@ func TestAStrangerHoldsNothing(t *testing.T) {
 	var waiting []net.Conn
 	for i := range maxWaitingFrom {
 		waiting = append(waiting, dial(""))
-		for end := time.Now().Add(5 * time.Second); held() <= i && time.Now().Before(end); time.Sleep(time.Millisecond) {
+		for end := time.Now().Add(30 * time.Second); held() <= i && time.Now().Before(end); time.Sleep(time.Millisecond) {
 		}
 	}
 	// Whoever does say who they are comes in all the same, in the place of the oldest.
@@ -338,7 +338,7 @@ func TestASilentConnectionEnds(t *testing.T) {
 		if name != "gone" {
 			t.Errorf("%s was ended", name)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Error("one that is gone is kept")
 	}
 	var who string
@@ -412,7 +412,7 @@ func TestWhatAConnectionHoldsIsBounded(t *testing.T) {
 		sc.send(piece[:1000])
 		sc.offer(piece[:10])
 	}
-	for end := time.Now().Add(5 * time.Second); sc.unread.Load() != 0; time.Sleep(time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); sc.unread.Load() != 0; time.Sleep(time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatalf("all of it was read, and %d still count", sc.unread.Load())
 		}
@@ -481,7 +481,7 @@ func TestAConnectionEndsOnceWhatWasAskedIsAnswered(t *testing.T) {
 		if !errors.Is(err, errAway) {
 			t.Errorf("a call that does not end: %v", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Error("a call that does not end holds the connection open")
 	}
 }
@@ -568,7 +568,7 @@ func TestWhatIsHeavyWaitsForItsTurn(t *testing.T) {
 			})
 		}
 	}
-	for end := time.Now().Add(5 * time.Second); s.now.Load() < 2 && time.Now().Before(end); time.Sleep(time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); s.now.Load() < 2 && time.Now().Before(end); time.Sleep(time.Millisecond) {
 	}
 	for _, c := range clients {
 		var said string

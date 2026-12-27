@@ -64,7 +64,7 @@ func TestAfterUpdateStartsTheDesktopApplication(t *testing.T) {
 	if handled, _ := Run([]string{updater.AfterUpdateFlag, strconv.Itoa(gone.Process.Pid)}, app.Options{}); handled {
 		t.Fatal("--after-update was taken for a command; the window would never open")
 	}
-	if time.Since(start) > 5*time.Second {
+	if time.Since(start) > 20*time.Second {
 		t.Error("waited for a copy that had already exited")
 	}
 }
@@ -83,7 +83,7 @@ func TestACopyStartedAgainWaitsForTheWindowItReplaces(t *testing.T) {
 	if handled, _ := Run([]string{updater.AfterUpdateFlag}, app.Options{}); handled {
 		t.Fatal("--after-update was taken for a command")
 	}
-	if waited := time.Since(start); waited < 350*time.Millisecond || waited > 10*time.Second {
+	if waited := time.Since(start); waited < 350*time.Millisecond || waited > 20*time.Second {
 		t.Errorf("went on after %v; the window let go of its lock after 400ms", waited)
 	}
 }
@@ -153,7 +153,7 @@ func TestTheAgentsServerSpeaksOnStandardOutputOnly(t *testing.T) {
 		if code != 0 {
 			t.Errorf("it ended with %d when its input ended", code)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("it did not end with its input")
 	}
 	if answers.Scan() {

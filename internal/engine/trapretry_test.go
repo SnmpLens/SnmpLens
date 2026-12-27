@@ -55,7 +55,7 @@ func TestATakenTrapPortIsTakenOnceFree(t *testing.T) {
 		t.Errorf("no journal entry says the port is taken: %+v", page.Items)
 	}
 	busy.Close()
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for !eng.TrapListenerRunning() && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}

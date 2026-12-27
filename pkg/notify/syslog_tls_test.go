@@ -157,7 +157,7 @@ func TestSyslogOverTLSDelivers(t *testing.T) {
 				t.Errorf("delivered line is missing %q: %s", want, line)
 			}
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("nothing reached the collector")
 	}
 }
@@ -185,7 +185,7 @@ func TestOctetCountIsBytesNotRunes(t *testing.T) {
 		if !strings.HasSuffix(line, body) {
 			t.Errorf("the frame was truncated, so the count was not in octets: %q", line)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("nothing reached the collector")
 	}
 }
@@ -221,7 +221,7 @@ func TestInsecureSkipVerifyIsHonoured(t *testing.T) {
 	}
 	select {
 	case <-received:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("nothing reached the collector")
 	}
 }
@@ -255,7 +255,7 @@ func TestMutualTLSUsesTheStoredKey(t *testing.T) {
 	}
 	select {
 	case <-received:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("nothing reached the collector")
 	}
 }

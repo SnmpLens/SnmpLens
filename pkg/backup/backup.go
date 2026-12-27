@@ -306,14 +306,11 @@ func sortedKeys[V any](m map[string]V) []string {
 
 // --- sealing ---
 
-// Argon2id, at the second of the parameter sets RFC 9106 recommends (64 MiB,
-// three passes): a few hundred milliseconds once, when a backup is written or
-// restored, against every guess an attacker holding the file has to make.
-const (
-	kdfTime    = 3
-	kdfMemory  = 64 * 1024
-	kdfThreads = 4
-)
+// cost is what Argon2id is asked for a key: work.go says what for a backup.
+type cost struct {
+	time, memory uint32
+	threads      uint8
+}
 
 var errShort = fmt.Errorf("the passphrase must be at least %d characters", MinPassphrase)
 
@@ -327,7 +324,7 @@ type kdf struct {
 }
 
 func newKDF() kdf {
-	k := kdf{KDF: "argon2id", Time: kdfTime, Memory: kdfMemory, Threads: kdfThreads, Salt: make([]byte, 16)}
+	k := kdf{KDF: "argon2id", Time: ours.time, Memory: ours.memory, Threads: ours.threads, Salt: make([]byte, 16)}
 	rand.Read(k.Salt) // never fails since Go 1.24
 	return k
 }

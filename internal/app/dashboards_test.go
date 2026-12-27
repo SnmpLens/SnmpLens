@@ -101,7 +101,7 @@ func TestADashboardIsMadeInTheApplication(t *testing.T) {
 	if got := strings.Split(sess.OID, ","); len(got) != 5 || sess.Preset == nil || sess.Preset.File != "" || sess.Name != "My server" {
 		t.Errorf("session: %+v", sess)
 	}
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for {
 		pts, err := l.App.MonitorLoadSessionData(sess.ID, 100)
 		if err != nil {

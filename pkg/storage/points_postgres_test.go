@@ -156,7 +156,7 @@ func TestADeletedSessionsReadingsAreTakenOut(t *testing.T) {
 	if got, err := st.QueryDataPoints(stays, "", "", 0); err != nil || len(got) != 2 {
 		t.Errorf("the other session has %d readings, %v", len(got), err)
 	}
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for countIn(t, st, `SELECT COUNT(*) FROM points`) != 2 || countIn(t, st, `SELECT COUNT(*) FROM series`) != 1 {
 		if time.Now().After(deadline) {
 			t.Fatal("its readings are still there")

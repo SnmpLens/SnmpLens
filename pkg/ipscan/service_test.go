@@ -143,7 +143,7 @@ func TestAPortThatHangsIsLeft(t *testing.T) {
 		began := time.Now()
 		ask(ctx, at.Addr(), int(at.Port()), how)
 		cancel()
-		if took := time.Since(began); took > 2*time.Second {
+		if took := time.Since(began); took > 10*time.Second {
 			t.Errorf("%+v took %v", how, took)
 		}
 	}

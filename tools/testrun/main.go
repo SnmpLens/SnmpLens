@@ -1,5 +1,5 @@
-// Command testrun runs the tests of the packages it is given as go test does, on as many
-// processes as the machine has processors and no more, each with a few tests of one package.
+// Command testrun runs the tests of the packages it is given as go test does, on a few
+// more processes than the machine has processors, each with some tests of one package.
 //
 //	go run ./tools/testrun [-race] [-tags TAGS] [-run RE] [-also DIR] PACKAGES
 //
@@ -7,7 +7,7 @@
 // other since they share the process, and lasted alone long after every other package was done;
 // cut in two by hand and run beside the rest, there were seven processes for the three
 // processors of a Mac, and what a test waited for came late. Here everything is compiled once,
-// then the processors are always busy and never shared.
+// then the processors are busy until there is nothing left.
 //
 // Nothing is run twice, and nothing that fails is tried again. What a process wrote is shown
 // when it fails, and the slowest tests are listed at the end.
@@ -34,8 +34,8 @@ import (
 
 // unwatched are the packages the race detector is not compiled into with -race. They are
 // others' and only compute, and the detector followed every byte they read: SQLite, which is C
-// translated into Go, and the hash of the passwords were most of what the tests of a server
-// took. What of ours calls them from two goroutines is still seen.
+// translated into Go, the hash of the passwords and what compresses were most of what the
+// tests of a server took. What of ours calls them from two goroutines is still seen.
 //
 // None may hold a generic function: each package that uses one compiles a copy of it, the
 // linker keeps any, and one compiled without the detector hides from it what sync.Map or
@@ -43,6 +43,7 @@ import (
 // modernc.org/libc is not among them, nor what loads the fonts; main_test.go holds the list to
 // that.
 var unwatched = []string{
+	"compress/flate",
 	"modernc.org/sqlite/lib",
 	"golang.org/x/crypto/argon2",
 	"golang.org/x/crypto/blake2b",
@@ -76,7 +77,7 @@ func main() {
 	also := flag.String("also", "", "the folder of another module whose tests are run with them")
 	only := flag.String("run", "", "of the tests, those whose name this matches")
 	each := flag.Int("each", 25, "how many tests a process has at most")
-	at := flag.Int("p", runtime.GOMAXPROCS(0), "how many processes there are at once")
+	at := flag.Int("p", runtime.GOMAXPROCS(0)*3/2, "how many processes there are at once: more than there are processors, since tests wait")
 	last := flag.Duration("timeout", 20*time.Minute, "how long a process may last")
 	flag.Parse()
 	var how []string

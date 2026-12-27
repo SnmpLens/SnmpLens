@@ -575,17 +575,18 @@ func TestHowThingsAreHere(t *testing.T) {
 }
 
 // Every page can be read at every width.
-func TestEveryPageIsDrawn(t *testing.T) {
+func TestEveryPageIsDrawn(t *testing.T)                { everyPageIsDrawn(t, 1000) }
+func TestEveryPageIsDrawnInANarrowWindow(t *testing.T) { everyPageIsDrawn(t, 320) }
+
+func everyPageIsDrawn(t *testing.T, width int) {
 	w := readDocs(t, 1000)
 	d := &w.u.docs
-	for _, width := range []int{1000, 320} {
-		w.size.X = width
-		for _, p := range d.book.Pages {
-			w.u.docsShow(p.Sections[0])
-			for i := 0; i < len(d.page.items); i += max(d.list.Position.Count, 1) {
-				d.list.Position = layout.Position{First: i, BeforeEnd: true}
-				w.page()
-			}
+	w.size.X = width
+	for _, p := range d.book.Pages {
+		w.u.docsShow(p.Sections[0])
+		for i := 0; i < len(d.page.items); i += max(d.list.Position.Count, 1) {
+			d.list.Position = layout.Position{First: i, BeforeEnd: true}
+			w.page()
 		}
 	}
 }

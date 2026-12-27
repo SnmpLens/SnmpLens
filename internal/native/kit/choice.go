@@ -23,6 +23,8 @@ type Choice struct {
 	// Pointers, since a clickable's address is its tag: one held by value
 	// in a slice that grows moves, and the clicks on it go nowhere.
 	clicks []*widget.Clickable
+	// again says that the option already chosen was pressed, at the last Update.
+	again bool
 	// row scrolls a Nav laid across.
 	row widget.List
 }
@@ -43,13 +45,22 @@ func (c *Choice) Option(i int) *widget.Clickable { return c.click(i) }
 // before the options are laid out, as every Gio widget's Update.
 func (c *Choice) Update(gtx C) bool {
 	changed := false
+	c.again = false
 	for i := range c.clicks {
-		if c.clicks[i].Clicked(gtx) && c.Selected != i {
+		if !c.clicks[i].Clicked(gtx) {
+			continue
+		}
+		if c.Selected == i {
+			c.again = true
+		} else {
 			c.Selected, changed = i, true
 		}
 	}
 	return changed
 }
+
+// Again says whether the last Update read a press on the option that was the one already.
+func (c *Choice) Again() bool { return c.again }
 
 // SegmentedStyle is a row of options of which one is on, as the header's
 // v1 / v2c / v3 and the settings' theme switch.
@@ -195,6 +206,8 @@ type Tab struct {
 	Live bool
 	// Hint is the shortcut's figure, Ctrl+Hint.
 	Hint string
+	// Opens says that the tab shows a list when it is pressed again.
+	Opens bool
 }
 
 // TabsStyle is the row of tabs under the header. When they do not fit in one
@@ -304,6 +317,11 @@ func (t TabsStyle) content(gtx C, tab Tab, on bool, fg color.NRGBA) D {
 			label = label.Bold()
 		}
 		row = append(row, layout.Rigid(label.Layout))
+		if tab.Opens {
+			row = append(row, layout.Rigid(func(gtx C) D {
+				return layout.Inset{Left: 5}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, "chevron-down", 12, c.Muted) })
+			}))
+		}
 		if tab.Badge != "" {
 			row = append(row, layout.Rigid(func(gtx C) D {
 				state := tab.BadgeState

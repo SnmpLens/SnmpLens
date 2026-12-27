@@ -4,15 +4,21 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
+	"io"
+	"log"
 	"maps"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,8 +27,13 @@ import (
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/dhcp"
+	"SnmpLens/pkg/dnscheck"
 	"SnmpLens/pkg/ipscan"
 	"SnmpLens/pkg/network"
+	"SnmpLens/pkg/ntp"
+	"SnmpLens/pkg/syslog"
+	"SnmpLens/pkg/tlscheck"
 )
 
 // elsewhere is a target of the servers below that nothing here is sent to.
@@ -85,6 +96,15 @@ func heardOn(t *testing.T, answer func(question []byte) []byte) (address string,
 	return c.LocalAddr().String(), got
 }
 
+// pathTo is the way to a host, by ICMP or to a port.
+func pathTo(target string, port int) network.PathRequest {
+	q := network.PathRequest{Target: target, Over: network.PathICMP, Rounds: 1, Every: time.Second}
+	if port > 0 {
+		q.Over, q.Port = network.PathTCP, port
+	}
+	return q
+}
+
 func tcpPing(target string, port, count int) network.PingOptions {
 	return network.PingOptions{Target: target, Port: port, Count: count, Interval: network.MinPingInterval, Timeout: time.Second}
 }
@@ -138,9 +158,17 @@ func TestTheToolsLeaveFromTheServer(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 		return b
 	})
-	if a, err := tools.LookUp(ctx, network.DNSQuery{Name: "www.example", Type: "A", Server: dns}); err != nil || a.Server != dns || a.Took <= 0 ||
-		!slices.Equal(a.Records, []network.DNSRecord{{Name: "www.example.", Type: "A", TTL: 60, Value: "192.0.2.7"}}) {
-		t.Errorf("looked up %+v, %v", a, err)
+	var said atomic.Int32
+	if r, err := tools.CheckDNS(ctx, dnscheck.Request{Name: "www.example", Type: "A", Servers: []string{dns}, Examine: true, Zone: "example"}, func(dnscheck.Report) { said.Add(1) }); err != nil ||
+		!r.Done || said.Load() == 0 || len(r.Answers) != 1 || r.Answers[0].Address != dns || r.Answers[0].Took <= 0 || len(r.Exams) != 1 ||
+		!slices.Equal(r.Answers[0].Records, []dnscheck.Record{{Name: "www.example.", Type: "A", TTL: 60, Value: "192.0.2.7"}}) {
+		t.Errorf("looked up %+v, %v", r, err)
+	}
+	// What a window from before asks.
+	var old network.DNSAnswer
+	if err := r.come("alice").ask("TeamLookUp", []any{network.DNSQuery{Name: "www.example", Type: "A", Server: dns}}, &old); err != nil || old.Server != dns || old.Took <= 0 ||
+		!slices.Equal(old.Records, []network.DNSRecord{{Name: "www.example.", Type: "A", TTL: 60, Value: "192.0.2.7"}}) {
+		t.Errorf("looked up as before %+v, %v", old, err)
 	}
 	to, packets := heardOn(t, nil)
 	if sent, err := tools.Wake(ctx, "00:11:22:33:44:55", to); err != nil || !slices.Equal(sent, []string{"127.0.0.1"}) {
@@ -164,6 +192,15 @@ func TestTheToolsLeaveFromTheServer(t *testing.T) {
 	if err := alice.TryMachines(ctx, []netip.Addr{loopback}, func(ipscan.Host) {}); err != nil {
 		t.Errorf("a machine is tried: %v", err)
 	}
+	followed, over := aPath(t, tools, "localhost", open)
+	aPath(t, tools, "127.0.0.1", open)
+	if c, err := tools.From(ctx); err != nil || c.Path.Largest {
+		for _, target := range []string{"127.0.0.1", "localhost"} {
+			if l, err := tools.Largest(ctx, target, func(network.PathLargest) {}); err != nil || l.Octets < 1500 {
+				t.Errorf("the largest packet to %s: %+v, %v", target, l, err)
+			}
+		}
+	}
 	if runtime.GOOS == "linux" { // no program is needed for it
 		for _, target := range []string{"127.0.0.1", "localhost"} {
 			var hops []network.TracerouteHop
@@ -180,15 +217,24 @@ func TestTheToolsLeaveFromTheServer(t *testing.T) {
 		return about
 	}
 	for what, want := range map[string][]string{
-		"tool.ping": {"localhost, TCP " + strconv.Itoa(open)}, "tool.scan": {"127.0.0.1", "10.0.0.0/8", "127.0.0.1, TCP " + ports},
-		"tool.lookUp": {"www.example A @" + dns}, "tool.wake": {"00:11:22:33:44:55 → " + to},
+		"tool.scan":   {"127.0.0.1", "10.0.0.0/8", "127.0.0.1, TCP " + ports},
+		"tool.lookUp": {"www.example A @" + dns, "www.example A @" + dns + ", server examined, zone example"}, "tool.wake": {"00:11:22:33:44:55 → " + to},
 	} {
 		if got := of(what); !slices.Equal(got, want) {
 			t.Errorf("%s is written of %q, not %q", what, got, want)
 		}
 	}
-	if got := of("tool.trace"); runtime.GOOS == "linux" && !slices.Equal(got, []string{"localhost"}) {
-		t.Errorf("the ways that are written: %q", got)
+	pings, ways := []string{"localhost, TCP " + strconv.Itoa(open)}, []string{followed}
+	if network.PathOffered().Largest {
+		pings = append([]string{"localhost"}, pings...) // the last first
+	}
+	if runtime.GOOS == "linux" {
+		ways = append([]string{"localhost"}, ways...)
+	}
+	for what, want := range map[string][]string{"tool.ping": pings, "tool.trace": ways} {
+		if got := of(what); !slices.Equal(got, want) {
+			t.Errorf("%s is written of %q, not %q, over %s", what, got, want, over)
+		}
 	}
 
 	// From this computer, the server is asked nothing.
@@ -203,6 +249,24 @@ func TestTheToolsLeaveFromTheServer(t *testing.T) {
 	}
 }
 
+// aPath follows the way to this computer from the server, and gives what is written of it.
+func aPath(t *testing.T, tools app.NetTools, target string, open int) (about, over string) {
+	t.Helper()
+	offered := network.PathOffered().Over
+	q := network.PathRequest{Target: target, Over: offered[len(offered)-1], Rounds: 2, Every: network.MinPathEvery}
+	if about = target; q.Over == network.PathTCP {
+		q.Port, about = open, target+", TCP "+strconv.Itoa(open)
+	}
+	tally := network.NewPathTally(q)
+	if err := tools.Path(t.Context(), q, tally.Take); err != nil {
+		t.Fatalf("the way to %s: %v", target, err)
+	}
+	if r := tally.Report(); r.End != 1 || r.Rounds != 2 || r.Reached != 2 || len(r.Found) == 0 || r.At.IsZero() {
+		t.Errorf("the way to %s over %s: %+v", target, q.Over, r)
+	}
+	return about, q.Over
+}
+
 // Who has what leave from the server.
 func TestWhatLeavesFromTheServerIsForWhoeverMay(t *testing.T) {
 	t.Parallel()
@@ -211,8 +275,13 @@ func TestWhatLeavesFromTheServerIsForWhoeverMay(t *testing.T) {
 	open, _ := listening(t)
 	ping := func(target string) []any { return []any{tcpPing(target, open, 1)} }
 	any1 := map[string][]any{
-		"TeamPing": ping("127.0.0.1"), "TeamTrace": {"127.0.0.1"}, "TeamScan": {app.IPScanRequest{Addresses: "127.0.0.1"}}, "TeamTry": {[]string{"127.0.0.1"}},
-		"TeamLookUp": {network.DNSQuery{Name: "x", Type: "A", Server: "127.0.0.1:1"}}, "TeamWake": {"00:11:22:33:44:55", "127.0.0.1:9"},
+		"TeamLookUp": {network.DNSQuery{Name: "x", Type: "A", Server: "127.0.0.1:1"}}, "TeamCheckDNS": {dnscheck.Request{Name: "x", Type: "A", Servers: []string{"127.0.0.1:1"}}}, "TeamWake": {"00:11:22:33:44:55", "127.0.0.1:9"},
+		"TeamPing": ping("127.0.0.1"), "TeamTrace": {"127.0.0.1"}, "TeamPath": {pathTo("127.0.0.1", 0)}, "TeamLargest": {"127.0.0.1"}, "TeamScan": {app.IPScanRequest{Addresses: "127.0.0.1"}}, "TeamTry": {[]string{"127.0.0.1"}},
+		"TeamAskTime": {ntp.Request{Server: "127.0.0.1:1"}}, "TeamCheckNTS": {ntp.NTSRequest{Server: "127.0.0.1:1"}},
+		"TeamTrySyslog": {syslog.Try{To: "udp://127.0.0.1:1", Lines: 1}},
+		"TeamFindDHCP":  {dhcp.Find{For: 1}},
+		"TeamLoadTime":  {ntp.Load{Server: "127.0.0.1:1", What: ntp.LoadTime, Rate: 1, Seconds: 1}},
+		"TeamCheckTLS":  {tlscheck.Request{Server: "127.0.0.1:1"}},
 	}
 	for _, who := range []string{"bob", "dora"} {
 		c := r.come(who)
@@ -246,6 +315,33 @@ func TestWhatLeavesFromTheServerIsForWhoeverMay(t *testing.T) {
 	}
 	if err := dora.ask("DeviceTrace", []any{"127.0.0.1"}); !errors.Is(err, team.NotYours) {
 		t.Errorf("the way to one of dora's: %v", err)
+	}
+	if err := dora.ask("DevicePath", []any{pathTo("127.0.0.1", 0)}); !errors.Is(err, team.NotYours) {
+		t.Errorf("the way to one of dora's, followed: %v", err)
+	}
+	if err := bob.ask("DevicePath", []any{pathTo("127.0.0.1", open)}); !errors.Is(err, team.NotYours) {
+		t.Errorf("a port tried by a reader who follows the way to it: %v", err)
+	}
+	if err := bob.ask("DevicePath", []any{pathTo("127.0.0.1", 0)}); err != nil && slices.Contains(network.PathOffered().Over, network.PathICMP) {
+		t.Errorf("the way to a device bob sees: %v", err)
+	}
+	for _, c := range []*caller{alice, bob, dora} {
+		if err := c.ask("DeviceLargest", []any{"localhost"}); !errors.Is(err, team.NotListed) {
+			t.Errorf("the largest packet to what is no target: %v", err)
+		}
+	}
+	if err := dora.ask("DeviceLargest", []any{"127.0.0.1"}); network.PathOffered().Largest && err != nil {
+		t.Errorf("the largest packet to one of dora's: %v", err)
+	}
+	for what, change := range map[string]func(*network.PathRequest){
+		"without a pause":  func(q *network.PathRequest) { q.Every = 0 },
+		"a million times":  func(q *network.PathRequest) { q.Rounds = 1e6 },
+		"over what is not": func(q *network.PathRequest) { q.Over = "sctp" },
+	} {
+		q := pathTo("127.0.0.1", 0)
+		if change(&q); alice.ask("DevicePath", []any{q}) == nil {
+			t.Errorf("a way is followed %s", what)
+		}
 	}
 	if err := dora.ask("TeamNames", []any{[]string{"127.0.0.1"}}); !errors.Is(err, team.NotYours) {
 		t.Errorf("the names, for dora: %v", err)
@@ -283,6 +379,41 @@ func TestWhatLeavesFromTheServerIsForWhoeverMay(t *testing.T) {
 	}
 	if err := alice.ask("TeamNames", []any{many}); err == nil {
 		t.Error("two thousand names at once")
+	}
+}
+
+// A time server is asked from the server, and what is written of it has no key. A load is
+// an administrator's.
+func TestATimeServerIsAskedFromTheServer(t *testing.T) {
+	t.Parallel()
+	r := withTools(t, map[string]accounts.Rights{"alice": {Role: operator}, "root": {Role: accounts.Admin}})
+	key := &ntp.Key{ID: 7, Kind: "SHA256", Octets: []byte("not to be written")}
+	clock, err := ntp.Serve(t.Context(), ntp.Serving{Key: key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clock.Close()
+	at := clock.Addr().String()
+	alice := r.come("alice")
+	parts, report := 0, ntp.Report{}
+	if err := alice.Call(t.Context(), func(json.RawMessage) { parts++ }, "TeamAskTime", []any{ntp.Request{Server: at, Readings: 2, Every: 100 * time.Millisecond, Key: key}}, &report); err != nil {
+		t.Fatal(err)
+	}
+	if !report.Done || report.Best() == nil || report.Key == nil || !report.Key.Signed || parts == 0 {
+		t.Errorf("%d parts, then %+v", parts, report)
+	}
+	load := []any{ntp.Load{Server: at, What: ntp.LoadTime, Rate: 50, Seconds: 1}}
+	if err := alice.ask("TeamLoadTime", load); !errors.Is(err, team.NotYours) {
+		t.Errorf("an operator loads a server: %v", err)
+	}
+	var loaded ntp.LoadReport
+	if err := r.come("root").ask("TeamLoadTime", load, &loaded); err != nil || loaded.Total().Answered == 0 {
+		t.Errorf("%+v, %v", loaded, err)
+	}
+	for what, want := range map[string]string{"tool.time": at + ", SHA256 key 7", "tool.load": at + ", time, 50 a second for 1 s"} {
+		if got := written(t, r.record, func(d Done) bool { return d.What == what && d.Code == "" }); len(got) != 1 || got[0].About != want {
+			t.Errorf("%s is written as %+v", what, got)
+		}
 	}
 }
 
@@ -338,5 +469,30 @@ func TestSoManyToolsAtOnce(t *testing.T) {
 	again("those of a window that goes leave theirs")
 	for _, stop := range stops {
 		stop()
+	}
+}
+
+// A certificate is looked at from the server, and what is written says of which one, without
+// the password that somebody left in the address.
+func TestACertificateIsLookedAtFromTheServer(t *testing.T) {
+	t.Parallel()
+	r := withTools(t, map[string]accounts.Rights{"alice": {Role: operator}})
+	web := httptest.NewUnstartedServer(http.NotFoundHandler())
+	web.Config.ErrorLog = log.New(io.Discard, "", 0)
+	web.StartTLS()
+	defer web.Close()
+	ca := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: web.Certificate().Raw}))
+	at := web.Listener.Addr().String()
+	parts, report := 0, tlscheck.Report{}
+	q := tlscheck.Request{Server: "https://me:hidden@" + at + "/", Name: "example.com", CA: ca}
+	if err := r.come("alice").Call(t.Context(), func(json.RawMessage) { parts++ }, "TeamCheckTLS", []any{q}, &report); err != nil {
+		t.Fatal(err)
+	}
+	if !report.Done || parts == 0 || report.Certificate == nil || report.Certificate.Trusted == "" || report.Certificate.PEM() != ca {
+		t.Errorf("%d parts, then %+v", parts, report)
+	}
+	want := strings.Replace(at, ":", " port ", 1)
+	if got := written(t, r.record, func(d Done) bool { return d.What == "tool.tls" && d.Code == "" }); len(got) != 1 || got[0].About != want {
+		t.Errorf("written as %+v", got)
 	}
 }

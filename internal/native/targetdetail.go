@@ -222,7 +222,9 @@ type targetDetail struct {
 	group, access kit.Select
 
 	sheet, operate, test, change, copyPlace, del widget.Clickable
-	copyTip                                      kit.Tip
+	// why asks why it did not answer.
+	why     widget.Clickable
+	copyTip kit.Tip
 	// picking says that a preset to bind is being chosen.
 	bindOpen, bind widget.Clickable
 	bindTip        kit.Tip
@@ -388,6 +390,11 @@ func (u *ui) updateDetail(gtx C, f frame) {
 		u.keepTarget()
 		u.testTargets(p.of)
 	}
+	if p.why.Clicked(gtx) && f.started {
+		u.closeTargets()
+		u.whySilent(p.of)
+		return
+	}
 	if c := u.checkOf(of); p.copyPlace.Clicked(gtx) && c.Location != "" {
 		u.copyAs(gtx, c.Location, u.tr.T("native.targets.place"))
 	}
@@ -473,11 +480,15 @@ func (u *ui) detailView(gtx C, f frame) D {
 			)
 		}),
 		spaced(12, func(gtx C) D {
-			return kit.Flow(gtx, 8,
+			var does []func(C) D
+			if state == targetSilent {
+				does = append(does, u.forRole(&p.why, accounts.Operator, th.Button(&p.why, kit.Primary, tr.T("native.snmpdiag.why")).WithIcon("stethoscope").Smaller().Off(!f.started)))
+			}
+			return kit.Flow(gtx, 8, append(does,
 				th.Button(&p.sheet, kit.Secondary, tr.T("native.targets.sheet")).WithIcon(sheetIcon).Smaller().Off(!f.started).Layout,
 				th.Button(&p.operate, kit.Secondary, tr.T("native.targets.operations")).WithIcon("play").Smaller().Layout,
 				th.Button(&p.test, kit.Secondary, tr.T("common.test")).WithIcon("plug").Smaller().Off(!f.started || !t.Enabled || state == targetAsked).Layout,
-			)
+			)...)
 		}),
 		u.paneSection("tag", tr.T("native.targets.identity"), nil),
 		abreast(10,

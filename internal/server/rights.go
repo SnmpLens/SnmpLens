@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -11,9 +12,14 @@ import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/dnscheck"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/notify"
+	"SnmpLens/pkg/ntp"
+	"SnmpLens/pkg/radius"
+	"SnmpLens/pkg/syslog"
+	"SnmpLens/pkg/tlscheck"
 )
 
 // right is who may call a method, and what is written down of it. A method that is
@@ -139,6 +145,8 @@ var rights = map[string]right{
 	"DeviceAsk":                 {least: reader},
 	"DevicePing":                {least: reader},
 	"DeviceTrace":               {least: reader},
+	"DevicePath":                {least: reader},
+	"DeviceLargest":             {least: reader},
 	"TeamNames":                 {least: reader, agent: true},
 	"TeamTools":                 {least: reader},
 	// One's own, which the application holds them to.
@@ -175,12 +183,27 @@ var rights = map[string]right{
 	"TeamChangePictures":         {least: operator, did: "picture.change", about: aboutFiles, heavy: true},
 	"TeamChangePresets":          {least: operator, did: "preset.change", about: aboutFiles, heavy: true},
 	// What leaves from the server for an address that is no target.
-	"TeamPing":   {least: operator, did: "tool.ping", about: aboutPing},
-	"TeamTrace":  {least: operator, did: "tool.trace", about: given(0)},
-	"TeamScan":   {least: operator, did: "tool.scan", about: aboutScan},
-	"TeamTry":    {least: operator, did: "tool.scan", about: list(0)},
-	"TeamLookUp": {least: operator, did: "tool.lookUp", about: aboutLookUp},
-	"TeamWake":   {least: operator, did: "tool.wake", about: aboutWake},
+	"TeamPing":      {least: operator, did: "tool.ping", about: aboutPing},
+	"TeamTrace":     {least: operator, did: "tool.trace", about: given(0)},
+	"TeamScan":      {least: operator, did: "tool.scan", about: aboutScan},
+	"TeamTry":       {least: operator, did: "tool.scan", about: list(0)},
+	"TeamLookUp":    {least: operator, did: "tool.lookUp", about: aboutLookUp},
+	"TeamWake":      {least: operator, did: "tool.wake", about: aboutWake},
+	"TeamAskTime":   {least: operator, did: "tool.time", about: aboutTime},
+	"TeamCheckNTS":  {least: operator, did: "tool.nts", about: aboutNTS},
+	"TeamTrySyslog": {least: operator, did: "tool.syslog", about: aboutSyslog},
+	"TeamFindDHCP":  {least: operator, did: "tool.dhcp"},
+	"TeamLoadTime":  {least: admin, did: "tool.load", about: aboutLoad},
+	"TeamCheckDNS":  {least: operator, did: "tool.lookUp", about: aboutDNS},
+
+	// A target is asked with its own identifiers, which stay here; naming others, or another
+	// address, is an administrator's.
+	"DeviceDiagnose": {least: operator, did: "tool.snmp", about: given(0)},
+	"TeamDiagnose":   {least: admin, did: "tool.snmp", about: aboutDiagnosis},
+	"TeamCheckTLS":   {least: operator, did: "tool.tls", about: aboutTLS},
+	"TeamPath":       {least: operator, did: "tool.trace", about: aboutPath},
+	"TeamLargest":    {least: operator, did: "tool.ping", about: given(0)},
+	"TeamTryRADIUS":  {least: operator, did: "tool.radius", about: aboutRADIUS},
 
 	"DeviceSet":      {writes: true, did: "device.set", about: aboutSet},
 	"TeamChangeMibs": {mibs: true, did: "mib.change", about: aboutFiles, heavy: true},
@@ -379,6 +402,99 @@ func aboutLookUp(_ *Server, p []json.RawMessage) string {
 		return q.Name + " " + q.Type
 	}
 	return q.Name + " " + q.Type + " @" + q.Server
+}
+
+// aboutDNS says as much of the rest: a zone asked for whole, and that a server was looked into,
+// are what somebody will want to find there.
+func aboutDNS(_ *Server, p []json.RawMessage) string {
+	q := param[dnscheck.Request](p, 0)
+	about := q.Name + " " + q.Type
+	if len(q.Servers) > 0 {
+		servers := slices.Clone(q.Servers)
+		for i, text := range servers {
+			// The path of a provider's page may be a customer's own.
+			if s, err := dnscheck.ParseServer(text); err == nil {
+				s.Path = ""
+				servers[i] = s.String()
+				continue
+			}
+			// It is refused, and may be a page pasted with a password in it.
+			text = text[strings.LastIndex(text, "@")+1:]
+			servers[i], _, _ = strings.Cut(text, "/")
+		}
+		about += " @" + some(servers)
+	}
+	for _, w := range []struct {
+		on   bool
+		what string
+	}{{q.Compare, "compared"}, {q.Walk, "from the root"}, {q.Secure, "DNSSEC"}, {q.Examine, "server examined"}, {q.Examine && q.Zone != "", "zone " + q.Zone}} {
+		if w.on {
+			about += ", " + w.what
+		}
+	}
+	return about
+}
+
+// aboutTime and its like name the server, and the number of the key at the most.
+func aboutTime(_ *Server, p []json.RawMessage) string {
+	q := param[ntp.Request](p, 0)
+	about := atPort(q.Server, q.Port)
+	if q.Key != nil {
+		about += fmt.Sprintf(", %s key %d", q.Key.Kind, q.Key.ID)
+	}
+	return about
+}
+
+func aboutNTS(_ *Server, p []json.RawMessage) string {
+	q := param[ntp.NTSRequest](p, 0)
+	return atPort(q.Server, q.Port)
+}
+
+func aboutSyslog(_ *Server, p []json.RawMessage) string {
+	t := param[syslog.Try](p, 0)
+	return fmt.Sprintf("%s, %d", t.To, t.Lines)
+}
+
+func aboutTLS(_ *Server, p []json.RawMessage) string {
+	host, port, _ := param[tlscheck.Request](p, 0).Target()
+	return atPort(host, port)
+}
+
+func aboutLoad(_ *Server, p []json.RawMessage) string {
+	l := param[ntp.Load](p, 0)
+	if l.Climb {
+		return fmt.Sprintf("%s, %s, up to %d a second", atPort(l.Server, l.Port), l.What, l.Rate)
+	}
+	return fmt.Sprintf("%s, %s, %d a second for %d s", atPort(l.Server, l.Port), l.What, l.Rate, l.Seconds)
+}
+
+func aboutPath(_ *Server, p []json.RawMessage) string {
+	q := param[network.PathRequest](p, 0)
+	if q.Over == network.PathTCP {
+		return q.Target + ", TCP " + strconv.Itoa(q.Port)
+	}
+	return q.Target
+}
+
+// aboutRADIUS says who was tried, and never with what.
+func aboutRADIUS(_ *Server, p []json.RawMessage) string {
+	q := param[radius.Request](p, 0)
+	port := q.Port
+	if port == 0 && q.TLS {
+		port = radius.PortTLS
+	}
+	return strings.TrimSuffix(fmt.Sprintf("%s, %s, %s", atPort(q.Server, port), q.Method, q.User), ", ")
+}
+
+func atPort(server string, port int) string {
+	if port == 0 {
+		return server
+	}
+	return server + " port " + strconv.Itoa(port)
+}
+
+func aboutDiagnosis(_ *Server, p []json.RawMessage) string {
+	return param[app.SNMPDiagnosis](p, 0).Target
 }
 
 func aboutWake(_ *Server, p []json.RawMessage) string {

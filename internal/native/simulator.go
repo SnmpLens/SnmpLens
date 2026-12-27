@@ -475,6 +475,7 @@ func (u *ui) updateSimulator(gtx C) {
 	}
 	src, tr := u.app, u.tr
 
+	u.serveUpdate(gtx)
 	u.updateNetworks(gtx)
 	for i := range d.devices {
 		// A device in a card that is folded has no row to be pressed on.

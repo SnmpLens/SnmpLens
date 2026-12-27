@@ -168,27 +168,7 @@ func (u *ui) vpnBody(gtx C) D {
 	if row == nil {
 		return u.vpnTable(gtx)
 	}
-	size := gtx.Constraints.Max
-	pane := func(gtx C) D { return u.vpnDetails(gtx, *row) }
-	if size.X < gtx.Dp(vpnRows+minVPNPane) {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Flexed(0.5, u.vpnTable),
-			layout.Rigid(layout.Spacer{Height: 8}.Layout),
-			layout.Flexed(0.5, pane))
-	}
-	room := size.X - gtx.Dp(vpnRows)
-	p.side.update(gtx, vpnPane, minVPNPane, maxVPNPane, gtx.Metric.PxToDp(room), true)
-	right := p.side.widthIn(gtx, vpnPane, room)
-	gap := gtx.Dp(12)
-	d := layout.Flex{}.Layout(gtx,
-		layout.Flexed(1, u.vpnTable),
-		layout.Rigid(layout.Spacer{Width: 12}.Layout),
-		layout.Rigid(func(gtx C) D {
-			gtx.Constraints = layout.Exact(image.Pt(right-gap, size.Y))
-			return pane(gtx)
-		}))
-	p.side.between(gtx, u.th, size.X-right+gap/2, size.Y, right)
-	return d
+	return u.withPane(gtx, &p.side, u.vpnTable, func(gtx C) D { return u.vpnDetails(gtx, *row) })
 }
 
 // The table's columns.

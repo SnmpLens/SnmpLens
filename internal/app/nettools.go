@@ -6,6 +6,7 @@ import (
 
 	"SnmpLens/pkg/ipscan"
 	"SnmpLens/pkg/network"
+	"SnmpLens/pkg/ntp"
 )
 
 // NetTools are the tools of the Network tab that have something leave over the network of
@@ -25,10 +26,22 @@ type NetTools interface {
 	// each host as it answers and progress how far it has got. A range or ports that cannot
 	// be read are refused before anything is sent.
 	ScanIPs(ctx context.Context, req IPScanRequest, found func(ipscan.Host), progress func(done, total int)) (ipscan.Report, error)
-	// LookUp asks a DNS server, the computer's own unless q names one.
-	LookUp(ctx context.Context, q network.DNSQuery) (network.DNSAnswer, error)
 	// Wake sends the packet that wakes a machine, and says where it was sent.
 	Wake(ctx context.Context, mac, to string) ([]string, error)
+	// AskTime asks a time server all that the request names, CheckNTS exchanges keys with one
+	// and asks it the time with them, and LoadTime puts a load on one of the person's own
+	// (design/ntp.md). Each gives what it has so far whenever there is more, and ends with
+	// what it has when it is stopped.
+	AskTime(ctx context.Context, q ntp.Request, said func(ntp.Report)) (ntp.Report, error)
+	CheckNTS(ctx context.Context, q ntp.NTSRequest, said func(ntp.NTSReport)) (ntp.NTSReport, error)
+	LoadTime(ctx context.Context, l ntp.Load, said func(ntp.LoadReport)) (ntp.LoadReport, error)
+	dnsTools
+	pathTools
+	snmpTools
+	tlsTools
+	radiusTools
+	dhcpTools
+	syslogTools
 	// From is the computer they leave from.
 	From(ctx context.Context) (ToolsComputer, error)
 }
@@ -40,15 +53,18 @@ type ToolsComputer struct {
 	Network string `json:"network,omitempty"`
 	// DontFragment says that it can send an echo that must not be cut in pieces.
 	DontFragment bool `json:"dontFragment,omitempty"`
+	// Path is how it can follow the way to a host.
+	Path network.PathOffer `json:"path"`
 }
 
 // IPScanRequest is the IP scanner's form as it was typed: the addresses, the
-// ports, how long each probe waits and whether what answered is named.
+// ports, how long each probe waits, and whether what answered is named and says what it is.
 type IPScanRequest struct {
 	Addresses string        `json:"addresses"`
 	Ports     string        `json:"ports,omitempty"`
 	Timeout   time.Duration `json:"timeout"`
 	Names     bool          `json:"names,omitempty"`
+	Services  bool          `json:"services,omitempty"`
 }
 
 // NetTools are those of the place this window works from, or this computer's when own is
@@ -57,11 +73,12 @@ func (l *Lifecycle) NetTools(own bool) NetTools {
 	if t := l.a.team; t != nil && !own {
 		return serverTools{t}
 	}
-	return ownTools{}
+	return ownTools{l.a}
 }
 
-// ownTools leave from this computer.
-type ownTools struct{}
+// ownTools leave from this computer. a is whose identifiers they ask a device with, for those
+// that ask one with some.
+type ownTools struct{ a *App }
 
 func (ownTools) Ping(ctx context.Context, o network.PingOptions, each func(network.PingReply)) error {
 	_, err := network.PingLive(ctx, o, each)
@@ -86,19 +103,27 @@ func (ownTools) ScanIPs(ctx context.Context, req IPScanRequest, found func(ipsca
 	if err != nil {
 		return ipscan.Report{}, err
 	}
-	return ipscan.Scan(ctx, ipscan.Request{Addresses: addrs, Ports: ports, Timeout: req.Timeout, Names: req.Names}, probes, found, progress), nil
-}
-
-func (ownTools) LookUp(ctx context.Context, q network.DNSQuery) (network.DNSAnswer, error) {
-	return network.LookupDNS(ctx, q)
+	return ipscan.Scan(ctx, ipscan.Request{Addresses: addrs, Ports: ports, Timeout: req.Timeout, Names: req.Names, Services: req.Services}, probes, found, progress), nil
 }
 
 func (ownTools) Wake(_ context.Context, mac, to string) ([]string, error) {
 	return network.Wake(mac, to)
 }
 
+func (ownTools) AskTime(ctx context.Context, q ntp.Request, said func(ntp.Report)) (ntp.Report, error) {
+	return ntp.Analyse(ctx, q, said)
+}
+
+func (ownTools) CheckNTS(ctx context.Context, q ntp.NTSRequest, said func(ntp.NTSReport)) (ntp.NTSReport, error) {
+	return ntp.CheckNTS(ctx, q, said)
+}
+
+func (ownTools) LoadTime(ctx context.Context, l ntp.Load, said func(ntp.LoadReport)) (ntp.LoadReport, error) {
+	return ntp.Stress(ctx, l, said)
+}
+
 func (ownTools) From(context.Context) (ToolsComputer, error) {
-	c := ToolsComputer{DontFragment: network.DontFragmentSupported}
+	c := ToolsComputer{DontFragment: network.DontFragmentSupported, Path: network.PathOffered()}
 	if p, ok := ipscan.LocalPrefix(); ok {
 		c.Network = p.String()
 	}

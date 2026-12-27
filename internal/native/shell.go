@@ -167,6 +167,8 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.ops.set.asking = nil
 			}
+		case u.network.list.open && e.Name == key.NameEscape && !u.settings.open:
+			u.network.list.open = false
 		case u.watchHere():
 			if e.Name == key.NameEscape {
 				u.network.traffic.watch = nil
@@ -214,7 +216,9 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 		case e.Modifiers.Contain(key.ModShortcut):
 			for i, t := range tabs {
 				if string(e.Name) == t.shortcut {
+					again := u.tab.Selected == i
 					u.tab.Selected = i
+					u.tabPressed(again)
 				}
 			}
 		}
@@ -239,6 +243,8 @@ func (u *ui) tabBar(gtx C, h head, compact bool) D {
 			row[i].Live = h.listening
 		case tabMonitor:
 			row[i].Live = h.polling > 0
+		case tabNetwork:
+			row[i].Opens = true
 		case tabEvents:
 			if h.unacked > 0 {
 				row[i].Badge, row[i].BadgeState = capped(h.unacked), kit.StateBad
@@ -382,11 +388,15 @@ func (u *ui) layout(gtx C) D {
 		// when it mounts.
 		u.lib.visible = false
 	}
+	if tabs[u.tab.Selected].id != tabNetwork {
+		u.network.list.open = false
+	}
 	f := u.snapshot()
 	class := classOf(float32(gtx.Constraints.Max.X) / gtx.Metric.PxPerDp)
 	u.update(gtx, f, class)
 	u.updateUpdate(gtx)
 	u.updateMibImport(gtx)
+	u.panel.network = tabs[u.tab.Selected].id == tabNetwork
 	view := u.panel.view(class)
 
 	// A Flex child is not clipped to its own area, so the background is
@@ -466,7 +476,9 @@ func (u *ui) update(gtx C, f frame, class widthClass) {
 	if u.panel.scrim.Clicked(gtx) {
 		u.panel.drawer = false
 	}
-	u.tab.Update(gtx)
+	if chosen := u.tab.Update(gtx); chosen || u.tab.Again() {
+		u.tabPressed(!chosen)
+	}
 	if u.hdr.version.Update(gtx) {
 		u.m.setVersion(u.app.SetSnmpVersion, versions[u.hdr.version.Selected])
 	} else {

@@ -152,3 +152,20 @@ func TestWhoseClockIsWrong(t *testing.T) {
 		}
 	}
 }
+
+// Compared with a server, a device is as far from it as it is from this computer, less
+// what this computer is.
+func TestAgainstAServer(t *testing.T) {
+	c := &Clock{State: layers.ClockSet, Date: &Date{Zone: true, Apart: 3 * time.Minute, Within: time.Second}}
+	got := c.Against(3*time.Minute-time.Second, 20*time.Millisecond)
+	if got.Date.Apart != time.Second || got.Date.Within != 1020*time.Millisecond || got.State != c.State {
+		t.Errorf("%+v", got.Date)
+	}
+	if c.Date.Apart != 3*time.Minute {
+		t.Error("what was read is changed")
+	}
+	nowhere := &Clock{Date: &Date{Apart: time.Hour}}
+	if nowhere.Against(time.Hour, 0) != nowhere || (*Clock)(nil).Against(1, 1) != nil {
+		t.Error("a time with no zone is compared")
+	}
+}

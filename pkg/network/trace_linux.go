@@ -2,17 +2,13 @@ package network
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
-	"net"
 	"net/netip"
 	"strconv"
 	"time"
 
 	"golang.org/x/sys/unix"
-
-	"SnmpLens/pkg/netaddr"
 )
 
 // On Linux SnmpLens finds the way itself. A datagram is sent whose time to live runs out at
@@ -27,9 +23,6 @@ const (
 	// traceAhead is how many hops are asked at once, so that routers which say nothing
 	// cost their wait once for that many of them.
 	traceAhead = 5
-	// tracePort is the first of the ports the datagrams go to, one for each: nothing
-	// listens there, and the host at the end says so, which is how it is known.
-	tracePort = 33434
 	// traceWait is how long a datagram waits for its answer; once another of its hop was
 	// answered, some ten times what that one took, and traceNear at least.
 	traceWait = 2 * time.Second
@@ -103,27 +96,6 @@ func follow(ctx context.Context, link traceLink, each func(TracerouteHop)) error
 		}
 	}
 	return nil
-}
-
-// addressOf is the address of a target, the IPv4 one first when it has both.
-func addressOf(ctx context.Context, target string) (netip.Addr, error) {
-	target = netaddr.NormaliseTarget(target)
-	if a, err := netip.ParseAddr(target); err == nil {
-		return a.Unmap(), nil
-	}
-	list, err := net.DefaultResolver.LookupNetIP(ctx, "ip", target)
-	if err != nil {
-		return netip.Addr{}, err
-	}
-	for _, a := range list {
-		if a.Unmap().Is4() {
-			return a.Unmap(), nil
-		}
-	}
-	if len(list) == 0 {
-		return netip.Addr{}, &net.DNSError{Err: "no such host", Name: target, IsNotFound: true}
-	}
-	return list[0], nil
 }
 
 // send has the hops up to traceAhead past the first that is not known asked.
@@ -206,15 +178,11 @@ func openTrace(to netip.Addr) (*traceSocket, error) {
 	if to.Is6() {
 		family, told = unix.AF_INET6, unix.IPV6_RECVERR
 		s.level, s.ttl = unix.IPPROTO_IPV6, unix.IPV6_UNICAST_HOPS
-		if z := to.Zone(); z != "" {
-			if i, err := net.InterfaceByName(z); err == nil {
-				s.zone = uint32(i.Index)
-			} else if n, err := strconv.ParseUint(z, 10, 32); err == nil {
-				s.zone = uint32(n)
-			} else {
-				return nil, fmt.Errorf("no network interface is called %q here", z)
-			}
+		zone, err := zoneOf(to)
+		if err != nil {
+			return nil, err
 		}
+		s.zone = zone
 	}
 	fd, err := unix.Socket(family, unix.SOCK_DGRAM|unix.SOCK_NONBLOCK|unix.SOCK_CLOEXEC, 0)
 	if err != nil {
@@ -288,31 +256,8 @@ func (s *traceSocket) read() (traceAnswer, bool) {
 	}
 }
 
-// What a router says of a datagram, by ICMP.
-const (
-	icmpUnreachable, icmpTimeExceeded     = 3, 11
-	icmpv6Unreachable, icmpv6TimeExceeded = 1, 3
-)
-
-// traceError reads who said what: struct sock_extended_err, then the address of whoever
-// said it as a sockaddr (ip(7), IP_RECVERR).
+// traceError reads who said what of a datagram.
 func traceError(m unix.SocketControlMessage) (traceAnswer, bool) {
-	const said = 16 // the size of the first
-	v4 := m.Header.Level == unix.IPPROTO_IP && m.Header.Type == unix.IP_RECVERR
-	v6 := m.Header.Level == unix.IPPROTO_IPV6 && m.Header.Type == unix.IPV6_RECVERR
-	if !v4 && !v6 || len(m.Data) < said+2 {
-		return traceAnswer{}, false
-	}
-	origin, kind, from := m.Data[4], m.Data[5], m.Data[said:]
-	switch family := binary.NativeEndian.Uint16(from); {
-	case v4 && origin == unix.SO_EE_ORIGIN_ICMP && family == unix.AF_INET && len(from) >= 8:
-		if kind == icmpTimeExceeded || kind == icmpUnreachable {
-			return traceAnswer{from: netip.AddrFrom4([4]byte(from[4:8])), end: kind == icmpUnreachable}, true
-		}
-	case v6 && origin == unix.SO_EE_ORIGIN_ICMP6 && family == unix.AF_INET6 && len(from) >= 24:
-		if kind == icmpv6TimeExceeded || kind == icmpv6Unreachable {
-			return traceAnswer{from: netip.AddrFrom16([16]byte(from[8:24])), end: kind == icmpv6Unreachable}, true
-		}
-	}
-	return traceAnswer{}, false
+	what, _, from, ok := extendedError(m.Header.Level, m.Header.Type, m.Data)
+	return traceAnswer{from: from, end: what != PathStep}, ok
 }

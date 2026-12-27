@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"gioui.org/layout"
-	"gioui.org/widget/material"
 
 	"SnmpLens/internal/native/i18n"
 	"SnmpLens/internal/native/icon"
@@ -58,9 +57,7 @@ var vpnFacts = map[vpn.What]struct{ key string }{
 // as one of its SAs'.
 func (u *ui) vpnDetails(gtx C, r vpnRow) D {
 	p := &u.network.vpn
-	th, tr := u.th, u.tr
-	c := th.C
-	p.pane.Axis = layout.Vertical
+	tr := u.tr
 	parts := u.entrySection(r.Entry, r.of)
 	for e, below := r.of.Entry(r.Parent), r.Entry; e != nil; e, below = r.of.Entry(e.Parent), e {
 		if below.Kind == vpn.SA {
@@ -68,23 +65,7 @@ func (u *ui) vpnDetails(gtx C, r vpnRow) D {
 		}
 		parts = append(parts, u.entrySection(e, r.of)...)
 	}
-	return th.Card(gtx, 0, func(gtx C) D {
-		gtx.Constraints.Min = gtx.Constraints.Max
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(func(gtx C) D {
-				return layout.Inset{Top: 10, Left: 14, Right: 8, Bottom: 6}.Layout(gtx, func(gtx C) D {
-					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Flexed(1, th.Label(13, c.TextLight, tr.T("native.vpn.saidBy", "device", u.anon.shownTarget(p.labels, r.device))).Layout),
-						layout.Rigid(th.IconButton(&p.close, "x").Layout))
-				})
-			}),
-			layout.Flexed(1, func(gtx C) D {
-				list := material.List(th.Material(), &p.pane)
-				return list.Layout(gtx, len(parts), func(gtx C, i int) D {
-					return layout.Inset{Left: 14, Right: 14, Bottom: 8}.Layout(gtx, parts[i])
-				})
-			}))
-	})
+	return u.paneCard(gtx, tr.T("native.vpn.saidBy", "device", u.anon.shownTarget(p.labels, r.device)), &p.close, &p.pane, parts)
 }
 
 // entrySection is what a device says of one row, and by name what it does not.

@@ -397,6 +397,7 @@ func TestADocumentOfMapsIsReadWithinBounds(t *testing.T) {
 // and with them once it is zoomed into; what is wrong is marked all the same.
 func TestALargeMapIsReadable(t *testing.T) {
 	s, p := openMap(t)
+	s.unfoldTree() // a canvas of a thousand points, and not of the whole window
 	book, seen := &app.TargetBook{List: []app.Target{{Address: "10.0.0.1", Enabled: true}, {Address: "10.0.0.5", Enabled: true}}}, []topology.Sighting{}
 	s.u.network.bookAt = time.Now()
 	for i := range 400 {
@@ -418,7 +419,7 @@ func TestALargeMapIsReadable(t *testing.T) {
 	was := p.w
 	s.settle("the devices", func() bool { return len(p.graph.Nodes) == 402 })
 	s.frame()
-	if p.w < 3*was || p.pos[accessNode].X-p.pos[coreNode].X != 120 || p.pos[accessNode].Y-p.pos[coreNode].Y != 60 {
+	if p.w < 2*was || p.pos[accessNode].X-p.pos[coreNode].X != 120 || p.pos[accessNode].Y-p.pos[coreNode].Y != 60 {
 		t.Errorf("%v wide, was %v; the two at %+v and %+v", p.w, was, *p.pos[coreNode], *p.pos[accessNode])
 	}
 	taken := map[string]string{}

@@ -10,7 +10,6 @@
 package ipscan
 
 import (
-	"errors"
 	"fmt"
 	"net/netip"
 	"slices"
@@ -29,6 +28,24 @@ const MaxPorts = 256
 // maxRangeText is as long as MaxHosts addresses may be written.
 const maxRangeText = 48 * MaxHosts
 
+// Refusal is what is wrong with a range or a list of ports as it was typed: its code, by
+// which a window says it in its own language, and the part of what was typed it is about.
+type Refusal struct{ Code, Part, Text string }
+
+func (r *Refusal) Error() string { return r.Text }
+
+// What a refusal is about.
+const (
+	NotARange     = "notARange"
+	RangeTooLarge = "rangeTooLarge"
+	NotPorts      = "notPorts"
+	TooManyPorts  = "tooManyPorts"
+)
+
+func refused(code, part, format string, args ...any) error {
+	return &Refusal{code, part, fmt.Sprintf(format, args...)}
+}
+
 // ParseRange reads the addresses a person types: an address, a prefix
 // (192.168.1.0/24, 2001:db8::/120), a span (192.168.1.10-192.168.1.50, or
 // 192.168.1.10-50 for the last part of an IPv4 address), or several of them
@@ -37,7 +54,7 @@ const maxRangeText = 48 * MaxHosts
 // the discovery does, which no host holds.
 func ParseRange(s string) ([]netip.Addr, error) {
 	if len(s) > maxRangeText {
-		return nil, errors.New("that is too long for a range of addresses")
+		return nil, refused(RangeTooLarge, "", "that is too long for a range of addresses")
 	}
 	var out []netip.Addr
 	listed := 0
@@ -47,7 +64,7 @@ func ParseRange(s string) ([]netip.Addr, error) {
 			return nil
 		}
 		if len(out) == MaxHosts {
-			return fmt.Errorf("more than %d addresses: scan a smaller range", MaxHosts)
+			return refused(RangeTooLarge, "", "more than %d addresses: scan a smaller range", MaxHosts)
 		}
 		seen[a] = true
 		out = append(out, a)
@@ -55,7 +72,7 @@ func ParseRange(s string) ([]netip.Addr, error) {
 	}
 	fields := strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '\t' || r == '\n' })
 	if len(fields) == 0 {
-		return nil, errors.New("no address to scan")
+		return nil, refused(NotARange, "", "no address to scan")
 	}
 	for _, f := range fields {
 		addrs, err := parseOne(f)
@@ -64,7 +81,7 @@ func ParseRange(s string) ([]netip.Addr, error) {
 		}
 		// The same prefix a thousand times is no larger a range, and as long to go through.
 		if listed += len(addrs); listed > 2*MaxHosts {
-			return nil, fmt.Errorf("more than %d addresses: scan a smaller range", MaxHosts)
+			return nil, refused(RangeTooLarge, "", "more than %d addresses: scan a smaller range", MaxHosts)
 		}
 		for _, a := range addrs {
 			if err := add(a); err != nil {
@@ -81,14 +98,14 @@ func parseOne(f string) ([]netip.Addr, error) {
 	case strings.Contains(f, "/"):
 		p, err := netip.ParsePrefix(strings.Trim(f, "[]"))
 		if err != nil {
-			return nil, fmt.Errorf("%s is not a prefix", f)
+			return nil, refused(NotARange, f, "%s is not a prefix", f)
 		}
 		p = p.Masked()
 		hostBits := p.Addr().BitLen() - p.Bits()
 		// Counted from the prefix, never by walking: walking is what must
 		// not start.
 		if hostBits > 16 {
-			return nil, fmt.Errorf("%s covers more than %d addresses: scan a prefix of /%d or longer", f, MaxHosts, p.Addr().BitLen()-16)
+			return nil, refused(RangeTooLarge, f, "%s covers more than %d addresses: scan a prefix of /%d or longer", f, MaxHosts, p.Addr().BitLen()-16)
 		}
 		n := 1 << hostBits
 		addrs := make([]netip.Addr, 0, n)
@@ -110,12 +127,12 @@ func parseOne(f string) ([]netip.Addr, error) {
 			return nil, err
 		}
 		if to.Less(from) {
-			return nil, fmt.Errorf("%s ends before it starts", f)
+			return nil, refused(NotARange, f, "%s ends before it starts", f)
 		}
 		var addrs []netip.Addr
 		for a := from; ; a = a.Next() {
 			if len(addrs) == MaxHosts {
-				return nil, fmt.Errorf("%s covers more than %d addresses: scan a smaller range", f, MaxHosts)
+				return nil, refused(RangeTooLarge, f, "%s covers more than %d addresses: scan a smaller range", f, MaxHosts)
 			}
 			addrs = append(addrs, a)
 			if a == to {
@@ -134,7 +151,7 @@ func parseOne(f string) ([]netip.Addr, error) {
 func addr(s string) (netip.Addr, error) {
 	a, err := netip.ParseAddr(strings.Trim(strings.TrimSpace(s), "[]"))
 	if err != nil {
-		return netip.Addr{}, fmt.Errorf("%s is not an IP address", strings.TrimSpace(s))
+		return netip.Addr{}, refused(NotARange, strings.TrimSpace(s), "%s is not an IP address", strings.TrimSpace(s))
 	}
 	return a.Unmap(), nil
 }
@@ -145,7 +162,7 @@ func spanEnd(from netip.Addr, s string) (netip.Addr, error) {
 	s = strings.TrimSpace(s)
 	if n, err := strconv.Atoi(s); err == nil && from.Is4() {
 		if n < 0 || n > 255 {
-			return netip.Addr{}, fmt.Errorf("%d is not the last part of an IPv4 address", n)
+			return netip.Addr{}, refused(NotARange, s, "%d is not the last part of an IPv4 address", n)
 		}
 		b := from.As4()
 		b[3] = byte(n)
@@ -156,7 +173,7 @@ func spanEnd(from netip.Addr, s string) (netip.Addr, error) {
 		return netip.Addr{}, err
 	}
 	if to.Is4() != from.Is4() {
-		return netip.Addr{}, fmt.Errorf("%s and %s are not of one family", from, to)
+		return netip.Addr{}, refused(NotARange, s, "%s and %s are not of one family", from, to)
 	}
 	return to, nil
 }
@@ -166,7 +183,7 @@ func spanEnd(from netip.Addr, s string) (netip.Addr, error) {
 // none at all is a scan by echo alone.
 func ParsePorts(s string) ([]int, error) {
 	if len(s) > 16*MaxPorts {
-		return nil, fmt.Errorf("more than %d ports: ask fewer", MaxPorts)
+		return nil, refused(TooManyPorts, "", "more than %d ports: ask fewer", MaxPorts)
 	}
 	var out []int
 	for _, f := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '\t' }) {
@@ -181,13 +198,13 @@ func ParsePorts(s string) ([]int, error) {
 				return nil, err
 			}
 			if to < from {
-				return nil, fmt.Errorf("%s ends before it starts", f)
+				return nil, refused(NotPorts, f, "%s ends before it starts", f)
 			}
 		}
 		for p := from; p <= to; p++ {
 			if !slices.Contains(out, p) {
 				if len(out) == MaxPorts {
-					return nil, fmt.Errorf("more than %d ports: ask fewer", MaxPorts)
+					return nil, refused(TooManyPorts, "", "more than %d ports: ask fewer", MaxPorts)
 				}
 				out = append(out, p)
 			}
@@ -200,7 +217,7 @@ func ParsePorts(s string) ([]int, error) {
 func port(s string) (int, error) {
 	n, err := strconv.Atoi(strings.TrimSpace(s))
 	if err != nil || n < 1 || n > 65535 {
-		return 0, fmt.Errorf("%s is not a TCP port", strings.TrimSpace(s))
+		return 0, refused(NotPorts, strings.TrimSpace(s), "%s is not a TCP port", strings.TrimSpace(s))
 	}
 	return n, nil
 }

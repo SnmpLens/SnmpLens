@@ -78,6 +78,7 @@ func (u *ui) simulatorBody(gtx C) D {
 			parts = append(parts, func(gtx C) D { return layout.Inset{Top: 10}.Layout(gtx, u.cablingView) })
 		}
 	}
+	parts = append(parts, func(gtx C) D { return layout.Inset{Top: 10}.Layout(gtx, u.serveView) })
 	return material.List(th.Material(), &d.list).Layout(gtx, len(parts), func(gtx C, i int) D {
 		return layout.Inset{Left: 20, Right: 20, Top: 8, Bottom: 8}.Layout(gtx, parts[i])
 	})

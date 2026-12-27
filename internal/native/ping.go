@@ -2,7 +2,9 @@ package native
 
 import (
 	"context"
+	"image"
 	"image/color"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,8 +15,10 @@ import (
 	"gioui.org/widget"
 
 	"SnmpLens/internal/accounts"
+	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/network"
+	"SnmpLens/pkg/preset"
 )
 
 // The ping sends ICMP echoes, or times TCP connections to a port when ICMP
@@ -65,6 +69,13 @@ type pingPage struct {
 	hidden  int
 	table   kit.Table
 	version int
+	// began and every say when each echo left, for the chart.
+	began   time.Time
+	every   time.Duration
+	chartSt chartState
+	// biggest is the search of the largest echo that goes through, to sized.
+	biggest toolRun[network.PathLargest]
+	sized   string
 }
 
 func (p *pingPage) ensure() {
@@ -90,6 +101,49 @@ func (u *ui) pingUpdate(gtx C) {
 	if p.stop.Clicked(gtx) && p.cancel != nil {
 		p.cancel()
 	}
+	if p.biggest.wants(gtx) {
+		u.findPingSize()
+	}
+}
+
+// findPingSize looks for the largest echo that gets to the host without being cut in pieces.
+func (u *ui) findPingSize() {
+	p := &u.network.ping
+	target := strings.TrimSpace(p.target.Text())
+	if target == "" || p.biggest.cancel != nil {
+		return
+	}
+	if why := u.notTo(target, false); why != "" {
+		u.m.tell(message{text: why}, kit.StateBad)
+		return
+	}
+	p.sized = target
+	begin(u, &p.biggest, func(ctx context.Context, tools app.NetTools, said func(network.PathLargest)) (network.PathLargest, error) {
+		return tools.Largest(ctx, target, said)
+	})
+}
+
+// pingSizeLine is where that search is, and what came of it: nil when there is nothing to say.
+func (u *ui) pingSizeLine() layout.Widget {
+	p := &u.network.ping
+	th, tr := u.th, u.tr
+	l := p.biggest.report
+	switch {
+	case p.biggest.failed != "":
+		return th.Label(13, th.C.Bad, tr.T("native.tool.failed", "error", u.anon.shownSaid(p.biggest.failed))).Wrapped(3).Layout
+	case l != nil && l.Trying > 0 && p.biggest.cancel != nil:
+		return th.Label(13, th.C.Muted, tr.T("native.path.trying", "octets", counted(l.Trying, tr.Locale()))).Layout
+	case p.biggest.cancel != nil:
+		return th.Label(13, th.C.Muted, tr.T("native.tool.asking")).Layout
+	case l == nil || l.Trying > 0 || l.Octets == 0 && !l.Unknown && l.Err == "":
+		return nil // stopped before it knew
+	}
+	f := l.Finding()
+	text := u.dnsText(p.sized) + " – " + u.pathWords(&network.PathReport{}, f)
+	if n := l.Data(strings.Contains(l.By, ":")); l.Octets > 0 {
+		text += " " + tr.T("native.path.sizeData", "octets", counted(n, tr.Locale()))
+	}
+	return func(gtx C) D { return u.foundLine(gtx, toolFound{gradeOf(f.Grade), text}) }
 }
 
 // pingOptions reads the form, or says what in it cannot be sent.
@@ -148,6 +202,7 @@ func (u *ui) startPing() {
 	gen := p.gen
 	p.running, p.cancel, p.from, p.target0, p.tcp = true, cancel, u.leaves(), o.Target, o.Port > 0
 	p.tally, p.replies, p.hidden = network.PingTally{}, nil, 0
+	p.began, p.every, p.chartSt = time.Now(), o.Interval, chartState{}
 	p.version++
 	tools := u.netTools()
 	go func() {
@@ -160,7 +215,7 @@ func (u *ui) startPing() {
 			})
 		})
 		if err != nil {
-			u.m.tell(message{key: "network.pingFailedWith", args: []any{"error", u.reason(err)}}, kit.StateBad)
+			u.m.tell(message{key: "network.pingFailedWith", args: []any{"error", u.anon.shownSaid(u.reason(err))}}, kit.StateBad)
 		}
 		u.m.post(func() {
 			if p.gen == gen {
@@ -193,14 +248,12 @@ func (u *ui) pingView(gtx C) D {
 	p := &u.network.ping
 	th, tr := u.th, u.tr
 	c := th.C
+	form := []layout.FlexChild{layout.Rigid(u.pingFirstRow), gapped(10, u.pingSecondRow)}
+	if line := u.pingSizeLine(); line != nil {
+		form = append(form, gapped(10, line))
+	}
 	parts := []layout.FlexChild{layout.Rigid(func(gtx C) D {
-		return th.Card(gtx, 14, func(gtx C) D {
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(u.pingFirstRow),
-				layout.Rigid(layout.Spacer{Height: 10}.Layout),
-				layout.Rigid(u.pingSecondRow),
-			)
-		})
+		return th.Card(gtx, 14, func(gtx C) D { return layout.Flex{Axis: layout.Vertical}.Layout(gtx, form...) })
 	})}
 	if !p.running && len(p.replies) == 0 && p.hidden == 0 {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
@@ -212,6 +265,9 @@ func (u *ui) pingView(gtx C) D {
 	if p.hidden > 0 {
 		parts = append(parts, layout.Rigid(layout.Spacer{Height: 8}.Layout),
 			layout.Rigid(th.Label(12, c.Muted, tr.T("network.pingOlderHidden", "count", p.hidden)).Wrapped(2).Layout))
+	}
+	if len(p.replies) > 1 && p.tally.Result("").Received > 0 && gtx.Constraints.Max.Y > gtx.Dp(480) {
+		parts = append(parts, layout.Rigid(layout.Spacer{Height: 12}.Layout), layout.Rigid(u.pingChart))
 	}
 	if len(p.replies) > 0 {
 		parts = append(parts, layout.Rigid(layout.Spacer{Height: 12}.Layout), layout.Flexed(1, u.pingTable))
@@ -265,8 +321,53 @@ func (u *ui) pingSecondRow(gtx C) D {
 		if from, _ := u.toolsComputer(); from.DontFragment {
 			items = append(items, th.Checkbox(&p.df, tr.T("network.pingDontFragment")).Layout)
 		}
+		if from, _ := u.toolsComputer(); from.Path.Largest {
+			find := u.toolButton(&p.biggest.run, u.notTo(strings.TrimSpace(p.target.Text()), false),
+				th.Button(&p.biggest.run, kit.Tertiary, tr.T("native.path.findSize")).WithIcon("search").Off(strings.TrimSpace(p.target.Text()) == ""))
+			if p.biggest.cancel != nil {
+				find = th.Button(&p.biggest.stop, kit.Tertiary, tr.T("common.stop")).WithIcon("square").Layout
+			}
+			items = append(items, find)
+		}
 	}
 	return kit.Flow(gtx, 12, items...)
+}
+
+// pingChart is the round trips of the echoes the table keeps, what was lost shaded.
+func (u *ui) pingChart(gtx C) D {
+	p := &u.network.ping
+	l := line{colour: seriesColour(0, u.m.dark()), points: make([]sample, len(p.replies))}
+	var lost []time.Time
+	for i := range p.replies {
+		r := &p.replies[i]
+		l.points[i].at = p.began.Add(time.Duration(r.Seq-1) * p.every)
+		if r.Answered() {
+			l.points[i].v = &r.RttMs
+		} else {
+			lost = append(lost, l.points[i].at)
+		}
+	}
+	return u.th.Card(gtx, 10, func(gtx C) D { return u.roundTrips(gtx, &p.chartSt, l, lost, p.every, 120) })
+}
+
+// roundTrips draws what a host's answers took, one every so often, what was lost shaded.
+func (u *ui) roundTrips(gtx C, st *chartState, l line, lost []time.Time, every time.Duration, height unit.Dp) D {
+	l.label = u.tr.T("native.path.roundTrip")
+	l.format = func(v float64) string { return strconv.FormatFloat(math.Round(v*1000)/1000, 'f', -1, 64) + " ms" }
+	half := every / 2
+	var shaded [][2]time.Time
+	for _, t := range lost {
+		if n := len(shaded); n > 0 && !shaded[n-1][1].Before(t.Add(-half-every/10)) {
+			shaded[n-1][1] = t.Add(half)
+		} else {
+			shaded = append(shaded, [2]time.Time{t.Add(-half), t.Add(half)})
+		}
+	}
+	size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(height))
+	gtx.Constraints = layout.Exact(size)
+	whole := max(l.points[len(l.points)-1].at.Sub(l.points[0].at), 5*time.Second)
+	u.plotWith(gtx, st, []line{l}, plotSpec{window: whole, style: preset.StyleLine, zero: true, outages: shaded})
+	return D{Size: size}
 }
 
 // durations writes each as the form shows it: 500 ms, 2 s.

@@ -248,8 +248,10 @@ async function check() {
     // clicked where the bar draws them in a 1400x900 window in English — the
     // keyboard's shortcuts reach Gio in a page only while a field has the
     // focus — and a click that changes nothing on screen means the bar moved.
+    // Network folds the MIB panel, 320 wide, into its rail of 44, and the bar
+    // moves with it: the tab after it is clicked where it then is.
     for (const [tab, x] of [['SNMP Traps', 555], ['History', 715], ['Monitor', 808], ['Dashboard', 924],
-      ['Network', 1050], ['Events', 1155], ['MIB', 1275], ['SNMP Operations', 405]]) {
+      ['Network', 1050], ['Events', 1155 - (320 - 44)], ['MIB', 1275], ['SNMP Operations', 405]]) {
       for (const type of ['mousePressed', 'mouseReleased']) {
         await cdp.send('Input.dispatchMouseEvent', { type, x, y: 70, button: 'left', clickCount: 1 });
       }

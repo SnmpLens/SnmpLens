@@ -101,6 +101,15 @@ func TestAPingSaysWhatItCannotSendAndTimesTCP(t *testing.T) {
 	if said := s.settle("a failure", func() bool { return len(s.said) > 0 }); said[0] != "Ping failed: no such host" {
 		t.Errorf("said %q", said)
 	}
+
+	// Where nothing comes back there is no time, and not one of 0 ms.
+	lost := network.PingReply{Seq: 1, Status: network.PingLost}
+	p.replies = []network.PingReply{lost}
+	p.tally.Add(lost)
+	s.frame()
+	if drawn := s.drawn(); !strings.Contains(drawn, "100%") || strings.Contains(drawn, "0.000 ms") {
+		t.Errorf("a ping that is lost:\n%s", drawn)
+	}
 }
 
 // Until stopped runs until Stop, which is no failure, and keeps the table

@@ -146,7 +146,7 @@ func TestTheDevicesFoundAreAddedByWhoeverMay(t *testing.T) {
 	s.as(accounts.Operator)
 	s.wants("The administrators of this server look for its devices, with the identifiers it keeps.")
 
-	p.view.Selected = netIPScan
+	p.view = netIPScan
 	s.app.isAt(app.TeamState{})
 	s.frame()
 	ips := &p.ips

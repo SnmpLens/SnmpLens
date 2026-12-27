@@ -114,16 +114,16 @@ func TestTheNetworksOfAMapAreNamed(t *testing.T) {
 	// What finds more of it.
 	s.frame()
 	s.push(&p.search)
-	if s.u.network.view.Selected != netDiscovery || s.u.network.cidr.Text() != floor {
+	if s.u.network.view != netDiscovery || s.u.network.cidr.Text() != floor {
 		t.Errorf("discovery opened at %q", s.u.network.cidr.Text())
 	}
-	s.u.network.view.Selected = netTopology
+	s.u.network.view = netTopology
 	s.frame()
 	s.push(&p.scan)
-	if s.u.network.view.Selected != netIPScan || s.u.network.ips.addresses.Text() != floor {
+	if s.u.network.view != netIPScan || s.u.network.ips.addresses.Text() != floor {
 		t.Errorf("the IP scanner opened at %q", s.u.network.ips.addresses.Text())
 	}
-	s.u.network.view.Selected = netTopology
+	s.u.network.view = netTopology
 
 	svg := s.u.svgOf(s.u.th.C, "")
 	if strings.Count(svg, "<polygon") != 2 || !strings.Contains(svg, "Floor 7</tspan> "+floor) {

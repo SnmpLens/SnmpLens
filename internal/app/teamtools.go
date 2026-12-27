@@ -12,6 +12,7 @@ import (
 	"SnmpLens/pkg/ipscan"
 	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/network"
+	"SnmpLens/pkg/ntp"
 )
 
 // The tools of the Network tab leaving from the server, which is where the devices are
@@ -182,13 +183,27 @@ func (x *Answerer) TeamTry(ctx context.Context, addresses []string, found func(i
 	return x.t.a.place().try(ctx, list, found)
 }
 
-func (x *Answerer) TeamLookUp(ctx context.Context, q network.DNSQuery) (network.DNSAnswer, error) {
+func (x *Answerer) TeamAskTime(ctx context.Context, q ntp.Request, each func(ntp.Report)) (ntp.Report, error) {
+	return anywhere(x, func() (ntp.Report, error) { return ownTools{}.AskTime(ctx, q, each) })
+}
+
+func (x *Answerer) TeamCheckNTS(ctx context.Context, q ntp.NTSRequest, each func(ntp.NTSReport)) (ntp.NTSReport, error) {
+	return anywhere(x, func() (ntp.NTSReport, error) { return ownTools{}.CheckNTS(ctx, q, each) })
+}
+
+// TeamLoadTime is an administrator's: what it may load is what is near the server.
+func (x *Answerer) TeamLoadTime(ctx context.Context, l ntp.Load, each func(ntp.LoadReport)) (ntp.LoadReport, error) {
+	return anywhere(x, func() (ntp.LoadReport, error) { return ownTools{}.LoadTime(ctx, l, each) })
+}
+
+func anywhere[T any](x *Answerer, do func() (T, error)) (T, error) {
 	end, err := x.anywhere()
 	if err != nil {
-		return network.DNSAnswer{}, err
+		var none T
+		return none, err
 	}
 	defer end()
-	return ownTools{}.LookUp(ctx, q)
+	return do()
 }
 
 func (x *Answerer) TeamWake(ctx context.Context, mac, to string) ([]string, error) {
@@ -320,14 +335,41 @@ func (s serverTools) ScanIPs(ctx context.Context, req IPScanRequest, found func(
 	return out, err
 }
 
-func (s serverTools) LookUp(ctx context.Context, q network.DNSQuery) (out network.DNSAnswer, err error) {
-	err = s.t.Call(ctx, nil, "TeamLookUp", []any{q}, &out)
-	return out, err
-}
-
 func (s serverTools) Wake(ctx context.Context, mac, to string) (sent []string, err error) {
 	err = s.t.Call(ctx, nil, "TeamWake", []any{mac, to}, &sent)
 	return sent, err
+}
+
+func (s serverTools) AskTime(ctx context.Context, q ntp.Request, said func(ntp.Report)) (ntp.Report, error) {
+	return farReport(ctx, s.t, "TeamAskTime", q, said)
+}
+
+func (s serverTools) CheckNTS(ctx context.Context, q ntp.NTSRequest, said func(ntp.NTSReport)) (ntp.NTSReport, error) {
+	return farReport(ctx, s.t, "TeamCheckNTS", q, said)
+}
+
+func (s serverTools) LoadTime(ctx context.Context, l ntp.Load, said func(ntp.LoadReport)) (ntp.LoadReport, error) {
+	return farReport(ctx, s.t, "TeamLoadTime", l, said)
+}
+
+// farReport is one the server makes. Stopped, it ends with the last it said, as here.
+func farReport[Q, R any](ctx context.Context, t *teamWindow, method string, q Q, said func(R)) (R, error) {
+	var mu sync.Mutex
+	var out, last R
+	err := t.Call(ctx, parted(func(r R) {
+		mu.Lock()
+		last = r
+		mu.Unlock()
+		if said != nil {
+			said(r)
+		}
+	}), method, []any{q}, &out)
+	if ctx.Err() != nil {
+		mu.Lock()
+		defer mu.Unlock()
+		return last, nil
+	}
+	return out, err
 }
 
 func (s serverTools) From(ctx context.Context) (out ToolsComputer, err error) {

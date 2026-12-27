@@ -2,7 +2,6 @@ package native
 
 import (
 	"encoding/json"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -10,95 +9,11 @@ import (
 	"SnmpLens/pkg/netaddr"
 )
 
-func openTool(t *testing.T, tool int) *shell {
-	t.Helper()
-	s := openNetwork(t, netTools)
-	s.u.network.tools.view.Selected = tool
-	s.frame()
-	return s
-}
-
-// A lookup asks what the form says, shows the records with their TTL and who
-// answered, a name that does not exist as an answer, and a failure as one.
-func TestADNSLookupShowsWhatTheServerAnswered(t *testing.T) {
-	s := openTool(t, toolDNS)
-	d := &s.u.network.tools.dns
-	d.name.SetText(" www.example ")
-	d.typ.Selected = 1
-	d.server.SetText("192.0.2.53")
-	s.frame()
-	s.push(&d.run)
-	s.settle("the answer", func() bool { return d.answer != nil })
-	s.frame()
-	drawn := s.drawn()
-	for _, want := range []string{"NOERROR", "www.example. AAAA", "192.0.2.53, 12.00 ms", "CNAME", "1h", "web.example.", "1m35s", "192.0.2.7"} {
-		if !strings.Contains(drawn, want) {
-			t.Errorf("%q is not drawn:\n%s", want, drawn)
-		}
-	}
-
-	d.name.SetText("nobody.example")
-	d.typ.Selected = 0
-	d.server.SetText("")
-	s.push(&d.run)
-	s.settle("the name's absence", func() bool { return d.answer != nil && d.answer.Code == "NXDOMAIN" })
-	s.frame()
-	if drawn := s.drawn(); !strings.Contains(drawn, "This name does not exist") || !strings.Contains(drawn, "Authoritative") || !strings.Contains(drawn, "ns1.example.") {
-		t.Errorf("a name that does not exist:\n%s", drawn)
-	}
-
-	// Stopped, a lookup says nothing; another's answer is not its own.
-	d.name.SetText("silent.example")
-	s.push(&d.run)
-	s.settle("asking", func() bool { return slices.Contains(s.app.netCalls(), "dns silent.example A ") })
-	s.frame()
-	if drawn := s.drawn(); !strings.Contains(drawn, "Asking the DNS server") {
-		t.Errorf("while it asks:\n%s", drawn)
-	}
-	s.push(&d.stop)
-	s.settle("stopped", func() bool { return d.cancel == nil })
-	if d.failed != "" || d.answer != nil {
-		t.Errorf("stopped: %q %+v", d.failed, d.answer)
-	}
-
-	s.app.netErr = errors.New("192.0.2.53:53: i/o timeout")
-	d.name.SetText("www.example")
-	s.push(&d.run)
-	s.settle("the failure", func() bool { return d.failed != "" })
-	s.frame()
-	if drawn := s.drawn(); !strings.Contains(drawn, "The lookup failed: 192.0.2.53:53: i/o timeout") {
-		t.Errorf("a failure:\n%s", drawn)
-	}
-	if got := s.app.netCalls(); got[0] != "dns www.example AAAA 192.0.2.53" {
-		t.Errorf("asked %q", got)
-	}
-}
-
-func TestADNSAnswerIsMaskedInAnonymousMode(t *testing.T) {
-	s := openTool(t, toolDNS)
-	d := &s.u.network.tools.dns
-	d.name.SetText("intranet.corp")
-	s.push(&d.run)
-	s.settle("the answer", func() bool { return d.answer != nil })
-	s.u.setAnonymous(true)
-	d.name.SetText("")
-	s.frame()
-	drawn := s.drawn()
-	for _, leaked := range []string{"intranet.corp", "web.example", "192.0.2."} {
-		if strings.Contains(drawn, leaked) {
-			t.Errorf("%q is drawn:\n%s", leaked, drawn)
-		}
-	}
-	if !strings.Contains(drawn, "NOERROR") || !strings.Contains(drawn, "CNAME") {
-		t.Errorf("what is no one's is masked too:\n%s", drawn)
-	}
-}
-
 // Wake-on-LAN sends the packet where the form says, and says it was sent, not
 // that the machine woke; a machine kept is written down, woken from its row
 // and dropped from it, and a host the IP scanner found is kept from there.
 func TestMachinesAreWokenAndKept(t *testing.T) {
-	s := openTool(t, toolWake)
+	s := openNetwork(t, netWake)
 	w := &s.u.network.tools.wake
 	kept := func() (list []wakeMachine) {
 		if err := json.Unmarshal([]byte(s.app.state[wakeKey]), &list); err != nil {
@@ -141,7 +56,7 @@ func TestMachinesAreWokenAndKept(t *testing.T) {
 		t.Errorf("a MAC that is none: %q, %+v", s.app.netCalls(), kept())
 	}
 
-	s.u.network.view.Selected = netIPScan
+	s.u.network.view = netIPScan
 	s.frame()
 	p := &s.u.network.ips
 	s.push(&p.scan)
@@ -153,7 +68,7 @@ func TestMachinesAreWokenAndKept(t *testing.T) {
 		t.Errorf("kept from the scanner: %+v", got)
 	}
 
-	s.u.network.view.Selected = netTools
+	s.u.network.view = netWake
 	s.frame()
 	s.push(w.drops["00:11:22:33:44:55"])
 	s.frame()
@@ -177,7 +92,7 @@ func TestTheMachinesKeptAreReadBack(t *testing.T) {
 // The calculator works out what is typed as it is typed, divides it, copies
 // it and hands it to the discovery and the scanner.
 func TestTheSubnetCalculator(t *testing.T) {
-	s := openTool(t, toolSubnet)
+	s := openNetwork(t, netSubnet)
 	n := &s.u.network.tools.subnet
 	n.in.SetText("10.1.18.3 255.255.240.0")
 	s.frame()
@@ -202,18 +117,18 @@ func TestTheSubnetCalculator(t *testing.T) {
 	}
 	s.push(&n.scan)
 	s.frame()
-	if s.u.network.view.Selected != netIPScan || s.u.network.ips.addresses.Text() != "10.1.16.0/20" {
+	if s.u.network.view != netIPScan || s.u.network.ips.addresses.Text() != "10.1.16.0/20" {
 		t.Errorf("handed to the scanner as %q", s.u.network.ips.addresses.Text())
 	}
-	s.u.network.view.Selected = netTools
+	s.u.network.view = netSubnet
 	s.frame()
 	s.push(&n.discover)
 	s.frame()
-	if s.u.network.view.Selected != netDiscovery || s.u.network.cidr.Text() != "10.1.16.0/20" {
+	if s.u.network.view != netDiscovery || s.u.network.cidr.Text() != "10.1.16.0/20" {
 		t.Errorf("handed to the discovery as %q", s.u.network.cidr.Text())
 	}
 
-	s.u.network.view.Selected = netTools
+	s.u.network.view = netSubnet
 	for in, want := range map[string]string{"10.1.2.3": "Add the size of the network", "10.1.2.3/40": "This is not a network"} {
 		n.in.SetText(in)
 		s.frame()

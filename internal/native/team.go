@@ -72,6 +72,9 @@ type teamUI struct {
 
 // refusals are what a server refuses, by its code, in this window's words.
 var refusals = map[string]message{
+	"notATarget":  {key: "native.refusal.notATarget"},
+	"noAuthority": {key: "native.refusal.noAuthority"},
+
 	team.Refused.Code:   {key: "native.team.refusal.refused"},
 	team.Disabled.Code:  {key: "native.team.refusal.disabled"},
 	team.SignedOut.Code: {key: "native.team.refusal.signedOut"},

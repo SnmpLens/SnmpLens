@@ -269,7 +269,7 @@ func TestTheSheetOpensWhereADeviceIsNamed(t *testing.T) {
 
 	s.app.book.List[1].Address = "10.0.0.5:1161"
 	s.app.ports = portmap.Map{Ports: []portmap.Port{{Name: "Gi0/1", Up: true, Neighbour: &portmap.Neighbour{Name: "ap", Address: "10.0.0.5"}}}}
-	d.view.Selected = netPorts
+	d.view = netPorts
 	s.frame()
 	s.push(&d.ports.scan)
 	s.settle("mapped", func() bool { return d.ports.result != nil })
@@ -280,7 +280,7 @@ func TestTheSheetOpensWhereADeviceIsNamed(t *testing.T) {
 	}
 	s.press(key.NameEscape, 0)
 
-	d.view.Selected = netTopology
+	d.view = netTopology
 	s.settle("drawn", func() bool { return d.topo.pos != nil })
 	d.topo.selected = topology.WalkedAs("10.0.0.1")
 	s.frame()
@@ -301,15 +301,15 @@ func TestTheSheetLeadsToTheNetworkTab(t *testing.T) {
 	s.push(s.u.sheet.tabs.Option(1))
 	s.push(&s.u.sheet.traffic)
 	s.frame()
-	if s.u.sheet.open || s.u.targets.open || n.view.Selected != netTraffic || !n.traffic.on || n.traffic.of != "10.0.0.1" {
-		t.Errorf("the traffic of %q, view %d", n.traffic.of, n.view.Selected)
+	if s.u.sheet.open || s.u.targets.open || n.view != netTraffic || !n.traffic.on || n.traffic.of != "10.0.0.1" {
+		t.Errorf("the traffic of %q, view %d", n.traffic.of, n.view)
 	}
 	s.u.openSheet("10.0.0.1", "")
 	s.settle("read", func() bool { return s.u.sheet.has[devicesheet.Interfaces] })
 	s.push(s.u.sheet.tabs.Option(1))
 	s.push(&s.u.sheet.ports)
 	s.frame()
-	if n.view.Selected != netPorts || n.ports.switchChosen() != "10.0.0.1" {
+	if n.view != netPorts || n.ports.switchChosen() != "10.0.0.1" {
 		t.Errorf("the port map of %q", n.ports.switchChosen())
 	}
 }

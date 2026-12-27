@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/clocks"
 	"SnmpLens/pkg/layers"
@@ -105,6 +106,14 @@ func TestTheDetailsOfAClock(t *testing.T) {
 	}
 	open("10.0.0.1")
 	s.wants("As core says it", "hrSystemDate", "± 0.52 s", "10.10.0.5", "the one it follows · stratum 2 · +1.2 ms from this device", "+ is a server ahead of it")
+	// Each server leads to its own analysis.
+	s.push(&p.asks[0])
+	s.settle("the analysis", func() bool { return s.u.network.tools.time.ask.report != nil })
+	if got := s.app.netCalls(); len(got) == 0 || got[len(got)-1] != "time 10.10.0.5 4" {
+		t.Errorf("asked %q", got)
+	}
+	s.wants("Verdict", "at stratum 2")
+	s.u.network.view = netClocks
 	open("10.0.0.5")
 	s.wants("cntpSysClock", "does not answer", "It was given servers for the time and follows none of them")
 	if strings.Contains(s.drawn(), "stratum 16") {
@@ -200,5 +209,52 @@ func TestTheClocksWritten(t *testing.T) {
 	s.frame()
 	if got := s.drawn(); strings.Contains(got, "10.10.0.5") || strings.Contains(got, "ntp.example") || strings.Contains(got, "core") {
 		t.Error(got)
+	}
+}
+
+// Compared with a time server the settings refer to, it is this computer that is said to be
+// wrong when it is, and the devices are as far as they are from that server.
+func TestTheClocksAgainstAReference(t *testing.T) {
+	s, p := readClocks(t, map[string]*clocks.Clock{"10.0.0.1": onTime(), "10.0.0.5": leftBehind()})
+	if strings.Contains(s.drawn(), "Compared with:") {
+		t.Error("nothing to compare with is offered")
+	}
+	refer := func() { s.u.m.head.refs = app.References{Time: "behind.example, lost.example, 10.0.0.123"} }
+	refer()
+	s.frame()
+	s.wants("Compared with:", "the clock that asks")
+	p.against.Selected = 1
+	s.frame()
+	s.settle("the reference", func() bool { return p.reference.best != nil })
+	refer()
+	s.frame()
+	s.frame()
+	s.wants("Compared with behind.example, at stratum 2. The computer that asks is 4m 12s ahead of it.", "+4m 12s", "Off (1)")
+	// By the computer that read the devices, whose clock they were compared with.
+	if got := s.app.netCalls(); !slices.Contains(got, "server: time behind.example 4") {
+		t.Errorf("asked %q", got)
+	}
+	p.kinds.Selected = clocksOff
+	s.frame()
+	s.frame()
+	if got := clocksShown(p); !slices.Equal(got, []string{"10.0.0.1"}) {
+		t.Errorf("off: %q", got)
+	}
+	p.kinds.Selected = clocksAll
+
+	// One that has no time is no reference.
+	p.against.Selected = 2
+	s.frame()
+	s.settle("the second", func() bool { return p.reference.failed != "" })
+	refer()
+	s.frame()
+	s.frame()
+	s.wants("The devices are not compared with lost.example", "it gave no time that can be relied on", "-4m 12s")
+
+	p.against.Selected = 0
+	s.frame()
+	s.frame()
+	if strings.Contains(s.drawn(), "lost.example, but") || p.reference.server != "" {
+		t.Error("it is still said")
 	}
 }

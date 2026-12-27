@@ -129,6 +129,7 @@ func (u *ui) deviceMenu(n *topology.Node) {
 	}
 	address := n.Address
 	m.rule()
+	m.add("circle-check", tr.T("native.all.run"), func(gtx C) { u.testAll(address) })
 	if n.Kind == topology.KindGateway || n.Kind == topology.KindPeer || n.Kind == topology.KindServer {
 		m.add("activity", tr.T("native.map.ping"), func(gtx C) { u.pingDevice(address) })
 		return
@@ -298,14 +299,14 @@ func (u *ui) pingDevice(address string) {
 	}
 	host, _ := netaddr.SplitTarget(address, 0)
 	p.target.SetText(host)
-	u.network.view.Selected = netPing
+	u.network.view = netPing
 	u.startPing()
 }
 
 // discoverIn goes to the discovery, to look for the other devices of a network.
 func (u *ui) discoverIn(prefix string) {
 	u.network.cidr.SetText(prefix)
-	u.network.view.Selected = netDiscovery
+	u.network.view = netDiscovery
 }
 
 // fitWhole brings all there is to see into the canvas: the whole drawing, or

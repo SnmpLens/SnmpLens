@@ -70,6 +70,12 @@ func (systemProbes) Name(ctx context.Context, a netip.Addr) string {
 	return strings.TrimSuffix(names[0], ".")
 }
 
+func (systemProbes) OwnName(ctx context.Context, a netip.Addr) OwnName { return askName(ctx, a) }
+
+func (systemProbes) Ask(ctx context.Context, a netip.Addr, port int) Service {
+	return ask(ctx, a, port, wayOf(port))
+}
+
 func (systemProbes) Neighbours() map[netip.Addr]string {
 	out := neighbours()
 	if out == nil {

@@ -28,6 +28,13 @@ const (
 	Local0   = 16
 )
 
+// Facilities and Severities are their names, in their order, as a collector's file has them.
+var (
+	Facilities = [24]string{"kern", "user", "mail", "daemon", "auth", "syslog", "lpr", "news", "uucp", "cron", "authpriv", "ftp",
+		"ntp", "audit", "alert", "clock", "local0", "local1", "local2", "local3", "local4", "local5", "local6", "local7"}
+	Severities = [8]string{"emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"}
+)
+
 // Message is one line.
 type Message struct {
 	Facility, Severity int

@@ -42,6 +42,8 @@ type fakeNetwork struct {
 	tables int
 	// ipHold holds an IP scan and a traceroute until they are stopped; echoErr is
 	// the system refusing echoes.
+	// scanned is what the scan gives instead of its own.
+	scanned func([]ipscan.Host) []ipscan.Host
 	ipHold  chan struct{}
 	echoErr string
 	// traffic is what each reading of a device's ports gives.
@@ -279,7 +281,7 @@ func openNetwork(t *testing.T, view int) *shell {
 	}, Profiles: []app.ProfileRef{{ID: "p-edge", Name: "Edge", Version: "v2c"}}}
 	s.u.tab.Selected = indexOf(tabNetwork)
 	s.frame()
-	s.u.network.view.Selected = view
+	s.u.network.view = view
 	s.frame()
 	return s
 }

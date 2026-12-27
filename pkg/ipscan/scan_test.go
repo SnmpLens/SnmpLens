@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/netip"
 	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -18,6 +19,7 @@ type fakeNet struct {
 	open    map[string][]int
 	refuse  map[string]bool
 	names   map[string]string
+	own     map[string]OwnName
 	macs    map[netip.Addr]string
 	echoErr error
 	// block holds every probe until the test's context ends.
@@ -79,6 +81,16 @@ func (f *fakeNet) Connect(ctx context.Context, a netip.Addr, port int, timeout t
 func (f *fakeNet) Name(ctx context.Context, a netip.Addr) string {
 	f.note("name " + a.String())
 	return f.names[a.String()]
+}
+
+func (f *fakeNet) OwnName(ctx context.Context, a netip.Addr) OwnName {
+	f.note("own " + a.String())
+	return f.own[a.String()]
+}
+
+func (f *fakeNet) Ask(ctx context.Context, a netip.Addr, port int) Service {
+	defer f.enter()()
+	return Service{Port: port, Says: "port " + strconv.Itoa(port)}
 }
 
 func (f *fakeNet) Neighbours() map[netip.Addr]string { return f.macs }
@@ -143,7 +155,8 @@ func TestAHostIsThereWhenItAnswersAnything(t *testing.T) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if slices.Contains(f.asked, "name 10.0.0.2") || len(f.asked) != 4 {
+	// Four names, and of the two the DNS does not know, their own.
+	if slices.Contains(f.asked, "name 10.0.0.2") || len(f.asked) != 6 {
 		t.Errorf("looked up %v", f.asked)
 	}
 }
@@ -208,4 +221,28 @@ func (s slowNet) Connect(ctx context.Context, a netip.Addr, port int, timeout ti
 	defer s.enter()()
 	time.Sleep(time.Millisecond)
 	return Silent
+}
+
+// One the DNS does not know is asked its name, and each open port what it is, when that is
+// asked for.
+func TestWhatAnsweredSaysWhatItIs(t *testing.T) {
+	f := lan()
+	delete(f.names, "10.0.0.4")
+	f.own = map[string]OwnName{"10.0.0.4": {Name: "PRINTER", Group: "OFFICE", By: ByNetBIOS}, "10.0.0.1": {Name: "NEVER"}}
+	req := Request{Addresses: addrs("10.0.0.1", "10.0.0.4"), Ports: []int{22, 80, 443}, Names: true, Services: true}
+	rep := Scan(t.Context(), req, f, nil, nil)
+	if len(rep.Hosts) != 2 {
+		t.Fatalf("%+v", rep)
+	}
+	core, printer := rep.Hosts[0], rep.Hosts[1]
+	if core.Name != "core-sw-01" || core.NamedBy != "" || len(core.Services) != 2 || core.Services[0].Says != "port 22" || core.Services[1].Port != 443 {
+		t.Errorf("%+v", core)
+	}
+	if printer.Name != "PRINTER" || printer.NamedBy != ByNetBIOS || printer.Group != "OFFICE" {
+		t.Errorf("%+v", printer)
+	}
+	req.Services = false
+	if rep := Scan(t.Context(), req, f, nil, nil); rep.Hosts[0].Services != nil {
+		t.Errorf("%+v", rep.Hosts[0])
+	}
 }

@@ -1,7 +1,6 @@
 package netaddr
 
 import (
-	"errors"
 	"fmt"
 	"net"
 	"strconv"
@@ -117,7 +116,13 @@ func LastAddressIn(line string) string {
 }
 
 // ErrNotATarget is returned for something that cannot be a host.
-var ErrNotATarget = errors.New("not an IP address or hostname")
+var ErrNotATarget error = notATarget{}
+
+// notATarget has a code, by which a window says it in its own language, a server's included.
+type notATarget struct{}
+
+func (notATarget) Error() string     { return "not an IP address or hostname" }
+func (notATarget) ErrorCode() string { return "notATarget" }
 
 // ValidTarget reports whether s can be handed to a program as a host.
 //

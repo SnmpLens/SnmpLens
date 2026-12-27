@@ -2,6 +2,7 @@ package kit
 
 import (
 	"image"
+	"image/color"
 
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -28,6 +29,10 @@ type EntryStyle struct {
 	End   layout.Widget
 	// Disabled is a line drawn faded that takes no input.
 	Disabled bool
+	// Tint is the icon's colour when it says something, a state.
+	Tint color.NRGBA
+	// Lighted is the line the keyboard is on, and Current the one shown already.
+	Lighted, Current bool
 }
 
 func (th *Theme) Entry(click Pressed, icon, label string) EntryStyle {
@@ -37,6 +42,9 @@ func (th *Theme) Entry(click Pressed, icon, label string) EntryStyle {
 func (e EntryStyle) Saying(hint string) EntryStyle     { e.Hint = hint; return e }
 func (e EntryStyle) Ending(w layout.Widget) EntryStyle { e.End = w; return e }
 func (e EntryStyle) Off(disabled bool) EntryStyle      { e.Disabled = disabled; return e }
+func (e EntryStyle) Lit(on bool) EntryStyle            { e.Lighted = on; return e }
+func (e EntryStyle) Here(on bool) EntryStyle           { e.Current = on; return e }
+func (e EntryStyle) Tinted(c color.NRGBA) EntryStyle   { e.Tint = c; return e }
 func (e EntryStyle) Switched(on bool) EntryStyle       { return e.Ending(e.th.switchMark(on)) }
 
 func (e EntryStyle) Layout(gtx C) D {
@@ -44,6 +52,13 @@ func (e EntryStyle) Layout(gtx C) D {
 		defer paint.PushOpacity(gtx.Ops, 0.5).Pop()
 	}
 	c := e.th.C
+	fg, glyph := c.Text, c.TextLight
+	if e.Current {
+		fg, glyph = c.Accent, c.Accent
+	}
+	if e.Tint.A != 0 {
+		glyph = e.Tint
+	}
 	return pressed(gtx, e.click, e.Disabled, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		m := op.Record(gtx.Ops)
@@ -54,14 +69,17 @@ func (e EntryStyle) Layout(gtx C) D {
 					if e.Icon == "" {
 						return D{}
 					}
-					return layout.Inset{Right: 10}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, e.Icon, 16, c.TextLight) })
+					return layout.Inset{Right: 10}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, e.Icon, 16, glyph) })
 				}),
 				layout.Flexed(1, func(gtx C) D {
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(e.th.Label(unit.Sp(e.th.TextSize-1), c.Text, e.Label).Medium().Wrapped(2).Layout),
+						layout.Rigid(e.th.Label(unit.Sp(e.th.TextSize-1), fg, e.Label).Medium().Wrapped(2).Layout),
 						layout.Rigid(func(gtx C) D {
 							if e.Hint == "" {
 								return D{}
+							}
+							if e.Tint.A != 0 { // what it says matters more than its name
+								return e.th.Label(13, c.TextLight, e.Hint).Wrapped(4).Layout(gtx)
 							}
 							return e.th.Label(12, c.Muted, e.Hint).Wrapped(3).Layout(gtx)
 						}))
@@ -75,7 +93,7 @@ func (e EntryStyle) Layout(gtx C) D {
 		})
 		call := m.Stop()
 		r := image.Rectangle{Max: dims.Size}
-		if e.click.Hovered() && !e.Disabled {
+		if (e.click.Hovered() || e.Lighted) && !e.Disabled {
 			Fill(gtx, c.Hover(), r, gtx.Dp(6))
 		}
 		call.Add(gtx.Ops)

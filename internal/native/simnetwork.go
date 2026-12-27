@@ -454,7 +454,7 @@ func (u *ui) mapSimulated(n *simNetwork, targets []string) {
 	p.askNow = m.ID
 	u.sim.open = false
 	u.network.bookAt = time.Time{}
-	u.network.view.Selected = netTopology
+	u.network.view = netTopology
 	u.tab.Selected = indexOf(tabNetwork)
 }
 

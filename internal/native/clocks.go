@@ -13,6 +13,7 @@ import (
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/clocks"
 	"SnmpLens/pkg/layers"
+	"SnmpLens/pkg/ntp"
 )
 
 // The Network tab's Time: what time the devices chosen say it is, how far that is
@@ -25,6 +26,10 @@ type clocksPage struct {
 	// most is how far a clock may be before it is said to be off, by clockLimits.
 	kinds kit.Choice
 	most  kit.Select
+	// against is what they are compared with: the computer that reads them, or one of the
+	// time servers the settings refer to.
+	against   kit.Select
+	reference clockReference
 
 	table   kit.Table
 	made    clocksMade
@@ -38,6 +43,8 @@ type clocksPage struct {
 	close widget.Clickable
 	pane  widget.List
 	side  edged
+	// asks lead from the servers of the clock open to the analysis of each.
+	asks []widget.Clickable
 }
 
 // What the page lists, in the order of its choice.
@@ -59,7 +66,23 @@ type clocksMade struct {
 	only    string
 	kind    int
 	most    int
+	against int
 }
+
+// clockReference is a time server the devices are compared with, as the computer that reads
+// them found it.
+type clockReference struct {
+	server string
+	at     time.Time
+	asking bool
+	failed string
+	best   *ntp.Exchange
+	// asked numbers the times it was, for the rows to be made again.
+	asked int
+}
+
+// referenceEvery is how old what a server said may be while devices are read.
+const referenceEvery = time.Minute
 
 // clocksFound is what the page shows.
 type clocksFound struct {
@@ -98,6 +121,7 @@ func (u *ui) clocksUpdate(gtx C, book *app.TargetBook) {
 	p.update(gtx, u, book, u.readClock, clockRows)
 	p.kinds.Update(gtx)
 	p.most.Update(gtx, len(clockLimits))
+	u.referenceUpdate(gtx)
 	if p.close.Clicked(gtx) {
 		p.open = ""
 		p.table.Select()
@@ -111,6 +135,13 @@ func (u *ui) clocksUpdate(gtx C, book *app.TargetBook) {
 		p.at = ""
 	}
 	p.look()
+	if d := p.opened(); d != nil {
+		for i := range min(len(p.asks), len(d.table.Servers)) {
+			if p.asks[i].Clicked(gtx) {
+				u.analyseTime(d.table.Servers[i].Server.String())
+			}
+		}
+	}
 	if p.csv.Clicked(gtx) {
 		u.saveClocks()
 	}
@@ -118,13 +149,14 @@ func (u *ui) clocksUpdate(gtx C, book *app.TargetBook) {
 
 // look finds the rows to show, when what they come from changed.
 func (p *clocksPage) look() {
-	now := clocksMade{changed: p.changed, only: p.only, kind: p.kinds.Selected, most: p.most.Selected}
+	now := clocksMade{changed: p.changed, only: p.only, kind: p.kinds.Selected, most: p.most.Selected, against: p.reference.asked}
 	if now == p.made {
 		return
 	}
 	p.made = now
 	var f clocksFound
 	for _, d := range p.shown() {
+		d = p.compared(d)
 		for k := range f.counts {
 			if ofClocks(d, k, p.limit()) {
 				f.counts[k]++
@@ -135,6 +167,11 @@ func (p *clocksPage) look() {
 		}
 	}
 	// Whose clock is wrong is told from all that were read, not from those shown.
+	if p.reference.best != nil {
+		p.found = f // it is said against the reference instead
+		p.version++
+		return
+	}
 	all := make([]*clocks.Clock, len(p.devices))
 	for i, d := range p.devices {
 		all[i] = d.table
@@ -161,10 +198,62 @@ func ofClocks(d *readOf[clocks.Clock], kind int, most time.Duration) bool {
 func (p *clocksPage) opened() *readOf[clocks.Clock] {
 	for _, d := range p.devices {
 		if d.device == p.open && d.table != nil {
-			return d
+			return p.compared(d)
 		}
 	}
 	return nil
+}
+
+// compared is a device against the reference there is, itself without one.
+func (p *clocksPage) compared(d *readOf[clocks.Clock]) *readOf[clocks.Clock] {
+	r := p.reference.best
+	if r == nil || d.table == nil {
+		return d
+	}
+	out := *d
+	out.table = d.table.Against(r.Offset, r.Delay/2)
+	return &out
+}
+
+// referenceUpdate asks the server chosen the time, from the computer that reads the
+// devices, since it is that one's clock they were compared with: when it is chosen, and
+// again when devices are read a while after.
+func (u *ui) referenceUpdate(gtx C) {
+	p := &u.network.clocks
+	refs, r := u.network.refs.TimeServers(), &p.reference
+	p.against.Update(gtx, len(refs)+1)
+	server := ""
+	if p.against.Selected > 0 && p.against.Selected <= len(refs) {
+		server = refs[p.against.Selected-1]
+	}
+	if server == r.server && (server == "" || r.asking || p.left == 0 || gtx.Now.Sub(r.at) < referenceEvery) {
+		return
+	}
+	*r = clockReference{server: server, at: gtx.Now, asking: server != "", asked: r.asked + 1}
+	if server == "" {
+		return
+	}
+	tools, asked := u.app.NetTools(false), r.asked
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		rep, err := tools.AskTime(ctx, ntp.Request{Server: server, Readings: 4, Quick: true}, func(ntp.Report) {})
+		u.m.post(func() {
+			if r.asked != asked {
+				return
+			}
+			r.asking = false
+			r.asked++
+			switch best := rep.Best(); {
+			case err != nil:
+				r.failed = u.reason(err)
+			case best == nil || !best.Answer.Set():
+				r.failed = u.tr.T("native.clocks.referenceSilent")
+			default:
+				r.best = best
+			}
+		})
+	}()
 }
 
 // deviceTime is a time as the device gave it, in its own zone and never in this

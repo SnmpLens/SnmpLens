@@ -303,7 +303,7 @@ func (u *ui) watchHere() bool {
 	if w == nil || w.aside && u.aside.open {
 		return false
 	}
-	v := u.network.view.Selected
+	v := u.network.view
 	return tabs[u.tab.Selected].id == tabNetwork && (v == netTraffic || v == netTopology)
 }
 

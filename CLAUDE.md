@@ -571,6 +571,13 @@ is rounded on its own (`topoHypot`, `float64(a*b)`), because arm64 fuses a produ
 macOS drew a device of a small map a whole unit away. The map's SVG
 is written in Go with the theme's colours.
 
+**Its tools are a list that drops over the page** (`internal/native/netlist.go`, `design/network-list.md`), by what each
+is for: no row of views, no tabs in a tool, and no column that would take its width from the map. `netKinds` is the one
+table of them: a new tool is a line of it, with an id that is kept (`nativeLayout.NetworkTool`) and what it can be given
+from what is typed there. It opens at the first visit, then when the tab is pressed again (`Choice.Again`) or by the
+tool's name, which begins the page, and the map's own bar on the map. The MIB tree is folded on this tab unless it is
+unfolded there (`panel.there`).
+
 **A discovery tries several identifiers in this window** (`snmp.DiscoverWith`, `Lifecycle.Discover`): those the person
 already holds, the defaults and the profiles ticked, and never a list of usual communities. An address is tried in two
 phases, each sent at once since a wrong community is met with silence: the SNMPv3 users, then the communities only where
@@ -624,7 +631,8 @@ difference with this computer is only as good as the time the answer took, and t
 (`Date.Within`): a clock is off when it is by more than the limit AND the doubt. One given without a zone is shown and never
 compared. How a clock is kept is read by `layers.ReadTime`, as the map's services are, and a device with neither NTP MIB
 is "not said", never synchronised. When the devices that follow a server agree with each other and not with this computer,
-this computer is what is said to be wrong (`ItIsYou`).
+this computer is what is said to be wrong (`ItIsYou`). They may be compared with a time server the settings refer to
+(`referenceUpdate`), asked by the computer that reads the devices, since it is that one's clock they were read against.
 
 **Traffic is this window's own** (`internal/native/traffic.go`, `pkg/traffic`, `Lifecycle.ReadTraffic`): what goes
 through each port of a device and how much of its speed that is, both ways apart, with the errors as a share of the
@@ -636,17 +644,32 @@ ticked, with the very formulas the view shows (`UseFormula`, `ErrorsFormula`, he
 the counters the device answered, or it would never have a value. A 32-bit counter goes round in 34 s at 1 Gbit/s, so
 a period that would miss it (`Port.Follows`) is refused before the session starts.
 
-**The Network tab's Tools are this window's own** (`internal/native/nettools.go`, `design/network-tools.md`): a DNS
-lookup, Wake-on-LAN and a subnet calculator. Like the ping, the traceroute and the IP scan they are asked of
-`Lifecycle.NetTools`, this computer's or a server's (see **The server**). The lookup is SnmpLens's own question
-(`pkg/network/dns_system.go`, built with `dnsmessage`: UDP with EDNS, then TCP when the answer is cut), because Go's
-`net.Resolver` gives neither the TTL, nor the server that answered, nor the response code; the system's servers are read
-by Go itself, through the address a `Resolver` hands its `Dial`, so no platform code is ours. A name that does not exist
-is an answer and not a failure.
-The magic packet goes to the broadcast address of EVERY network of the computer (`Wake`): one to 255.255.255.255
-leaves by a single interface. Nothing answers it, so the window says where it was sent and never that the machine
-woke. A sleeping machine answers no scan, so those kept are a document (`snmplens_native_wol`, carried by a backup),
-and the IP scanner's rows keep one while its MAC is known. The calculator is `pkg/netaddr/subnet.go`, pure.
+**The tools that look further have a file of their own**, `.claude/rules/network-tools.md`: what they share, the DNS
+analyser, the IP scanner's services, the syslog test, the DHCP servers. Like the ping and the traceroute they are asked of
+`Lifecycle.NetTools`, this computer's or a server's (see **The server**).
+
+**Wake-on-LAN and the subnet calculator are this window's own** (`internal/native/nettools.go`,
+`design/network-tools.md`). The magic packet goes to the broadcast address of EVERY network of the computer (`Wake`):
+one to 255.255.255.255 leaves by a single interface. Nothing answers it, so the window says where it was sent and
+never that the machine woke. A sleeping machine answers no scan, so those kept are a document (`snmplens_native_wol`,
+carried by a backup), and the IP scanner's rows keep one while its MAC is known. The calculator is
+`pkg/netaddr/subnet.go`, pure.
+
+**So are its time servers** (`internal/native/timetool.go`, `timereport.go`, `timeview.go`, `pkg/ntp`,
+`design/ntp.md`), on one page: an analysis in NTP versions 1 to 4, its NTS when a box is ticked, a load test; and this
+computer answering as one, in the Simulator (`timeserve.go`), since that is one more thing it pretends to be. `pkg/ntp` is written here over the RFCs because what it reports is what a client library throws away: a kiss, a
+wrong digest, an answer to another question. A finding (`pkg/finding`) is a code with its arguments, worded by the
+window alone (`findingText`), and `TestEveryFindingIsSaid` holds every code of the package to a text. What a tool that
+ends with a report shares with the others is `tool.go`: what goes on and is stopped, the verdict above the details, the
+report copied or saved; a tool with a file of its own is a `netPage` (`netpage.go`), and a line of `netKinds`.
+- **The bounds of a load are in `pkg/ntp/load.go` and are no settings**: a private address or a network of the computer
+  that sends (`ErrNotYours`), 100 000 requests a second, five minutes, its own source address. It is said and confirmed
+  before anything leaves; in a team it is an administrator's.
+- A silent server is asked again, later: ntpd drops what comes faster than its limit without a word, and read as silence
+  that was "no such version" or "wrong key" (`patience`, `Hurried`).
+- A domain controller's signed time (MS-SNTP) is not offered: it signs with the password of whichever account is named.
+- Listening answers private addresses only, on this computer whatever the team, and stops with the window. A key typed is
+  kept nowhere, and in no report.
 
 **A device's sheet is this window's own** (`internal/native/sheet.go`, `sheetview.go`, `pkg/devicesheet`,
 `Lifecycle.ReadDevice`): one page about one device, opened from its row of the targets or of a discovery — with the
@@ -900,7 +923,7 @@ own engine again. Each move emits `backend:changed`, and the renderer reloads (`
 operator is told so (`reason: denied`) and offered "Allow this account", which restarts the service so its pipe lets it
 in. The engine retries a trap port that was taken at start (`retryTrapListener`): handing over can leave it taken by
 the window for a moment, and `StartTrapListener` returns before the bind, so `TrapListenerBound` is what says it failed
-— and why, as a `snmp.BindError` read from the system's error per platform (`bindcause_*.go`): taken, a port below 1024
+— and why, as a `snmp.BindError` read from the system's error per platform (`netaddr.BindCause`): taken, a port below 1024
 on Linux without `CAP_NET_BIND_SERVICE`, or one Windows reserves or another program holds exclusively (WSAEACCES). It
 used to be "port N is taken" whatever happened, which on Linux sent the operator looking for a program that was not
 there. The Traps tab says the same from the cause the `trapError` event carries (`utils/trapListenerError.js`, held to

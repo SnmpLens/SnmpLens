@@ -92,7 +92,7 @@ func (u *ui) barUpdate(gtx C) {
 			p.openPanel(barPanel(i))
 		}
 	}
-	if s := u.mainShows(); p.choice.Open() || p.every.Open() || p.out.open || s.sheet || s.targets || s.settings || s.simulator {
+	if s := u.mainShows(); p.choice.Open() || p.every.Open() || p.out.open || s.sheet || s.targets || s.settings || s.simulator || u.network.list.open {
 		b.pop.Close() // what is over the map, or a list of the bar
 	}
 	if b.foldAll.Clicked(gtx) {
@@ -141,6 +141,7 @@ var barFits = []barFit{
 	{maps: 150, find: 150, read: true, words: true},
 	{maps: 140, find: 140, words: true},
 	{maps: 130, find: 130},
+	{maps: 100, find: 92},
 }
 
 const barGap, everyWide = unit.Dp(10), unit.Dp(84)
@@ -234,12 +235,17 @@ func (u *ui) mapToolbar(gtx C) D {
 		g.Constraints.Min = image.Point{}
 		return w(g).Size.X
 	}
+	// The name of the tool begins the bar, but for the map in a window of its own.
+	first := func(fit barFit) int { return 0 }
+	if !u.aside.open {
+		first = func(fit barFit) int { return u.netOpener(fit.words).Width(gtx) + gap }
+	}
 	var fit barFit
 	var left, right int
 	var buttons [panelMore]kit.PanelButtonStyle
 	for _, fit = range barFits {
 		buttons = u.panelButtons(fit)
-		left = gtx.Dp(fit.maps) + gap + gtx.Dp(1)
+		left = first(fit) + gtx.Dp(fit.maps) + gap + gtx.Dp(1)
 		for i := range buttons {
 			left += gap + buttons[i].Width(gtx)
 		}
@@ -260,7 +266,11 @@ func (u *ui) mapToolbar(gtx C) D {
 		g.Constraints = layout.Constraints{Max: image.Pt(max(width-x, 0), high)}
 		return x + w(g).Size.X
 	}
-	x := put(0, 0, th.Select(&p.choice, names...).WithIcon("map-pin").Tall().Wide(fit.maps).Layout)
+	x := first(fit)
+	if x > 0 {
+		put(0, 0, u.netOpener(fit.words).Layout)
+	}
+	x = put(x, 0, th.Select(&p.choice, names...).WithIcon("map-pin").Tall().Wide(fit.maps).Layout)
 	x += gap
 	kit.Fill(gtx, c.Border, image.Rect(x, high/5, x+gtx.Dp(1), high-high/5), 0)
 	x += gtx.Dp(1) + gap

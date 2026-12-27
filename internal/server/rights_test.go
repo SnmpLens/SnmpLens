@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/dnscheck"
 )
 
 // What the application answers is only as safe as what is said of each method: one that
@@ -45,7 +47,7 @@ func keys[V any](m map[string]V) map[string]bool {
 // answered are the methods internal/app answers itself, and not the supervision.
 func answered(t *testing.T) map[string]bool {
 	t.Helper()
-	files, err := filepath.Glob("../app/team*.go")
+	files, err := filepath.Glob("../app/*.go")
 	if err != nil || len(files) == 0 {
 		t.Fatal("where is internal/app?", err)
 	}
@@ -116,5 +118,17 @@ func TestWhoMay(t *testing.T) {
 	read.Writes = true
 	if rights["DeviceSet"].allows(read) != nil {
 		t.Error("who may write to a device may not")
+	}
+}
+
+// What was typed for a DNS server is written down, and may be a page pasted with the password
+// or the customer's number that is in its address.
+func TestADNSServerIsWrittenDownWithoutWhatIsPrivate(t *testing.T) {
+	q, err := json.Marshal(dnscheck.Request{Name: "a.example", Type: "A", Servers: []string{"1.1.1.1", "https://dns.example/private", "https://me:private@dns.example/private", "tls://me:private@dns.example"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := aboutDNS(nil, []json.RawMessage{q}); got != "a.example A @1.1.1.1, https://dns.example, dns.example, dns.example" {
+		t.Errorf("%s", got)
 	}
 }

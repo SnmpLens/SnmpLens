@@ -10,7 +10,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
-	"gioui.org/widget/material"
+	"gioui.org/widget"
 
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
@@ -50,7 +50,7 @@ func (u *ui) clocksView(gtx C) D {
 func (u *ui) clocksNotes() []layout.Widget {
 	p := &u.network.clocks
 	tr := u.tr
-	var out []layout.Widget
+	out := u.referenceNotes()
 	if f := p.found; f.mine {
 		by := duration(float64(f.by.Round(time.Second)) / float64(10*time.Millisecond))
 		text := tr.T("native.clocks.mineBehind", "count", f.of, "by", by)
@@ -70,6 +70,28 @@ func (u *ui) clocksNotes() []layout.Widget {
 	return out
 }
 
+// referenceNotes say how far this computer is from the server the devices are compared
+// with, or that there is none to compare them with.
+func (u *ui) referenceNotes() []layout.Widget {
+	p := &u.network.clocks
+	r, tr := &p.reference, u.tr
+	switch {
+	case r.server == "":
+		return nil
+	case r.failed != "":
+		return []layout.Widget{u.note(tr.T("native.clocks.referenceFailed", "server", u.dnsText(r.server), "error", r.failed), true)}
+	case r.best == nil:
+		return []layout.Widget{u.note(tr.T("native.clocks.referenceAsked", "server", u.dnsText(r.server)), false)}
+	}
+	// The server ahead of the computer is the computer behind it.
+	said := []any{"server", u.dnsText(r.server), "stratum", int(r.best.Answer.Stratum), "time", lengthText(r.best.Offset.Abs())}
+	text := tr.T("native.clocks.referenceBehind", said...)
+	if r.best.Offset < 0 {
+		text = tr.T("native.clocks.referenceAhead", said...)
+	}
+	return []layout.Widget{u.note(text, r.best.Offset.Abs() > p.limit())}
+}
+
 func (u *ui) clocksToolbar(gtx C) D {
 	p := &u.network.clocks
 	th, tr := u.th, u.tr
@@ -81,17 +103,26 @@ func (u *ui) clocksToolbar(gtx C) D {
 			limits[i] = strconv.Itoa(int(d.Minutes())) + " min"
 		}
 	}
-	return kit.Flow(gtx, 12,
+	items := []func(C) D{
 		th.Segmented(&p.kinds, tr.T("native.vpn.all", "count", n[clocksAll]), tr.T("native.clocks.offs", "count", n[clocksOff]),
 			tr.T("native.clocks.adrifts", "count", n[clocksAdrift]), tr.T("native.clocks.silents", "count", n[clocksSilent])).Layout,
 		u.toolSelect(tr.T("native.clocks.most"), &p.most, 84, limits...),
+	}
+	if refs := u.network.refs.TimeServers(); len(refs) > 0 {
+		names := []string{tr.T("native.clocks.thisComputer")}
+		for _, r := range refs {
+			names = append(names, u.dnsText(r))
+		}
+		items = append(items, u.toolSelect(tr.T("native.clocks.against"), &p.against, 170, names...))
+	}
+	return kit.Flow(gtx, 12, append(items,
 		func(gtx C) D {
 			gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(180), gtx.Dp(180)
 			return th.Field(&p.table.Search, tr.T("native.sheet.filter")).WithIcon("search").Layout(gtx)
 		},
 		th.Button(&p.again, kit.Tertiary, tr.T("native.sheet.refresh")).WithIcon("refresh-cw").Smaller().Off(p.left > 0).Layout,
 		th.Button(&p.csv, kit.Tertiary, "CSV").WithIcon("download").Smaller().Layout,
-	)
+	)...)
 }
 
 // clocksBody is the table, with the details of the device pressed at its right, or
@@ -102,27 +133,7 @@ func (u *ui) clocksBody(gtx C) D {
 	if d == nil {
 		return u.clocksTable(gtx)
 	}
-	size := gtx.Constraints.Max
-	pane := func(gtx C) D { return u.clockDetails(gtx, d) }
-	if size.X < gtx.Dp(vpnRows+minVPNPane) {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Flexed(0.5, u.clocksTable),
-			layout.Rigid(layout.Spacer{Height: 8}.Layout),
-			layout.Flexed(0.5, pane))
-	}
-	room := size.X - gtx.Dp(vpnRows)
-	p.side.update(gtx, vpnPane, minVPNPane, maxVPNPane, gtx.Metric.PxToDp(room), true)
-	right := p.side.widthIn(gtx, vpnPane, room)
-	gap := gtx.Dp(12)
-	out := layout.Flex{}.Layout(gtx,
-		layout.Flexed(1, u.clocksTable),
-		layout.Rigid(layout.Spacer{Width: 12}.Layout),
-		layout.Rigid(func(gtx C) D {
-			gtx.Constraints = layout.Exact(image.Pt(right-gap, size.Y))
-			return pane(gtx)
-		}))
-	p.side.between(gtx, u.th, size.X-right+gap/2, size.Y, right)
-	return out
+	return u.withPane(gtx, &p.side, u.clocksTable, func(gtx C) D { return u.clockDetails(gtx, d) })
 }
 
 // The table's columns.
@@ -288,7 +299,6 @@ func (u *ui) clockDetails(gtx C, d *readOf[clocks.Clock]) D {
 	p := &u.network.clocks
 	th, tr := u.th, u.tr
 	c, t := th.C, d.table
-	p.pane.Axis = layout.Vertical
 	var lines []fact
 	if at := t.Date; at != nil {
 		zone := deviceTime(at)
@@ -323,35 +333,23 @@ func (u *ui) clockDetails(gtx C, d *readOf[clocks.Clock]) D {
 	if len(t.Servers) > 0 {
 		parts = append(parts, th.Label(13, c.Text, tr.T("native.clocks.servers")).Bold().Layout)
 		measured := false
+		if len(p.asks) < len(t.Servers) {
+			p.asks = append(p.asks, make([]widget.Clickable, len(t.Servers)-len(p.asks))...)
+		}
 		for i := range t.Servers {
 			s := &t.Servers[i]
 			measured = measured || s.Offset != nil
-			parts = append(parts, func(gtx C) D { return u.timeServerLine(gtx, s) })
+			parts = append(parts, func(gtx C) D { return u.timeServerLine(gtx, s, &p.asks[i]) })
 		}
 		if measured {
 			parts = append(parts, u.note(tr.T("native.clocks.offsetWhy"), false))
 		}
 	}
-	return th.Card(gtx, 0, func(gtx C) D {
-		gtx.Constraints.Min = gtx.Constraints.Max
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(func(gtx C) D {
-				return layout.Inset{Top: 10, Left: 14, Right: 8, Bottom: 6}.Layout(gtx, func(gtx C) D {
-					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Flexed(1, th.Label(13, c.TextLight, tr.T("native.vpn.saidBy", "device", u.anon.shownTarget(p.labels, d.device))).Layout),
-						layout.Rigid(th.IconButton(&p.close, "x").Layout))
-				})
-			}),
-			layout.Flexed(1, func(gtx C) D {
-				return material.List(th.Material(), &p.pane).Layout(gtx, len(parts), func(gtx C, i int) D {
-					return layout.Inset{Left: 14, Right: 14, Bottom: 8}.Layout(gtx, parts[i])
-				})
-			}))
-	})
+	return u.paneCard(gtx, tr.T("native.vpn.saidBy", "device", u.anon.shownTarget(p.labels, d.device)), &p.close, &p.pane, parts)
 }
 
 // timeServerLine is one of the servers a device was given, and what it says of it.
-func (u *ui) timeServerLine(gtx C, s *layers.Ask) D {
+func (u *ui) timeServerLine(gtx C, s *layers.Ask, ask *widget.Clickable) D {
 	th, tr := u.th, u.tr
 	c := th.C
 	name, col := "circle-dot", c.Muted
@@ -386,5 +384,12 @@ func (u *ui) timeServerLine(gtx C, s *layers.Ask) D {
 				lines = append(lines, layout.Rigid(th.Label(12, c.Muted, strings.Join(said, " · ")).Wrapped(3).Layout))
 			}
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, lines...)
+		}),
+		layout.Rigid(func(gtx C) D {
+			// 127.127.x.y is a clock of the device's own, by ntpd's way of naming one.
+			if s.Server.IsLoopback() || !s.Server.IsValid() || u.notFromServer() != "" {
+				return D{}
+			}
+			return th.Button(ask, kit.Ghost, tr.T("native.time.analyse")).WithIcon("search").Smaller().Layout(gtx)
 		}))
 }

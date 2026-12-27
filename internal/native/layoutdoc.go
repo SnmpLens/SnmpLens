@@ -14,7 +14,7 @@ import (
 
 // The sizes a person drags in this window — the MIB panel's width, the
 // problem table's height, the sides of the Targets window and its table's
-// columns, the details of a VPN — are kept from one session to the next, as the
+// columns, the details of a VPN — and the tool the Network tab was left on are kept from one session to the next, as the
 // webview keeps its own in localStorage: a document of this window's, which
 // the webview neither reads nor writes, since its pixels are not these.
 
@@ -28,13 +28,15 @@ type nativeLayout struct {
 	TargetsSide    float32 `json:"targetsSide,omitempty"`
 	TargetsPane    float32 `json:"targetsPane,omitempty"`
 	VPNPane        float32 `json:"vpnPane,omitempty"`
+	// NetworkTool is the tool the Network tab was left on, "" until its list was seen.
+	NetworkTool string `json:"networkTool,omitempty"`
 	// TargetsColumns is the width given to each column of the table of targets,
 	// by targetColumnIDs.
 	TargetsColumns map[string]unit.Dp `json:"targetsColumns,omitempty"`
 }
 
 func (l nativeLayout) equal(o nativeLayout) bool {
-	return l.MibPanelWidth == o.MibPanelWidth && l.ProblemsHeight == o.ProblemsHeight &&
+	return l.NetworkTool == o.NetworkTool && l.MibPanelWidth == o.MibPanelWidth && l.ProblemsHeight == o.ProblemsHeight &&
 		l.TargetsSide == o.TargetsSide && l.TargetsPane == o.TargetsPane && l.VPNPane == o.VPNPane && maps.Equal(l.TargetsColumns, o.TargetsColumns)
 }
 
@@ -59,6 +61,9 @@ func readNativeLayout(raw string) nativeLayout {
 	}
 	if w := unit.Dp(l.VPNPane); w < minVPNPane || w > maxVPNPane {
 		l.VPNPane = 0
+	}
+	if _, ok := viewOf(l.NetworkTool); !ok {
+		l.NetworkTool = ""
 	}
 	maps.DeleteFunc(l.TargetsColumns, func(id string, w unit.Dp) bool {
 		return !slices.Contains(targetColumnIDs[:], id) || w < kit.MinColumnWidth || w > kit.MaxColumnWidth
@@ -87,6 +92,9 @@ func (u *ui) adoptLayout(l nativeLayout) {
 	u.targets.left.width, u.targets.right.width = unit.Dp(l.TargetsSide), unit.Dp(l.TargetsPane)
 	u.targets.table.SetWidths(l.TargetsColumns)
 	u.network.vpn.side.width = unit.Dp(l.VPNPane)
+	if view, ok := viewOf(l.NetworkTool); ok {
+		u.network.view, u.network.list.known = view, true
+	}
 	u.layoutDoc = layoutKeeper{read: true, saved: l, pending: l}
 }
 
@@ -100,6 +108,9 @@ func (u *ui) keepLayout(gtx C) {
 	cur := nativeLayout{MibPanelWidth: float32(u.panel.width), ProblemsHeight: float32(u.editor.table.height),
 		TargetsSide: float32(d.left.width), TargetsPane: float32(d.right.width), TargetsColumns: d.table.Widths(),
 		VPNPane: float32(u.network.vpn.side.width)}
+	if u.network.list.known || u.network.view != netDiscovery {
+		cur.NetworkTool = toolOf(u.network.view).id
+	}
 	if cur.equal(k.saved) {
 		return
 	}

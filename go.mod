@@ -19,6 +19,7 @@ require (
 	github.com/gosnmp/gomib v0.13.3-0.20261201120034-1f6eefbb961d
 	github.com/gosnmp/gosnmp v1.47.0
 	github.com/jackc/pgx/v5 v5.14.0
+	github.com/miekg/dns v1.1.74
 	github.com/minio/selfupdate v0.6.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/oligo/gvcode v0.8.2

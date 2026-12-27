@@ -1,6 +1,7 @@
 package native
 
 import (
+	"net"
 	"regexp"
 	"strconv"
 	"strings"
@@ -280,6 +281,45 @@ func (a *anonymizer) shownText(s string) string {
 	return s
 }
 
+// namesSaid are the names in what the system or a machine says: what was looked up, and whatever
+// has the look of a name of the DNS.
+var namesSaid = regexp.MustCompile(`(?i)\blookup [^\s:]+|(?:[a-z0-9_-]+\.)+[a-z][a-z0-9-]*[a-z0-9]`)
+
+// shownSaid is what the system says of what went wrong, or a machine of itself, as drawn: the
+// names are hidden in it as the addresses are.
+func (a *anonymizer) shownSaid(s string) string {
+	if !a.on {
+		return s
+	}
+	return namesSaid.ReplaceAllStringFunc(a.text(s), func(found string) string {
+		before, name, ok := strings.Cut(found, " ")
+		if !ok {
+			return a.host(found)
+		}
+		return before + " " + a.host(strings.TrimSuffix(name, "."))
+	})
+}
+
+// shownAt is a host or an address with its port as drawn, and with what it is reached by when
+// that is said before it, as tls://logs.example.com:6514.
+func (a *anonymizer) shownAt(s string) string {
+	if !a.on {
+		return s
+	}
+	by, at := "", s
+	if i := strings.Index(s, "://"); i >= 0 {
+		by, at = s[:i+3], s[i+3:]
+	}
+	if masked := a.text(at); masked != at {
+		return by + masked
+	}
+	host, port, err := net.SplitHostPort(at)
+	if err != nil {
+		return by + a.host(at)
+	}
+	return by + net.JoinHostPort(a.host(host), port)
+}
+
 // shownSecret is a community, a user name or an engine ID as drawn.
 func (a *anonymizer) shownSecret(s string) string {
 	if a.on {
@@ -310,6 +350,15 @@ func (a *anonymizer) shownMac(s string) string {
 		return maskMac(s)
 	}
 	return s
+}
+
+// shownCard is a network card's name as drawn: Linux names one that is plugged into USB after
+// its MAC address.
+func (a *anonymizer) shownCard(name string) string {
+	if a.on && len(name) == 15 && strings.HasPrefix(name, "enx") {
+		return name[:9] + "••••••"
+	}
+	return name
 }
 
 // shownAs is a target named by a label worked out before: the label, or in

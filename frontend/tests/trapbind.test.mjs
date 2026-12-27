@@ -1,6 +1,6 @@
 // Why the trap listener could not open its port is decided in Go and said in
 // the renderer, and the two meet at a word: the cause pkg/snmp reads from the
-// system's error (BindTaken, BindPrivileged, BindReserved in binderror.go) and
+// system's error (BindTaken, BindPrivileged, BindReserved in pkg/netaddr) and
 // the "trapError" event carries. A cause Go adds and the renderer does not name
 // falls back to the system's sentence — no wrong message, but the one the cause
 // exists to replace. And a key no locale answers renders as the key itself:
@@ -24,7 +24,7 @@ const check = (name, ok, extra = '') => {
   if (!ok) failures++;
 };
 
-const go = readFileSync(join(root, 'pkg', 'snmp', 'binderror.go'), 'utf8');
+const go = readFileSync(join(root, 'pkg', 'netaddr', 'bindcause.go'), 'utf8');
 const declared = [...go.matchAll(/^\s*Bind\w+\s*=\s*"(\w+)"/gm)].map((m) => m[1]);
 check('Go declares the causes this test reads', declared.length >= 3, declared.join(', '));
 

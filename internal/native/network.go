@@ -34,9 +34,7 @@ type networkSource interface {
 	ReadClock(ctx context.Context, device string) (*clocks.Clock, error)
 }
 
-// The Network tab's views, DiscoveryPanel.svelte's sub-tabs in its order,
-// with this window's IP scanner beside the discovery, its traffic, its routes, its
-// VPNs and its clocks beside the port map and its tools at the end.
+// The Network tab's tools, as netViews has them.
 const (
 	netDiscovery = iota
 	netIPScan
@@ -48,10 +46,17 @@ const (
 	netTopology
 	netPing
 	netTraceroute
-	netTools
+	netDNS
+	netTime
+	netSubnet
+	netWake
+	netSNMP
+	netTLS
+	netRADIUS
+	netDHCP
+	netSyslog
+	netAll
 )
-
-var netViews = []string{"network.discovery", "network.ipScanner", "network.ports", "network.traffic", "network.routes", "network.vpn", "network.clocks", "network.topology", "network.ping", "network.traceroute", "network.tools"}
 
 // scanTimeouts are the discovery's timeouts in seconds, 2 s first chosen.
 var scanTimeouts = []int{1, 2, 5}
@@ -60,7 +65,10 @@ var scanTimeouts = []int{1, 2, 5}
 // are their own.
 type networkPage struct {
 	init bool
-	view kit.Choice
+	view int
+	// refs are the servers the settings refer to, which the tools offer.
+	refs app.References
+	list netList
 	// book is the targets, read again every few seconds and after a change
 	// of this page's, as the Monitor tab reads them.
 	book   *app.TargetBook
@@ -93,6 +101,7 @@ type networkPage struct {
 	ping  pingPage
 	trace tracePage
 	tools toolsPage
+	pages netPages
 
 	traffic trafficPage
 	routes  routesPage
@@ -142,8 +151,8 @@ func (u *ui) networkUpdate(gtx C) {
 			p.asks[pr.ID] = new(widget.Bool)
 		}
 	}
-	p.view.Update(gtx)
-	switch p.view.Selected {
+	u.netListUpdate(gtx)
+	switch p.view {
 	case netDiscovery:
 		u.discoveryUpdate(gtx)
 	case netIPScan:
@@ -166,8 +175,12 @@ func (u *ui) networkUpdate(gtx C) {
 		u.pingUpdate(gtx)
 	case netTraceroute:
 		u.traceUpdate(gtx)
-	case netTools:
-		u.toolsUpdate(gtx)
+	default:
+		if page := u.pageOf(p.view); page != nil {
+			page.update(u, gtx)
+			return
+		}
+		u.toolsUpdate(gtx, p.view)
 	}
 }
 

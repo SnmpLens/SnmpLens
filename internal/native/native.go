@@ -180,21 +180,22 @@ func (u *ui) adoptDocuments(docs map[string]string) {
 }
 
 // adoptOwn takes those that are this computer's, whether or not the window works on a
-// server: the favourites, which way round a table is drawn, the saved queries and the
-// machines to wake.
+// server: the favourites, which way round a table is drawn, the saved queries, the
+// machines to wake and the last scans.
 func (u *ui) adoptOwn(docs map[string]string) {
 	favs := readFavourites(docs[favouritesKey])
 	transposed := docs[tableTransposedKey] == "true"
 	queries := readQueries(docs[queriesKey])
 	editor, sources := docs[mibViewKey] == "editor", docs[librarySourcesKey] == "true"
 	sizes := readNativeLayout(docs[nativeLayoutKey])
-	machines := readWakeMachines(docs[wakeKey])
+	machines, scans := readWakeMachines(docs[wakeKey]), readScans(docs[scansKey])
 	// Go judges every verdict with the muted rules, so it has them first.
 	u.adoptMutedRules(docs[mutedRulesKey])
 	u.m.post(func() {
 		u.adoptLayout(sizes)
 		u.network.tools.wake.list = machines
 		u.network.tools.wake.version++
+		u.network.ips.kept = scans
 		u.lib.editor, u.lib.sourcesOn = editor, sources
 		u.mib.favs, u.ops.transposed = favs, transposed
 		u.ops.queries.list, u.ops.queries.rows = queries, make([]queryRow, len(queries))
@@ -280,6 +281,7 @@ func loop(w *gioapp.Window, u *ui) error {
 			u.frames.Lock()
 			u.editorClosing()
 			u.keepMapsNow()
+			u.stopServingTime()
 			u.view = nil
 			u.frames.Unlock()
 			return e.Err

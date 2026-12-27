@@ -19,11 +19,14 @@ The first that gives a time with a zone is taken. Then, only where one of the tw
 walked: how the clock is kept, the stratum, the servers, which one is followed and the offset the device measures of
 each. What they mean is the map's (`layers.ReadTime`), so the view and the Services layer cannot disagree.
 
-SnmpLens sends no NTP request, to a device or to a server.
+SnmpLens sends no NTP request to a device: only to a time server the network refers to, when one is compared with.
 
 ## What is compared
 
-The difference is with the clock of the computer that asks, which for a window joined to a server is the server.
+The difference is with the clock of the computer that asks, which for a window joined to a server is the server. Or it is
+with a time server of the network, among those named in the settings: it is asked how far that computer's own clock is,
+and the difference of each device is corrected by as much, its doubt added to theirs. One that does not answer is said,
+and nothing is then compared with it.
 
 - **It has a doubt, which is said** (`Date.Within`): half of the time the answer took, and half of the second most
   devices give the time by. The time is asked in a request of its own, so that nothing else is waited for in between. A

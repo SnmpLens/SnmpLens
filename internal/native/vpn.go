@@ -135,7 +135,7 @@ func (u *ui) readVPNOf(devices []string) {
 	}
 	p.devices, p.only = p.among(devices), ""
 	p.start(u, p.devices, u.app.ReadVPN, func(t *vpn.Table) int { return len(t.Entries) })
-	u.network.view.Selected = netVPN
+	u.network.view = netVPN
 }
 
 // look finds the rows to show, when what they come from changed.

@@ -16,21 +16,20 @@ import (
 	"SnmpLens/pkg/snmp"
 )
 
-// networkPageView is DiscoveryPanel.svelte: its sub-tabs, and the one chosen.
+// networkPageView is the tool chosen under its name, and the list of them when it is open.
 func (u *ui) networkPageView(gtx C, f frame) D {
-	u.network.defaults = f.head.version
+	u.network.defaults, u.network.refs = f.head.version, f.head.refs
 	u.networkUpdate(gtx)
 	p := &u.network
-	row := make([]kit.Tab, len(netViews))
-	for i, key := range netViews {
-		row[i] = kit.Tab{Label: u.tr.T(key)}
+	head := layout.Rigid(func(gtx C) D { return layout.Inset{Bottom: 12}.Layout(gtx, u.netOpener(true).Layout) })
+	if p.view == netTopology && !u.aside.open {
+		head = layout.Rigid(func(C) D { return D{} }) // it is in the map's bar
 	}
 	d := layout.Inset{Top: 8, Left: 16, Right: 16, Bottom: 12}.Layout(gtx, func(gtx C) D {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(u.th.Tabs(&p.view, row).Layout),
-			layout.Rigid(layout.Spacer{Height: 14}.Layout),
+			head,
 			layout.Flexed(1, func(gtx C) D {
-				switch p.view.Selected {
+				switch p.view {
 				case netIPScan:
 					return u.ipScanView(gtx)
 				case netPorts:
@@ -52,8 +51,15 @@ func (u *ui) networkPageView(gtx C, f frame) D {
 					return u.pingView(gtx)
 				case netTraceroute:
 					return u.traceView(gtx)
-				case netTools:
-					return u.toolsView(gtx)
+				case netTime:
+					return u.timeView(gtx)
+				case netSubnet:
+					return u.subnetView(gtx)
+				case netWake:
+					return u.wakeView(gtx)
+				}
+				if page := u.pageOf(p.view); page != nil {
+					return page.view(u, gtx)
 				}
 				return u.discoveryView(gtx)
 			}),
@@ -62,6 +68,7 @@ func (u *ui) networkPageView(gtx C, f frame) D {
 	if u.watchHere() {
 		u.watchView(gtx)
 	}
+	u.netListView(gtx)
 	return d
 }
 
@@ -332,13 +339,19 @@ func (u *ui) pingStats(gtx C, r network.PingResult) D {
 			)
 		}
 	}
+	took := func(ms float64) string {
+		if r.Received == 0 {
+			return "-" // nothing came back, which is not at once
+		}
+		return msText(ms) + " ms"
+	}
 	return kit.Flow(gtx, 20, u.saysFrom(u.network.ping.from,
 		stat(tr.T("network.pingSent"), strconv.Itoa(r.Sent), false),
 		stat(tr.T("network.pingReceived"), strconv.Itoa(r.Received), false),
 		stat(tr.T("network.pingLoss"), num(r.LossPercent)+"%", r.LossPercent > 0),
-		stat(tr.T("network.pingMin"), msText(r.MinMs)+" ms", false),
-		stat(tr.T("network.pingAvg"), msText(r.AvgMs)+" ms", false),
-		stat(tr.T("network.pingMax"), msText(r.MaxMs)+" ms", false),
+		stat(tr.T("network.pingMin"), took(r.MinMs), false),
+		stat(tr.T("network.pingAvg"), took(r.AvgMs), false),
+		stat(tr.T("network.pingMax"), took(r.MaxMs), false),
 	)...)
 }
 

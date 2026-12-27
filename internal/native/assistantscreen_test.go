@@ -39,12 +39,17 @@ func TestEveryPageIsSaidWithAQuestion(t *testing.T) {
 		s.wants("Context: " + s.u.tr.T(tab.key))
 		s.saysAll(tab.key, s.screenOf(a, "what is this?"), "with this on screen in SnmpLens: "+screenNamed[tab.id])
 	}
-	for v := range netViews {
-		s.u.tab.Selected = indexOf(tabNetwork)
-		s.u.network.view.Selected = v
-		s.frame()
-		s.saysAll(netViews[v], s.screenOf(a, "and this?"), "the view: "+netNamed[v])
-		s.wants(s.u.tr.T("app.tabs.network") + " · " + s.u.tr.T(netViews[v]))
+	for _, k := range netKinds {
+		for _, tool := range k.tools {
+			s.u.tab.Selected = indexOf(tabNetwork)
+			s.u.network.view = tool.view
+			s.frame()
+			if netNamed[tool.view] == "" {
+				t.Errorf("%s has no name for the assistant", tool.id)
+			}
+			s.saysAll(tool.id, s.screenOf(a, "and this?"), "the view: "+netNamed[tool.view])
+			s.wants(s.u.tr.T("app.tabs.network") + " · " + s.u.say(tool.name))
+		}
 	}
 
 	s.u.tab.Selected = indexOf(tabTraps)

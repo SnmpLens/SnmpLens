@@ -53,8 +53,11 @@ const (
 // panel is the MIB panel's state.
 type panel struct {
 	class widthClass
-	// open is the person's choice in this class, nil until they made one.
-	open *bool
+	// open is the person's choice in this class, nil until they made one, and there
+	// theirs on the Network tab, whose tools do not start from the tree: folded on it
+	// unless they unfolded it there.
+	open, there *bool
+	network     bool
 	// drawer is whether the drawer is open, on a narrow window.
 	drawer bool
 
@@ -74,14 +77,17 @@ const (
 // view is how the panel is drawn in a window of class c.
 func (p *panel) view(c widthClass) panelView {
 	if c != p.class {
-		p.class, p.open, p.drawer = c, nil, false
+		p.class, p.open, p.there, p.drawer = c, nil, nil, false
 	}
 	if c == narrow {
 		return panelHidden
 	}
-	open := c == wide
-	if p.open != nil {
-		open = *p.open
+	open, chosen := c == wide, p.open
+	if p.network {
+		open, chosen = false, p.there
+	}
+	if chosen != nil {
+		open = *chosen
 	}
 	if open {
 		return panelDocked
@@ -97,6 +103,10 @@ func (p *panel) switchIt(c widthClass) {
 		return
 	}
 	open := p.view(c) != panelDocked
+	if p.network {
+		p.there = &open
+		return
+	}
 	p.open = &open
 }
 

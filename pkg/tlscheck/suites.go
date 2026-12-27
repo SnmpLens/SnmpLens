@@ -1,0 +1,340 @@
+package tlscheck
+
+import (
+	"strings"
+
+	"SnmpLens/pkg/finding"
+)
+
+// Suite is a set of ciphers that a server takes: IANA's number and name.
+type Suite struct {
+	ID   uint16 `json:"id"`
+	Name string `json:"name"`
+	// Grade is what it is worth today, and Why the reason when it is not the best: a code
+	// that the window words.
+	Grade finding.Grade `json:"grade"`
+	Why   string        `json:"why,omitempty"`
+}
+
+// What is wrong with a suite.
+const (
+	Null      = "null"      // nothing is hidden
+	Export    = "export"    // 40 or 56 bits, on purpose
+	Anonymous = "anonymous" // nobody says who the server is
+	DES       = "des"
+	RC2       = "rc2"
+	RC4       = "rc4"
+	TripleDES = "3des"
+	IDEA      = "idea"
+	Static    = "static" // no forward secrecy
+	CBC       = "cbc"
+	ShortTag  = "shortTag"
+)
+
+// graded says what a suite is worth, which its name tells: the exchange of keys, who signs
+// it, the cipher and the digest are all written in it.
+func graded(id uint16, name string) Suite {
+	s := Suite{ID: id, Name: name}
+	has := func(what string) bool { return strings.Contains(name, what) }
+	switch {
+	case has("_NULL_"), has("TLS_SHA"):
+		s.Grade, s.Why = finding.Bad, Null
+	case has("EXPORT"):
+		s.Grade, s.Why = finding.Bad, Export
+	case has("_anon_"):
+		s.Grade, s.Why = finding.Bad, Anonymous
+	case has("_DES_"):
+		s.Grade, s.Why = finding.Bad, DES
+	case has("_RC2_"):
+		s.Grade, s.Why = finding.Bad, RC2
+	case has("_RC4_"):
+		s.Grade, s.Why = finding.Bad, RC4
+	case has("_3DES_"):
+		s.Grade, s.Why = finding.Warn, TripleDES
+	case has("_IDEA_"):
+		s.Grade, s.Why = finding.Warn, IDEA
+	case !has("DHE_") && has("_WITH_"):
+		s.Grade, s.Why = finding.Warn, Static
+	case has("_CBC_"):
+		s.Grade, s.Why = finding.Note, CBC
+	case has("_CCM_8"):
+		s.Grade, s.Why = finding.Note, ShortTag
+	}
+	return s
+}
+
+// ephemeral says that the keys of a suite are new for each connection, made in that way (DH or
+// ECDH), an anonymous one's included.
+func ephemeral(name, way string) bool {
+	return strings.HasPrefix(name, "TLS_"+way+"E_") || strings.HasPrefix(name, "TLS_"+way+"_anon")
+}
+
+func numbers(list []Suite) []uint16 {
+	out := make([]uint16, len(list))
+	for i, s := range list {
+		out[i] = s.ID
+	}
+	return out
+}
+
+// known are all of them, by their numbers.
+var known = func() map[uint16]Suite {
+	all := map[uint16]Suite{}
+	for _, list := range [][]Suite{suites13, common, rare} {
+		for _, s := range list {
+			all[s.ID] = graded(s.ID, s.Name)
+		}
+	}
+	return all
+}()
+
+// The names are IANA's, and all of them are there but those that need a secret agreed on
+// beforehand (PSK, SRP, Kerberos): a server that has these takes them from nobody else.
+
+// suites13 are those of TLS 1.3, which has none of the others: RFC 8446, 8998 and 9150.
+var suites13 = []Suite{
+	{ID: 0x00C6, Name: "TLS_SM4_GCM_SM3"},
+	{ID: 0x00C7, Name: "TLS_SM4_CCM_SM3"},
+	{ID: 0x1301, Name: "TLS_AES_128_GCM_SHA256"},
+	{ID: 0x1302, Name: "TLS_AES_256_GCM_SHA384"},
+	{ID: 0x1303, Name: "TLS_CHACHA20_POLY1305_SHA256"},
+	{ID: 0x1304, Name: "TLS_AES_128_CCM_SHA256"},
+	{ID: 0x1305, Name: "TLS_AES_128_CCM_8_SHA256"},
+	{ID: 0xC0B4, Name: "TLS_SHA256_SHA256"},
+	{ID: 0xC0B5, Name: "TLS_SHA384_SHA384"},
+}
+
+// common are the ones a server is likely to have, the good ones first.
+var common = []Suite{
+	{ID: 0xC02B, Name: "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256"},
+	{ID: 0xC02C, Name: "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384"},
+	{ID: 0xC02F, Name: "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"},
+	{ID: 0xC030, Name: "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"},
+	{ID: 0xC05C, Name: "TLS_ECDHE_ECDSA_WITH_ARIA_128_GCM_SHA256"},
+	{ID: 0xC05D, Name: "TLS_ECDHE_ECDSA_WITH_ARIA_256_GCM_SHA384"},
+	{ID: 0xC060, Name: "TLS_ECDHE_RSA_WITH_ARIA_128_GCM_SHA256"},
+	{ID: 0xC061, Name: "TLS_ECDHE_RSA_WITH_ARIA_256_GCM_SHA384"},
+	{ID: 0xC0AC, Name: "TLS_ECDHE_ECDSA_WITH_AES_128_CCM"},
+	{ID: 0xC0AD, Name: "TLS_ECDHE_ECDSA_WITH_AES_256_CCM"},
+	{ID: 0xC0AE, Name: "TLS_ECDHE_ECDSA_WITH_AES_128_CCM_8"},
+	{ID: 0xC0AF, Name: "TLS_ECDHE_ECDSA_WITH_AES_256_CCM_8"},
+	{ID: 0xCCA8, Name: "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256"},
+	{ID: 0xCCA9, Name: "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256"},
+	{ID: 0x009E, Name: "TLS_DHE_RSA_WITH_AES_128_GCM_SHA256"},
+	{ID: 0x009F, Name: "TLS_DHE_RSA_WITH_AES_256_GCM_SHA384"},
+	{ID: 0xC052, Name: "TLS_DHE_RSA_WITH_ARIA_128_GCM_SHA256"},
+	{ID: 0xC053, Name: "TLS_DHE_RSA_WITH_ARIA_256_GCM_SHA384"},
+	{ID: 0xC09E, Name: "TLS_DHE_RSA_WITH_AES_128_CCM"},
+	{ID: 0xC09F, Name: "TLS_DHE_RSA_WITH_AES_256_CCM"},
+	{ID: 0xC0A2, Name: "TLS_DHE_RSA_WITH_AES_128_CCM_8"},
+	{ID: 0xC0A3, Name: "TLS_DHE_RSA_WITH_AES_256_CCM_8"},
+	{ID: 0xCCAA, Name: "TLS_DHE_RSA_WITH_CHACHA20_POLY1305_SHA256"},
+	{ID: 0xC009, Name: "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA"},
+	{ID: 0xC00A, Name: "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA"},
+	{ID: 0xC013, Name: "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA"},
+	{ID: 0xC014, Name: "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA"},
+	{ID: 0xC023, Name: "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256"},
+	{ID: 0xC024, Name: "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384"},
+	{ID: 0xC027, Name: "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256"},
+	{ID: 0xC028, Name: "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384"},
+	{ID: 0x0033, Name: "TLS_DHE_RSA_WITH_AES_128_CBC_SHA"},
+	{ID: 0x0039, Name: "TLS_DHE_RSA_WITH_AES_256_CBC_SHA"},
+	{ID: 0x0045, Name: "TLS_DHE_RSA_WITH_CAMELLIA_128_CBC_SHA"},
+	{ID: 0x0067, Name: "TLS_DHE_RSA_WITH_AES_128_CBC_SHA256"},
+	{ID: 0x006B, Name: "TLS_DHE_RSA_WITH_AES_256_CBC_SHA256"},
+	{ID: 0x0088, Name: "TLS_DHE_RSA_WITH_CAMELLIA_256_CBC_SHA"},
+	{ID: 0x009A, Name: "TLS_DHE_RSA_WITH_SEED_CBC_SHA"},
+	{ID: 0x009C, Name: "TLS_RSA_WITH_AES_128_GCM_SHA256"},
+	{ID: 0x009D, Name: "TLS_RSA_WITH_AES_256_GCM_SHA384"},
+	{ID: 0xC050, Name: "TLS_RSA_WITH_ARIA_128_GCM_SHA256"},
+	{ID: 0xC051, Name: "TLS_RSA_WITH_ARIA_256_GCM_SHA384"},
+	{ID: 0xC09C, Name: "TLS_RSA_WITH_AES_128_CCM"},
+	{ID: 0xC09D, Name: "TLS_RSA_WITH_AES_256_CCM"},
+	{ID: 0xC0A0, Name: "TLS_RSA_WITH_AES_128_CCM_8"},
+	{ID: 0xC0A1, Name: "TLS_RSA_WITH_AES_256_CCM_8"},
+	{ID: 0x0007, Name: "TLS_RSA_WITH_IDEA_CBC_SHA"},
+	{ID: 0x002F, Name: "TLS_RSA_WITH_AES_128_CBC_SHA"},
+	{ID: 0x0035, Name: "TLS_RSA_WITH_AES_256_CBC_SHA"},
+	{ID: 0x003C, Name: "TLS_RSA_WITH_AES_128_CBC_SHA256"},
+	{ID: 0x003D, Name: "TLS_RSA_WITH_AES_256_CBC_SHA256"},
+	{ID: 0x0041, Name: "TLS_RSA_WITH_CAMELLIA_128_CBC_SHA"},
+	{ID: 0x0084, Name: "TLS_RSA_WITH_CAMELLIA_256_CBC_SHA"},
+	{ID: 0x0096, Name: "TLS_RSA_WITH_SEED_CBC_SHA"},
+	{ID: 0xC006, Name: "TLS_ECDHE_ECDSA_WITH_NULL_SHA"},
+	{ID: 0xC007, Name: "TLS_ECDHE_ECDSA_WITH_RC4_128_SHA"},
+	{ID: 0xC008, Name: "TLS_ECDHE_ECDSA_WITH_3DES_EDE_CBC_SHA"},
+	{ID: 0xC010, Name: "TLS_ECDHE_RSA_WITH_NULL_SHA"},
+	{ID: 0xC011, Name: "TLS_ECDHE_RSA_WITH_RC4_128_SHA"},
+	{ID: 0xC012, Name: "TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA"},
+	{ID: 0x0015, Name: "TLS_DHE_RSA_WITH_DES_CBC_SHA"},
+	{ID: 0x0016, Name: "TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA"},
+	{ID: 0x0001, Name: "TLS_RSA_WITH_NULL_MD5"},
+	{ID: 0x0002, Name: "TLS_RSA_WITH_NULL_SHA"},
+	{ID: 0x0003, Name: "TLS_RSA_EXPORT_WITH_RC4_40_MD5"},
+	{ID: 0x0004, Name: "TLS_RSA_WITH_RC4_128_MD5"},
+	{ID: 0x0005, Name: "TLS_RSA_WITH_RC4_128_SHA"},
+	{ID: 0x0006, Name: "TLS_RSA_EXPORT_WITH_RC2_CBC_40_MD5"},
+	{ID: 0x0008, Name: "TLS_RSA_EXPORT_WITH_DES40_CBC_SHA"},
+	{ID: 0x0009, Name: "TLS_RSA_WITH_DES_CBC_SHA"},
+	{ID: 0x000A, Name: "TLS_RSA_WITH_3DES_EDE_CBC_SHA"},
+	{ID: 0x0014, Name: "TLS_DHE_RSA_EXPORT_WITH_DES40_CBC_SHA"},
+	{ID: 0x0017, Name: "TLS_DH_anon_EXPORT_WITH_RC4_40_MD5"},
+	{ID: 0x0018, Name: "TLS_DH_anon_WITH_RC4_128_MD5"},
+	{ID: 0x0019, Name: "TLS_DH_anon_EXPORT_WITH_DES40_CBC_SHA"},
+	{ID: 0x001A, Name: "TLS_DH_anon_WITH_DES_CBC_SHA"},
+	{ID: 0x001B, Name: "TLS_DH_anon_WITH_3DES_EDE_CBC_SHA"},
+	{ID: 0x0034, Name: "TLS_DH_anon_WITH_AES_128_CBC_SHA"},
+	{ID: 0x003A, Name: "TLS_DH_anon_WITH_AES_256_CBC_SHA"},
+	{ID: 0x003B, Name: "TLS_RSA_WITH_NULL_SHA256"},
+	{ID: 0xC05A, Name: "TLS_DH_anon_WITH_ARIA_128_GCM_SHA256"},
+	{ID: 0xC05B, Name: "TLS_DH_anon_WITH_ARIA_256_GCM_SHA384"},
+}
+
+// rare are all the others, those that no library is known to have last.
+var rare = []Suite{
+	{ID: 0xC086, Name: "TLS_ECDHE_ECDSA_WITH_CAMELLIA_128_GCM_SHA256"},
+	{ID: 0xC087, Name: "TLS_ECDHE_ECDSA_WITH_CAMELLIA_256_GCM_SHA384"},
+	{ID: 0xC08A, Name: "TLS_ECDHE_RSA_WITH_CAMELLIA_128_GCM_SHA256"},
+	{ID: 0xC08B, Name: "TLS_ECDHE_RSA_WITH_CAMELLIA_256_GCM_SHA384"},
+	{ID: 0x00A2, Name: "TLS_DHE_DSS_WITH_AES_128_GCM_SHA256"},
+	{ID: 0x00A3, Name: "TLS_DHE_DSS_WITH_AES_256_GCM_SHA384"},
+	{ID: 0xC056, Name: "TLS_DHE_DSS_WITH_ARIA_128_GCM_SHA256"},
+	{ID: 0xC057, Name: "TLS_DHE_DSS_WITH_ARIA_256_GCM_SHA384"},
+	{ID: 0xC07C, Name: "TLS_DHE_RSA_WITH_CAMELLIA_128_GCM_SHA256"},
+	{ID: 0xC07D, Name: "TLS_DHE_RSA_WITH_CAMELLIA_256_GCM_SHA384"},
+	{ID: 0xC048, Name: "TLS_ECDHE_ECDSA_WITH_ARIA_128_CBC_SHA256"},
+	{ID: 0xC049, Name: "TLS_ECDHE_ECDSA_WITH_ARIA_256_CBC_SHA384"},
+	{ID: 0xC04C, Name: "TLS_ECDHE_RSA_WITH_ARIA_128_CBC_SHA256"},
+	{ID: 0xC04D, Name: "TLS_ECDHE_RSA_WITH_ARIA_256_CBC_SHA384"},
+	{ID: 0xC072, Name: "TLS_ECDHE_ECDSA_WITH_CAMELLIA_128_CBC_SHA256"},
+	{ID: 0xC073, Name: "TLS_ECDHE_ECDSA_WITH_CAMELLIA_256_CBC_SHA384"},
+	{ID: 0xC076, Name: "TLS_ECDHE_RSA_WITH_CAMELLIA_128_CBC_SHA256"},
+	{ID: 0xC077, Name: "TLS_ECDHE_RSA_WITH_CAMELLIA_256_CBC_SHA384"},
+	{ID: 0x0032, Name: "TLS_DHE_DSS_WITH_AES_128_CBC_SHA"},
+	{ID: 0x0038, Name: "TLS_DHE_DSS_WITH_AES_256_CBC_SHA"},
+	{ID: 0x0040, Name: "TLS_DHE_DSS_WITH_AES_128_CBC_SHA256"},
+	{ID: 0x0044, Name: "TLS_DHE_DSS_WITH_CAMELLIA_128_CBC_SHA"},
+	{ID: 0x006A, Name: "TLS_DHE_DSS_WITH_AES_256_CBC_SHA256"},
+	{ID: 0x0087, Name: "TLS_DHE_DSS_WITH_CAMELLIA_256_CBC_SHA"},
+	{ID: 0x0099, Name: "TLS_DHE_DSS_WITH_SEED_CBC_SHA"},
+	{ID: 0x00BD, Name: "TLS_DHE_DSS_WITH_CAMELLIA_128_CBC_SHA256"},
+	{ID: 0x00BE, Name: "TLS_DHE_RSA_WITH_CAMELLIA_128_CBC_SHA256"},
+	{ID: 0x00C3, Name: "TLS_DHE_DSS_WITH_CAMELLIA_256_CBC_SHA256"},
+	{ID: 0x00C4, Name: "TLS_DHE_RSA_WITH_CAMELLIA_256_CBC_SHA256"},
+	{ID: 0xC044, Name: "TLS_DHE_RSA_WITH_ARIA_128_CBC_SHA256"},
+	{ID: 0xC045, Name: "TLS_DHE_RSA_WITH_ARIA_256_CBC_SHA384"},
+	{ID: 0x00A0, Name: "TLS_DH_RSA_WITH_AES_128_GCM_SHA256"},
+	{ID: 0x00A1, Name: "TLS_DH_RSA_WITH_AES_256_GCM_SHA384"},
+	{ID: 0x00A4, Name: "TLS_DH_DSS_WITH_AES_128_GCM_SHA256"},
+	{ID: 0x00A5, Name: "TLS_DH_DSS_WITH_AES_256_GCM_SHA384"},
+	{ID: 0xC02D, Name: "TLS_ECDH_ECDSA_WITH_AES_128_GCM_SHA256"},
+	{ID: 0xC02E, Name: "TLS_ECDH_ECDSA_WITH_AES_256_GCM_SHA384"},
+	{ID: 0xC031, Name: "TLS_ECDH_RSA_WITH_AES_128_GCM_SHA256"},
+	{ID: 0xC032, Name: "TLS_ECDH_RSA_WITH_AES_256_GCM_SHA384"},
+	{ID: 0xC07A, Name: "TLS_RSA_WITH_CAMELLIA_128_GCM_SHA256"},
+	{ID: 0xC07B, Name: "TLS_RSA_WITH_CAMELLIA_256_GCM_SHA384"},
+	{ID: 0x0030, Name: "TLS_DH_DSS_WITH_AES_128_CBC_SHA"},
+	{ID: 0x0031, Name: "TLS_DH_RSA_WITH_AES_128_CBC_SHA"},
+	{ID: 0x0036, Name: "TLS_DH_DSS_WITH_AES_256_CBC_SHA"},
+	{ID: 0x0037, Name: "TLS_DH_RSA_WITH_AES_256_CBC_SHA"},
+	{ID: 0x003E, Name: "TLS_DH_DSS_WITH_AES_128_CBC_SHA256"},
+	{ID: 0x003F, Name: "TLS_DH_RSA_WITH_AES_128_CBC_SHA256"},
+	{ID: 0x0042, Name: "TLS_DH_DSS_WITH_CAMELLIA_128_CBC_SHA"},
+	{ID: 0x0043, Name: "TLS_DH_RSA_WITH_CAMELLIA_128_CBC_SHA"},
+	{ID: 0x0068, Name: "TLS_DH_DSS_WITH_AES_256_CBC_SHA256"},
+	{ID: 0x0069, Name: "TLS_DH_RSA_WITH_AES_256_CBC_SHA256"},
+	{ID: 0x0085, Name: "TLS_DH_DSS_WITH_CAMELLIA_256_CBC_SHA"},
+	{ID: 0x0086, Name: "TLS_DH_RSA_WITH_CAMELLIA_256_CBC_SHA"},
+	{ID: 0x0097, Name: "TLS_DH_DSS_WITH_SEED_CBC_SHA"},
+	{ID: 0x0098, Name: "TLS_DH_RSA_WITH_SEED_CBC_SHA"},
+	{ID: 0x00BA, Name: "TLS_RSA_WITH_CAMELLIA_128_CBC_SHA256"},
+	{ID: 0x00C0, Name: "TLS_RSA_WITH_CAMELLIA_256_CBC_SHA256"},
+	{ID: 0xC004, Name: "TLS_ECDH_ECDSA_WITH_AES_128_CBC_SHA"},
+	{ID: 0xC005, Name: "TLS_ECDH_ECDSA_WITH_AES_256_CBC_SHA"},
+	{ID: 0xC00E, Name: "TLS_ECDH_RSA_WITH_AES_128_CBC_SHA"},
+	{ID: 0xC00F, Name: "TLS_ECDH_RSA_WITH_AES_256_CBC_SHA"},
+	{ID: 0xC025, Name: "TLS_ECDH_ECDSA_WITH_AES_128_CBC_SHA256"},
+	{ID: 0xC026, Name: "TLS_ECDH_ECDSA_WITH_AES_256_CBC_SHA384"},
+	{ID: 0xC029, Name: "TLS_ECDH_RSA_WITH_AES_128_CBC_SHA256"},
+	{ID: 0xC02A, Name: "TLS_ECDH_RSA_WITH_AES_256_CBC_SHA384"},
+	{ID: 0xC03C, Name: "TLS_RSA_WITH_ARIA_128_CBC_SHA256"},
+	{ID: 0xC03D, Name: "TLS_RSA_WITH_ARIA_256_CBC_SHA384"},
+	{ID: 0x0012, Name: "TLS_DHE_DSS_WITH_DES_CBC_SHA"},
+	{ID: 0x0013, Name: "TLS_DHE_DSS_WITH_3DES_EDE_CBC_SHA"},
+	{ID: 0x0066, Name: "TLS_DHE_DSS_WITH_RC4_128_SHA"},
+	{ID: 0x00A6, Name: "TLS_DH_anon_WITH_AES_128_GCM_SHA256"},
+	{ID: 0x00A7, Name: "TLS_DH_anon_WITH_AES_256_GCM_SHA384"},
+	{ID: 0x000B, Name: "TLS_DH_DSS_EXPORT_WITH_DES40_CBC_SHA"},
+	{ID: 0x000C, Name: "TLS_DH_DSS_WITH_DES_CBC_SHA"},
+	{ID: 0x000D, Name: "TLS_DH_DSS_WITH_3DES_EDE_CBC_SHA"},
+	{ID: 0x000E, Name: "TLS_DH_RSA_EXPORT_WITH_DES40_CBC_SHA"},
+	{ID: 0x000F, Name: "TLS_DH_RSA_WITH_DES_CBC_SHA"},
+	{ID: 0x0010, Name: "TLS_DH_RSA_WITH_3DES_EDE_CBC_SHA"},
+	{ID: 0x0011, Name: "TLS_DHE_DSS_EXPORT_WITH_DES40_CBC_SHA"},
+	{ID: 0x0046, Name: "TLS_DH_anon_WITH_CAMELLIA_128_CBC_SHA"},
+	{ID: 0x0060, Name: "TLS_RSA_EXPORT1024_WITH_RC4_56_MD5"},
+	{ID: 0x0061, Name: "TLS_RSA_EXPORT1024_WITH_RC2_56_MD5"},
+	{ID: 0x0062, Name: "TLS_RSA_EXPORT1024_WITH_DES_CBC_SHA"},
+	{ID: 0x0063, Name: "TLS_DHE_DSS_EXPORT1024_WITH_DES_CBC_SHA"},
+	{ID: 0x0064, Name: "TLS_RSA_EXPORT1024_WITH_RC4_56_SHA"},
+	{ID: 0x0065, Name: "TLS_DHE_DSS_EXPORT1024_WITH_RC4_56_SHA"},
+	{ID: 0x006C, Name: "TLS_DH_anon_WITH_AES_128_CBC_SHA256"},
+	{ID: 0x006D, Name: "TLS_DH_anon_WITH_AES_256_CBC_SHA256"},
+	{ID: 0x0089, Name: "TLS_DH_anon_WITH_CAMELLIA_256_CBC_SHA"},
+	{ID: 0x009B, Name: "TLS_DH_anon_WITH_SEED_CBC_SHA"},
+	{ID: 0x00BF, Name: "TLS_DH_anon_WITH_CAMELLIA_128_CBC_SHA256"},
+	{ID: 0x00C5, Name: "TLS_DH_anon_WITH_CAMELLIA_256_CBC_SHA256"},
+	{ID: 0xC001, Name: "TLS_ECDH_ECDSA_WITH_NULL_SHA"},
+	{ID: 0xC002, Name: "TLS_ECDH_ECDSA_WITH_RC4_128_SHA"},
+	{ID: 0xC003, Name: "TLS_ECDH_ECDSA_WITH_3DES_EDE_CBC_SHA"},
+	{ID: 0xC00B, Name: "TLS_ECDH_RSA_WITH_NULL_SHA"},
+	{ID: 0xC00C, Name: "TLS_ECDH_RSA_WITH_RC4_128_SHA"},
+	{ID: 0xC00D, Name: "TLS_ECDH_RSA_WITH_3DES_EDE_CBC_SHA"},
+	{ID: 0xC015, Name: "TLS_ECDH_anon_WITH_NULL_SHA"},
+	{ID: 0xC016, Name: "TLS_ECDH_anon_WITH_RC4_128_SHA"},
+	{ID: 0xC017, Name: "TLS_ECDH_anon_WITH_3DES_EDE_CBC_SHA"},
+	{ID: 0xC018, Name: "TLS_ECDH_anon_WITH_AES_128_CBC_SHA"},
+	{ID: 0xC019, Name: "TLS_ECDH_anon_WITH_AES_256_CBC_SHA"},
+	{ID: 0xFEFE, Name: "SSL_RSA_FIPS_WITH_DES_CBC_SHA"},
+	{ID: 0xFEFF, Name: "SSL_RSA_FIPS_WITH_3DES_EDE_CBC_SHA"},
+	{ID: 0x00BB, Name: "TLS_DH_DSS_WITH_CAMELLIA_128_CBC_SHA256"},
+	{ID: 0x00BC, Name: "TLS_DH_RSA_WITH_CAMELLIA_128_CBC_SHA256"},
+	{ID: 0x00C1, Name: "TLS_DH_DSS_WITH_CAMELLIA_256_CBC_SHA256"},
+	{ID: 0x00C2, Name: "TLS_DH_RSA_WITH_CAMELLIA_256_CBC_SHA256"},
+	{ID: 0xC03E, Name: "TLS_DH_DSS_WITH_ARIA_128_CBC_SHA256"},
+	{ID: 0xC03F, Name: "TLS_DH_DSS_WITH_ARIA_256_CBC_SHA384"},
+	{ID: 0xC040, Name: "TLS_DH_RSA_WITH_ARIA_128_CBC_SHA256"},
+	{ID: 0xC041, Name: "TLS_DH_RSA_WITH_ARIA_256_CBC_SHA384"},
+	{ID: 0xC042, Name: "TLS_DHE_DSS_WITH_ARIA_128_CBC_SHA256"},
+	{ID: 0xC043, Name: "TLS_DHE_DSS_WITH_ARIA_256_CBC_SHA384"},
+	{ID: 0xC046, Name: "TLS_DH_anon_WITH_ARIA_128_CBC_SHA256"},
+	{ID: 0xC047, Name: "TLS_DH_anon_WITH_ARIA_256_CBC_SHA384"},
+	{ID: 0xC04A, Name: "TLS_ECDH_ECDSA_WITH_ARIA_128_CBC_SHA256"},
+	{ID: 0xC04B, Name: "TLS_ECDH_ECDSA_WITH_ARIA_256_CBC_SHA384"},
+	{ID: 0xC04E, Name: "TLS_ECDH_RSA_WITH_ARIA_128_CBC_SHA256"},
+	{ID: 0xC04F, Name: "TLS_ECDH_RSA_WITH_ARIA_256_CBC_SHA384"},
+	{ID: 0xC054, Name: "TLS_DH_RSA_WITH_ARIA_128_GCM_SHA256"},
+	{ID: 0xC055, Name: "TLS_DH_RSA_WITH_ARIA_256_GCM_SHA384"},
+	{ID: 0xC058, Name: "TLS_DH_DSS_WITH_ARIA_128_GCM_SHA256"},
+	{ID: 0xC059, Name: "TLS_DH_DSS_WITH_ARIA_256_GCM_SHA384"},
+	{ID: 0xC05E, Name: "TLS_ECDH_ECDSA_WITH_ARIA_128_GCM_SHA256"},
+	{ID: 0xC05F, Name: "TLS_ECDH_ECDSA_WITH_ARIA_256_GCM_SHA384"},
+	{ID: 0xC062, Name: "TLS_ECDH_RSA_WITH_ARIA_128_GCM_SHA256"},
+	{ID: 0xC063, Name: "TLS_ECDH_RSA_WITH_ARIA_256_GCM_SHA384"},
+	{ID: 0xC074, Name: "TLS_ECDH_ECDSA_WITH_CAMELLIA_128_CBC_SHA256"},
+	{ID: 0xC075, Name: "TLS_ECDH_ECDSA_WITH_CAMELLIA_256_CBC_SHA384"},
+	{ID: 0xC078, Name: "TLS_ECDH_RSA_WITH_CAMELLIA_128_CBC_SHA256"},
+	{ID: 0xC079, Name: "TLS_ECDH_RSA_WITH_CAMELLIA_256_CBC_SHA384"},
+	{ID: 0xC07E, Name: "TLS_DH_RSA_WITH_CAMELLIA_128_GCM_SHA256"},
+	{ID: 0xC07F, Name: "TLS_DH_RSA_WITH_CAMELLIA_256_GCM_SHA384"},
+	{ID: 0xC080, Name: "TLS_DHE_DSS_WITH_CAMELLIA_128_GCM_SHA256"},
+	{ID: 0xC081, Name: "TLS_DHE_DSS_WITH_CAMELLIA_256_GCM_SHA384"},
+	{ID: 0xC082, Name: "TLS_DH_DSS_WITH_CAMELLIA_128_GCM_SHA256"},
+	{ID: 0xC083, Name: "TLS_DH_DSS_WITH_CAMELLIA_256_GCM_SHA384"},
+	{ID: 0xC084, Name: "TLS_DH_anon_WITH_CAMELLIA_128_GCM_SHA256"},
+	{ID: 0xC085, Name: "TLS_DH_anon_WITH_CAMELLIA_256_GCM_SHA384"},
+	{ID: 0xC088, Name: "TLS_ECDH_ECDSA_WITH_CAMELLIA_128_GCM_SHA256"},
+	{ID: 0xC089, Name: "TLS_ECDH_ECDSA_WITH_CAMELLIA_256_GCM_SHA384"},
+	{ID: 0xC08C, Name: "TLS_ECDH_RSA_WITH_CAMELLIA_128_GCM_SHA256"},
+	{ID: 0xC08D, Name: "TLS_ECDH_RSA_WITH_CAMELLIA_256_GCM_SHA384"},
+}

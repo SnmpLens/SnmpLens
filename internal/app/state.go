@@ -43,6 +43,8 @@ var stateKeys = map[string]bool{
 	"snmplens_native_layout": true,
 	// The machines its Wake-on-LAN keeps.
 	"snmplens_native_wol": true,
+	// The last scans of its IP scanner.
+	"snmplens_native_scans": true,
 	// Its network maps, and what their devices last said.
 	"snmplens_native_maps":     true,
 	"snmplens_native_map_seen": true,

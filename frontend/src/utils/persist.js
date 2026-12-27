@@ -49,6 +49,8 @@ export const KEYS = [
   'snmplens_native_layout',
   // The machines the native window's Wake-on-LAN keeps.
   'snmplens_native_wol',
+  // The last scans of the native window's IP scanner.
+  'snmplens_native_scans',
   // The native window's network maps, and what their devices last said.
   'snmplens_native_maps',
   'snmplens_native_map_seen',

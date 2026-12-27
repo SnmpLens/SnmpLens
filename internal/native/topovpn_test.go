@@ -219,10 +219,10 @@ func TestATunnelIsDescribed(t *testing.T) {
 	s.wants("VPN tunnel", "Up in part", "As hq-fw says it", "As nice-rtr says it", "to-nice", "→ 203.0.113.3", "10.0.0.0/16 ↔ 10.3.0.0/16",
 		"One end says it is up, and the other that it is not: what one sends is lost at the other, until the keys are agreed on again.")
 	s.push(&p.layers.vpnView)
-	if s.u.network.view.Selected != netVPN || !slices.Equal(s.u.network.vpn.pick.list(p.targets), []string{"10.0.0.1", "10.3.0.1"}) {
-		t.Errorf("page %d on %q", s.u.network.view.Selected, s.u.network.vpn.pick.list(p.targets))
+	if s.u.network.view != netVPN || !slices.Equal(s.u.network.vpn.pick.list(p.targets), []string{"10.0.0.1", "10.3.0.1"}) {
+		t.Errorf("page %d on %q", s.u.network.view, s.u.network.vpn.pick.list(p.targets))
 	}
-	s.u.network.view.Selected = netTopology
+	s.u.network.view = netTopology
 	s.frame()
 
 	s.clickLink(p, link(brestNode))

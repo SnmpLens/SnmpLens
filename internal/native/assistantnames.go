@@ -99,7 +99,7 @@ func wordIn(text, name string) int {
 
 // mapShown says that the map is on screen, in its tab or in a window of its own.
 func (u *ui) mapShown() bool {
-	return u.aside.open || tabs[u.tab.Selected].id == tabNetwork && u.network.view.Selected == netTopology
+	return u.aside.open || tabs[u.tab.Selected].id == tabNetwork && u.network.view == netTopology
 }
 
 func (u *ui) namesUpdate(gtx C) {

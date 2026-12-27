@@ -9,14 +9,17 @@ import (
 )
 
 // Request is a scan: the addresses, the TCP ports asked of each, how long a
-// probe waits, and whether what answered is named.
+// probe waits, and whether what answered is named and says what it is.
 type Request struct {
 	Addresses []netip.Addr
 	Ports     []int
 	// Timeout is how long an echo or a connection waits for its answer.
 	Timeout time.Duration
-	// Names asks reverse DNS for the hosts that answered.
+	// Names asks reverse DNS for the hosts that answered, and the machine itself for one
+	// the DNS does not know.
 	Names bool
+	// Services reads what each open port says of itself.
+	Services bool
 	// Workers is how many hosts are asked at once; 0 is DefaultWorkers.
 	Workers int
 }
@@ -35,6 +38,20 @@ const (
 	MaxTimeout = 10 * time.Second
 )
 
+// Who gives a machine's name, when it is not the DNS: the machine itself.
+const (
+	ByNetBIOS = "NetBIOS"
+	ByMDNS    = "mDNS"
+)
+
+// OwnName is what a machine says it is called.
+type OwnName struct {
+	Name string
+	// Group is the workgroup or the domain a Windows machine says it is in.
+	Group string
+	By    string
+}
+
 // Host is an address that answered.
 type Host struct {
 	Addr netip.Addr `json:"-"`
@@ -47,6 +64,12 @@ type Host struct {
 	// Ports are those that accepted a connection.
 	Ports []int  `json:"ports,omitempty"`
 	Name  string `json:"name,omitempty"`
+	// NamedBy is what gave the name when it is not the DNS, and Group the workgroup or
+	// the domain the machine says it is in.
+	NamedBy string `json:"namedBy,omitempty"`
+	Group   string `json:"group,omitempty"`
+	// Services are what the ports say, in their order.
+	Services []Service `json:"services,omitempty"`
 	// MAC is the link-layer address the system learnt for it, which it has
 	// only for a host on one of its own links.
 	MAC string `json:"mac,omitempty"`
@@ -95,6 +118,9 @@ type Probes interface {
 	Connect(ctx context.Context, addr netip.Addr, port int, timeout time.Duration) Answer
 	// Name is the address's name by reverse DNS, "" for none.
 	Name(ctx context.Context, addr netip.Addr) string
+	// OwnName is what the machine says it is called, and Ask what one of its ports says.
+	OwnName(ctx context.Context, addr netip.Addr) OwnName
+	Ask(ctx context.Context, addr netip.Addr, port int) Service
 	// Neighbours is the system's table of link-layer addresses, read after
 	// the probes have filled it.
 	Neighbours() map[netip.Addr]string
@@ -186,6 +212,23 @@ func Scan(ctx context.Context, req Request, probes Probes, found func(Host), pro
 			nctx, cancel := context.WithTimeout(ctx, nameTimeout)
 			h.Name = probes.Name(nctx, a)
 			cancel()
+			if h.Name == "" {
+				own := probes.OwnName(ctx, a)
+				h.Name, h.NamedBy, h.Group = own.Name, own.By, own.Group
+			}
+		}
+		if req.Services && len(h.Ports) > 0 {
+			h.Services = make([]Service, len(h.Ports))
+			for i, port := range h.Ports {
+				pw.Add(1)
+				go func() {
+					defer pw.Done()
+					sockets <- struct{}{}
+					h.Services[i] = probes.Ask(ctx, a, port)
+					<-sockets
+				}()
+			}
+			pw.Wait()
 		}
 		return h, true
 	}

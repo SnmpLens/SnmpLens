@@ -254,7 +254,7 @@ func TestTheMapOfASimulatedNetwork(t *testing.T) {
 	s.app.netMu.Unlock()
 	s.settle("its map", func() bool { return !d.open && p.shown().Name == "Lab" && p.askNow == "" })
 	m := p.shown()
-	if !m.Some || len(m.Devices) != 50 || s.u.network.view.Selected != netTopology {
+	if !m.Some || len(m.Devices) != 50 || s.u.network.view != netTopology {
 		t.Errorf("the map: %+v", m)
 	}
 	city, _, _ := strings.Cut(net[0].Location, ",")

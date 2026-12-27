@@ -2,7 +2,6 @@ package native
 
 import (
 	"context"
-	"errors"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -39,7 +38,8 @@ func (f fakeTools) From(context.Context) (app.ToolsComputer, error) {
 	if !f.own {
 		return app.ToolsComputer{Network: "10.9.0.0/24"}, nil
 	}
-	return app.ToolsComputer{Network: "10.0.0.0/24", DontFragment: network.DontFragmentSupported}, nil
+	return app.ToolsComputer{Network: "10.0.0.0/24", DontFragment: network.DontFragmentSupported,
+		Path: network.PathOffer{Over: []string{network.PathICMP, network.PathUDP, network.PathTCP}, Largest: true}}, nil
 }
 
 // Ping answers as a host behind a narrow link does: echoes answered and
@@ -96,7 +96,7 @@ func (f fakeTools) Trace(ctx context.Context, target string, each func(network.T
 // HTTPS open, the printer answers on 80 alone, the scan is told each as it
 // answers and how far it got. A cancelled scan stops at once.
 func (f fakeTools) ScanIPs(ctx context.Context, req app.IPScanRequest, found func(ipscan.Host), progress func(done, total int)) (ipscan.Report, error) {
-	f.note("ipscan " + req.Addresses + " " + req.Ports + " " + req.Timeout.String() + " " + map[bool]string{true: "names", false: "-"}[req.Names])
+	f.note("ipscan " + req.Addresses + " " + req.Ports + " " + req.Timeout.String() + " " + map[bool]string{true: "names", false: "-"}[req.Names] + map[bool]string{true: " services"}[req.Services])
 	if f.netErr != nil {
 		return ipscan.Report{}, f.netErr
 	}
@@ -113,25 +113,15 @@ func (f fakeTools) ScanIPs(ctx context.Context, req app.IPScanRequest, found fun
 	}
 	progress(3, 3)
 	hosts[0].MAC = "00:11:22:33:44:55"
-	return ipscan.Report{Hosts: hosts, Scanned: 3, Total: 3, EchoError: f.echoErr}, nil
-}
-
-// LookUp answers as a resolver does: two records, a name that does not
-// exist, or nothing until it is stopped.
-func (f fakeTools) LookUp(ctx context.Context, q network.DNSQuery) (network.DNSAnswer, error) {
-	f.note("dns " + q.Name + " " + q.Type + " " + q.Server)
-	switch {
-	case f.netErr != nil:
-		return network.DNSAnswer{}, f.netErr
-	case q.Name == "silent.example":
-		<-ctx.Done()
-		return network.DNSAnswer{}, ctx.Err()
-	case q.Name == "nobody.example":
-		return network.DNSAnswer{Question: "nobody.example.", Type: q.Type, Server: "192.0.2.53:53", Code: "NXDOMAIN", Authoritative: true,
-			Authority: []network.DNSRecord{{Name: "example.", Type: "SOA", TTL: 60, Value: "ns1.example. root.example. 1 2 3 4 5"}}}, nil
+	if req.Services {
+		hosts[0].Services = []ipscan.Service{{Port: 22, Kind: "ssh", Says: "OpenSSH_9.6"},
+			{Port: 443, Kind: "http", Title: "Core switch", Says: "GoAhead", TLS: true, Names: []string{"core.example"}, Until: time.Date(2020, 1, 2, 12, 0, 0, 0, time.UTC)}}
+		hosts[1].Services = []ipscan.Service{{Port: 80}}
 	}
-	return network.DNSAnswer{Question: q.Name + ".", Type: q.Type, Server: "192.0.2.53:53", Code: "NOERROR", Took: 12 * time.Millisecond,
-		Records: []network.DNSRecord{{Name: q.Name + ".", Type: "CNAME", TTL: 3600, Value: "web.example."}, {Name: "web.example.", Type: "A", TTL: 95, Value: "192.0.2.7"}}}, nil
+	if f.scanned != nil {
+		hosts = f.scanned(hosts)
+	}
+	return ipscan.Report{Hosts: hosts, Scanned: 3, Total: 3, EchoError: f.echoErr}, nil
 }
 
 func (f fakeTools) Wake(_ context.Context, mac, to string) ([]string, error) {
@@ -142,9 +132,8 @@ func (f fakeTools) Wake(_ context.Context, mac, to string) ([]string, error) {
 	return []string{"192.168.1.255", "10.0.0.255"}, nil
 }
 
-// A ping says its statistics, the loss in red; a traceroute lists its hops as they come,
-// is stopped with what it found, and says why it failed.
-func TestAPingAndATracerouteAreRun(t *testing.T) {
+// A ping says its statistics, the loss in red.
+func TestAPingIsRun(t *testing.T) {
 	s := openNetwork(t, netPing)
 	p := &s.u.network
 	p.ping.target.SetText("10.0.0.1")
@@ -152,35 +141,6 @@ func TestAPingAndATracerouteAreRun(t *testing.T) {
 	s.settle("the ping", func() bool { return !p.ping.running && len(p.ping.replies) == 4 })
 	if got := p.ping.tally.Result(""); got.Sent != 4 || got.Received != 2 || got.LossPercent != 50 {
 		t.Errorf("pinged %+v", got)
-	}
-
-	p.view.Selected = netTraceroute
-	s.frame()
-	p.trace.target.SetText("8.8.8.8")
-	s.push(&p.trace.run)
-	s.settle("the traceroute", func() bool { return !p.trace.running && len(p.trace.hops) == 2 })
-	s.frame()
-	s.wants("10.0.0.254", "*")
-	if drawn := s.drawn(); strings.Contains(drawn, "From:") || strings.Contains(drawn, "From this computer") {
-		t.Errorf("a window alone says where from:\n%s", drawn)
-	}
-
-	s.app.ipHold = make(chan struct{})
-	s.said = nil
-	s.push(&p.trace.run)
-	s.settle("the first hop", func() bool { return len(p.trace.hops) == 1 })
-	s.frame()
-	s.wants("Tracing...", "Stop")
-	s.push(&p.trace.stop)
-	s.settle("the stop", func() bool { return !p.trace.running })
-	if len(p.trace.hops) != 1 || len(s.said) > 0 {
-		t.Errorf("stopped with %+v, saying %q", p.trace.hops, s.said)
-	}
-
-	s.app.ipHold, s.app.netErr = nil, errors.New("no route")
-	s.push(&p.trace.run)
-	if said := s.settle("a failure", func() bool { return len(s.said) > 0 }); said[0] != "Traceroute failed: no route" {
-		t.Errorf("said %q", said)
 	}
 }
 
@@ -232,7 +192,7 @@ func TestTheToolsLeaveFromTheServerOrFromHere(t *testing.T) {
 	s.wants("From this computer")
 
 	// The scanner offers the network of the computer it leaves from, until one is typed.
-	p.view.Selected = netIPScan
+	p.view = netIPScan
 	s.frame()
 	s.frame()
 	if got := p.ips.addresses.Text(); got != "10.0.0.0/24" {
@@ -254,29 +214,32 @@ func TestTheToolsLeaveFromTheServerOrFromHere(t *testing.T) {
 	}
 	s.push(&p.ips.scan)
 	s.settle("the scan", func() bool { return p.ips.report != nil })
-	if got := s.lastCall(); got != "server: ipscan 10.9.1.0/29 "+defaultScanPorts+" 1s names" {
+	if got := s.lastCall(); got != "server: ipscan 10.9.1.0/29 "+defaultScanPorts+" 1s names services" {
 		t.Errorf("asked %q", got)
 	}
 	s.frame()
 	s.wants("From the server", "core.example")
 
-	p.view.Selected = netTraceroute
+	p.view = netTraceroute
 	s.frame()
 	p.trace.target.SetText("8.8.8.8")
-	s.push(&p.trace.run)
-	s.settle("the traceroute", func() bool { return !p.trace.running && len(p.trace.hops) == 2 })
+	s.push(&p.trace.ask.run)
+	s.settle("the traceroute", func() bool { return p.trace.ask.cancel == nil && p.trace.ask.report != nil })
+	if got := s.lastCall(); got != "server: path 8.8.8.8 icmp 0 1s names" {
+		t.Errorf("asked %q", got)
+	}
 	s.frame()
 	s.wants("From the server", "10.0.0.254")
 
-	p.view.Selected = netTools
+	p.view = netDNS
 	s.frame()
-	p.tools.dns.name.SetText("www.example")
-	s.push(&p.tools.dns.run)
-	s.settle("the answer", func() bool { return p.tools.dns.answer != nil })
+	p.pages.dns.name.SetText("www.example")
+	s.push(&p.pages.dns.ask.run)
+	s.settle("the answer", func() bool { return p.pages.dns.ask.report != nil })
 	s.frame()
 	s.wants("From the server", "NOERROR")
 
-	p.tools.view.Selected = toolWake
+	p.view = netWake
 	s.frame()
 	s.wants("The server's networks", "The server sends the packet")
 	p.tools.wake.mac.SetText("00:11:22:33:44:55")
@@ -294,12 +257,12 @@ func TestWhatMayLeaveFromTheServerIsOffered(t *testing.T) {
 	p := &s.u.network
 	p.tools.ensure()
 	p.tools.wake.list = []wakeMachine{{Name: "nas", MAC: "00:11:22:33:44:55"}}
-	p.tools.dns.name.SetText("www.example")
+	p.pages.dns.name.SetText("www.example")
 	p.tools.wake.mac.SetText("00:11:22:33:44:55")
 	const listed, other = "10.0.0.1:161", "8.8.8.8"
 	type allowed struct{ pingListed, pingOther, traceListed, traceOther, rest bool }
 	offered := func() (a allowed) {
-		p.view.Selected = netPing
+		p.view = netPing
 		for _, c := range []struct {
 			address string
 			yes     *bool
@@ -308,22 +271,22 @@ func TestWhatMayLeaveFromTheServerIsOffered(t *testing.T) {
 			s.frame()
 			*c.yes = s.shows(&p.ping.run)
 		}
-		p.view.Selected = netTraceroute
+		p.view = netTraceroute
 		for _, c := range []struct {
 			address string
 			yes     *bool
 		}{{listed, &a.traceListed}, {other, &a.traceOther}} {
 			p.trace.target.SetText(c.address)
 			s.frame()
-			*c.yes = s.shows(&p.trace.run)
+			*c.yes = s.shows(&p.trace.ask.run)
 		}
-		p.view.Selected = netIPScan
+		p.view = netIPScan
 		s.frame()
 		rest := []bool{s.shows(&p.ips.scan)}
-		p.view.Selected, p.tools.view.Selected = netTools, toolDNS
+		p.view = netDNS
 		s.frame()
-		rest = append(rest, s.shows(&p.tools.dns.run))
-		p.tools.view.Selected = toolWake
+		rest = append(rest, s.shows(&p.pages.dns.ask.run))
+		p.view = netWake
 		s.frame()
 		rest = append(rest, s.shows(&p.tools.wake.send), s.shows(p.tools.wake.wakes["00:11:22:33:44:55"]))
 		a.rest = rest[0]
@@ -367,7 +330,7 @@ func TestWhatMayLeaveFromTheServerIsOffered(t *testing.T) {
 	}
 
 	// Which ports of a device are open is an operator's to try.
-	p.view.Selected = netPing
+	p.view = netPing
 	p.ping.target.SetText(listed)
 	p.ping.mode.Choose(pingTCP)
 	for _, role := range []accounts.Role{accounts.Reader, accounts.Operator} {
@@ -393,7 +356,7 @@ func TestWhatMayLeaveFromTheServerIsOffered(t *testing.T) {
 	p.trace.target.SetText(listed)
 	s.u.startTrace()
 	s.u.startIPScan()
-	s.u.lookUp()
+	p.pages.dns.look(s.u)
 	s.u.wake(p.tools.wake.list[0])
 	said := s.settle("why not", func() bool { return len(s.said) == 5 })
 	const only, no = "From the server, your account reaches the devices you see and nothing else. Choose “This computer” for any other address.",

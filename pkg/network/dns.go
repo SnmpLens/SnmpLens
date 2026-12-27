@@ -1,21 +1,9 @@
 package network
 
-import (
-	"errors"
-	"slices"
-	"time"
-)
+import "time"
 
-// A DNS lookup says what a server answered: the records with their TTL, which
-// server it was, its response code and how long it took. Go's Resolver gives
-// the values alone, so the question is asked here (dns_system.go), over UDP and
-// then over TCP when the answer does not fit.
-
-// dnsTypeNames is what a lookup may ask for, in the order a window offers them.
-var dnsTypeNames = []string{"A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "SRV", "PTR"}
-
-// DNSTypes names the record types a lookup may ask for.
-func DNSTypes() []string { return slices.Clone(dnsTypeNames) }
+// What a window and a server said to each other of a DNS lookup before pkg/dnscheck, which
+// looks names up now: what crosses is not changed while team.Number is the same.
 
 // DNSQuery is one question.
 type DNSQuery struct {
@@ -26,7 +14,7 @@ type DNSQuery struct {
 	// Server is an address or a name, with a port when it is not 53; "" asks
 	// the system's servers, in their order.
 	Server string `json:"server,omitempty"`
-	// Timeout is how long one server is waited for, 2 s when it is zero.
+	// Timeout is how long one server is waited for.
 	Timeout time.Duration `json:"-"`
 }
 
@@ -60,6 +48,3 @@ type DNSAnswer struct {
 	Authority []DNSRecord   `json:"authority,omitempty"`
 	Took      time.Duration `json:"took"`
 }
-
-// ErrNoDNSServer is a system with no DNS server set.
-var ErrNoDNSServer = errors.New("this system has no DNS server set")

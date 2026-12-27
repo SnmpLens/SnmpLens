@@ -115,6 +115,37 @@ func (s *shell) drawn() string {
 // badge shows at the end of the tabs, a target is drawn as its Device-N, and
 // switched off the address comes back. Settings > General switches it too,
 // on Save, and nothing about it is written to any document.
+func TestNamesAreHiddenInWhatIsSaid(t *testing.T) {
+	a := &anonymizer{}
+	if s := "lookup nas.corp.example: no such host"; a.shownSaid(s) != s || a.shownAt("udp://nas:514") != "udp://nas:514" {
+		t.Error("hidden while nothing asks for it")
+	}
+	a.on = true
+	for _, x := range [][2]string{
+		{"lookup nas on 10.0.0.53:53: read udp 10.0.0.2:40000->10.0.0.53:53: i/o timeout", "lookup Host-1 on Device-1:53: read udp Device-2:40000->Device-1:53: i/o timeout"},
+		{"lookup nas.corp.example.: no such host", "lookup Host-2: no such host"},
+		{"tls: certificate is valid for nas.corp.example, not www.corp.example", "tls: certificate is valid for Host-2, not Host-3"},
+		{"nas.corp.example ESMTP Postfix 3.8.1", "Host-2 ESMTP Postfix 3.8.1"},
+		{"OpenSSH_9.6p1 Ubuntu-3ubuntu13.5", "OpenSSH_9.6p1 Ubuntu-3ubuntu13.5"},
+		{"context deadline exceeded", "context deadline exceeded"},
+	} {
+		if got := a.shownSaid(x[0]); got != x[1] {
+			t.Errorf("%q is said as %q", x[0], got)
+		}
+	}
+	if a.shownCard("enx001122334455") != "enx001122••••••" || a.shownCard("enp3s0") != "enp3s0" {
+		t.Errorf("a card is %q", a.shownCard("enx001122334455"))
+	}
+	for _, x := range [][2]string{
+		{"tls://nas.corp.example:6514", "tls://Host-2:6514"}, {"nas:514", "Host-1:514"}, {"nas", "Host-1"},
+		{"udp://10.0.0.53:514", "udp://Device-1:514"}, {"tcp://[2001:db8::1]:601", "tcp://[Device-3]:601"},
+	} {
+		if got := a.shownAt(x[0]); got != x[1] {
+			t.Errorf("%q is shown as %q", x[0], got)
+		}
+	}
+}
+
 func TestAnonymousModeMasksWhatTheWindowDraws(t *testing.T) {
 	s := newShell(t, 1400)
 	s.press("4", key.ModShortcut) // the Monitor's form names the targets

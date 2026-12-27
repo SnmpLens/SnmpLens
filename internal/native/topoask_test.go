@@ -102,7 +102,7 @@ func TestAProposedViewIsShownOnTheMap(t *testing.T) {
 	s.wants("View of the map: ", "Goes to srv", "Where the server is")
 	s.push(&pr.apply)
 	s.settle("the view", func() bool { return pr.state == proposalApplied && !p.stale && p.selected != "" })
-	if tabs[s.u.tab.Selected].id != tabNetwork || s.u.network.view.Selected != netTopology || p.shown().Group != bySite || p.selected != p.namedDevice("srv") {
+	if tabs[s.u.tab.Selected].id != tabNetwork || s.u.network.view != netTopology || p.shown().Group != bySite || p.selected != p.namedDevice("srv") {
 		t.Errorf("shows %q, chosen %q", p.shown().Group, p.selected)
 	}
 	if q := s.lastAsked(a, "and now?"); !strings.Contains(q, "the view of the map proposed") {

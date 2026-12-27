@@ -27,6 +27,8 @@ type head struct {
 	unacked int
 	// notify is what the settings say the desktop is told.
 	notify deskPrefs
+	// refs are the servers the settings refer to.
+	refs app.References
 	// traps is how many notifications arrived since the window opened: the
 	// Traps tab's badge. The webview counts the list its Traps tab keeps,
 	// which this window does not draw yet.
@@ -54,6 +56,7 @@ func readHead(src headSource) head {
 		listening: src.TrapListenerRunning(),
 		polling:   len(src.MonitorRunning()),
 		notify:    deskPrefs{traps: s.TrapNotifications, events: s.MonitorNotifications, sound: s.AlertSound},
+		refs:      s.References,
 	}
 	if c, err := src.EventsCounts(); err == nil {
 		h.unacked = c.Unacked

@@ -232,7 +232,7 @@ func (u *ui) leaveSheetFor(view int) {
 	u.sheet.close()
 	u.closeTargets()
 	u.network.bookAt = time.Time{}
-	u.network.view.Selected = view
+	u.network.view = view
 	u.tab.Selected = indexOf(tabNetwork)
 }
 

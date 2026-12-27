@@ -3,19 +3,16 @@ package snmp
 import (
 	"errors"
 	"fmt"
+
+	"SnmpLens/pkg/netaddr"
 )
 
 // Why a trap port could not be opened, as the Traps tab names it
 // (traps.bind.<cause> in the locales) and the journal says it.
 const (
-	// BindTaken: another program listens on the port.
-	BindTaken = "taken"
-	// BindPrivileged: Linux keeps ports below 1024 for a process holding
-	// CAP_NET_BIND_SERVICE, which the window never asks for.
-	BindPrivileged = "privileged"
-	// BindReserved: Windows refused the port, which a range it keeps for
-	// itself or another program's exclusive use explains.
-	BindReserved = "reserved"
+	BindTaken      = netaddr.BindTaken
+	BindPrivileged = netaddr.BindPrivileged
+	BindReserved   = netaddr.BindReserved
 )
 
 // BindError says why the trap listener could not open its port, in the terms
@@ -23,7 +20,7 @@ const (
 //
 // Every failure used to be "port N is taken", which sent an operator on Linux —
 // where a port below 1024 fails with permission denied — looking for a program
-// that did not exist. The cause is read from the system's error (bindCause, per
+// that did not exist. The cause is read from the system's error (netaddr.BindCause, per
 // platform), and an error it does not know is quoted as it is.
 type BindError struct {
 	Port  int
@@ -54,7 +51,7 @@ func (e *BindError) Unwrap() error { return e.Err }
 
 // bindFailure describes what Listen returned for port.
 func bindFailure(port int, err error) *BindError {
-	return &BindError{Port: port, Cause: bindCause(port, err), Err: err}
+	return &BindError{Port: port, Cause: netaddr.BindCause(port, err), Err: err}
 }
 
 // errNotListening is what TrapListenerBound says with no listener to wait for.

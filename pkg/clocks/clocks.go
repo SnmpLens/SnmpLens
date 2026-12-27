@@ -66,6 +66,19 @@ type Clock struct {
 	Servers []layers.Ask
 }
 
+// Against is the clock compared with a server's instead of the clock of whoever asked:
+// ahead is how far that server is ahead of the latter, and within how far off that is.
+func (c *Clock) Against(ahead, within time.Duration) *Clock {
+	if c == nil || c.Date == nil || !c.Date.Zone {
+		return c
+	}
+	out, date := *c, *c.Date
+	date.Apart -= ahead
+	date.Within += within
+	out.Date = &date
+	return &out
+}
+
 // Follows is the server it follows, nil when it follows none or does not say.
 func (c *Clock) Follows() *layers.Ask {
 	if i := slices.IndexFunc(c.Servers, func(s layers.Ask) bool { return s.Used }); i >= 0 {

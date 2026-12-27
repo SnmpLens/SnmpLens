@@ -255,8 +255,12 @@ func (f *fakeApp) stateOf(key string) string {
 	return f.state[key]
 }
 
-func (f *fakeApp) SetSnmpVersion(v string) error        { f.version <- v; return nil }
-func (f *fakeApp) GeneralSettings() app.GeneralSettings { return f.general }
+func (f *fakeApp) SetSnmpVersion(v string) error { f.version <- v; return nil }
+func (f *fakeApp) GeneralSettings() app.GeneralSettings {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.general
+}
 
 func (f *fakeApp) StateLoad() (map[string]string, error) {
 	f.stateMu.Lock()
@@ -282,6 +286,8 @@ func (f *fakeApp) DownloadAndApplyUpdate() error {
 	return f.applyErr
 }
 func (f *fakeApp) SaveGeneralSettings(_, g app.GeneralSettings) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.general = g
 	f.saved = append(f.saved, g)
 	return nil

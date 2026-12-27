@@ -23,14 +23,15 @@ it does not know. What Go does (polling, routing, sending) serves both.
 ## 1. Small tools
 
 A seventh view of the Network tab, **Tools**, with a switch between the three, since each has a table that wants the
-height. Three more tabs beside the six there would not fit a window of 900 dp.
+height. Three more tabs beside the six there would not fit a window of 900 dp. (Since `design/network-list.md` each is
+a tool of its own in the list.)
 
-**DNS lookup** (`pkg/network/dns.go`). A name or an address, a type (A, AAAA, CNAME, MX, NS, TXT, SOA, SRV, PTR), a
-server or the system's. Go's `net.Resolver` gives neither the TTL, nor the server that answered, nor the response
-code, which are what somebody asks a lookup tool for, so the question is built with `golang.org/x/net/dns/dnsmessage`
-(already in `go.mod` through another module): UDP, then TCP when the answer is truncated. The system's servers are
-read by Go itself: a `Resolver` that prefers Go's own client calls its `Dial` with the address of the server it read,
-from `resolv.conf` or from Windows' adapters, so no platform code is ours. An address typed is asked as its PTR.
+**DNS lookup** (`pkg/dnscheck`; what it looks into beyond the answer is `design/advanced-tools.md`). A name or an
+address, a type, a server or the system's. Go's `net.Resolver` gives neither the TTL, nor the server that answered,
+nor the response code, which are what somebody asks a lookup tool for, so the question is SnmpLens's own: UDP, then
+TCP when the answer is truncated. The system's servers are read by Go itself: a `Resolver` that prefers Go's own
+client calls its `Dial` with the address of the server it read, from `resolv.conf` or from Windows' adapters, so no
+platform code is ours. An address typed is asked as its PTR.
 
 **Wake-on-LAN** (`pkg/network/wol.go`). The magic packet, six `FF` and sixteen times the MAC, over UDP to port 9. A
 broadcast to `255.255.255.255` leaves by one interface only, so the packet goes to the broadcast address of every

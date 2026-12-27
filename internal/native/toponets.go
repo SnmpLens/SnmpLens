@@ -627,7 +627,7 @@ func (u *ui) mapNetworkUpdate(gtx C) {
 		if p.scan.Clicked(gtx) {
 			u.ipScanEnsure()
 			u.network.ips.addresses.SetText(p.net)
-			u.network.view.Selected = netIPScan
+			u.network.view = netIPScan
 		}
 		if p.goTo.Clicked(gtx) {
 			p.flyToGroup(gtx.Now, p.net)

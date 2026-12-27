@@ -2,6 +2,7 @@ package native
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/mib"
+	"SnmpLens/pkg/ntp"
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/topology"
 )
@@ -50,7 +52,9 @@ var screenNamed = map[tabID]string{
 }
 
 var netNamed = [...]string{netDiscovery: "discovery", netIPScan: "IP scanner", netPorts: "port map", netTraffic: "traffic of the ports",
-	netRoutes: "routing tables", netVPN: "VPN", netClocks: "clocks of the devices", netTopology: "network map", netPing: "ping", netTraceroute: "traceroute", netTools: "tools"}
+	netRoutes: "routing tables", netVPN: "VPN", netClocks: "clocks of the devices", netTopology: "network map", netPing: "ping", netTraceroute: "traceroute",
+	netDNS: "DNS lookup", netTime: "time servers", netSubnet: "subnet calculator", netWake: "Wake-on-LAN",
+	netSNMP: "SNMP diagnostic", netTLS: "TLS and certificates", netRADIUS: "RADIUS test", netDHCP: "DHCP servers", netSyslog: "syslog test", netAll: "everything about one address"}
 
 // screenSaid is a page as it is said to the agent, and what of it is named above the
 // question, in the person's words.
@@ -299,8 +303,8 @@ func (u *ui) mibSaid(s *screenSaid, whole bool) {
 
 func (u *ui) networkSaid(s *screenSaid, whole bool) {
 	p := &u.network
-	view := p.view.Selected
-	s.name(u.tr.T(netViews[view]))
+	view := p.view
+	s.name(u.say(toolOf(view).name))
 	s.say("the view: %s", netNamed[view])
 	about := func(device string) {
 		if device != "" {
@@ -323,6 +327,14 @@ func (u *ui) networkSaid(s *screenSaid, whole bool) {
 	case netIPScan:
 		about(strings.TrimSpace(p.ips.addresses.Text()))
 		s.say("%d addresses answered", len(p.ips.hosts))
+		if len(p.ips.earlier) > 0 {
+			n := p.ips.counts
+			s.say("compared with an earlier scan: %d new, %d changed, %d that answer no more", n[scanCame], n[scanChanged], n[scanGone])
+		}
+		if h := p.ips.opened(); h != nil {
+			s.name(h.IP)
+			s.say("the machine chosen: %s %s, ports %s", h.IP, h.Name, portList(h.Ports, ", "))
+		}
 	case netPorts:
 		about(p.ports.mapped)
 		if q := strings.TrimSpace(p.ports.query.Text()); q != "" {
@@ -342,6 +354,10 @@ func (u *ui) networkSaid(s *screenSaid, whole bool) {
 		}
 	case netClocks:
 		about(readOnes(&p.clocks.reads))
+	case netSubnet:
+		about(strings.TrimSpace(p.tools.subnet.in.Text()))
+	case netTime:
+		u.timeSaid(s, about, whole)
 	case netTopology:
 		if !u.aside.open {
 			u.mapSaid(s, whole)
@@ -360,10 +376,37 @@ func (u *ui) networkSaid(s *screenSaid, whole bool) {
 	case netTraceroute:
 		about(strings.TrimSpace(p.trace.target.Text()))
 		if whole {
-			for _, h := range p.trace.hops {
-				s.say("  hop %d: %s", h.Hop, cmpOr(h.IP, "no answer"))
-			}
+			u.pathSaid(s)
 		}
+	default:
+		if page := u.pageOf(p.view); page != nil {
+			page.said(u, s, about, whole)
+		}
+	}
+}
+
+// timeSaid is what was found of a time server: never its key.
+func (u *ui) timeSaid(s *screenSaid, about func(string), whole bool) {
+	t := &u.network.tools.time
+	var found []ntp.Finding
+	if r := t.ask.report; r != nil && r.Time != nil {
+		about(r.Time.Server)
+		found = r.Time.Findings
+		if b := r.Time.Best(); whole && b != nil {
+			s.say("stratum %d, offset %s, delay %s, by the computer that asked", b.Answer.Stratum, b.Offset, b.Delay)
+		}
+	}
+	if r := t.ask.report; r != nil && r.NTS != nil {
+		s.say("its NTS was tested too")
+		found = append(slices.Clone(found), r.NTS.Findings...)
+	}
+	if r := t.load.report; r != nil {
+		about(r.Server)
+		s.say("a load test was made")
+		found = append(slices.Clone(found), r.Findings...)
+	}
+	if whole {
+		some(s, found, func(f ntp.Finding) string { return u.findingText(f) })
 	}
 }
 

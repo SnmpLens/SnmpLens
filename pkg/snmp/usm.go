@@ -263,3 +263,9 @@ func belowItsLevel(accepted []V3Params, packet *gosnmp.SnmpPacket) string {
 	return fmt.Sprintf("user %q is configured %s and the message came %s",
 		usm.UserName, levelNames[lowest], levelNames[got])
 }
+
+// SecurityOf is a user as gosnmp has it, with its level: the names of the protocols are read
+// here and nowhere else (pkg/snmpdiag asks with sockets of its own).
+func SecurityOf(v3 V3Params) (*gosnmp.UsmSecurityParameters, gosnmp.SnmpV3MsgFlags, error) {
+	return usmFor(v3)
+}

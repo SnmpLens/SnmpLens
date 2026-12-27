@@ -4,6 +4,7 @@ package netaddr
 
 import (
 	"errors"
+	"net"
 	"syscall"
 )
 
@@ -13,3 +14,7 @@ func Refused(err error) bool { return errors.Is(err, syscall.ECONNREFUSED) }
 
 // Reset says a connection that was made was cut by the other end.
 func Reset(err error) bool { return errors.Is(err, syscall.ECONNRESET) }
+
+// HearRefusals has a UDP socket with a single other end told that nothing listens there,
+// which it is here without being asked.
+func HearRefusals(net.Conn) {}

@@ -36,6 +36,7 @@ mib_tree_debug.json
 # Claude Code local settings (personal), but keep shared skills tracked
 .claude/*
 !.claude/skills/
+!.claude/rules/
 
 # Test scripts with credentials
 test_snmpv3.py

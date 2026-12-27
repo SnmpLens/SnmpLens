@@ -18,15 +18,9 @@ import (
 	"SnmpLens/pkg/network"
 )
 
-// The Network tab's Tools: a DNS lookup, Wake-on-LAN and a subnet
-// calculator, what an administrator otherwise opens another program for
+// The small tools of the Network tab: Wake-on-LAN, a subnet calculator and the time
+// servers' (timetool.go), what an administrator otherwise opens another program for
 // (design/network-tools.md). This window's alone.
-
-const (
-	toolDNS = iota
-	toolWake
-	toolSubnet
-)
 
 // wakeKey is the document of the machines woken: one that sleeps answers no
 // scan, so its address has to have been kept while it was awake.
@@ -48,23 +42,7 @@ type wakeMachine struct {
 
 type toolsPage struct {
 	init bool
-	view kit.Choice
 
-	dns struct {
-		name, server widget.Editor
-		typ          kit.Select
-		run, stop    widget.Clickable
-		// gen numbers the lookups, so that the answer of one given up is not
-		// drawn as another's.
-		gen    int
-		cancel context.CancelFunc
-		// from is the computer that asked.
-		from    int
-		answer  *network.DNSAnswer
-		failed  string
-		table   kit.Table
-		version int
-	}
 	wake struct {
 		name, mac, to widget.Editor
 		send, keep    widget.Clickable
@@ -74,6 +52,7 @@ type toolsPage struct {
 		version       int
 	}
 	subnet toolsSubnet
+	time   timeTool
 }
 
 // toolsSubnet is the calculator: the network typed, and its division.
@@ -98,7 +77,7 @@ func (p *toolsPage) ensure() {
 		return
 	}
 	p.init = true
-	for _, ed := range []*widget.Editor{&p.dns.name, &p.dns.server, &p.wake.name, &p.wake.mac, &p.wake.to, &p.subnet.in} {
+	for _, ed := range []*widget.Editor{&p.wake.name, &p.wake.mac, &p.wake.to, &p.subnet.in} {
 		ed.SingleLine, ed.Submit = true, true
 	}
 	p.subnet.in.SetText("192.168.1.0/24")
@@ -129,65 +108,17 @@ func (u *ui) saveWakeMachines() {
 	}
 }
 
-func (u *ui) toolsUpdate(gtx C) {
+func (u *ui) toolsUpdate(gtx C, tool int) {
 	p := &u.network.tools
 	p.ensure()
-	p.view.Update(gtx)
-	switch p.view.Selected {
-	case toolDNS:
-		d := &p.dns
-		entered := submitted(gtx, &d.name, &d.server)
-		if d.run.Clicked(gtx) || entered && d.cancel == nil {
-			u.lookUp()
-		}
-		if d.stop.Clicked(gtx) && d.cancel != nil {
-			d.cancel()
-		}
-	case toolWake:
+	switch tool {
+	case netWake:
 		u.wakeUpdate(gtx)
-	case toolSubnet:
+	case netSubnet:
 		u.subnetUpdate(gtx)
+	case netTime:
+		u.timeUpdate(gtx)
 	}
-}
-
-// lookUp asks what the DNS form says.
-func (u *ui) lookUp() {
-	d := &u.network.tools.dns
-	q := network.DNSQuery{
-		Name:   strings.TrimSpace(d.name.Text()),
-		Type:   network.DNSTypes()[d.typ.Selected],
-		Server: strings.TrimSpace(d.server.Text()),
-	}
-	if q.Name == "" {
-		u.m.tell(message{key: "netTools.nameMissing"}, kit.StateBad)
-		return
-	}
-	if why := u.notFromServer(); why != "" {
-		u.m.tell(message{text: why}, kit.StateBad)
-		return
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	d.gen++
-	gen := d.gen
-	d.cancel, d.from, d.answer, d.failed = cancel, u.leaves(), nil, ""
-	tools := u.netTools()
-	go func() {
-		defer cancel()
-		a, err := tools.LookUp(ctx, q)
-		u.m.post(func() {
-			if d.gen != gen {
-				return
-			}
-			d.cancel = nil
-			d.version++
-			switch {
-			case err == nil:
-				d.answer = &a
-			case !errors.Is(err, context.Canceled):
-				d.failed = u.reason(err)
-			}
-		})
-	}()
 }
 
 func (u *ui) wakeUpdate(gtx C) {
@@ -305,12 +236,12 @@ func (u *ui) subnetUpdate(gtx C) {
 	}
 	if s.discover.Clicked(gtx) {
 		u.network.cidr.SetText(s.net.Network.String())
-		u.network.view.Selected = netDiscovery
+		u.network.view = netDiscovery
 	}
 	if s.scan.Clicked(gtx) {
 		u.ipScanEnsure()
 		u.network.ips.addresses.SetText(s.net.Network.String())
-		u.network.view.Selected = netIPScan
+		u.network.view = netIPScan
 	}
 }
 
@@ -371,25 +302,6 @@ func (u *ui) scopeText(scope string) string {
 	return ""
 }
 
-// toolsView is the switch between the tools, and the one chosen.
-func (u *ui) toolsView(gtx C) D {
-	p := &u.network.tools
-	th, tr := u.th, u.tr
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(th.Segmented(&p.view, tr.T("netTools.dns"), tr.T("netTools.wake"), tr.T("netTools.subnet")).WithIcons("globe", "zap", "network").Layout),
-		layout.Rigid(layout.Spacer{Height: 12}.Layout),
-		layout.Flexed(1, func(gtx C) D {
-			switch p.view.Selected {
-			case toolWake:
-				return u.wakeView(gtx)
-			case toolSubnet:
-				return u.subnetView(gtx)
-			}
-			return u.dnsView(gtx)
-		}),
-	)
-}
-
 // toolCard is a tool's form in its card, what it says under it, and the rest.
 func (u *ui) toolCard(gtx C, form layout.Widget, rest ...layout.FlexChild) D {
 	parts := append([]layout.FlexChild{layout.Rigid(func(gtx C) D { return u.th.Card(gtx, 14, form) })}, rest...)
@@ -398,149 +310,6 @@ func (u *ui) toolCard(gtx C, form layout.Widget, rest ...layout.FlexChild) D {
 
 func gapped(h unit.Dp, w layout.Widget) layout.FlexChild {
 	return layout.Rigid(func(gtx C) D { return layout.Inset{Top: h}.Layout(gtx, w) })
-}
-
-func (u *ui) dnsView(gtx C) D {
-	d := &u.network.tools.dns
-	th, tr := u.th, u.tr
-	c := th.C
-	action := u.toolButton(&d.run, u.notFromServer(),
-		th.Button(&d.run, kit.Primary, tr.T("netTools.lookUp")).WithIcon("search").Off(strings.TrimSpace(d.name.Text()) == ""))
-	if d.cancel != nil {
-		action = th.Button(&d.stop, kit.Secondary, tr.T("common.stop")).WithIcon("square").Layout
-	}
-	form := func(gtx C) D {
-		return kit.Flow(gtx, 12, u.withFrom(
-			u.toolFieldWide(tr.T("netTools.name"), &d.name, "www.example.com", 260),
-			u.toolSelect(tr.T("netTools.recordType"), &d.typ, 90, network.DNSTypes()...),
-			u.toolFieldWide(tr.T("netTools.server"), &d.server, tr.T("netTools.serverSystem"), 200),
-			action,
-		)...)
-	}
-	switch a := d.answer; {
-	case d.cancel != nil:
-		return u.toolCard(gtx, form, gapped(12, th.Label(13, c.Muted, tr.T("netTools.asking")).Layout))
-	case d.failed != "":
-		return u.toolCard(gtx, form, gapped(12, th.Label(13, c.Bad, tr.T("netTools.lookupFailed", "error", d.failed)).Wrapped(4).Layout))
-	case a == nil:
-		return u.toolCard(gtx, form, gapped(12, th.Label(12, c.Muted, tr.T("netTools.dnsHint")).Wrapped(3).Layout))
-	default:
-		return u.toolCard(gtx, form,
-			gapped(12, func(gtx C) D { return u.dnsHeader(gtx, *a) }),
-			layout.Rigid(layout.Spacer{Height: 8}.Layout),
-			layout.Flexed(1, func(gtx C) D { return u.dnsTable(gtx, *a) }))
-	}
-}
-
-// dnsHeader is who answered, what and how fast.
-func (u *ui) dnsHeader(gtx C, a network.DNSAnswer) D {
-	th, tr := u.th, u.tr
-	c := th.C
-	col := c.Good
-	if a.Code != "NOERROR" {
-		col = c.Bad
-	}
-	facts := []func(C) D{
-		th.Code(13, col, a.Code).Bold().Layout,
-		th.Code(13, c.Text, u.dnsText(a.Question)+" "+a.Type).Layout,
-		th.Label(13, c.TextLight, tr.T("netTools.answeredBy", "server", u.anon.shownText(strings.TrimSuffix(a.Server, ":53")), "ms", msText(float64(a.Took.Microseconds())/1000))).Layout,
-	}
-	if a.Authoritative {
-		facts = append(facts, th.Label(13, c.TextLight, tr.T("netTools.authoritative")).Layout)
-	}
-	if a.TCP {
-		facts = append(facts, th.Label(13, c.TextLight, "TCP").Layout)
-	}
-	if a.Truncated {
-		facts = append(facts, th.Label(13, c.Warn, tr.T("netTools.truncated")).Layout)
-	}
-	if len(a.Records) == 0 {
-		text := tr.T("netTools.noRecord", "type", a.Type)
-		if a.Code == "NXDOMAIN" {
-			text = tr.T("netTools.noName")
-		}
-		facts = append(facts, th.Label(13, c.Text, text).Layout)
-	}
-	return kit.Flow(gtx, 14, u.saysFrom(u.network.tools.dns.from, facts...)...)
-}
-
-// dnsText masks a name in Anonymous Mode: a record is as telling as a host.
-func (u *ui) dnsText(s string) string {
-	if masked := u.anon.shownText(s); masked != s {
-		return masked
-	}
-	return u.anon.shownHost(s)
-}
-
-func (u *ui) dnsTable(gtx C, a network.DNSAnswer) D {
-	d := &u.network.tools.dns
-	th, tr := u.th, u.tr
-	c := th.C
-	rows := a.Records
-	authority := len(rows) == 0
-	if authority {
-		rows = a.Authority
-	}
-	if len(rows) == 0 {
-		return D{}
-	}
-	text := func(r network.DNSRecord, col int) string {
-		switch col {
-		case 0:
-			return u.dnsText(r.Name)
-		case 1:
-			return r.Type
-		case 2:
-			return ttlText(r.TTL)
-		}
-		return u.dnsText(r.Value)
-	}
-	return th.Table(&d.table, kit.TableModel{
-		Columns: []kit.TableColumn{
-			{Title: tr.T("common.name"), Width: 200, Grow: 1, Mono: true},
-			{Title: tr.T("common.type"), Width: 80},
-			{Title: "TTL", Width: 90, End: true},
-			{Title: tr.T("common.value"), Width: 260, Grow: 3, Mono: true},
-		},
-		Rows:    len(rows),
-		Version: d.version,
-		Key:     func(i int) any { return i },
-		Text:    func(i, col int) string { return text(rows[i], col) },
-		SortKey: func(i, col int) string {
-			if col == 2 {
-				return leftPad(strconv.FormatUint(uint64(rows[i].TTL), 10), 10)
-			}
-			return text(rows[i], col)
-		},
-		Cell: func(gtx C, i, col int) D {
-			s := text(rows[i], col)
-			if col == 0 || col == 3 {
-				return th.Code(13, c.Text, s).Layout(gtx)
-			}
-			return th.Label(13, c.TextLight, s).Layout(gtx)
-		},
-	}).Layout(gtx)
-}
-
-func leftPad(s string, n int) string { return strings.Repeat("0", max(0, n-len(s))) + s }
-
-// ttlText is how long a record may be kept, as dig's short form writes it:
-// 45s, 5m, 1h30m, 2d.
-func ttlText(s uint32) string {
-	if s == 0 {
-		return "0s"
-	}
-	var b strings.Builder
-	for _, p := range []struct {
-		n    uint32
-		unit string
-	}{{86400, "d"}, {3600, "h"}, {60, "m"}, {1, "s"}} {
-		if v := s / p.n; v > 0 {
-			b.WriteString(strconv.FormatUint(uint64(v), 10) + p.unit)
-			s %= p.n
-		}
-	}
-	return b.String()
 }
 
 // wakeEverywhere is where a packet goes that is sent to no address in particular.

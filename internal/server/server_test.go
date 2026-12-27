@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -394,16 +396,45 @@ func TestRightsAreThoseOfNow(t *testing.T) {
 	}
 }
 
+// thief is an address of somebody's own, which counts the messages that carry the community
+// and not all that arrives: a port may still be asked by whoever had a device there before.
+type thief struct {
+	address string
+	given   atomic.Int32
+}
+
+func listenFor(t *testing.T, secret string) *thief {
+	t.Helper()
+	c, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	th := &thief{address: c.LocalAddr().String()}
+	go func() {
+		for b := make([]byte, 65536); ; {
+			n, _, err := c.ReadFrom(b)
+			if err != nil {
+				return
+			}
+			if bytes.Contains(b[:n], []byte(secret)) {
+				th.given.Add(1)
+			}
+		}
+	}()
+	return th
+}
+
 // Nobody has the server ask an address of their own, which would be given the
 // community: not by naming it, nor by a session, nor by making it a target.
 func TestTheServerAsksItsTargetsAlone(t *testing.T) {
 	t.Parallel()
 	const secret = "not-for-anybody"
-	dev, thief := simtest.Start(t, simulator.Device{Community: secret}), simtest.Start(t, simulator.Device{Community: "anything"})
+	dev, thief := simtest.Start(t, simulator.Device{Community: secret}), listenFor(t, secret)
 	r := serve(t, map[string]accounts.Rights{"alice": {Role: operator, Writes: true}, "bob": {Role: reader}, "carol": {Role: admin}})
 	r.targets(secret, dev.Target())
 	const name = "1.3.6.1.2.1.1.5.0"
-	mine := thief.Target()
+	mine := thief.address
 	for _, who := range []string{"alice", "bob", "carol"} {
 		c := r.come(who)
 		var got team.DeviceValues
@@ -454,8 +485,8 @@ func TestTheServerAsksItsTargetsAlone(t *testing.T) {
 	if got := r.life.Targets().List; len(got) != 1 || got[0].Address != dev.Target() {
 		t.Errorf("the targets are now %v", got)
 	}
-	if n := thief.Stats().Packets; n != 0 {
-		t.Errorf("the thief was asked %d times", n)
+	if n := thief.given.Load(); n != 0 {
+		t.Errorf("the thief was given the community %d times", n)
 	}
 }
 

@@ -30,6 +30,7 @@ func (s *shell) textAt(text string) image.Rectangle {
 // what is clicked in it is what is drawn there.
 func TestTheMapsMenuOpensUnderThePointer(t *testing.T) {
 	s, p := openLarge(t)
+	s.unfoldTree()  // so that the page is not in the corner of the window
 	s.size.Y += 400 // with room under the lowest of them for the whole of it
 	s.frame()
 	head, _ := s.canvas()
@@ -54,7 +55,7 @@ func TestTheMapsMenuOpensUnderThePointer(t *testing.T) {
 	}
 	// Another page of the tab has no menu left over it.
 	s.u.openMapMenu(chosen{})
-	s.u.network.view.Selected = netPing
+	s.u.network.view = netPing
 	s.frame()
 	if p.menu.IsOpen() {
 		t.Error("the menu is still open over another page")

@@ -78,7 +78,7 @@ func TestTheTrafficIsReadWhileItIsShown(t *testing.T) {
 	// Left for another view, nothing is read; come back to long after, the
 	// rate is not the average of the time away.
 	asked := len(s.app.netCalls())
-	s.u.network.view.Selected = netTools
+	s.u.network.view = netSubnet
 	p.next = time.Now()
 	s.frame()
 	s.frame()
@@ -86,7 +86,7 @@ func TestTheTrafficIsReadWhileItIsShown(t *testing.T) {
 		t.Errorf("%d readings with the view away", got-asked)
 	}
 	at = at.Add(time.Hour)
-	s.u.network.view.Selected = netTraffic
+	s.u.network.view = netTraffic
 	s.settle("the one after", func() bool { return p.now.At.Equal(at) })
 	if p.shown[0].In.Bits != nil {
 		t.Errorf("a rate over an hour: %v", *p.shown[0].In.Bits)

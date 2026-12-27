@@ -443,7 +443,7 @@ func (u *ui) applyView(pr *proposal) {
 	} else {
 		u.tab.Selected = indexOf(tabNetwork)
 		u.network.ensure()
-		u.network.view.Selected = netTopology
+		u.network.view = netTopology
 	}
 	pr.state = proposalApplying
 	u.network.topo.views.wanted = pr

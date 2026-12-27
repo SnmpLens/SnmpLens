@@ -34,6 +34,8 @@ type WindowSettings struct {
 	TrapNotifications    bool `json:"trapNotifications"`
 	MonitorNotifications bool `json:"monitorNotifications"`
 	AlertSound           bool `json:"alertSound"`
+	// References are the servers the tools offer.
+	References References `json:"references"`
 }
 
 // TargetList is the targets, one per line and blank lines left out, as the
@@ -59,6 +61,7 @@ type GeneralSettings struct {
 	WalkRepetitions int
 	// Timeouts are the operations' own.
 	Timeouts       OpTimeouts
+	References     References
 	SkipSetConfirm bool
 	// polling
 	RetentionDays int
@@ -208,6 +211,7 @@ func (a *App) windowSettings() WindowSettings {
 	field(d, &s.TrapNotifications, "traps", "nativeNotifications")
 	field(d, &s.MonitorNotifications, "monitor", "systemNotifications")
 	field(d, &s.AlertSound, "monitor", "alertSound")
+	s.References = referencesOf(d)
 	port := s.TrapPort
 	if field(d, &port, "trapPort"); PortLimit.holds(port) {
 		s.TrapPort = port
@@ -223,6 +227,7 @@ func (a *App) generalSettings() GeneralSettings {
 	field(d, &g.Retries, "retries")
 	field(d, &g.WalkRepetitions, "walkRepetitions")
 	g.Timeouts = opTimeouts(d)
+	g.References = referencesOf(d)
 	field(d, &g.SkipSetConfirm, "skipSetConfirm")
 	field(d, &g.RetentionDays, "polling", "retentionDays")
 	field(d, &g.TrapNotifications, "traps", "nativeNotifications")
@@ -304,6 +309,7 @@ func (g GeneralSettings) check() error {
 		RetriesLimit.check("the retries", g.Retries),
 		RepetitionsLimit.check("the values a walk asks for at once", g.WalkRepetitions),
 		g.Timeouts.check(),
+		g.References.check(),
 		RetentionLimit.check("the retention", g.RetentionDays),
 		oneOf("the theme", g.Theme, Themes...),
 		// No language is the system's.
@@ -347,6 +353,7 @@ func (g GeneralSettings) written() []writtenField {
 		{g.Retries, []string{"retries"}},
 		{g.WalkRepetitions, []string{"walkRepetitions"}},
 		{g.Timeouts, []string{"operationTimeouts"}},
+		{g.References.written(), []string{"references"}},
 		{g.SkipSetConfirm, []string{"skipSetConfirm"}},
 		{g.RetentionDays, []string{"polling", "retentionDays"}},
 		{g.TrapNotifications, []string{"traps", "nativeNotifications"}},

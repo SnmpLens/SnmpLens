@@ -98,6 +98,7 @@ type generalForm struct {
 	port, trapPort, timeout, retries widget.Editor
 	walkRep                          widget.Editor
 	retention                        widget.Editor
+	refTime, refDNS, refDHCP         widget.Editor
 	// opTimeouts are the operations' own, empty for the timeout above, in
 	// OperationTabs.svelte's order, and walkMinutes the longest a walk takes.
 	opTimeouts               [5]widget.Editor
@@ -169,6 +170,10 @@ func (g *generalForm) load(v app.GeneralSettings, speaking string) {
 			ed.SetText(strconv.Itoa(*n))
 		}
 	}
+	g.refTime.SingleLine, g.refDNS.SingleLine, g.refDHCP.SingleLine = true, true, true
+	g.refTime.SetText(v.References.Time)
+	g.refDNS.SetText(v.References.DNS)
+	g.refDHCP.SetText(v.References.DHCP)
 	g.confirmSet.Value = !v.SkipSetConfirm
 	g.trapNotify.Value = v.TrapNotifications
 	g.monitorNotify.Value = v.MonitorNotifications
@@ -248,6 +253,8 @@ func (g *generalForm) read(langChosen bool) (app.GeneralSettings, bool) {
 		ok = ok && good
 		*into = n
 	}
+	v.References = app.References{Time: g.refTime.Text(), DNS: g.refDNS.Text(), DHCP: g.refDHCP.Text()}
+	ok = ok && app.CheckReferences(v.References.Time) == nil && app.CheckReferences(v.References.DNS) == nil && app.CheckAddresses(v.References.DHCP) == nil
 	v.SkipSetConfirm = !g.confirmSet.Value
 	v.TrapNotifications = g.trapNotify.Value
 	v.MonitorNotifications = g.monitorNotify.Value
@@ -599,6 +606,8 @@ func (u *ui) generalSection(gtx C, f frame) D {
 		layout.Rigid(gap),
 		layout.Rigid(u.ownTimeouts),
 		layout.Rigid(gap),
+		layout.Rigid(u.referencesSection),
+		layout.Rigid(gap),
 		layout.Rigid(func(gtx C) D {
 			return th.Section(gtx, tr.T("settings.general.persistenceTitle"), "database", func(gtx C) D {
 				_, ok := number(&g.retention, app.RetentionLimit)
@@ -720,6 +729,33 @@ func (u *ui) anonActive(gtx C) D {
 	kit.Fill(gtx, col, image.Rect(0, 0, gtx.Dp(3), dims.Size.Y), 0)
 	call.Add(gtx.Ops)
 	return dims
+}
+
+// referencesSection is the servers a network refers to: the tools offer them, and the
+// clocks are compared with the first of the time.
+func (u *ui) referencesSection(gtx C) D {
+	g := &u.settings.general
+	th, tr := u.th, u.tr
+	theirs := !u.may(accounts.Admin)
+	field := func(label string, ed *widget.Editor, example string, check func(string) error) layout.Widget {
+		return func(gtx C) D {
+			return u.labelled(gtx, label, th.Field(ed, example).Code().Wrong(check(ed.Text()) != nil).Off(theirs).Layout)
+		}
+	}
+	return th.Section(gtx, tr.T("native.settings.references"), "globe", func(gtx C) D {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(u.whoDecides),
+			layout.Rigid(th.Label(12, th.C.Muted, tr.T("native.settings.referencesHint")).Wrapped(6).Layout),
+			layout.Rigid(layout.Spacer{Height: 12}.Layout),
+			layout.Rigid(func(gtx C) D {
+				return u.formGrid(gtx,
+					field(tr.T("native.settings.timeServers"), &g.refTime, "ntp1.example.com, ntp2.example.com", app.CheckReferences),
+					field(tr.T("native.settings.dnsServers"), &g.refDNS, "192.0.2.53, 192.0.2.54", app.CheckReferences),
+					field(tr.T("native.settings.dhcpServers"), &g.refDHCP, "192.0.2.1, 192.0.2.2", app.CheckAddresses),
+				)
+			}),
+		)
+	})
 }
 
 // ownTimeouts is how long each operation waits, for those that need longer than

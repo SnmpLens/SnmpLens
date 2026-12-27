@@ -72,7 +72,7 @@ func (u *ui) mapHere() bool {
 	if u.aside.open {
 		return u.aside.drawing
 	}
-	return tabs[u.tab.Selected].id == tabNetwork && u.network.view.Selected == netTopology
+	return tabs[u.tab.Selected].id == tabNetwork && u.network.view == netTopology
 }
 
 // detachMap opens the window.
@@ -150,7 +150,7 @@ type mainShown struct {
 }
 
 func (u *ui) mainShows() mainShown {
-	return mainShown{u.tab.Selected, u.network.view.Selected, u.sheet.open, u.targets.open, u.settings.open, u.sim.open, u.m.assist.open, u.m.assist.attached}
+	return mainShown{u.tab.Selected, u.network.view, u.sheet.open, u.targets.open, u.settings.open, u.sim.open, u.m.assist.open, u.m.assist.attached}
 }
 
 // asideFrame lays out the map's window.

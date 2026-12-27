@@ -16,6 +16,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"os"
 	"os/signal"
@@ -105,7 +106,7 @@ func Run(args []string, files app.Options) (handled bool, code int) {
 		return true, headlessCommand(args[1:], os.Stderr)
 	case "mcp":
 		attachConsole()
-		return true, mcpCommand(args[1:], os.Stdin, os.Stderr)
+		return true, mcpCommand(args[1:], files.Locales, os.Stdin, os.Stderr)
 	case "server":
 		attachConsole()
 		c := serverCommand{files: files, in: os.Stdin, out: os.Stdout, errs: os.Stderr, read: terminal(os.Stdout), ask: asker(os.Stdin, os.Stderr)}
@@ -192,12 +193,12 @@ func dataDirectory(named string) (string, error) {
 // (internal/mcpserver). Standard output is the protocol's and nothing else's:
 // the server is given the real one, and whatever else would print is sent to
 // stderr, which the agent's program keeps as a log.
-func mcpCommand(args []string, stdin *os.File, stderr io.Writer) int {
-	fs := flag.NewFlagSet("mcp", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	dataDir := fs.String("data-dir", "", "the data directory (default: the desktop application's)")
-	proposes := fs.Bool(agent.AssistantFlag, false, "started by SnmpLens's own Assistant: offer the tools that propose a change to its window")
-	if err := fs.Parse(args); err != nil {
+func mcpCommand(args []string, locales fs.FS, stdin *os.File, stderr io.Writer) int {
+	flags := flag.NewFlagSet("mcp", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	dataDir := flags.String("data-dir", "", "the data directory (default: the desktop application's)")
+	proposes := flags.Bool(agent.AssistantFlag, false, "started by SnmpLens's own Assistant: offer the tools that propose a change to its window")
+	if err := flags.Parse(args); err != nil {
 		return 2
 	}
 	dir, err := dataDirectory(*dataDir)
@@ -215,7 +216,7 @@ func mcpCommand(args []string, stdin *os.File, stderr io.Writer) int {
 	defer stop()
 	readers := app.NewAgentReaders(dir)
 	defer readers.Close()
-	err = mcpserver.Serve(ctx, readers, updater.Version, *proposes, stdin, out)
+	err = mcpserver.Serve(ctx, readers, mcpserver.Options{Version: updater.Version, Proposes: *proposes, Locales: locales}, stdin, out)
 	if err != nil && ctx.Err() == nil {
 		fmt.Fprintln(stderr, "SnmpLens:", err)
 		return 1

@@ -76,7 +76,7 @@ type problem struct {
 	Times   int    `json:"times,omitempty" jsonschema:"how many events say so"`
 }
 
-func addProblems(s *mcp.Server, rs *app.AgentReaders) {
+func addProblems(s *mcp.Server, rs source) {
 	add(s, rs, tool[problemsIn, problemsOut]{
 		name: "problems", title: "What is wrong", device: true,
 		description: "Everything that is wrong with the network, or with one site, one group or one device, in one call and the most severe first: devices that do not answer, tunnels and routing sessions that are down, links with a fault, full disks, UPSs on battery, alerts nobody acknowledged. Each with the devices, what was read and since when. Start here for any question about how the network is. A large network takes a few minutes: ask again when told to.",

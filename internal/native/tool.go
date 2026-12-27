@@ -19,6 +19,7 @@ import (
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/internal/worded"
 	"SnmpLens/pkg/finding"
+	"SnmpLens/pkg/netaddr"
 )
 
 // What the tools of the Network tab that end with a report have in common: a form, what
@@ -79,18 +80,7 @@ func (u *ui) saveJSON(name string, at time.Time, report any) {
 	u.saveExport(export{name: "snmplens-" + name + "-" + fileStamp(at) + ".json", filter: jsonFilter, data: body})
 }
 
-// pasted is the machine a text names: a page's address is often what is at hand, and its host
-// is what is meant. A password in it goes no further.
-func pasted(text string) string {
-	text = strings.TrimSpace(text)
-	if _, page, ok := strings.Cut(text, "://"); ok {
-		if text = page; strings.ContainsAny(page, "/?#") {
-			text = page[:strings.IndexAny(page, "/?#")]
-		}
-		text = text[strings.LastIndex(text, "@")+1:]
-	}
-	return text
-}
+func pasted(text string) string { return netaddr.Pasted(text) }
 
 // begin has a page ask: do is given where to say what it has so far.
 func begin[R any](u *ui, r *toolRun[R], do func(ctx context.Context, tools app.NetTools, said func(R)) (R, error)) {

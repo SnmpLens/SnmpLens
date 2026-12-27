@@ -32,8 +32,9 @@ const (
 	// question about the same switch. One that was long to make answers for
 	// twice the time it took.
 	scanKept = 2 * time.Minute
-	// scanFresh is how old a map may be for a question that wants a new one:
-	// asked again because the scan was not over, it is that scan's it gets.
+	// scanFresh is how old a map may be for a question that wants a new one,
+	// unless nobody was given it yet: asked again because the scan was not over,
+	// it is that scan's it gets.
 	scanFresh = 20 * time.Second
 	// scanGateways bounds the ARP caches read when none is named.
 	scanGateways = 8
@@ -42,13 +43,14 @@ const (
 // ErrStillScanning is a map that is not finished yet.
 var ErrStillScanning = errors.New("SnmpLens is still reading these devices, which can take a few minutes: ask the same question again in a moment")
 
-// agentScans are the maps being made and those just made.
+// agentScans are the readings being made and those just made.
 type agentScans struct {
 	mu    sync.Mutex
 	byKey map[string]*agentScan
-	// one holds the scan under way: a map asks a device for its largest
-	// tables, and two at once is a load nobody asked for.
-	one sync.Mutex
+	// atOnce is how many go on together, one when it is 0: a map asks a device
+	// for its largest tables, and two at once is a load nobody asked for.
+	atOnce int
+	turn   chan struct{}
 }
 
 type agentScan struct {
@@ -57,6 +59,8 @@ type agentScan struct {
 	took time.Duration
 	made any
 	err  error
+	// given says that somebody was answered with it.
+	given bool
 }
 
 // spent says that it answers for nothing any more.
@@ -78,6 +82,7 @@ func scanned[T any](ctx context.Context, all *agentScans, key string, fresh bool
 	all.mu.Lock()
 	if all.byKey == nil {
 		all.byKey = map[string]*agentScan{}
+		all.turn = make(chan struct{}, max(1, all.atOnce))
 	}
 	for k, s := range all.byKey {
 		if s.spent() {
@@ -85,7 +90,7 @@ func scanned[T any](ctx context.Context, all *agentScans, key string, fresh bool
 		}
 	}
 	s := all.byKey[key]
-	if s != nil && s.over() && (s.err != nil || fresh && time.Since(s.at) > scanFresh) {
+	if s != nil && s.over() && (s.err != nil || fresh && s.given && time.Since(s.at) > scanFresh) {
 		s = nil
 	}
 	if s == nil {
@@ -95,13 +100,13 @@ func scanned[T any](ctx context.Context, all *agentScans, key string, fresh bool
 			defer close(s.done)
 			defer func() {
 				if p := recover(); p != nil {
-					logs.Errorf("agent: a map: panic: %v\n%s", p, debug.Stack())
-					s.err = errors.New("SnmpLens failed on this map")
+					logs.Errorf("agent: a reading: panic: %v\n%s", p, debug.Stack())
+					s.err = errors.New("SnmpLens failed on this reading")
 				}
 				s.at = time.Now()
 			}()
-			all.one.Lock()
-			defer all.one.Unlock()
+			all.turn <- struct{}{}
+			defer func() { <-all.turn }()
 			long, cancel := context.WithTimeout(context.Background(), scanLongest)
 			defer cancel()
 			began := time.Now()
@@ -125,6 +130,9 @@ func scanned[T any](ctx context.Context, all *agentScans, key string, fresh bool
 	if s.err != nil {
 		return none, time.Time{}, s.err
 	}
+	all.mu.Lock()
+	s.given = true
+	all.mu.Unlock()
 	return s.made.(T), s.at, nil
 }
 

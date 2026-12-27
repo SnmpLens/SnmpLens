@@ -22,7 +22,7 @@ import (
 //	CGO_ENABLED=0 go build -tags serveronly .
 func main() {
 	log.SetOutput(os.Stderr)
-	handled, code := cli.Run(os.Args[1:], app.Options{MIBs: mibs, Presets: presets})
+	handled, code := cli.Run(os.Args[1:], app.Options{MIBs: mibs, Presets: presets, Locales: sentences()})
 	if !handled {
 		fmt.Fprintln(os.Stderr, "SnmpLens: this build opens no window. SnmpLens server serves, and SnmpLens --help says what else there is.")
 		code = 2

@@ -11,6 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"SnmpLens/internal/app"
+	"SnmpLens/internal/worded"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/snmp"
 )
@@ -189,7 +190,7 @@ type module struct {
 	Sources []string `json:"sources,omitempty" jsonschema:"the collections it can be fetched from in SnmpLens, by the person"`
 }
 
-func addTools(s *mcp.Server, rs *app.AgentReaders) {
+func addTools(s *mcp.Server, rs source) {
 	add(s, rs, tool[targetsIn, targetsOut]{
 		name: "targets", title: "List the devices", device: true, // for a site, where they say they are
 		description: "The devices that can be queried, with their labels: no other can be reached. On a large network, look for those a question names, or keep one site or one group, rather than reading them all.",
@@ -239,9 +240,14 @@ func addTools(s *mcp.Server, rs *app.AgentReaders) {
 	addMap(s, rs)
 	addProblems(s, rs)
 	addSupervisionTools(s, rs)
+	addDevices(s, rs)
+	addTests(s, rs)
 }
 
-type tools struct{ r *app.AgentReader }
+type tools struct {
+	r     *app.AgentReader
+	words func() *worded.Words
+}
 
 func (t tools) targets(ctx context.Context, in targetsIn) (targetsOut, error) {
 	out := targetsOut{Targets: []target{}}

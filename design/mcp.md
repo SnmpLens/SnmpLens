@@ -79,6 +79,22 @@ Taken on 2026-12-22.
 | `preset_format`, `preset_check` | How a dashboard preset is written, and whether one is valid, what it costs, what a device does not answer of it | 6 |
 | `mib_propose`, `preset_propose` | A correction, a module or a dashboard, shown to the person: the assistant alone has them | 6 |
 | `map_view_propose` | A way to look at the network map, and a device to go to: the assistant alone has it | 9 |
+| `snmp_diagnose` | Why a granted device does not answer over SNMP, or answers badly, with its own identifiers | 11 |
+| `clocks` | What time the granted devices say it is, how far that is from this computer, and what keeps them on time | 11 |
+| `device_sheet` | One granted device: what it is, what it runs on, its interfaces, its processes, its software | 11 |
+| `open_tool_propose` | A tool of the Network tab opened on an address, for the person to use: the assistant alone has it | 11 |
+
+**Test the network**, on a switch of its own, and only what the person listed (step 11):
+
+| Tool | What it answers |
+|---|---|
+| `test_address` | Everything about one address at once: its name, echoes, the way there, open ports, certificates, SNMP, time, DNS |
+| `ping` | Echoes, or connections to a TCP port: how many came back, and how long they took |
+| `trace_path` | The routers on the way, where packets are lost, and the largest packet that goes through |
+| `dns_lookup` | The records of a name, from the computer's DNS servers or from those named, compared |
+| `tls_check` | A server's certificate, its versions, its ciphers, and what is wrong with them |
+| `time_check` | A time server's offset, stratum and faults, in NTP or in NTS |
+| `ip_scan` | What answers in a range, by an echo or on a port, with what it says it is |
 
 **Propose to write**, on a switch of its own and by the assistant alone: `snmp_set_propose`, up to ten objects of one
 granted device in one SET. The agent's process reads what they are now and sends nothing. **Never**: the notification destinations and their secrets, the system service, backups,
@@ -170,6 +186,40 @@ Not done, of what it asked for: what is EXPECTED of a port or a link (free, a ba
 on purpose is not reported; what changed since a date, which needs the map to be kept over time; and how errors
 evolve, where only totals and a rate over ten seconds are read.
 
+- [x] **11. The tools that were the person's alone.** Asked for on 2026-12-27: the diagnostic of SNMP, the clocks, the
+  sheet of a device and the network's tests existed in the window and nowhere for an agent. They are of three kinds,
+  and what sets them apart is where they send something.
+  - **About a granted device, no new switch.** `snmp_diagnose`, `clocks` and `device_sheet` ask what was granted what a
+    GET or a walk could already ask of it, so the grant is the permission, and the bounds and the record are the
+    others'. The diagnostic uses the identifiers the device has and no others: trying typed ones or a profile's is
+    trying keys on a lock, and a person's to do. A reading longer than a call goes on without it, as a map does, and
+    the same question finds it done. A section the device does not give is named, or an empty list would read as none.
+  - **Network tests, on a switch of their own, off until it is ticked.** They send to addresses, not to targets, and
+    that is another permission: what a device wrote steers the agent that reads it, and one that may ask a DNS server
+    any name can write what it read in the name. So they reach the granted targets, the reference servers of the
+    settings, and what the person listed beside the switch: an address, a range, or a domain with what is below it.
+    The rest is refused before anything is sent, with where to add it.
+    - *A name asked of the DNS is held to that list whoever is asked*, since the name itself is what leaves; and the
+      servers asked are the computer's own or listed ones. A name written backwards for an address is that address.
+    - *A listed name may lead to any address.* The person named the machine, and where it is today is the DNS's to say.
+      What is found on the way is another matter: a page that sends elsewhere, a mail server, an alias, a time server
+      that hands over to another are said and not followed, and the routers on the way are not looked up by name.
+    - *A domain anybody can register under is refused* (`com`, `co.uk`: the Public Suffix List), and so is a range wider
+      than a /8, or a /16 in IPv6 outside the private ones: either is the Internet, and the list would hold nothing.
+    - *Bounds*: 1 024 addresses and 100 ports a scan, 100 echoes a ping, 60 rounds a path. There is no load, no transfer
+      of a zone, no walk from the root, no key: the first three reach or weigh on servers nobody listed, and a key is a
+      secret.
+    - *They leave from this computer, on a server's window too.* The list is kept here and the process that reads it is
+      here: a server asked to send would have to take the agent's word for what was allowed, and a stolen token would
+      then test the team's network from inside it. The SNMP part of `test_address` is the exception, being the
+      diagnostic of a target, which the server asks as it asks it everything.
+  - **What needs a secret or sends something for good is the person's**: a RADIUS login, a test message to a syslog
+    collector, a DHCP request, the packet that wakes a machine, a load on a time server. The Assistant proposes the tool
+    (`open_tool_propose`): a card whose button opens it with the address filled in, and starts nothing.
+  - **What a test found is said in the window's own sentences**, in English, with how bad it is
+    (`internal/worded`). The packages give codes; `en.json` has the words, and a test holds every code to
+    the sentence the window shows for it.
+
 ## In a team
 
 `SnmpLens mcp` follows the window it is beside: once that one works on a server (`server.md`), the targets, the MIBs,
@@ -189,6 +239,8 @@ devices. The tools, their names and their bounds do not change, and the same tes
   One the server could not write is not answered.
 - **It has to be allowed by an administrator first**, account by account, and is switched off by the window as soon as
   it is not any more. The same goes for the values it may propose and the right to write to the devices.
+- **The network tests leave from the person's computer**, and their switch and their list are kept for that server and
+  that person, as what was ticked is. The reference servers are the team's.
 - **A card is applied by the window**, with the rights of the person: a correction for whoever may change the MIBs, a
   dashboard for an operator, values for whoever may write. For the others the card says who could.
 

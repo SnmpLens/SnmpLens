@@ -3,7 +3,6 @@
 package main
 
 import (
-	"io/fs"
 	"log"
 	"os"
 
@@ -25,7 +24,7 @@ func main() {
 
 	// The supervision with no window, the server, the help: before anything of
 	// the desktop application exists.
-	if handled, code := cli.Run(os.Args[1:], app.Options{MIBs: mibs, Presets: presets}); handled {
+	if handled, code := cli.Run(os.Args[1:], app.Options{MIBs: mibs, Presets: presets, Locales: sentences()}); handled {
 		os.Exit(code)
 	}
 	if err := open(); err != nil {
@@ -42,10 +41,7 @@ func open() error {
 		TrayPNG: iconPNG,
 		TrayICO: iconICO,
 	}
-	tr, err := fs.Sub(locales, "frontend/src/i18n")
-	if err != nil {
-		return err // a broken build
-	}
+	tr := sentences()
 	// The window chosen in the settings, unless the arguments name one; the
 	// classic one while a screen reader runs, since nothing reads the other
 	// (internal/screenreader); and the native one wherever the classic one

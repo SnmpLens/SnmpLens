@@ -188,3 +188,16 @@ func isHostname(s string) bool {
 	}
 	return true
 }
+
+// Pasted is the machine a text names: a page's address is often what is at hand, and its host
+// is what is meant. A password in it goes no further.
+func Pasted(text string) string {
+	text = strings.TrimSpace(text)
+	if _, page, ok := strings.Cut(text, "://"); ok {
+		if text = page; strings.ContainsAny(page, "/?#") {
+			text = page[:strings.IndexAny(page, "/?#")]
+		}
+		text = text[strings.LastIndex(text, "@")+1:]
+	}
+	return text
+}

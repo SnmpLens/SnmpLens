@@ -30,6 +30,9 @@ type Options struct {
 	MIBs fs.FS
 	// Presets holds presets/, the example presets written out on first run.
 	Presets fs.FS
+	// Locales holds the interface's sentences, en.json at the least: `SnmpLens mcp` says
+	// what a tool found with them.
+	Locales fs.FS
 	// DataDir is where everything is kept, the account's own when empty.
 	DataDir string
 	// TrayPNG and TrayICO are the tray artwork: Windows needs an .ico, the

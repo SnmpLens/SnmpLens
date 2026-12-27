@@ -12,6 +12,7 @@ import (
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/simulator"
 	"SnmpLens/pkg/simulator/simtest"
+	"SnmpLens/pkg/snmpdiag"
 )
 
 // agentOf is how an AI agent of name comes, with what its owner's window was given for it.
@@ -185,6 +186,17 @@ func TestAnAgentSeesWhatItsOwnerSees(t *testing.T) {
 	}
 	if err := agent.ask("DeviceMany", []any{team.DeviceQuestion{Target: "10.0.0.9"}, []string{name}}, &got); !errors.Is(err, team.NotListed) {
 		t.Errorf("one that is not his: %v", err)
+	}
+	// Its question was written down before it was answered: it is no line of what bob did.
+	var found snmpdiag.Report
+	if err := agent.ask("DeviceDiagnose", []any{d.Target()}, &found); err != nil || found.Spoken() == nil {
+		t.Errorf("%+v, %v", found, err)
+	}
+	if err := agent.ask("DeviceDiagnose", []any{"10.0.0.9"}, &found); !errors.Is(err, team.NotListed) {
+		t.Errorf("one that is not his: %v", err)
+	}
+	if of := written(t, r.record, func(d Done) bool { return d.What == "tool.snmp" }); len(of) > 0 {
+		t.Errorf("among what people did: %+v", of)
 	}
 	select {
 	case <-agents[0].Done():

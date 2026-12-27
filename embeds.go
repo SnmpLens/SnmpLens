@@ -1,6 +1,9 @@
 package main
 
-import "embed"
+import (
+	"embed"
+	"io/fs"
+)
 
 // Everything the binary carries is embedded at the root and only there:
 // //go:embed cannot reach above the directory of the file it sits in, and
@@ -20,3 +23,13 @@ var mibs embed.FS
 //
 //go:embed presets
 var presets embed.FS
+
+// sentences is the folder of locales whose files are the interface's in each language, or in
+// English alone in the server's build, which has them for an agent (embeds_server.go).
+func sentences() fs.FS {
+	sub, err := fs.Sub(locales, "frontend/src/i18n")
+	if err != nil {
+		panic(err) // the path above is not one
+	}
+	return sub
+}

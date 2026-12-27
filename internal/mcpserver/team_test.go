@@ -125,6 +125,20 @@ func (s *together) allow(on bool, targets ...string) {
 	}
 }
 
+func (s *together) lists(on bool, places string) error {
+	for _, p := range s.AgentSettings().Places {
+		if err := s.UnlistPlace(p); err != nil {
+			return err
+		}
+	}
+	if places != "" {
+		if err := s.ListPlaces(places); err != nil {
+			return err
+		}
+	}
+	return s.AllowTests(on)
+}
+
 // questions are those written down on the server, the newest first.
 func (s *together) questions() []team.Done {
 	s.t.Helper()
@@ -148,9 +162,14 @@ func (s *together) questions() []team.Done {
 // targets, which are the server's, and which it is the one to ask.
 func newTeamBench(t *testing.T) (*bench, *together) {
 	t.Helper()
+	return newTeamBenchOf(t, accounts.Reader)
+}
+
+func newTeamBenchOf(t *testing.T, role accounts.Role) (*bench, *together) {
+	t.Helper()
 	b := devices(t)
-	s := serveTeam(t, b.settings(), accounts.Rights{Role: accounts.Reader, Agent: true})
-	b.dir, b.allows = s.dir, s.allow
+	s := serveTeam(t, b.settings(), accounts.Rights{Role: role, Agent: true})
+	b.dir, b.allows, b.lists = s.dir, s.allow, s.lists
 	b.allow(true, b.catalyst.Target(), b.linux.Target())
 	b.connect()
 	return b, s

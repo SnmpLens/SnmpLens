@@ -11,7 +11,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"SnmpLens/internal/agent"
-	"SnmpLens/internal/app"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/snmp"
@@ -88,7 +87,7 @@ type cost struct {
 	Watched  int  `json:"thresholds,omitempty"`
 }
 
-func addDrafting(s *mcp.Server, rs *app.AgentReaders, proposes bool) {
+func addDrafting(s *mcp.Server, rs source, proposes bool) {
 	add(s, rs, tool[mibSourceIn, mibSourceOut]{
 		name: "mib_source", title: "Read a MIB file",
 		description: "The text of a MIB file of SnmpLens, as the person has it in the editor when it has changes not saved. Asks no device.",

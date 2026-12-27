@@ -195,7 +195,7 @@ type serviceUsed struct {
 	Failing []string `json:"failing,omitempty" jsonschema:"the devices that ask it and get no answer"`
 }
 
-func addMap(s *mcp.Server, rs *app.AgentReaders) {
+func addMap(s *mcp.Server, rs source) {
 	add(s, rs, tool[topologyIn, topologyOut]{
 		name: "topology", title: "The network map", device: true,
 		description: "The network as its devices describe it: each device with where it is, each neighbour it names by LLDP or CDP, the ports they are linked by, what is wrong with any of it, and which devices the rest depends on. With layers, also what each link is and carries. A large network takes a few minutes: ask again when told to.",

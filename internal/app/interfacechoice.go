@@ -100,12 +100,8 @@ func (a *App) InterfaceSet(window string) (InterfaceChoice, error) {
 			return a.InterfaceGet(), err
 		}
 	}
-	c := windowpref.Load(a.dataDir)
-	c.Window = w
-	if err := windowpref.Save(a.dataDir, c); err != nil {
-		return a.InterfaceGet(), err
-	}
-	return a.InterfaceGet(), nil
+	err := windowpref.Change(a.dataDir, func(c *windowpref.Choice) { c.Window = w })
+	return a.InterfaceGet(), err
 }
 
 // InterfaceRestart starts SnmpLens again in the window chosen, and quits
@@ -274,7 +270,5 @@ func (l *Lifecycle) Welcomed() bool { return windowpref.Load(l.a.dataDir).Welcom
 
 // SetWelcomed records that it has.
 func (l *Lifecycle) SetWelcomed() error {
-	c := windowpref.Load(l.a.dataDir)
-	c.Welcomed = true
-	return windowpref.Save(l.a.dataDir, c)
+	return windowpref.Change(l.a.dataDir, func(c *windowpref.Choice) { c.Welcomed = true })
 }

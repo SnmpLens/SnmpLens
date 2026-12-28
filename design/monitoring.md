@@ -24,7 +24,7 @@ about one any more.
 
 ## 1. The page
 
-- [ ] Merged.
+- [x] Merged (#413).
 
 **A line is a device**: its state, its name, the worst of what is read of it in words ("Gi1/0/24 at 94 % of its speed
 for 12 min"), the last hour of that value with its limit, what is watched, and when it was last read. What is wrong
@@ -57,7 +57,7 @@ The classic window keeps its page, which reads the same sessions, and its docume
 
 ## 2. Watch
 
-- [ ] Merged.
+- [x] Merged (#413).
 
 **With a model.** The devices are chosen by group, by site or one at a time. Each is asked what it is, and the models
 that fit are proposed with what each reads, for how many devices and how it knew them: the sysObjectID, or a table the
@@ -73,7 +73,7 @@ A dashed ring was drawn for "not watched" at first: on the map it already means 
 
 ## 3. The models
 
-- [ ] Merged.
+- [x] Merged (#413).
 
 A model that was changed changes nothing by itself: the page says for how many devices it would, what would be read
 that is not, how many would be in alert now, and does it when it is asked. The history is kept, and so is each limit
@@ -86,7 +86,7 @@ silence. Each says the format it keeps whole, and what needs a later one is refu
 
 ## 4. The next ones
 
-- [ ] Merged.
+- [x] Merged (#413).
 
 A model may be given to the devices it recognises as they are added, by a discovery that repeats or by hand, all of
 them or those of a group; one that recognises no device, to all those of a group. It is said in the journal. It is

@@ -1,11 +1,13 @@
 package app
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/snmp"
@@ -68,9 +70,9 @@ func TestEveryBundledPresetIsValid(t *testing.T) {
 		// equipment has, and its estimate is the upper bound it agreed to. The
 		// bar here is that even at that ceiling a shipped example is a
 		// dashboard rather than a stress test — a full 96-port chassis is four
-		// requests a round, and that is fine. A port's use and errors are worked
-		// out from seven counters, which makes 64 ports fifteen requests a minute.
-		const maxRoundsPerPoll = 15
+		// requests a round, and that is fine. The most is a stack of 440 ports, whose
+		// use and errors are worked out from seven counters each.
+		const maxRoundsPerPoll = 140
 		rounds := (c.OIDs + snmp.MaxVarbindsPerGet - 1) / snmp.MaxVarbindsPerGet
 		if rounds > maxRoundsPerPoll {
 			t.Errorf("%s polls at most %d OIDs, %d requests a round", e.Name(), c.OIDs, rounds)
@@ -170,8 +172,13 @@ func TestANewExampleReachesALibraryAlreadyOffered(t *testing.T) {
 		files = append(files, p.File)
 	}
 	slices.Sort(files)
-	if !slices.Equal(files, []string{"disk-space.json", "port-traffic.json", "widget-tour.json"}) {
-		t.Fatalf("the library holds %v", files)
+	for _, name := range []string{"disk-space.json", "port-traffic.json", "widget-tour.json", "switch.json"} {
+		if !slices.Contains(files, name) {
+			t.Fatalf("the library holds %v, without %s", files, name)
+		}
+	}
+	if slices.ContainsFunc(firstExamples, func(name string) bool { return slices.Contains(files, name) }) {
+		t.Fatalf("an example that was offered before came back: %v", files)
 	}
 	if b, err := os.ReadFile(mine); err != nil || string(b) != goodPreset {
 		t.Error("the operator's own file was written over")
@@ -180,8 +187,57 @@ func TestANewExampleReachesALibraryAlreadyOffered(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.ensureBundledPresets()
-	if list := a.ListPresets(); len(list) != 2 {
+	if list := a.ListPresets(); len(list) != len(files)-1 {
 		t.Errorf("a deleted example came back: %+v", list)
+	}
+}
+
+// An example a later version changes is brought up to date while nobody has touched it.
+func TestAnExampleNobodyTouchedIsBroughtUpToDate(t *testing.T) {
+	a, dir := newPresetApp(t)
+	const was, is = `{"formatVersion": 1, "name": "Before"}`, `{"formatVersion": 1, "name": "After"}`
+	at := func(text string) fs.FS {
+		return fstest.MapFS{"presets/kept.json": {Data: []byte(text)}, "presets/mine.json": {Data: []byte(text)}, "presets/gone.json": {Data: []byte(text)}, "presets/same.json": {Data: []byte(was)}}
+	}
+	a.presets = at(was)
+	a.ensureBundledPresets()
+	mine := writeSrc(t, dir, "mine.json", goodPreset)
+	if err := os.Remove(filepath.Join(dir, "gone.json")); err != nil {
+		t.Fatal(err)
+	}
+	holds := func(when, want string) {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join(dir, "kept.json"))
+		if err != nil || string(b) != want {
+			t.Errorf("%s it is %s, %v", when, b, err)
+		}
+		if b, _ := os.ReadFile(mine); string(b) != goodPreset {
+			t.Errorf("%s what somebody changed was written over", when)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "gone.json")); err == nil {
+			t.Errorf("%s the one deleted came back", when)
+		}
+	}
+	a.ensureBundledPresets()
+	holds("at the next start", was)
+	a.presets = at(is)
+	a.ensureBundledPresets()
+	holds("after an update", is)
+	a.ensureBundledPresets()
+	holds("at the start after it", is)
+	// Changed since, it is somebody's, whatever a later version brings.
+	kept := writeSrc(t, dir, "kept.json", goodPreset)
+	a.presets = at(was)
+	a.ensureBundledPresets()
+	if b, _ := os.ReadFile(kept); string(b) != goodPreset {
+		t.Error("what somebody changed was written over")
+	}
+
+	// A version up to 1.17 did not say what it had written: its own files are known.
+	for name, sums := range earlierExamples {
+		if _, err := bundledFile(presets, presetSubdir+"/"+name); err != nil || len(sums) == 0 {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

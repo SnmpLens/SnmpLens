@@ -404,7 +404,7 @@ func checkDrawn(at string, w Widget) []Error {
 		errs = append(errs, errf(at+".kind", "unknownKind", map[string]string{"kind": clip(w.Kind)}))
 	}
 	errs = append(errs, checkLayout(at+".layout", w.Layout)...)
-	errs = append(errs, checkThreshold(at+".threshold", w.Kind, w.Threshold)...)
+	errs = append(errs, checkThreshold(at+".threshold", w.Kind, w.Threshold, w.Labels)...)
 	errs = append(errs, checkMap(at, w)...)
 	errs = append(errs, checkColumns(at, w)...)
 	errs = append(errs, checkBody(at, w)...)

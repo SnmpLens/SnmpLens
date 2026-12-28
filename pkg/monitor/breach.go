@@ -12,8 +12,11 @@
 package monitor
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -22,10 +25,12 @@ import (
 
 // Threshold is the alert band for one OID.
 type Threshold struct {
-	Min          *float64 `json:"min,omitempty"`
-	Max          *float64 `json:"max,omitempty"`
-	ForSeconds   int      `json:"forSeconds,omitempty"`
-	AlertEnabled bool     `json:"alertEnabled"`
+	Min *float64 `json:"min,omitempty"`
+	Max *float64 `json:"max,omitempty"`
+	// Is are the states that are wrong, and what each is called.
+	Is           map[string]string `json:"is,omitempty"`
+	ForSeconds   int               `json:"forSeconds,omitempty"`
+	AlertEnabled bool              `json:"alertEnabled"`
 }
 
 // Sample is one polled value. Value is nil when the poll failed or returned
@@ -79,7 +84,7 @@ type Evaluator struct {
 
 // outage is a target that does not answer: since when, and what ties the event
 // that says it answers again to the one that said it had stopped.
-type outage struct{ since, corrID string }
+type outage struct{ since, corrID, sessionID, target string }
 
 // roundTime is when a round read a target, or now.
 func roundTime(target string, samples []Sample) string {
@@ -131,6 +136,42 @@ func (e *Evaluator) Restore(records []EpisodeRecord) {
 	e.restored = true
 }
 
+// Standing is an alert that is open: a reading past its limit for as long as it takes,
+// or a device that does not answer.
+type Standing struct {
+	SessionID string `json:"sessionId"`
+	Target    string `json:"target"`
+	// OID is the reading's, as its session has it, and "" for a device that does not
+	// answer.
+	OID string `json:"oid,omitempty"`
+	// Kind is "below", "above", "is" or "silent".
+	Kind string `json:"kind"`
+	// Since is when it began, which is before it was an alert.
+	Since string `json:"since"`
+}
+
+// KindSilent is the Kind of a device that does not answer.
+const KindSilent = "silent"
+
+// Standing are the alerts that are open.
+func (e *Evaluator) Standing() []Standing {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := []Standing{}
+	for _, epi := range e.episodes {
+		if epi.FiredAt != "" {
+			out = append(out, Standing{SessionID: epi.SessionID, Target: epi.Target, OID: epi.OID, Kind: epi.Kind, Since: epi.FirstSeen})
+		}
+	}
+	for _, o := range e.downStates {
+		out = append(out, Standing{SessionID: o.sessionID, Target: o.target, Kind: KindSilent, Since: o.since})
+	}
+	slices.SortFunc(out, func(a, b Standing) int {
+		return cmp.Or(cmp.Compare(a.Since, b.Since), cmp.Compare(a.SessionID, b.SessionID), cmp.Compare(a.Target, b.Target), cmp.Compare(a.OID, b.OID))
+	})
+	return out
+}
+
 func thresholdKey(sessionID, target, oid string) string {
 	return "threshold|" + sessionID + "|" + target + "|" + oid
 }
@@ -150,8 +191,14 @@ func classify(value *float64, th *Threshold) (kind string, bound float64, ok boo
 	if th.Max != nil && *value > *th.Max {
 		return "above", *th.Max, true
 	}
+	if _, wrong := th.Is[stateOf(*value)]; wrong {
+		return "is", *value, true
+	}
 	return "", 0, false
 }
+
+// stateOf is a state as the bands name it: a whole number.
+func stateOf(value float64) string { return strconv.FormatFloat(value, 'f', -1, 64) }
 
 // Ingest evaluates one poll's worth of samples for a session and emits any
 // resulting events. thresholds is keyed by OID.
@@ -190,7 +237,7 @@ func (e *Evaluator) Ingest(sessionID, sessionName string, samples []Sample, thre
 		down := st.failed == st.total
 		was, isDown := e.downStates[key]
 		if down && !isDown {
-			was = outage{since: roundTime(target, samples), corrID: e.NewCorrID()}
+			was = outage{since: roundTime(target, samples), corrID: e.NewCorrID(), sessionID: sessionID, target: target}
 			e.downStates[key] = was
 			note(e.emitReachability(sessionID, sessionName, target, false, was, samples))
 		} else if !down && isDown {
@@ -323,6 +370,11 @@ func (e *Evaluator) emitThresholdOpened(sessionID, sessionName string, s Sample,
 		Summary: fmt.Sprintf("%s on %s is %s %g (value %g, held %ds)",
 			s.called(), s.Target, epi.Kind, bound, value, heldSeconds),
 		Value: &value,
+	}
+	if epi.Kind == "is" {
+		word := cmp.Or(th.Is[stateOf(value)], stateOf(value))
+		ev.TitleKey, ev.Params["state"] = "events.kind.threshold.state", word
+		ev.Summary = fmt.Sprintf("%s on %s is %s (held %ds)", s.called(), s.Target, word, heldSeconds)
 	}
 	return e.Record(ev, "")
 }

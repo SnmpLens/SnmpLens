@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/monitor"
+	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/storage"
 )
 
@@ -29,6 +31,8 @@ func (k *keptReadings) MonitorLoadSessions() ([]storage.Session, error) {
 	return slices.Clone(k.sessions), nil
 }
 func (k *keptReadings) MonitorRunning() []string { return nil }
+
+func (k *keptReadings) Standing() ([]monitor.Standing, error) { return nil, nil }
 
 func (k *keptReadings) Readings(_ context.Context, _ int, of []string, each func(team.SessionCurves)) error {
 	k.mu.Lock()
@@ -71,7 +75,8 @@ func withReadings(s *shell, n int) *keptReadings {
 	k := &keptReadings{}
 	for i := range n {
 		k.sessions = append(k.sessions, storage.Session{ID: fmt.Sprint("s", i), Name: fmt.Sprint("session ", i), OID: "1.3.6.1.2.1.1.3.0",
-			Targets: []string{"10.0.0.1"}, IntervalMs: 10000, SnmpVersion: "v2c", StartedAt: fmt.Sprintf("2026-12-26T00:%02d:00Z", i)})
+			Targets: []string{"10.0.0.1"}, IntervalMs: 10000, SnmpVersion: "v2c", StartedAt: fmt.Sprintf("2026-12-26T00:%02d:00Z", i),
+			Preset: &storage.SessionPreset{File: fmt.Sprint(i), Name: fmt.Sprint("board ", i), Widgets: []preset.Widget{{Kind: preset.KindValue, Title: "Up", OIDs: []string{"1.3.6.1.2.1.1.3.0"}}}}})
 	}
 	s.u.m.mu.Lock()
 	s.u.m.src = k
@@ -94,7 +99,7 @@ func (s *shell) isRead(id string) func() bool {
 }
 
 // What is stored of a session is read when it is about to be drawn: with forty of them,
-// opening the window reads none, and the Monitor those on screen and the one after.
+// opening the window reads none, and the Dashboard those of the one on screen.
 func TestAReadingIsReadWhenItIsDrawn(t *testing.T) {
 	s := newShell(t, 1400)
 	k := withReadings(s, 40)
@@ -107,32 +112,29 @@ func TestAReadingIsReadWhenItIsDrawn(t *testing.T) {
 
 	answer := make(chan struct{})
 	k.answers(nil, answer)
-	s.u.tab.Selected = indexOf(tabMonitor)
+	s.u.tab.Selected = indexOf(tabDashboard)
 	s.frame()
 	s.settle("asked for", func() bool { k.mu.Lock(); defer k.mu.Unlock(); return len(k.asked) > 0 })
 	s.frame()
-	s.wants("session 0", "Loading...")
 	close(answer)
-	s.settle("read", s.isRead("s0"))
-	s.wants("3 data point(s)")
-	s.settle("the ones after", s.isRead("s1"))
 	first := k.were()
-	if len(first) == 0 || len(first) > 8 || first[0] != "s0" {
-		t.Errorf("%d read for what is on screen: %v", len(first), first)
+	if len(first) != 1 {
+		t.Fatalf("%d read for the dashboard on screen: %v", len(first), first)
 	}
-
-	s.u.monitor.list.ScrollTo(1 << 20)
-	s.settle("the last", s.isRead("s39"))
-	more := k.were()
-	if all := slices.Concat(first, more); len(all) != len(slices.Compact(slices.Sorted(slices.Values(all)))) || len(all) > 20 {
-		t.Errorf("read twice, or for nobody: %v then %v", first, more)
+	s.settle("read", s.isRead(first[0]))
+	for range 5 {
+		s.frame()
+	}
+	if more := k.were(); len(more) != 0 {
+		t.Errorf("read twice, or for nobody: %v", more)
 	}
 }
 
 // Another supervision, or one that was away, has readings this window has not: what is
 // on screen is read again, and stays there meanwhile. One that starts changes nothing.
 func TestWhatIsOnScreenIsReadAgainAfterAnAbsence(t *testing.T) {
-	s := openMonitor(t)
+	s := newShell(t, 1400)
+	s.u.tab.Selected = indexOf(tabDashboard)
 	k := withReadings(s, 1)
 	s.settle("read", s.isRead("s0"))
 	k.were()
@@ -151,8 +153,8 @@ func TestWhatIsOnScreenIsReadAgainAfterAnAbsence(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.frame()
-	if f := s.u.snapshot(); !f.waits["s0"] || pointCount(f.all["s0"]) != 3 {
-		t.Errorf("while it is read: %v, %d readings", f.waits, pointCount(f.all["s0"]))
+	if f := s.u.snapshot(); !f.waits["s0"] || len(f.series["s0"]["1.3.6.1.2.1.1.3.0"]) != 3 {
+		t.Errorf("while it is read: %v, %d readings", f.waits, len(f.series["s0"]["1.3.6.1.2.1.1.3.0"]))
 	}
 	close(answer)
 	s.settle("read again", s.isRead("s0"))
@@ -163,16 +165,10 @@ func TestWhatIsOnScreenIsReadAgainAfterAnAbsence(t *testing.T) {
 
 // What refuses once is not asked at every frame, and is asked again with the sessions.
 func TestARefusedReadingIsNotAskedAtEveryFrame(t *testing.T) {
-	s := openMonitor(t)
-	k := &keptReadings{}
+	s := newShell(t, 1400)
+	k := withReadings(s, 1)
 	k.answers(errors.New("the server is away"), nil)
-	k.sessions = []storage.Session{{ID: "s0", OID: "1.3.6.1.2.1.1.3.0", Targets: []string{"10.0.0.1"}}}
-	s.u.m.mu.Lock()
-	s.u.m.src = k
-	s.u.m.mu.Unlock()
-	if err := s.u.m.reload(true); err != nil {
-		t.Fatal(err)
-	}
+	s.u.tab.Selected = indexOf(tabDashboard)
 	s.settle("refused", func() bool {
 		s.frame()
 		s.u.m.mu.Lock()

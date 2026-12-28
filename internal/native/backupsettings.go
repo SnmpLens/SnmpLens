@@ -53,7 +53,7 @@ var backupItems = []struct{ item, key string }{
 	{item: "sessions", key: "backup.c.sessions"},
 	{item: "devices", key: "backup.c.devices"},
 	{item: "models", key: "backup.c.models"},
-	{item: "presets", key: "backup.c.presets"},
+	{item: "presets", key: "native.models.count"},
 	{item: "assets", key: "backup.c.assets"},
 	{item: "mibs", key: "backup.c.mibs"},
 }
@@ -182,8 +182,8 @@ func (u *ui) updateBackup(gtx C) {
 func (u *ui) afterRestore(r app.RestoreReport) {
 	u.settings.open = false
 	u.settings.backup = backupForm{gen: u.settings.backup.gen + 1}
-	u.network.bookAt, u.monitor.bookAt = time.Time{}, time.Time{}
-	u.network.book, u.monitor.book = nil, nil
+	u.network.bookAt, u.known.bookAt = time.Time{}, time.Time{}
+	u.network.book, u.known.book = nil, nil
 	src := u.app
 	go func() {
 		g := src.GeneralSettings()
@@ -251,7 +251,7 @@ func (u *ui) backupSection(gtx C) D {
 		}
 	}
 	short, mismatch := f.passphraseChecks()
-	export := []layout.Widget{h4("download", tr.T("backup.exportTitle")), u.sub(tr.T("backup.exportHint")),
+	export := []layout.Widget{h4("download", tr.T("backup.exportTitle")), u.sub(tr.T("native.models.exported")),
 		th.Checkbox(&f.secrets, tr.T("backup.includeSecrets")).Layout}
 	if f.secrets.Value {
 		export = append(export, u.sub(tr.T("backup.secretsHint", "min", backup.MinPassphrase)),

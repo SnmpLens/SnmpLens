@@ -81,6 +81,7 @@ func (a *App) documentKept(key string, err error) {
 	switch key {
 	case "settings":
 		a.dropGrants()
+		a.next.wake()
 		aside(func() { a.followTime(false) }) // it may be another process that is told
 	case repeatsKey:
 		a.repeater.wake() // a backup may have brought it back

@@ -88,10 +88,12 @@ type columnForm struct {
 	valueForm
 }
 
-// stateChoice is the colour given to one state, "" leaving it to its word.
+// stateChoice is the colour given to one state, "" leaving it to its word, and whether it
+// is one to be told of.
 type stateChoice struct {
 	key, word string
 	colour    *kit.Select
+	wrong     *widget.Bool
 }
 
 // stateWords are the colours a state can be given, after the choice that
@@ -188,16 +190,16 @@ func (e *valueForm) fill(unit string, decimals *int, labels, states map[string]s
 		}
 	}
 	slices.SortFunc(keys, kit.NaturalCompare)
-	e.states = nil
-	for _, k := range keys {
-		e.states = append(e.states, stateChoice{key: k, word: labels[k],
-			colour: &kit.Select{Selected: slices.Index(stateWords, states[k]) + 1}})
-	}
-
 	var t preset.Threshold
 	if band != nil {
 		t = *band
 	}
+	e.states = nil
+	for _, k := range keys {
+		e.states = append(e.states, stateChoice{key: k, word: labels[k],
+			colour: &kit.Select{Selected: slices.Index(stateWords, states[k]) + 1}, wrong: &widget.Bool{Value: slices.Contains(t.Is, k)}})
+	}
+
 	setNumber(&e.warnMin, t.WarnMin)
 	setNumber(&e.warnMax, t.WarnMax)
 	setNumber(&e.min, t.Min)
@@ -231,6 +233,17 @@ func (e *valueForm) coloured() map[string]string {
 	return out
 }
 
+// wrong are the states to be told of.
+func (e *valueForm) wrong() []string {
+	var out []string
+	for _, s := range e.states {
+		if s.wrong.Value && s.word != "" {
+			out = append(out, s.key)
+		}
+	}
+	return out
+}
+
 // numbers reads fields, remembering those that hold something else.
 type numbers struct{ wrong []*widget.Editor }
 
@@ -244,7 +257,7 @@ func (n *numbers) of(ed *widget.Editor) *float64 {
 
 // limits is the band, nil when there is none.
 func (e *valueForm) limits(n *numbers) *preset.Threshold {
-	t := preset.Threshold{Min: n.of(&e.min), Max: n.of(&e.max), WarnMin: n.of(&e.warnMin), WarnMax: n.of(&e.warnMax)}
+	t := preset.Threshold{Min: n.of(&e.min), Max: n.of(&e.max), WarnMin: n.of(&e.warnMin), WarnMax: n.of(&e.warnMax), Is: e.wrong()}
 	if t.Bounded() {
 		if s := n.of(&e.lasting); s != nil {
 			t.ForSeconds = int(*s)
@@ -709,7 +722,7 @@ func (u *ui) widgetFields(gtx C, f frame, d drawing) D {
 		rows = append(rows, u.grpHead(tr.T("native.dash.colours")), func(gtx C) D { return u.colourRows(gtx, d) })
 	}
 	if len(e.states) > 0 && preset.TakesStates(kind) {
-		rows = append(rows, u.stateRows(&e.valueForm)...)
+		rows = append(rows, u.stateRows(&e.valueForm, preset.TakesThreshold(kind))...)
 	}
 	if preset.TakesThreshold(kind) {
 		rows = append(rows, u.limitRows(&e.valueForm, d.readings)...)
@@ -734,7 +747,7 @@ func (u *ui) widgetFields(gtx C, f frame, d drawing) D {
 		if len(c.states) == 0 {
 			rows = append(rows, th.Checkbox(&c.bar, tr.T("native.dash.bar")).Layout)
 		} else {
-			rows = append(rows, u.stateRows(&c.valueForm)...)
+			rows = append(rows, u.stateRows(&c.valueForm, true)...)
 		}
 		rows = append(rows, u.limitRows(&c.valueForm, its)...)
 	}
@@ -760,15 +773,22 @@ func (u *ui) decimalsField(e *valueForm) layout.Widget {
 	return u.fld(u.tr.T("native.dash.decimals"), u.th.Select(&e.decimals, choices...).Layout, "")
 }
 
-// stateRows are the states and the colour of each.
-func (u *ui) stateRows(e *valueForm) []layout.Widget {
+// stateRows are the states, the colour of each and, where there is a limit, whether it is
+// one to be told of.
+func (u *ui) stateRows(e *valueForm, limited bool) []layout.Widget {
 	th := u.th
 	cells := make([]layout.Widget, len(e.states))
 	for i, s := range e.states {
 		cells[i] = func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, th.Label(13, th.C.Text, strings.TrimSpace(s.key+"  "+s.word)).Layout),
-				layout.Rigid(th.Select(s.colour, u.said(colourings)...).Wide(150).Layout),
+				layout.Rigid(func(gtx C) D {
+					if !limited || s.word == "" {
+						return D{}
+					}
+					return layout.Inset{Left: 8, Right: 8}.Layout(gtx, th.Checkbox(s.wrong, u.tr.T("native.dash.stateWrong")).Layout)
+				}),
+				layout.Rigid(th.Select(s.colour, u.said(colourings)...).Wide(130).Layout),
 			)
 		}
 	}
@@ -852,7 +872,7 @@ func (u *ui) levelRows(gtx C, e *valueForm) D {
 		level(kit.StateWarn, tr.T("native.dash.levelWarn"), &e.warnMin, &e.warnMax),
 		level(kit.StateBad, tr.T("native.dash.levelBad"), &e.min, &e.max),
 	}
-	if bandNumber(e.min.Text()) != nil || bandNumber(e.max.Text()) != nil {
+	if bandNumber(e.min.Text()) != nil || bandNumber(e.max.Text()) != nil || len(e.wrong()) > 0 {
 		rows = append(rows, func(gtx C) D {
 			return layout.Flex{Alignment: layout.End}.Layout(gtx,
 				layout.Flexed(2, func(gtx C) D {

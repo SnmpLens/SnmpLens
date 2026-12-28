@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/gosnmp/gosnmp"
+
+	"SnmpLens/pkg/calc"
 )
 
 // cell is a varbind of the type its value has in an agent.
@@ -166,10 +168,10 @@ func TestTheVendorsOwnTables(t *testing.T) {
 // More processors than a formula may read are shown and not followed.
 func TestManyProcessors(t *testing.T) {
 	var rows []Row
-	for i := range 40 {
+	for i := range calc.MaxOIDs + 1 {
 		rows = append(rows, row(hrProcessor, strconv.Itoa(196608+i), map[int]any{2: i}))
 	}
-	if h := readResources(Answer{Tables: [][]Row{nil, rows}}); len(h.Processors) != 40 || h.Formula != "" {
+	if h := readResources(Answer{Tables: [][]Row{nil, rows}}); len(h.Processors) != calc.MaxOIDs+1 || h.Formula != "" {
 		t.Errorf("%d processors, %q", len(h.Processors), h.Formula)
 	}
 }

@@ -48,17 +48,19 @@ import (
 //
 // 2 adds computed values (calcs.go) and the kinds after the first six, and a
 // preset with none stays at 1: what it needs is what a version that knows only
-// 1 can do.
-const FormatVersion = 2
+// 1 can do. 3 adds what a model of a kind of device says: which rows it takes,
+// the several ways a figure may be given, and one value made of many rows
+// (fit.go).
+const FormatVersion = 3
 
 // Bounds. These are sanity checks against a malformed or hostile file, not the
 // cost guardrail: see the package comment.
 const (
 	// MaxOIDsPerPreset is what a preset may poll: past any real dashboard,
 	// which is tens of OIDs, but for what a computed value reads. The share of
-	// a port's packets in error is worked out from eight counters, and a
-	// chassis has ninety ports.
-	MaxOIDsPerPreset = 1500
+	// a port's packets in error is worked out from eight counters, and a stack
+	// has four hundred ports.
+	MaxOIDsPerPreset = 5000
 	// MaxWidgets bounds the panel, and the render loop that draws it.
 	MaxWidgets = 40
 	// MinIntervalSec floors the declared cadence, and it is a POLICY rather
@@ -151,12 +153,12 @@ var widgetKinds = []WidgetDoc{
 	{Kind: KindRate, MaxOIDs: 1},
 	{Kind: KindStatus, MaxOIDs: 1},
 	{Kind: KindChart, MaxOIDs: 8},
-	{Kind: KindGrid, MaxOIDs: 96},
+	{Kind: KindGrid, MaxOIDs: maxRows},
 	// The same bound as a grid: a map is a wall of readings that happens to be
 	// arranged by hand rather than in rows.
 	{Kind: KindMap, MaxOIDs: 96},
 	{Kind: KindGauge, MaxOIDs: 16, since: 2},
-	{Kind: KindRanking, MaxOIDs: MaxDiscoveredPerWidget, since: 2},
+	{Kind: KindRanking, MaxOIDs: maxRows, since: 2},
 	{Kind: KindTable, MaxOIDs: maxTableCells, since: 2},
 	{Kind: KindTimeline, MaxOIDs: 64, since: 2},
 	{Kind: KindAvailability, MaxOIDs: 64, since: 2},
@@ -234,6 +236,13 @@ type Match struct {
 	SysObjectIDPrefix []string `json:"sysObjectIdPrefix,omitempty"`
 	// Vendor is free text for the person reading the list.
 	Vendor string `json:"vendor,omitempty"`
+	// Answers are objects the device must have, or columns with a row, and Kinds what
+	// it must say it is, one of them. See Fit.
+	Answers []string `json:"answers,omitempty"`
+	Kinds   []string `json:"kinds,omitempty"`
+	// Addition says that it goes beside a device's own model, and is not the one to
+	// give it.
+	Addition bool `json:"addition,omitempty"`
 }
 
 // Widget is one tile.
@@ -270,6 +279,10 @@ type Widget struct {
 	// From is what its readings were made of. Written by expansion too, and
 	// never read from a file: see bound.go.
 	From *From `json:"from,omitempty"`
+	// Variant is one way among several of showing the same thing: of the widgets with
+	// one name here, the first the device answers is kept, and none when it answers
+	// none. A processor is read somewhere else on every make. See fit.go.
+	Variant string `json:"variant,omitempty"`
 	// Part is its number on a dashboard of several devices, where every
 	// device's session holds the widgets it is in: one number is one widget.
 	// The binding's to say, as From is.
@@ -380,7 +393,7 @@ func Validate(p Preset) []Error {
 	errs = append(errs, checkText("name", p.Name)...)
 	errs = append(errs, checkText("author", p.Author)...)
 	errs = append(errs, checkProse("description", p.Description)...)
-	errs = append(errs, checkText("match.vendor", p.Match.Vendor)...)
+	errs = append(errs, checkMatch(p.Match)...)
 
 	if p.IntervalSec == 0 {
 		// Not defaulted. A preset that does not say how often it polls cannot
@@ -391,10 +404,6 @@ func Validate(p Preset) []Error {
 		errs = append(errs, errf("intervalSec", "outOfRange", map[string]string{
 			"min": fmt.Sprint(MinIntervalSec), "max": fmt.Sprint(MaxIntervalSec),
 		}))
-	}
-
-	for i, prefix := range p.Match.SysObjectIDPrefix {
-		errs = append(errs, checkOID(fmt.Sprintf("match.sysObjectIdPrefix[%d]", i), prefix)...)
 	}
 
 	if len(p.Widgets) == 0 {
@@ -434,6 +443,7 @@ func Validate(p Preset) []Error {
 		errs = append(errs, checkCalcs(at, w)...)
 		errs = append(errs, checkLines(at, w)...)
 		errs = append(errs, checkDiscovery(at, w)...)
+		errs = append(errs, checkFit(at, w)...)
 		if doc.since > p.FormatVersion && p.FormatVersion >= 1 {
 			errs = append(errs, errf("formatVersion", "kindNeedsVersion", map[string]string{"kind": w.Kind, "needed": fmt.Sprint(doc.since)}))
 		}
@@ -450,6 +460,15 @@ func Validate(p Preset) []Error {
 	if p.FormatVersion == 1 && slices.ContainsFunc(p.Widgets, func(w Widget) bool { return len(w.Calcs) > 0 }) {
 		// A version that knows only 1 would accept the file and show nothing.
 		errs = append(errs, errf("formatVersion", "calcsNeedVersion", map[string]string{"needed": "2"}))
+	}
+
+	if p.FormatVersion >= 1 && p.FormatVersion < 3 {
+		for _, w := range p.Widgets {
+			if name := w.newer(); name != "" {
+				errs = append(errs, errf("formatVersion", "fieldNeedsVersion", map[string]string{"field": name, "needed": "3"}))
+				break
+			}
+		}
 	}
 
 	// What is polled, once each. A discovering widget counts for its BOUND: the
@@ -523,7 +542,7 @@ func Estimate(p Preset) Cost {
 	// The watched set apart: a band and a reading are different things to
 	// count once, since one widget may watch what another merely draws.
 	watched, alerting := map[string]int{}, map[string]int{}
-	for _, w := range p.Widgets {
+	for _, w := range dearest(p.Widgets) {
 		for _, b := range w.bands() {
 			key, n, _ := counted(w, b.reading)
 			watched[key] = max(watched[key], n)
@@ -555,6 +574,9 @@ func counted(w Widget, reading string) (key string, n int, bound bool) {
 	walk := ""
 	if w.Discover != nil {
 		walk = normaliseOID(w.Discover.Walk)
+		if w.Discover.Together && slices.ContainsFunc(w.Calcs, func(c Calc) bool { return c.Formula == reading }) {
+			return walk + "|" + reading, 1, false
+		}
 	}
 	return walk + "|" + normaliseOID(reading), discoverInstanceLimit(w), true
 }
@@ -563,7 +585,7 @@ func counted(w Widget, reading string) (key string, n int, bound bool) {
 // bound: two widgets showing the same OID are polled once.
 func countPolled(p Preset) (oids, discovered int) {
 	fixed, bounds := map[string]int{}, map[string]int{}
-	for _, w := range p.Widgets {
+	for _, w := range dearest(p.Widgets) {
 		for _, oid := range w.polled() {
 			key, n, bound := counted(w, oid)
 			if bound {

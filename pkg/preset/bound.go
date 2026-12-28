@@ -2,7 +2,9 @@ package preset
 
 import (
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 
 	"SnmpLens/pkg/calc"
 )
@@ -41,7 +43,8 @@ func RowsFit(w Widget) int { return discoverInstanceLimit(w) }
 
 // Unbind is a bound dashboard as a file holds it, its computed values by their
 // formulas. Anywhere, the rows that were not ticked are left to be found again
-// on whatever device it is bound to; else they are this device's, written out.
+// on whatever device it is bound to; else they are this device's, written out. It is in
+// the oldest format that can say it.
 func Unbind(p Preset, values []calc.Value, anywhere bool) Preset {
 	by := make(map[string]calc.Value, len(values))
 	for _, v := range values {
@@ -62,6 +65,7 @@ func Unbind(p Preset, values []calc.Value, anywhere bool) Preset {
 		widgets[i] = w
 	}
 	p.Widgets = widgets
+	p.FormatVersion = Needed(p)
 	return p
 }
 
@@ -89,6 +93,29 @@ func (w Widget) spelled(by map[string]calc.Value) Widget {
 		w.Calcs = append(slices.Clip(w.Calcs), Calc{Name: fit(name), Formula: v.Formula})
 	}
 	return w
+}
+
+// Without are bound widgets with some readings taken out of them, and those that show
+// nothing any more. What is taken out was chosen, and so is what is left.
+func Without(widgets []Widget, gone func(reading string) bool) []Widget {
+	out := []Widget{}
+	for _, w := range widgets {
+		left := slices.DeleteFunc(slices.Clone(w.OIDs), func(oid string) bool { return gone(strings.TrimPrefix(oid, ".")) })
+		if len(left) < len(w.OIDs) {
+			if len(left) == 0 {
+				continue
+			}
+			w.OIDs, w.OIDLabels = left, maps.Clone(w.OIDLabels)
+			maps.DeleteFunc(w.OIDLabels, func(oid, _ string) bool { return !slices.Contains(left, oid) })
+			if w.From != nil {
+				from := *w.From
+				from.Chosen = true
+				w.From = &from
+			}
+		}
+		out = append(out, w)
+	}
+	return out
 }
 
 // Settle is what a session reads for widgets already bound: a table's cells

@@ -376,8 +376,8 @@ paragraph of spans broken where its text has a space; the webview's are still sh
 is changed, never by Save. MIBs (`mibsettings.go`) changes the selection document `mibPathsStore` writes
 (`internal/app/mibfolders.go`: a folder added, removed, switched whole, every field it does not own kept) and the
 sources the finder asks (`orderedSources`, `setSourceOn` and `moveSource` ported beside a test), and loads the MIBs
-again only when asked, as the webview's Reload does. Presets (`presetsettings.go`) is the library with each preset's
-cost and its problems in the window's words. Notifications (`notifysettings.go`, `notifysink.go`) is the
+again only when asked, as the webview's Reload does. Models and pictures (`presetsettings.go`) is the map
+backgrounds and the way to the page of the models. Notifications (`notifysettings.go`, `notifysink.go`) is the
 destinations, the rules and the delivery log, and the destination's editor beside its message's, previewed by Go
 after a pause in typing, the latest answer alone kept; a field the form does not show is kept as it was read.
 **Backup's renderer half is Go's here** (`internal/app/windowbackup.go`): `collectRendererState` and
@@ -500,25 +500,18 @@ counter would read `1.234567e+06`. Two walks are compared as `DiffModal.svelte` 
 order. An entry of the Operations tab's recent list opens the tab on it, as `highlightId` does, with the filters
 emptied: the webview's start empty each time its panel is mounted, these are kept.
 
-**The Monitor tab is the webview's** (`internal/native/monitor.go`, `monitorview.go`). Its form starts polling through `Lifecycle.StartPolling` (`internal/app/polling.go`),
-`pollingStore.startPolling` in Go: each target asked with its own identifiers, a session per set of them named after
-what tells it from the others, the version the form picks applying to the targets on the defaults, a band kept only
-with a bound. The model holds every session — the Dashboard draws those bound from a preset — with each reading's
-target, delta and response time, the newest 450 per target, and what `monitor:overrun` last said of a session until it
-recovers. What a session has stored is read when it is first drawn (`model.want`, `reload.go`), and it is said to be
-loading until then: with every session read at the start, a window forty sessions away over a bad line was not to be used
-for a minute. A chart is a line per target in the order they first answered, coloured by `seriesPlan`'s rule
-(`monitorcharts.go`: by place within an OID, across the OIDs when stacked, eight at most), drawn by the chart the
-Dashboard draws (`plotWith`) under MonitorChart's toolbar: a card's charts share one `scope`, which stops following
-the newest readings when the wheel or a drag zooms and Shift pans, until LIVE. A card is laid out a chart at a time
-(`sessionCardPieces`, `kit.CardPart`), so the page's list lays out the charts on screen: drawn whole, a preset's
-session of tens of readings cost 190 MB on the tab's first frame and 40 MB every frame after. What a chart shows is
-worked out when it is laid out and not before (`liveChart.ch`), or forty sessions take 41 ms a frame and not 5. The PNG is the chart drawn again off
-screen by Gio's headless renderer (`chartpng.go`): recorded on the window's goroutine, since the shaper is the
-window's, and rendered on another. A click that changes what the page is (a chart put full screen) takes effect from
-the next frame (`model.post`): the frame reading it is already drawing the page as it was. The form and every card's
-view are the webview's own document, `snmpMonitorView` (`monitordoc.go`), read and written in its words with what
-this window does not read kept, so the two windows remember one Monitor.
+**The Monitor tab is this window's own** (`internal/native/watch*.go`, `models*.go`; `design/monitoring.md`): a line a device,
+the device beside the list, the same list by what is watched, "Watch…", and the models, which are the presets by another
+name. What to know before changing any of it is in `.claude/rules/monitoring.md`. The model holds every session with each
+reading's target, delta and response time, the newest 450 per target, and what `monitor:overrun` last said of a session
+until it recovers. What a session has stored is read when it is first drawn (`model.wantLocked`, `reload.go`): with every session
+read at the start, a window forty sessions away over a bad line was not to be used for a minute. A chart is a line per
+target in the order they first answered, coloured by `seriesPlan`'s rule (`chartparts.go`), and is worked out when it is laid
+out and not before. The PNG is the chart drawn again off screen by Gio's headless renderer (`chartpng.go`): recorded on the
+window's goroutine, since the shaper is the window's, and rendered on another. A click that changes what the page is takes
+effect from the next frame (`model.post`): the frame reading it is already drawing the page as it was.
+`Lifecycle.StartPolling` (`internal/app/polling.go`), `pollingStore.startPolling` in Go, is what "Keep watching" starts from a
+device's sheet and the traffic view.
 
 **The Dashboard tab is this window's own by now** (`internal/native/dashboard.go`, `dashwidgets.go`, `dashview.go`,
 `dashseries.go`, `dashoptions.go`; `design/dashboards.md`). What a widget draws is a list of `reading`s, each with its
@@ -3373,14 +3366,14 @@ own notification rules may route to a sink, so the file reaching outside the mac
 
 The shipped presets that show an interface's state or its counters deliberately watch nothing. `ifOperStatus` looks
 like the obvious candidate and is the wrong one: most ports of a real access switch are legitimately down, so a band
-there opens an episode per unused port the moment the preset is bound — and a counter only goes up. "Port traffic" does
-watch: what it computes is a share (see **Computed values**).
+there opens an episode per unused port the moment the preset is bound — and a counter only goes up. Those that compute a
+share watch it (see **Computed values**), and those of format 3 the states a device itself calls wrong (`Threshold.Is`).
 
 ### Computed values
 
 A **computed value** is a formula over readings of ONE device (`pkg/calc`): numbers, `+ - * /`, brackets, OIDs,
-`rate`, `delta` and `max`, and nothing else, because a preset somebody else wrote may hold one. It is bounded by its
-length and by what it reads (16 OIDs). A percentage of a link's speed is the case it exists for: every counter was
+`rate`, `delta`, `max`, `mean` and `pow10`, and nothing else, because a preset somebody else wrote may hold one. It is
+bounded by its length and by what it reads (`calc.MaxLen`, `calc.MaxOIDs`). A percentage of a link's speed is the case it exists for: every counter was
 drawn raw, and a band on one never resolved.
 
 **It is worked out in Go, on the poll clock** (`pkg/monitor/calc.go`), and stored as a reading under a key of its own,
@@ -3393,14 +3386,14 @@ value there is none of yet, the first round of a rate, stores nothing.
 
 In a preset a widget lists `calcs` (`{name, formula}`, the unit being the widget's) beside its OIDs or instead of
 them, on `value`, `chart` and `grid`, with `{#}` where the instance goes. **A preset that has one declares
-`formatVersion` 2**: a version that does not know the field would ignore it and draw the raw counters under a title
+`formatVersion` 2** (3 for `mean`, `pow10` and `max` of other than two): a version that does not know the field would ignore it and draw the raw counters under a title
 that says percent, where a format it does not know is refused with a sentence. `Cost` counts every OID a formula
 reads.
 
 A key says nothing to a person, so an event carries the value's name, and the windows show the name with the formula
 by its objects' names. The name is looked up in ITS session (`internal/native/calcs.go`): one formula may be called
-two things in two sessions. In the native window's Monitor form a person picks what to compute from a list and names
-the objects (`pollcalc.go`), which `calc.Resolve` turns into OIDs once: a session needs no MIB to go on. The classic
+two things in two sessions. In the native window a person picks what to compute from a list and names
+the objects (`calcdialog.go`), which `calc.Resolve` turns into OIDs once: a session needs no MIB to go on. The classic
 window draws computed values and has nothing to write one with.
 
 The marker saying that the example presets were extracted lists them since these: a new example reaches an existing

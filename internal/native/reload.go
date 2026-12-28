@@ -57,22 +57,20 @@ func (m *model) reload(fresh bool) error {
 	}
 	m.mu.Lock()
 	m.sessions, m.running = all, running
+	m.watch.rev++
 	maps.DeleteFunc(m.overrun, func(id string, _ monitor.Overrun) bool { return !running[id] })
 	maps.DeleteFunc(m.series, func(id string, _ map[string][]point) bool { return !there[id] })
 	maps.DeleteFunc(m.stored, func(id string, c curves) bool { return fresh || c == curvesMissed || !there[id] })
+	maps.DeleteFunc(m.watch.latest, func(id string, _ *round) bool { return fresh || !there[id] })
+	maps.DeleteFunc(m.watch.asked, func(id string, _ bool) bool { return fresh || !there[id] })
 	m.mu.Unlock()
+	m.standSoon()
 	m.setStatus(message{key: "native.status.noDashboard"})
 	return nil
 }
 
-// want has what is stored of some sessions read, when it is not: the window says which
-// ones it draws, as it draws them.
-func (m *model) want(ids ...string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.wantLocked(ids...)
-}
-
+// wantLocked has what is stored of some sessions read, when it is not: the window says
+// which ones it draws, as it draws them.
 func (m *model) wantLocked(ids ...string) {
 	if m.src == nil {
 		return
@@ -185,6 +183,8 @@ func (m *model) takeSamples(session string, points []monitor.Point) {
 	defer m.invalidate()
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	last := m.watch.latest[session].with(taken(points))
+	m.watch.latest[session] = last
 	byOID := m.series[session]
 	if byOID == nil {
 		byOID = map[string][]point{}
@@ -199,11 +199,14 @@ func (m *model) takeSamples(session string, points []monitor.Point) {
 		byOID[p.OID] = keepNewest(append(byOID[p.OID], point{at: t, target: p.Target, value: p.Value, delta: p.Delta,
 			rate: p.Rate, latency: p.ResponseTimeMs, err: p.Error, typ: p.SnmpType}), targets)
 	}
-}
-
-func fromStored(p storage.DataPoint) point {
-	t, _ := time.Parse(time.RFC3339Nano, p.Timestamp)
-	return point{at: t, target: p.Target, value: p.Value, delta: p.Delta, rate: p.Rate, latency: p.ResponseTimeMs, err: p.Error, typ: p.SnmpType}
+	if m.stored[session] == 0 {
+		for oid, ps := range byOID {
+			from := slices.IndexFunc(ps, func(p point) bool { return last.at.Sub(p.at) <= tail })
+			if from > 0 {
+				byOID[oid] = slices.Clone(ps[from:])
+			}
+		}
+	}
 }
 
 // keepNewest keeps the newest keepPoints readings of each of n targets.

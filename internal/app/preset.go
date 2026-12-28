@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -82,7 +84,9 @@ type PresetDetail struct {
 // operator curates. Restoring one they deleted would be the application
 // arguing with them, once per restart, forever. So a marker says which examples
 // this library was offered: one deleted stays deleted, one a later version
-// brings arrives, and deleting the directory brings them all back.
+// brings arrives, and deleting the directory brings them all back. One that a
+// later version changes is brought up to date while nobody has touched it, which
+// the marker says too: what was written.
 //
 // The marker and not the directory, which presetDir creates as a SIDE EFFECT of
 // ListPresets: opening the preset settings once would have been enough for the
@@ -104,8 +108,16 @@ func (a *App) ensureBundledPresets() {
 			bundled = append(bundled, e.Name())
 		}
 	}
-	offered, marked := offeredPresets(marker, bundled)
-	if marked && !slices.ContainsFunc(bundled, func(name string) bool { return !slices.Contains(offered, name) }) {
+	offered, sums, marked := offeredPresets(marker, bundled)
+	now := map[string][]byte{}
+	for _, name := range bundled {
+		if data, err := bundledFile(a.presets, presetSubdir+"/"+name); err != nil {
+			logs.Warnf("could not read the embedded preset %s: %v", name, err)
+		} else {
+			now[name] = data
+		}
+	}
+	if marked && !slices.ContainsFunc(bundled, func(name string) bool { return now[name] != nil && sums[name] != library.Sum(now[name]) }) {
 		return
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -123,16 +135,18 @@ func (a *App) ensureBundledPresets() {
 	written := 0
 	for _, name := range bundled {
 		path := filepath.Join(dir, name)
+		data := now[name]
+		if data == nil {
+			continue
+		}
+		is, err := os.ReadFile(path)
 		if slices.Contains(offered, name) {
-			continue
-		}
-		if _, err := os.Lstat(path); err == nil {
+			// Deleted, it stays deleted; changed, it is somebody's.
+			if sum := library.Sum(is); err != nil || sum != sums[name] && !slices.Contains(earlierExamples[name], sum) || sum == library.Sum(data) {
+				continue
+			}
+		} else if !errors.Is(err, fs.ErrNotExist) {
 			continue // a file of the operator's own under that name
-		}
-		data, err := bundledFile(a.presets, presetSubdir+"/"+name)
-		if err != nil {
-			logs.Warnf("could not read the embedded preset %s: %v", name, err)
-			continue
 		}
 		if err := os.WriteFile(path, data, 0o600); err != nil {
 			logs.Warnf("could not write the preset %s: %v", name, err)
@@ -140,7 +154,7 @@ func (a *App) ensureBundledPresets() {
 		}
 		written++
 	}
-	writeMarker(marker, bundled)
+	writeMarker(marker, bundled, now)
 	logs.Infof("Extracted %d example preset(s) to %s", written, dir)
 }
 
@@ -152,27 +166,50 @@ const extractedMarker = ".examples-extracted"
 // named none.
 var firstExamples = []string{"cisco-generic.json", "host-resources.json", "interfaces.json", "switch-drawing.json", "switch-ports.json", "ups.json"}
 
-// offeredPresets is which of the bundled presets the marker says were offered,
-// and whether there is a marker at all.
-func offeredPresets(marker string, bundled []string) (offered []string, marked bool) {
+// earlierExamples are the examples a version up to 1.17 wrote, whose marker did not say
+// what was in them, that have changed since.
+var earlierExamples = map[string][]string{
+	"switch-drawing.json": {"8b4d09ac71881d2ce9b7e9f493f6b70b0c99b9dc7335f9d0f8a3baae33039bc7"},
+	"ups.json": {
+		"3e94a4890e72ff73b88c436d75287f969e91e3833f54489d941f6c201e9223ee",
+		"43a4fc977b447da7256fff935a2a75b0d0c18404bff6642c19198dc54fa68945",
+		"98cde4cba14253138e1e685704f91b3d0a5317d9f5bd692d89441478fbcc60c1",
+	},
+}
+
+// offeredPresets is which of the bundled presets the marker says were offered, what
+// was written of each, and whether there is a marker at all.
+func offeredPresets(marker string, bundled []string) (offered []string, sums map[string]string, marked bool) {
+	sums = map[string]string{}
 	text, err := os.ReadFile(marker)
 	if err != nil {
-		return nil, false
+		return nil, sums, false
 	}
 	for _, line := range strings.Split(string(text), "\n") {
-		if name := strings.TrimSpace(line); slices.Contains(bundled, name) {
-			offered = append(offered, name)
+		line = strings.TrimSpace(line)
+		if sum, name, ok := strings.Cut(line, "  "); ok && slices.Contains(bundled, name) {
+			sums[name] = sum
+		} else if slices.Contains(bundled, line) {
+			offered = append(offered, line)
 		}
 	}
 	if len(offered) == 0 {
-		return firstExamples, true
+		return firstExamples, sums, true
 	}
-	return offered, true
+	return offered, sums, true
 }
 
-func writeMarker(path string, offered []string) {
-	if err := os.WriteFile(path, []byte("The example presets below have been written here once.\n"+
-		"Delete this file to have them written again.\n\n"+strings.Join(offered, "\n")+"\n"), 0o600); err != nil {
+// writeMarker says what was offered, a name on a line as the versions before read it, and
+// then what each was.
+func writeMarker(path string, offered []string, were map[string][]byte) {
+	var b strings.Builder
+	b.WriteString("The example presets below have been written here once.\nDelete this file to have them written again.\n\n" + strings.Join(offered, "\n") + "\n\n")
+	for _, name := range offered {
+		if were[name] != nil {
+			b.WriteString(library.Sum(were[name]) + "  " + name + "\n")
+		}
+	}
+	if err := os.WriteFile(path, []byte(b.String()), 0o600); err != nil {
 		logs.Warnf("could not record that the presets were extracted: %v", err)
 	}
 }
@@ -465,61 +502,75 @@ func rankForDevice(list []preset.Info, sysObjectID string) ([]preset.Info, int) 
 	return ranked, matched
 }
 
-// discoverFor walks what a preset asks for and expands its templates.
+// maxDiscoveredRows bounds what a binding reads of the tables a preset's rows are found
+// in, all together: the switch with the most ports has a tenth of it.
+const maxDiscoveredRows = 10_000
+
+// discoverFor writes into a preset the rows a device has, and of what may be read several
+// ways keeps the one it answers.
 //
-// One walk per COLUMN, not per widget: a grid of port states and a chart of
-// port counters discover from the same ifDescr, and that is one walk. Then each
-// widget takes the instances of its own column.
+// The columns are first asked together whether there is anything in them: a model names
+// those of ten makes, and a walk of each would be nine questions for nothing. Those that
+// hold something are read side by side.
 //
-// A walk that fails leaves that widget with NO OIDs, and Validate then refuses
-// the expanded preset — which is the honest outcome. Binding a discovering
-// preset to a device that cannot answer the walk would otherwise produce a
-// dashboard of empty widgets polling nothing, and a session that looks bound.
-func (a *App) discoverFor(p preset.Preset, target, snmpVersion string, conn engine.MonitorConnection) (preset.Preset, error) {
+// A read that fails refuses the binding. An empty list of rows would expand to nothing, and
+// the result would be a session that looks bound and draws empty widgets.
+func (a *App) discoverFor(ctx context.Context, p preset.Preset, req snmp.SnmpRequest) (preset.Preset, error) {
+	target := req.Targets[0]
 	walks := preset.DiscoveryWalks(p)
-	if len(walks) == 0 {
-		return p, nil
-	}
-	if a.snmpClient == nil {
+	if a.snmpClient == nil && len(walks)+len(preset.VariantReadings(p)) > 0 {
 		return p, fmt.Errorf("no SNMP client")
 	}
-
-	byColumn := map[string][]preset.Instance{}
-	for _, column := range walks {
-		results := a.snmpClient.Walk([]string{target}, column,
-			conn.Community, snmpVersion, conn.Port, conn.TimeoutSec, conn.Retries, conn.V3)
-		if len(results) == 0 || results[0].Error != "" || results[0].Result == nil {
-			why := "no answer"
-			if len(results) > 0 && results[0].Error != "" {
-				why = results[0].Error
+	if len(walks) > 0 {
+		next, err := a.snmpClient.NextOf(ctx, req, walks)
+		if err != nil {
+			return p, fmt.Errorf("discovering %s on %s: %w", walks[0], target, err)
+		}
+		held := slices.DeleteFunc(slices.Clone(walks), func(column string) bool {
+			r := next[slices.Index(walks, column)]
+			return r == nil || !strings.HasPrefix(strings.TrimPrefix(r.Oid, "."), column+".")
+		})
+		columns := map[string][]preset.Instance{}
+		if len(held) > 0 {
+			rows, _, err := a.snmpClient.TableRows(ctx, req, held, "", maxDiscoveredRows)
+			if err != nil {
+				return p, fmt.Errorf("discovering %s on %s: %w", held[0], target, err)
 			}
-			return p, fmt.Errorf("discovering %s on %s: %s", column, target, why)
+			columns = rowsFound(held, rows)
 		}
-
-		rows, ok := results[0].Result.Value.([]*snmp.Result)
-		if !ok {
-			return p, fmt.Errorf("discovering %s on %s: unexpected walk result", column, target)
-		}
-		oids := make([]string, 0, len(rows))
-		values := make(map[string]string, len(rows))
-		for _, r := range rows {
-			if r == nil {
-				continue
+		p = preset.Expand(p, preset.Found(p, columns))
+	}
+	if ask := preset.VariantReadings(p); len(ask) > 0 {
+		answered := map[string]bool{}
+		for _, m := range a.snmpClient.GetMany(ctx, req.Targets, ask, req.Community, req.Version, req.Port, req.Timeout, req.Retries, req.V3) {
+			if len(m.Results) == 0 && len(m.Errors) > 0 {
+				return p, fmt.Errorf("%s: %s", target, m.Errors[ask[0]])
 			}
-			oids = append(oids, r.Oid)
-			values[r.Oid] = rowLabel(r)
+			for _, oid := range ask {
+				got := engine.ToReading(target, oid, m.Results[oid], m.Errors[oid], 0)
+				answered[oid] = got.Error == "" && got.Value != nil
+			}
 		}
-		byColumn[column] = preset.InstancesFrom(column, oids, func(oid string) string { return values[oid] })
+		p = preset.Choose(p, func(oid string) bool { return answered[oid] })
 	}
+	return p, ctx.Err()
+}
 
-	found := map[int][]preset.Instance{}
-	for i, w := range p.Widgets {
-		if w.Discover == nil {
-			continue
+// rowsFound are the rows each column has, in the order of the device.
+func rowsFound(columns []string, rows []snmp.TableRow) map[string][]preset.Instance {
+	out := make(map[string][]preset.Instance, len(columns))
+	for _, column := range columns {
+		var oids []string
+		labels := map[string]string{}
+		for _, row := range rows {
+			if r := row.Cells[column]; r != nil {
+				oid := column + "." + row.Instance
+				oids, labels[oid] = append(oids, oid), rowLabel(r)
+			}
 		}
-		found[i] = byColumn[strings.TrimPrefix(w.Discover.Walk, ".")]
+		out[column] = preset.InstancesFrom(column, oids, func(oid string) string { return labels[oid] })
 	}
-	return preset.Expand(p, found), nil
+	return out
 }
 
 // PresetBind is the moment a preset stops being a file and starts being a
@@ -548,12 +599,16 @@ func (a *App) PresetBind(fileName, target, snmpVersion string, conn engine.Monit
 		return storage.Session{}, fmt.Errorf("a preset is bound to an equipment; no target was given")
 	}
 
-	p, err := a.presetOn(fileName, target, snmpVersion, conn)
+	p, err := a.presetOn(context.Background(), fileName, target, snmpVersion, conn)
 	if err != nil {
 		return storage.Session{}, err
 	}
 	fileName = filepath.Base(fileName)
 	version := p.FormatVersion
+	var model *storage.Followed
+	if written, _, err := a.presetToBind(fileName); err == nil {
+		model = followed(written, p)
+	}
 	p, calcs := preset.Materialise(p)
 	oids := preset.PollOIDs(p)
 	if len(oids)+len(calcs) == 0 {
@@ -570,20 +625,21 @@ func (a *App) PresetBind(fileName, target, snmpVersion string, conn engine.Monit
 	// counts as too much is the operator's judgement about their own network:
 	// true of a percentage on a link the author has never seen, false of what a
 	// preset is mostly written for — a port that is not up(1), a UPS on battery.
-	return a.host.MonitorCreatePresetSession(engine.SessionDraft{Name: name, OIDs: oids, Calcs: calcs, Targets: []string{target},
+	return a.startBoard(engine.SessionDraft{Name: name, OIDs: oids, Calcs: calcs, Targets: []string{target},
 		IntervalMs: p.IntervalSec * 1000, SnmpVersion: snmpVersion, Thresholds: engine.BandsOf(p.Widgets), Conn: conn,
 		Preset: &storage.SessionPreset{
 			File:          fileName,
 			Name:          p.Name,
 			FormatVersion: version,
 			BoundAt:       time.Now().UTC().Format(time.RFC3339),
+			Model:         model,
 			Widgets:       p.Widgets,
 		}})
 }
 
 // presetOn is a preset of the library with the rows a device has written into
 // it.
-func (a *App) presetOn(fileName, target, snmpVersion string, conn engine.MonitorConnection) (preset.Preset, error) {
+func (a *App) presetOn(ctx context.Context, fileName, target, snmpVersion string, conn engine.MonitorConnection) (preset.Preset, error) {
 	p, errs, err := a.presetToBind(fileName)
 	if err != nil {
 		return preset.Preset{}, err
@@ -596,8 +652,9 @@ func (a *App) presetOn(fileName, target, snmpVersion string, conn engine.Monitor
 	// The walk happens HERE and only here. What is stored afterwards is a plain
 	// preset with concrete OIDs, so the poll path stays GET-only and the cost is
 	// arithmetic before the first tick.
-	if preset.HasDiscovery(p) {
-		expanded, err := a.discoverFor(p, target, snmpVersion, conn)
+	if preset.HasDiscovery(p) || len(preset.VariantReadings(p)) > 0 {
+		expanded, err := a.discoverFor(ctx, p, snmp.SnmpRequest{Targets: []string{target}, Community: conn.Community, Version: snmpVersion,
+			Port: conn.Port, Timeout: conn.TimeoutSec, Retries: conn.Retries, V3: conn.V3})
 		if err != nil {
 			return preset.Preset{}, err
 		}

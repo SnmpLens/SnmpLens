@@ -4,7 +4,7 @@
 //	rate(1.3.6.1.2.1.31.1.1.1.6.3) * 8 / (1.3.6.1.2.1.31.1.1.1.15.3 * 1000000) * 100
 //
 // A formula can come from a preset somebody else wrote, so it is as small as
-// it can be: numbers, + - * /, brackets, OIDs and three functions. No
+// it can be: numbers, + - * /, brackets, OIDs and five functions. No
 // variable, no condition, no text, and a bound on its length and on what it
 // reads. It is worked out on the poll clock (pkg/monitor), from what a round
 // read, and stored as a reading of its own under its Key: a threshold, a chart
@@ -27,9 +27,9 @@ const (
 	// MaxLen bounds a formula, in characters: far more than one that is
 	// written, since a row's instance is put in it and a table indexed by a
 	// name has long ones.
-	MaxLen = 4000
-	// MaxOIDs bounds what one formula reads.
-	MaxOIDs = 16
+	MaxLen = 8000
+	// MaxOIDs bounds what one formula reads: the processors of a large server.
+	MaxOIDs = 128
 	// Instance stands for a row's instance in a template, a formula written
 	// once for every row of a table (see pkg/preset).
 	Instance = "{#}"
@@ -108,7 +108,7 @@ func (e *Error) Error() string {
 	case ErrName:
 		return fmt.Sprintf("%q is a name, and no loaded MIB defines it", a["value"])
 	case ErrUnknownFunction:
-		return fmt.Sprintf("there is no function %q: rate, delta and max", a["name"])
+		return fmt.Sprintf("there is no function %q: rate, delta, max, mean and pow10", a["name"])
 	case ErrNeedsOID:
 		return fmt.Sprintf("%s takes one OID", a["name"])
 	case ErrUnexpected:
@@ -146,6 +146,41 @@ type Formula struct {
 
 // OIDs are what the formula reads, without a leading dot, each once.
 func (f *Formula) OIDs() []string { return slices.Clone(f.oids) }
+
+// Newer names what of the formula the first versions with formulas could not read, "" for
+// nothing: mean, pow10, max of other than two, and more objects than they took.
+func (f *Formula) Newer() string {
+	for i, t := range f.toks {
+		if t.kind != tokName {
+			continue
+		}
+		if t.text == "mean" || t.text == "pow10" {
+			return t.text
+		}
+		if t.text != "max" {
+			continue
+		}
+		operands, depth := 1, 0
+		for _, u := range f.toks[i+2:] {
+			if u.text == "(" {
+				depth++
+			} else if u.text == ")" {
+				if depth--; depth < 0 {
+					break
+				}
+			} else if u.text == "," && depth == 0 {
+				operands++
+			}
+		}
+		if operands != 2 {
+			return t.text
+		}
+	}
+	if len(f.oids) > 16 {
+		return strconv.Itoa(len(f.oids))
+	}
+	return ""
+}
 
 // Show is the formula with its OIDs named.
 func (f *Formula) Show(name func(oid string) string) string {
@@ -223,6 +258,59 @@ func Resolve(src string, lookup func(name string) (oid string, ok bool)) (string
 		}
 		return t.text
 	}), nil
+}
+
+// Together writes one formula for all the rows of a table: what max and mean are of, where
+// it holds Instance, is written once for each. An Instance outside of them is left.
+func Together(template string, instances []string) (string, error) {
+	f, err := ParseTemplate(template)
+	if err != nil {
+		return "", err
+	}
+	return forEach(template, f.toks, instances), nil
+}
+
+func forEach(src string, toks []token, instances []string) string {
+	if len(toks) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	at := toks[0].at
+	for i := 0; i+1 < len(toks); i++ {
+		if name := toks[i]; name.kind != tokName || name.text != "max" && name.text != "mean" {
+			continue
+		}
+		b.WriteString(src[at : toks[i+1].at+1])
+		first, depth := i+2, 0
+		for i = first; i < len(toks) && depth >= 0; i++ {
+			switch text := toks[i].text; {
+			case text == "(":
+				depth++
+			case text == ")" && depth > 0:
+				depth--
+			case depth == 0 && (text == ")" || text == ","):
+				each := forEach(src, toks[first:i], instances)
+				if strings.Contains(each, Instance) {
+					all := make([]string, len(instances))
+					for n, in := range instances {
+						all[n] = strings.ReplaceAll(each, Instance, in)
+					}
+					each = strings.Join(all, ", ")
+				}
+				b.WriteString(each)
+				if first = i + 1; text == ")" {
+					depth = -1
+				} else {
+					b.WriteString(", ")
+				}
+			}
+		}
+		i--
+		at = toks[i].at // the bracket that ends it
+	}
+	last := toks[len(toks)-1]
+	b.WriteString(src[at : last.at+len(last.text)])
+	return b.String()
 }
 
 func rewrite(src string, toks []token, with func(token) string) string {
@@ -329,8 +417,6 @@ func (n binary) eval(read func(string) (Reading, bool)) (float64, error) {
 		return a - b, nil
 	case '*':
 		return a * b, nil
-	case 'm':
-		return max(a, b), nil
 	}
 	if b == 0 {
 		return 0, errors.New(DividesByZero)
@@ -518,6 +604,38 @@ func (p *parser) factor() (node, error) {
 	}
 }
 
+// several is the highest of its operands, or their mean.
+type several struct {
+	of   string
+	each []node
+}
+
+func (n several) eval(read func(string) (Reading, bool)) (float64, error) {
+	var sum, highest float64
+	for i, e := range n.each {
+		v, err := e.eval(read)
+		if err != nil {
+			return 0, err
+		}
+		if sum += v; i == 0 || v > highest {
+			highest = v
+		}
+	}
+	if n.of == "mean" {
+		return sum / float64(len(n.each)), nil
+	}
+	return highest, nil
+}
+
+// powerOfTen is what a sensor divides its value by, which it gives as a number of
+// decimals (RFC 3433).
+type powerOfTen struct{ of node }
+
+func (n powerOfTen) eval(read func(string) (Reading, bool)) (float64, error) {
+	v, err := n.of.eval(read)
+	return math.Pow(10, v), err
+}
+
 // call reads what follows a name: a function's operands.
 func (p *parser) call(name token) (node, error) {
 	if p.peek().text != "(" {
@@ -536,19 +654,24 @@ func (p *parser) call(name token) (node, error) {
 			return nil, refuse(ErrNeedsOID, "name", name.text)
 		}
 		return object{oid: strings.TrimPrefix(t.text, "."), of: name.text}, nil
-	case "max":
-		a, err := p.sum()
+	case "pow10":
+		n, err := p.sum()
 		if err != nil {
 			return nil, err
 		}
-		if err := p.take(","); err != nil {
-			return nil, err
+		return powerOfTen{n}, p.take(")")
+	case "max", "mean":
+		n := several{of: name.text}
+		for {
+			e, err := p.sum()
+			if err != nil {
+				return nil, err
+			}
+			if n.each = append(n.each, e); p.peek().text != "," {
+				return n, p.take(")")
+			}
+			p.next()
 		}
-		b, err := p.sum()
-		if err != nil {
-			return nil, err
-		}
-		return binary{op: 'm', a: a, b: b}, p.take(")")
 	}
 	return nil, refuse(ErrUnknownFunction, "name", clip(name.text))
 }

@@ -990,7 +990,7 @@ func (u *ui) targetsShown(sessions []storage.Session) string {
 		return u.tr.T("native.dash.devices", "count", len(sessions))
 	}
 	if t := sessions[0].Targets; len(t) > 0 {
-		return u.anon.shownTarget(targetLabels(u.monitor.book), t[0])
+		return u.anon.shownTarget(targetLabels(u.known.book), t[0])
 	}
 	return ""
 }

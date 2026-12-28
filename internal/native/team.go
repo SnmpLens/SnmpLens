@@ -109,6 +109,7 @@ var refusals = map[string]message{
 	team.OnlyReads.Code: {key: "native.team.refusal.onlyReads"},
 	team.Away.Code:      {key: "native.team.refusal.away"},
 	team.Earlier.Code:   {key: "native.team.refusal.noMethod"},
+	team.Later.Code:     {key: "native.team.refusal.later"},
 	team.NoPackage.Code: {key: "native.team.refusal.noPackage"},
 
 	team.NoName.Code:       {key: "native.team.refusal.noName"},
@@ -311,7 +312,7 @@ const settingsKey = "settings"
 func (u *ui) docsArrived(docs map[string]bool) {
 	if docs[settingsKey] {
 		u.m.refreshHead()
-		u.network.bookAt, u.monitor.bookAt, u.traps.labelsAt = time.Time{}, time.Time{}, time.Time{}
+		u.network.bookAt, u.known.bookAt, u.traps.labelsAt = time.Time{}, time.Time{}, time.Time{}
 		if u.targets.open {
 			u.readTargets(u.app.Targets())
 		}

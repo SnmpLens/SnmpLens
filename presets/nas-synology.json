@@ -1,0 +1,427 @@
+{
+  "formatVersion": 3,
+  "name": "NAS (Synology)",
+  "author": "SnmpLens",
+  "description": "The disks and the volumes of a Synology, with their state, their temperature and how full they are; its processor, its memory, its power supply and its fans. The disks are discovered when you bind it. It watches a volume that is degraded, a disk that has crashed or is above 60 °C, and a volume more than 90 % full.",
+  "match": {
+    "vendor": "Synology",
+    "answers": [
+      "1.3.6.1.4.1.6574.1.1.0",
+      "1.3.6.1.4.1.6574.1.2.0",
+      "1.3.6.1.4.1.6574.2.1.1.5",
+      "1.3.6.1.4.1.6574.3.1.1.3"
+    ]
+  },
+  "intervalSec": 120,
+  "widgets": [
+    {
+      "kind": "availability",
+      "title": "Availability",
+      "oids": [
+        "1.3.6.1.2.1.1.3.0"
+      ],
+      "view": {
+        "periodSec": 86400
+      },
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Processor",
+      "calcs": [
+        {
+          "formula": "100 - 1.3.6.1.4.1.2021.11.11.0"
+        }
+      ],
+      "unit": "%",
+      "variant": "processor",
+      "threshold": {
+        "max": 90,
+        "warnMax": 75,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 4,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Processor",
+      "calcs": [
+        {
+          "formula": "mean(1.3.6.1.2.1.25.3.3.1.2.{#})"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.2.1.25.3.3.1.2",
+        "together": true
+      },
+      "variant": "processor",
+      "threshold": {
+        "max": 90,
+        "warnMax": 75,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 4,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Memory",
+      "calcs": [
+        {
+          "formula": "(1.3.6.1.4.1.2021.4.5.0 - 1.3.6.1.4.1.2021.4.6.0 - 1.3.6.1.4.1.2021.4.14.0 - 1.3.6.1.4.1.2021.4.15.0) / 1.3.6.1.4.1.2021.4.5.0 * 100"
+        }
+      ],
+      "unit": "%",
+      "variant": "memory",
+      "threshold": {
+        "max": 95,
+        "warnMax": 85,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 8,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Memory",
+      "calcs": [
+        {
+          "formula": "max(1.3.6.1.2.1.25.2.3.1.6.{#} / 1.3.6.1.2.1.25.2.3.1.5.{#} * 100)"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.2.1.25.2.3.1.3",
+        "where": {
+          "column": "1.3.6.1.2.1.25.2.3.1.2",
+          "is": [
+            "1.3.6.1.2.1.25.2.1.2"
+          ]
+        },
+        "together": true
+      },
+      "variant": "memory",
+      "threshold": {
+        "max": 95,
+        "warnMax": 85,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 8,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "status",
+      "title": "System",
+      "oids": [
+        "1.3.6.1.4.1.6574.1.1.0"
+      ],
+      "labels": {
+        "1": "normal",
+        "2": "failed"
+      },
+      "states": {
+        "1": "good",
+        "2": "bad"
+      },
+      "threshold": {
+        "is": [
+          "2"
+        ]
+      },
+      "layout": {
+        "x": 0,
+        "y": 1,
+        "w": 3
+      }
+    },
+    {
+      "kind": "status",
+      "title": "Power supply",
+      "oids": [
+        "1.3.6.1.4.1.6574.1.3.0"
+      ],
+      "labels": {
+        "1": "normal",
+        "2": "failed"
+      },
+      "states": {
+        "1": "good",
+        "2": "bad"
+      },
+      "threshold": {
+        "is": [
+          "2"
+        ]
+      },
+      "layout": {
+        "x": 3,
+        "y": 1,
+        "w": 3
+      }
+    },
+    {
+      "kind": "status",
+      "title": "System fan",
+      "oids": [
+        "1.3.6.1.4.1.6574.1.4.1.0"
+      ],
+      "labels": {
+        "1": "normal",
+        "2": "failed"
+      },
+      "states": {
+        "1": "good",
+        "2": "bad"
+      },
+      "threshold": {
+        "is": [
+          "2"
+        ]
+      },
+      "layout": {
+        "x": 6,
+        "y": 1,
+        "w": 2
+      }
+    },
+    {
+      "kind": "status",
+      "title": "Processor fan",
+      "oids": [
+        "1.3.6.1.4.1.6574.1.4.2.0"
+      ],
+      "labels": {
+        "1": "normal",
+        "2": "failed"
+      },
+      "states": {
+        "1": "good",
+        "2": "bad"
+      },
+      "threshold": {
+        "is": [
+          "2"
+        ]
+      },
+      "layout": {
+        "x": 8,
+        "y": 1,
+        "w": 2
+      }
+    },
+    {
+      "kind": "value",
+      "title": "Temperature",
+      "oids": [
+        "1.3.6.1.4.1.6574.1.2.0"
+      ],
+      "unit": "°C",
+      "layout": {
+        "x": 10,
+        "y": 1,
+        "w": 2
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Volumes",
+      "oids": [
+        "1.3.6.1.4.1.6574.3.1.1.3.{#}"
+      ],
+      "labels": {
+        "1": "normal",
+        "2": "repairing",
+        "3": "migrating",
+        "4": "expanding",
+        "5": "deleting",
+        "6": "creating",
+        "7": "syncing",
+        "8": "checking parity",
+        "9": "assembling",
+        "10": "cancelling",
+        "11": "degraded",
+        "12": "crashed",
+        "13": "scrubbing",
+        "14": "deploying",
+        "15": "undeploying",
+        "16": "mounting the cache",
+        "17": "unmounting the cache",
+        "18": "expansion unfinished",
+        "19": "converting to a pool",
+        "20": "migrating to SHR-2",
+        "21": "unknown"
+      },
+      "states": {
+        "1": "good",
+        "11": "bad",
+        "12": "bad",
+        "21": "warn",
+        "2": "warn",
+        "3": "warn",
+        "4": "warn",
+        "5": "warn",
+        "6": "warn",
+        "7": "warn",
+        "8": "warn",
+        "9": "warn",
+        "10": "warn",
+        "13": "warn",
+        "14": "warn",
+        "15": "warn",
+        "16": "warn",
+        "17": "warn",
+        "18": "warn",
+        "19": "warn",
+        "20": "warn"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.6574.3.1.1.2"
+      },
+      "threshold": {
+        "is": [
+          "11",
+          "12"
+        ]
+      },
+      "layout": {
+        "x": 0,
+        "y": 2,
+        "w": 4
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Space",
+      "calcs": [
+        {
+          "formula": "1.3.6.1.2.1.25.2.3.1.6.{#} / 1.3.6.1.2.1.25.2.3.1.5.{#} * 100"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.2.1.25.2.3.1.3",
+        "where": {
+          "column": "1.3.6.1.2.1.25.2.3.1.2",
+          "is": [
+            "1.3.6.1.2.1.25.2.1.4"
+          ]
+        },
+        "skip": [
+          "/snap/*",
+          "/run*",
+          "/dev*",
+          "/proc*",
+          "/sys*",
+          "/var/lib/docker/*",
+          "/var/lib/containers/*",
+          "/var/lib/kubelet/*"
+        ]
+      },
+      "variant": "disks",
+      "threshold": {
+        "max": 90,
+        "warnMax": 80,
+        "forSeconds": 900
+      },
+      "view": {
+        "sort": "highest",
+        "decimals": 0
+      },
+      "layout": {
+        "x": 4,
+        "y": 2,
+        "w": 8
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Disk state",
+      "oids": [
+        "1.3.6.1.4.1.6574.2.1.1.5.{#}"
+      ],
+      "labels": {
+        "1": "normal",
+        "2": "initialised",
+        "3": "not initialised",
+        "4": "system partition failed",
+        "5": "crashed"
+      },
+      "states": {
+        "1": "good",
+        "2": "good",
+        "3": "warn",
+        "4": "bad",
+        "5": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.6574.2.1.1.2"
+      },
+      "threshold": {
+        "is": [
+          "4",
+          "5"
+        ]
+      },
+      "layout": {
+        "x": 0,
+        "y": 3,
+        "w": 6
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Disk temperature",
+      "oids": [
+        "1.3.6.1.4.1.6574.2.1.1.6.{#}"
+      ],
+      "unit": "°C",
+      "discover": {
+        "walk": "1.3.6.1.4.1.6574.2.1.1.2"
+      },
+      "threshold": {
+        "max": 60,
+        "warnMax": 52,
+        "forSeconds": 900
+      },
+      "view": {
+        "sort": "highest",
+        "decimals": 0
+      },
+      "layout": {
+        "x": 6,
+        "y": 3,
+        "w": 6
+      }
+    }
+  ]
+}

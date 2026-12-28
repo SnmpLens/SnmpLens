@@ -49,13 +49,14 @@ export function dashboardSession(sessions, sessionId) {
   const list = Array.isArray(sessions) ? sessions : [];
   const chosen = list.find((s) => s.id === sessionId);
   if (chosen) return chosen;
-  return list.find((s) => s.preset && Array.isArray(s.preset.widgets) && s.preset.widgets.length > 0) || null;
+  return dashboardCandidates(list)[0] || null;
 }
 
 /**
- * The sessions a dashboard can draw: the ones bound from a preset.
+ * The sessions a dashboard can draw: the ones bound from a preset, and not those
+ * whose widgets only name what somebody asked the other window to watch.
  */
 export function dashboardCandidates(sessions) {
   return (Array.isArray(sessions) ? sessions : [])
-    .filter((s) => s.preset && Array.isArray(s.preset.widgets) && s.preset.widgets.length > 0);
+    .filter((s) => s.preset && !s.preset.hand && Array.isArray(s.preset.widgets) && s.preset.widgets.length > 0);
 }

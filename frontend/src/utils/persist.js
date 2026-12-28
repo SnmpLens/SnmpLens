@@ -57,6 +57,7 @@ export const KEYS = [
   // The discoveries it does again and again, and what was done of each.
   'snmplens_native_repeats',
   'snmplens_native_repeat_runs',
+  'snmplens_native_next_devices',
 ];
 
 const kept = new Set(KEYS);

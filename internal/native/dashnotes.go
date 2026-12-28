@@ -156,7 +156,7 @@ func (u *ui) eventLines(gtx C, d drawing) {
 			right := width
 			if d.several && ev.Source != "" {
 				right -= width / 4
-				u.labelAt(gtx, right+gtx.Dp(8), y, width/4-gtx.Dp(8), size.text, c.TextLight, u.anon.shownTarget(targetLabels(u.monitor.book), ev.Source), font.Normal, text.End)
+				u.labelAt(gtx, right+gtx.Dp(8), y, width/4-gtx.Dp(8), size.text, c.TextLight, u.anon.shownTarget(targetLabels(u.known.book), ev.Source), font.Normal, text.End)
 			}
 			if ev.TakenBy != "" {
 				by := min(width/5, gtx.Dp(130))

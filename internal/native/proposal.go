@@ -175,7 +175,8 @@ func (u *ui) updateProposals(gtx C) {
 			pr.all = !pr.all
 		}
 		if pr.to.Clicked(gtx) && pr.state == proposalApplied {
-			u.openSection("presets")
+			u.tab.Selected = indexOf(tabMonitor)
+			u.openModels(pr.file)
 		}
 		if pr.state != proposalOffered {
 			continue
@@ -294,9 +295,7 @@ func (u *ui) applyPreset(pr *proposal) {
 			pr.state, pr.file = proposalApplied, file
 			u.m.assist.tell(pr, "added to the library")
 			u.m.tell(message{key: "preset.imported", args: []any{"file", file}}, kit.StateGood)
-			if u.settings.presets.read {
-				u.readPresets()
-			}
+			u.readModels()
 		})
 	}()
 }

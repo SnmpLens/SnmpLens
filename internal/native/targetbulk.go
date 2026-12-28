@@ -189,7 +189,7 @@ func (u *ui) bulkView(gtx C, f frame) D {
 			u.named(tr.T("native.targets.group"), th.Select(&p.group, groups...).Layout))
 	}
 	access := append([]string{same}, u.identityNames(tr.T("profiles.useDefault"))...)
-	presets := []string{tr.T("targets.presetPick")}
+	presets := []string{tr.T("native.models.pickNone")}
 	for _, one := range d.presets {
 		presets = append(presets, presetLabel(one))
 	}

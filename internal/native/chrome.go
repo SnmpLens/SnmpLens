@@ -104,7 +104,7 @@ func (u *ui) mark(gtx C, col color.NRGBA, side unit.Dp) D {
 }
 
 // statusBar is the line under everything: on the Dashboard what is being asked, how and when it last answered, and
-// elsewhere how many sessions poll; and what names the answers.
+// elsewhere how many devices are watched; and what names the answers.
 func (u *ui) statusBar(gtx C, f frame) D {
 	height := gtx.Dp(26)
 	width := gtx.Constraints.Max.X
@@ -120,10 +120,10 @@ func (u *ui) statusBar(gtx C, f frame) D {
 		kind, state, left = u.dashboardStatus(f)
 	default:
 		kind = kit.StateUnknown
-		if f.head.polling > 0 {
+		if u.drawn.watched > 0 {
 			kind = kit.StateGood
 		}
-		state = u.tr.T("native.status.polling", "count", f.head.polling)
+		state = u.tr.T("native.status.watched", "count", u.drawn.watched)
 	}
 	right := u.tr.T("native.status.mibsLoading")
 	if f.mibs >= 0 {

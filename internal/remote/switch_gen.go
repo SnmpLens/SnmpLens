@@ -6,6 +6,7 @@ import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/incidents"
+	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
@@ -222,6 +223,18 @@ func (s *Switch) MonitorLoadSeries(sessionID string, oids []string, from string,
 
 func (s *Switch) MonitorLoadStates(sessionID string, oids []string, from string, to string, bucketSec int, states bool) ([]storage.StateBucket, error) {
 	return s.Current().MonitorLoadStates(sessionID, oids, from, to, bucketSec, states)
+}
+
+func (s *Switch) MonitorStanding() ([]monitor.Standing, error) {
+	return s.Current().MonitorStanding()
+}
+
+func (s *Switch) MonitorSetLimits(sessionID string, limits map[string]*storage.Thresholds) (storage.Session, error) {
+	return s.Current().MonitorSetLimits(sessionID, limits)
+}
+
+func (s *Switch) MonitorForget(sessionID string, readings []string) (storage.Session, error) {
+	return s.Current().MonitorForget(sessionID, readings)
 }
 
 func (s *Switch) OpenAlerts(sources []string) ([]storage.SourceAlerts, error) {

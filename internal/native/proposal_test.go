@@ -162,12 +162,13 @@ func TestAProposedPresetIsAddedWhenAccepted(t *testing.T) {
 		t.Errorf("added %+v", s.app.added)
 	}
 	s.frame()
+	s.app.library = map[string]preset.Preset{pr.file: *pr.preset}
 	s.push(&pr.to)
 	s.frame()
-	if !s.u.settings.open || settingsSections[s.u.settings.nav.Selected].id != "presets" {
-		t.Error("the presets are not opened")
+	if l := s.u.watching.library; l == nil || l.open != pr.file || s.u.tab.Selected != indexOf(tabMonitor) {
+		t.Error("the model is not opened")
 	}
-	s.u.settings.open = false
+	s.u.watching.library = nil
 	s.frame()
 	// One that is not valid is not offered, whatever the agent's process said.
 	in.Preset.Widgets[0].OIDs = []string{"sysUpTime.0"}
@@ -209,10 +210,10 @@ func TestTheAssistantIsAskedFromTheEditorAndThePresets(t *testing.T) {
 		}
 	}
 
-	s.u.openSection("presets")
+	s.u.tab.Selected = indexOf(tabMonitor)
+	s.u.openModels("")
 	s.frame()
-	s.frame()
-	s.push(&s.u.settings.presets.make)
+	s.push(&s.u.watching.library.ask)
 	if s.u.settings.open || p.attached != nil || !strings.HasPrefix(p.question.Text(), s.u.tr.T("native.assistant.makePreset")) {
 		t.Errorf("a preset: settings open %v, %q", s.u.settings.open, p.question.Text())
 	}

@@ -369,7 +369,7 @@ try {
       <p>The Assistant can propose a change. It appears as a card, and nothing happens until you press its button:</p>
       <ul>
         <li><strong>A correction of a MIB</strong>, from the <a href="mib-editor.html">editor</a>. It goes into the editor, unsaved, and Undo takes it back.</li>
-        <li><strong>A dashboard</strong>, from the empty <span data-ui="app.tabs.dashboard">Dashboard</span> tab or <strong data-ui="app.settings settings.tabs.presets">Settings → Presets</strong>. It is tried on the device first, then added to your presets.</li>
+        <li><strong>A dashboard</strong>, from the empty <span data-ui="app.tabs.dashboard">Dashboard</span> tab or <span data-old><strong data-ui="app.settings settings.tabs.presets">Settings → Presets</strong></span><span data-next hidden><strong data-go="monitor/models" data-ui="app.tabs.monitor native.models.title">Monitor → Models</strong></span>. It is tried on the device first, then added to your <span data-old>presets</span><span data-next hidden>models</span>.</li>
         <li><strong>Values to write to a device</strong>, each shown beside the value the device has now. SnmpLens sends them when you press <strong data-ui="traps.send">Send</strong>, and keeps them in the history.</li>
         <li><strong>A view of the network map</strong>: how the devices are grouped, what is drawn over the links, and a device to go to.</li>
         <li><strong>A <a href="network-tools.html">network tool</a></strong>, opened with the address filled in. Starting it is yours to do: that is how it answers for what needs a password or sends something for good, a RADIUS login, a syslog message, a DHCP request.</li>

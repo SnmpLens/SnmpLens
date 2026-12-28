@@ -293,7 +293,7 @@ func (u *ui) netJob(name string, total int, run func(ctx context.Context, progre
 		u.m.post(func() {
 			delete(u.nets.jobs, name)
 			// The targets may be others now.
-			u.network.bookAt, u.monitor.bookAt = time.Time{}, time.Time{}
+			u.network.bookAt, u.known.bookAt = time.Time{}, time.Time{}
 			u.m.refreshHead()
 			if done != nil {
 				done()

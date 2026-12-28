@@ -229,7 +229,7 @@ func (u *ui) newBoardView(gtx C) {
 				if len(n.devices) == 0 {
 					return th.Label(13, c.Muted, tr.T("native.dash.noTarget")).Wrapped(4).Layout(gtx)
 				}
-				labels := targetLabels(u.monitor.book)
+				labels := targetLabels(u.known.book)
 				devices := make([]string, len(n.devices))
 				for i, t := range n.devices {
 					devices[i] = u.anon.shownTarget(labels, t)
@@ -313,7 +313,7 @@ func (u *ui) questionUpdate(gtx C, f frame) {
 					q.problem = u.presetProblem(err)
 					return
 				}
-				u.readPresets()
+				u.readModels()
 				if p.asking == q {
 					p.asking = nil
 				}

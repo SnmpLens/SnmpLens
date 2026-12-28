@@ -14,6 +14,7 @@ import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/incidents"
+	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
@@ -110,6 +111,12 @@ type Host interface {
 	// MonitorLoadStates is MonitorLoadSeries for what is a state, or, without
 	// states, for whether the device answered.
 	MonitorLoadStates(sessionID string, oids []string, from, to string, bucketSec int, states bool) ([]storage.StateBucket, error)
+	// MonitorStanding is what is in alert now, MonitorSetLimits gives readings limits of
+	// their own, and MonitorForget has a session made by hand read less: the native
+	// window's Monitor tab.
+	MonitorStanding() ([]monitor.Standing, error)
+	MonitorSetLimits(sessionID string, limits map[string]*storage.Thresholds) (storage.Session, error)
+	MonitorForget(sessionID string, readings []string) (storage.Session, error)
 	// OpenAlerts are what is wrong with some devices and nobody acknowledged,
 	// by the source their events have: the native window's map.
 	OpenAlerts(sources []string) ([]storage.SourceAlerts, error)

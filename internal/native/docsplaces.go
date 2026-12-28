@@ -80,20 +80,26 @@ var docPlaces = slices.Concat([]docPlace{
 	{id: "monitor", icon: "activity", path: []message{{key: "app.tabs.monitor"}}, open: func(u *ui, with string) {
 		u.tab.Selected = indexOf(tabMonitor)
 		if with == "" {
+			u.watching.library = nil
 			return
 		}
 		if n := u.mib.named(with); n != nil {
 			with = n.Oid
 		}
-		p := &u.monitor
-		p.ensure()
-		o := p.oids[len(p.oids)-1]
-		if strings.TrimSpace(o.ed.Text()) != "" && len(p.oids) < maxPollOIDs {
-			o = newPollOID()
-			p.oids = append(p.oids, o)
-		}
-		o.ed.SetText(with)
+		u.watchObjectOf(with)
 	}},
+	{id: "monitor/watch", icon: "plus", path: []message{{key: "app.tabs.monitor"}, {key: "native.watch.start"}},
+		words: []string{"native.watch.new.model", "native.watch.new.object", "native.watch.new.next"},
+		open: func(u *ui, _ string) {
+			u.tab.Selected = indexOf(tabMonitor)
+			u.openWatch()
+		}},
+	{id: "monitor/models", icon: "layers", path: []message{{key: "app.tabs.monitor"}, {key: "native.models.title"}},
+		words: []string{"native.models.import", "native.models.new", "native.models.nextTitle"},
+		open: func(u *ui, _ string) {
+			u.tab.Selected = indexOf(tabMonitor)
+			u.openModels("")
+		}},
 	tabPlace("dashboard", "layers", "app.tabs.dashboard", tabDashboard),
 	{id: "dashboard/new", icon: "file-plus", path: []message{{key: "app.tabs.dashboard"}, {key: "native.dash.newBoard"}}, in: "dashboard",
 		open: func(u *ui, _ string) {
@@ -149,7 +155,7 @@ var docPlaces = slices.Concat([]docPlace{
 		"settings.general.language", "settings.general.theme", "settings.general.anonymousMode", "settings.general.timeout", "settings.general.retries",
 		"settings.general.pollingPort", "settings.general.trapPort", "native.settings.references", "settings.general.autoCheck"),
 	settingPlace("mibs", "book-marked", "settings.tabs.mibs", "settings.mibs.sources.title"),
-	settingPlace("presets", "layers", "settings.tabs.presets"),
+	settingPlace("presets", "layers", "native.models.settings"),
 	settingPlace("snmp", "globe", "settings.tabs.snmp", "settings.snmp.community", "profiles.title"),
 	settingPlace("notify", "bell", "settings.tabs.notify"),
 	settingPlace("server", "server", "native.server.tab"),
@@ -236,6 +242,8 @@ func (u *ui) placeNow() string {
 		return "mib/finder"
 	case u.sim.open:
 		return "simulator"
+	case u.watching.adding != nil:
+		return "monitor/watch"
 	case u.sheet.open:
 		return "sheet"
 	case u.targets.open:
@@ -252,6 +260,9 @@ func (u *ui) placeNow() string {
 	case tabHistory:
 		return "history"
 	case tabMonitor:
+		if u.watching.library != nil {
+			return "monitor/models"
+		}
 		return "monitor"
 	case tabDashboard:
 		return "dashboard"
@@ -290,6 +301,10 @@ func (u *ui) clearWay(id string) bool {
 	} else {
 		empty = nil
 	}
+	untouched := u.watching.adding.empty()
+	if untouched {
+		mine = append(mine, &u.watching.adding.dlg)
+	}
 	for _, d := range u.dialogs {
 		if !slices.Contains(mine, d) {
 			return false
@@ -309,6 +324,9 @@ func (u *ui) clearWay(id string) bool {
 	}
 	if empty != nil {
 		u.dash.starting = nil
+	}
+	if untouched {
+		u.closeWatch()
 	}
 	u.trial = nil
 	if u.finder.open {

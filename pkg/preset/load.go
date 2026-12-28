@@ -43,10 +43,16 @@ type Info struct {
 	// SysObjectIDPrefix is carried so a caller can rank a list against a device
 	// without re-reading every file.
 	SysObjectIDPrefix []string `json:"sysObjectIdPrefix,omitempty"`
-	IntervalSec       int      `json:"intervalSec"`
-	Widgets           int      `json:"widgets"`
-	OIDs              int      `json:"oids"`
-	Problems          int      `json:"problems"`
+	// Match is all it says of the devices it is for.
+	Match Match `json:"-"`
+	// Sum tells it from what a device was given of it.
+	Sum string `json:"-"`
+	// Shows is what each of its widgets reads.
+	Shows       []Shown `json:"-"`
+	IntervalSec int     `json:"intervalSec"`
+	Widgets     int     `json:"widgets"`
+	OIDs        int     `json:"oids"`
+	Problems    int     `json:"problems"`
 }
 
 // Parse reads a preset from bytes and validates it.
@@ -150,6 +156,9 @@ func List(dir string) ([]Info, error) {
 			Vendor:            p.Match.Vendor,
 			Description:       p.Description,
 			SysObjectIDPrefix: p.Match.SysObjectIDPrefix,
+			Match:             p.Match,
+			Sum:               Sum(p),
+			Shows:             showsOf(p),
 			IntervalSec:       p.IntervalSec,
 			Widgets:           len(p.Widgets),
 			OIDs:              Estimate(p).OIDs,

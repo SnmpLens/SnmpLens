@@ -552,7 +552,6 @@ func contains(list []string, s string) bool {
 // or critical one is said, as eventsStore's announce says it, and each is
 // added to the list when the list is the newest page of a filter it matches.
 func (u *ui) eventsArrived(gtx C, in []events.Event) {
-	u.incidentsArrived(in)
 	if len(in) > 0 {
 		u.eventsMoved()
 	}
@@ -609,9 +608,7 @@ func (u *ui) journalFollowed(gtx C) {
 	if another {
 		u.incidents.stale, u.incidents.earlier = true, false
 		// What was journalled meanwhile was told to nobody here.
-		for _, c := range u.monitor.cards {
-			c.alerts = sessionAlerts{}
-		}
+		u.watching.curves.forget()
 		if tabs[u.tab.Selected].id == tabEvents && p.shown {
 			u.reloadEvents()
 		}

@@ -13,6 +13,7 @@ import (
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/directory"
 	"SnmpLens/pkg/logs"
+	"SnmpLens/pkg/preset"
 )
 
 // maxNameShown bounds what is written down of a name nobody has.
@@ -93,7 +94,7 @@ func (s *Server) enter(raw json.RawMessage, from string, on net.Conn) (remote.Gu
 		// their window of that version: nothing else.
 		return s.other(v), nil
 	}
-	w := team.Welcome{Team: team.Number, ID: s.id, Server: s.team.Name(), Computer: v.key, Provider: s.signsIn(), Person: v.person()}
+	w := team.Welcome{Team: team.Number, Format: preset.FormatVersion, ID: s.id, Server: s.team.Name(), Computer: v.key, Provider: s.signsIn(), Person: v.person()}
 	if e != nil {
 		s.guard.passed(from, name)
 		if err := s.book.Proved(v.account, v.key); err != nil {

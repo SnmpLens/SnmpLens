@@ -360,7 +360,7 @@ func sessionsOf(s agentSupervision, devices []AgentDevice) ([]AgentSession, erro
 		if !a.Running {
 			a.StoppedAt = sess.StoppedAt
 		}
-		if sess.Preset != nil {
+		if sess.Drawn() {
 			a.Preset = cmp.Or(sess.Preset.Name, sess.Preset.File)
 		}
 		out = append(out, a)

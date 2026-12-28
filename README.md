@@ -172,16 +172,16 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 - **Options on each widget** — size, a period from 5 minutes to 30 days, how a chart is drawn, the order, the colour of each state, and two limits: one that only colours, one that can alert. In the native window
 - **Computed values** — a formula over what the device answers, such as a port's traffic in percent of its speed or how full a disk is, drawn and held to a limit like any reading
 - **Presets** — small JSON files describing what to poll on one kind of equipment and how to draw it. Meant to be shared: a preset picks from a fixed vocabulary of widgets and cannot carry anything that executes
-- **Preset library** — *Settings → Presets*: add a preset file. A preset with problems is kept and listed with them, and cannot be bound until they are fixed
+- **Preset library** — *Monitor → Models*, where a preset is called a model: import a file, see what it reads and its limits, change them. A preset with problems is kept and listed with them, and cannot be bound until they are fixed
 - **Cost stated before binding** — OIDs, cadence, requests and values a day, how many readings carry a threshold and how many of those can raise an alert
-- **Device detection** — asks an equipment for its `sysObjectID` and puts the presets written for it first
-- **Discovery at bind time** — a widget can name a column to walk instead of listing its instances, so one preset fits a 24-port switch and a 48-port chassis, with every port named the way the equipment names it
+- **Device detection** — asks an equipment what it is and which objects it has, and puts the presets written for it first
+- **Discovery at bind time** — a widget can name a column to walk instead of listing its instances, so one preset fits a 24-port switch and a 48-port chassis, with every port named the way the equipment names it. It can keep the Ethernet ports alone, and read a processor wherever each make keeps it
 - **Layout** — widgets placed on a twelve-column grid, collapsing to one column on a narrow window
 - **Thresholds carried by the preset** — materialised into the monitoring session when it is bound, and editable afterwards like any other
 - **Maps** — boxes, lines, labels and dots bound to OIDs and coloured by what each reading is doing, drawn over a picture of your rack or site. Backgrounds are yours: PNG, JPEG or GIF, checked by decoding them; SVG is deliberately refused
 - **Several equipments on one dashboard** — one monitoring session per equipment, drawn together as a group
-- **A snapshot, not a link** — editing or deleting a preset never changes a dashboard already bound; binding again adopts the new version
-- **Nine example presets** — IF-MIB interfaces, switch ports, port traffic, disk space, Cisco, a HOST-RESOURCES server, a UPS (RFC 1628), a 24-port switch drawn as its front panel, and a tour of every widget
+- **A snapshot, not a link** — editing or deleting a preset never changes a device already watched with it; the page of the models says what a change comes to and gives it to them when you ask
+- **Twenty-two presets included** — switches, routers, servers, FortiGate firewalls, Synology NAS, UPSs, rack PDUs, printers, UniFi access points, Dell iDRAC and environment probes, with simpler ones to learn from and a tour of every widget
 
 ### Simulator
 
@@ -240,9 +240,14 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 
 ### Monitoring
 
+- **One line a device** — its state, the worst of what is read of it in words, and its last hour. What is wrong comes first, the rest is grouped by site, group or kind of device. A device opens beside the list, with its ports, disks and figures. In the native window
+- **Watch…** — choose devices by site, by group or one at a time: SnmpLens asks each what it is and proposes the model that fits, with what it reads and what it costs. Or watch one object, tried on a device first. In the native window
+- **Models** — what is worth watching on each kind of device, and within what limits. Change one, see which devices would follow and what would be in alert, then apply it; a limit given to one device stays. In the native window
+- **The next devices by themselves** — a model can be given to the devices added from now on, by you or by a repeated discovery. In the native window
+- **The same list by what is watched** — every disk of every device, the fullest first, compared in one chart. In the native window
 - **Real-time OID Polling** with interactive charts: zoom, pan, full screen, CSV and PNG
 - **Multiple View Modes** — raw values, delta, rate (per-second), and latency. Counter wraps are corrected, and rates derived from the time that actually elapsed
-- **Threshold Alerts** — a minimum, a maximum and how long it must be breached for. A value oscillating around its threshold is one alert, not forty; a device that stops answering is its own kind of alert
+- **Threshold Alerts** — a minimum, a maximum and how long it must be breached for, or the states that are wrong. A value oscillating around its threshold is one alert, not forty; a device that stops answering is its own kind of alert
 - **Computed values** — a percentage of a total, bits per second, a sum, a difference or your own formula, stored, charted and held to a threshold like a reading. Added in the native window
 - **Runs in the background** — the poll clock lives in the Go backend, so sessions, thresholds and alerts keep running with the window closed. Tray icon, start at login (per-user, never asks for elevation), and sessions resumed at startup
 - **Runs as a system service** — from boot, with nobody signed in: a Windows service under its own virtual account, or a systemd unit with only the right to bind port 162. Installed from *Settings → Background* or by the installer, it takes over the window's sessions, destinations, trap users and history, and the window drives it while it runs; removing it brings them back. `SnmpLens --headless` runs the same supervision in a terminal or under any service manager
@@ -313,7 +318,7 @@ In the native window, the *Network* tab drops the list of all of them, sorted by
 - **Per-target Overrides** — custom SNMP version, community, port per device
 - **Credential profiles** — named communities and SNMPv3 users, each with its version, given to targets instead of the defaults — see [the guide](#credential-profiles)
 - **Connection Testing** — verify reachability before operations
-- **Bind a preset** — choose a dashboard preset when you add an equipment, or bind one later
+- **Bind a model** — choose one when you add an equipment, or later
 
 ### Anonymous Mode
 
@@ -591,7 +596,7 @@ Everything is set in the in-app **Settings** dialog (`Ctrl + ,`), in eight secti
 
 - **General** — theme, language, which window opens (the one SnmpLens draws, or the classic one), SNMP timeout and retries, confirmation before a SET, data retention, notifications, update checks, Anonymous Mode
 - **MIBs** — the MIB directory, folders loaded where they are, which sources the MIB finder asks and in what order, and the index: its date, a newer one, and each source's object names
-- **Presets** — the dashboard preset library, what each one costs, and map backgrounds
+- **Models and pictures** — the way to the models, and the map backgrounds. The classic window keeps the preset library there
 - **SNMP** — default community, SNMPv3 credentials, and a connection test
 - **Notifications** — alert destinations, routing rules, message templates and the delivery log
 - **Agent** — whether an AI agent may read, which targets, and what it asked
@@ -669,7 +674,7 @@ Transport stays per target: the port, the timeout and the retries are never part
 
 ## Writing a Dashboard Preset
 
-A **preset** is one JSON file describing what to poll on one kind of equipment and how to draw it. It picks from a fixed vocabulary — thirteen widget kinds, four map shapes, numeric OIDs — and cannot describe anything of its own, which is what makes a preset written by someone else safe to open. The nine examples that come with SnmpLens are in [`presets/`](presets/). The quickest way to write one is to make the dashboard in the native window and save it as a preset.
+A **preset** is one JSON file describing what to poll on one kind of equipment and how to draw it. It picks from a fixed vocabulary — thirteen widget kinds, four map shapes, numeric OIDs — and cannot describe anything of its own, which is what makes a preset written by someone else safe to open. Those that come with SnmpLens are in [`presets/`](presets/). In the window, a preset is called a **model**: it is what a device is watched with. The quickest way to write one is to make the dashboard in the native window and save it as a model.
 
 This one watches an access switch: two tiles on the left, a wall of its ports — discovered when it is bound — beside them, and the uplink traffic across the bottom.
 
@@ -700,10 +705,10 @@ This one watches an access switch: two tiles on the left, a wall of its ports �
 
 | Field | Required | What it is |
 | ----- | -------- | ---------- |
-| `formatVersion` | yes | `1`, or `2` for computed values and the kinds marked * below. A version of SnmpLens that does not know a format refuses the file rather than misread it |
+| `formatVersion` | yes | `1`, `2` for computed values and the kinds marked * below, or `3` for what is marked †. A version of SnmpLens that does not know a format refuses the file rather than misread it |
 | `name` | yes | What the library shows, up to 120 characters |
 | `author`, `description` | no | The description can run to 600 characters |
-| `match` | no | `vendor` and `sysObjectIdPrefix`: the equipment it is written for, which **Detect** uses to put it first |
+| `match` | no | Which devices it is for. `sysObjectIdPrefix`, any of those listed; `kinds`, what a device is by its own account: `switch`, `router` or `host`; `answers`, up to 16 objects it must have. All that is said must be true. `vendor` is for the reader. `addition` says that it goes beside a device's own model |
 | `intervalSec` | yes | How often to poll, from 5 to 86400 seconds |
 | `widgets` | yes | From 1 to 40 of them |
 
@@ -713,14 +718,15 @@ This one watches an access switch: two tiles on the left, a wall of its ports �
 | ----- | ---------- |
 | `kind` | One of the thirteen below |
 | `title`, `unit` | What the widget is called, and what its readings are in — `bit/s`, `%` |
-| `oids` | Numeric OIDs, never names — at most 500 across the whole preset |
+| `oids` | Numeric OIDs, never names — at most 5000 across the whole preset |
 | `calcs` | Values computed at each reading, beside the OIDs or instead of them: `name` and `formula` — see below |
 | `labels` | A state number to a word, for the kinds that show states: `{"1": "up", "2": "down"}` |
 | `states` | The colour of a state whose word does not say it: `good`, `warn`, `bad` or `none` |
 | `view` | How it is drawn: `size`, `periodSec`, `style`, `sort` and the other options |
-| `discover` | `walk`, the column to walk, and optionally `max`; the OIDs then carry `{#}` where the instance goes |
+| `discover` | `walk`, the column to walk, and optionally `max`; the OIDs then carry `{#}` where the instance goes. `where` †, `skip` † and `together` † choose among the rows — see below |
+| `variant` † | One way among several of showing the same thing — see below |
 | `layout` | `x` 0–11, `y` 0–64, `w` 1–12 and `h` 1–12, in cells of a twelve-column grid; `h` defaults to 1 |
-| `threshold` | `min`, `max`, `warnMin`, `warnMax`, `forSeconds` and `alertEnabled` — see below |
+| `threshold` | `min`, `max`, `warnMin`, `warnMax`, `forSeconds` and `alertEnabled`, or `is` †, the states that are wrong — see below |
 | `map` | The drawing, for a `map` widget only — see below |
 
 | Kind | Draws | Readings |
@@ -729,10 +735,10 @@ This one watches an access switch: two tiles on the left, a wall of its ports �
 | `rate` | A counter's per-second rate, corrected for wraps | 1 |
 | `chart` | Readings over time | 8 |
 | `status` | One reading as a state, named by the labels | 1 |
-| `grid` | One cell per reading — a switch's port panel | 96 |
+| `grid` | One cell per reading — a switch's port panel | 480 |
 | `map` | A drawing whose shapes are readings | 96 |
 | `gauge` * | A figure on a dial or a bar, with its limits marked | 16 |
-| `ranking` * | The highest or the lowest first, each with a bar | 128 |
+| `ranking` * | The highest or the lowest first, each with a bar | 480 |
 | `table` * | A line per instance and a column per object, through `columns` | 8 columns |
 | `timeline` * | What each state was over a day, a week or a month | 64 |
 | `availability` * | The share of the time something was in a good state, against a goal | 64 |
@@ -741,11 +747,25 @@ This one watches an access switch: two tiles on the left, a wall of its ports �
 
 \* Needs `"formatVersion": 2`, and is drawn by the native window. [`presets/widget-tour.json`](presets/widget-tour.json) uses every kind and every option.
 
-**Discovery.** A widget can say *where* its instances come from instead of listing them: its OIDs carry `{#}`, and `discover.walk` names the column to walk — usually `ifDescr`. The walk happens once, when the preset is bound, and also names each instance, so a discovered port reads `Gi0/1` rather than `8`. A discovering widget takes at most 128 instances, or as many as its kind can draw, whichever is smaller. If the walk fails — the wrong community, an access list — the bind is refused and the message names the column.
+† Needs `"formatVersion": 3`.
+
+**Discovery.** A widget can say *where* its instances come from instead of listing them: its OIDs carry `{#}`, and `discover.walk` names the column to walk — usually `ifDescr`. The walk happens once, when the preset is bound, and also names each instance, so a discovered port reads `Gi0/1` rather than `8`. A discovering widget takes at most 128 instances unless its `max` says more, or as many as its kind can draw, whichever is smaller. If the walk fails — the wrong community, an access list — the bind is refused and the message names the column.
+
+**Which rows.** `where` keeps the rows by another column of theirs, and `skip` leaves out those called so, a star at the end standing for the rest of the name. This takes the Ethernet ports, without the management one:
+
+```json
+"discover": { "walk": "1.3.6.1.2.1.31.1.1.1.1", "max": 480,
+  "where": { "column": "1.3.6.1.2.1.2.2.1.3", "is": ["6"] },
+  "skip": ["mgmt*"] }
+```
+
+With `together`, a formula is worked out over every row and gives one figure: `mean(1.3.6.1.2.1.25.3.3.1.2.{#})` is the load of all the processors of a server.
+
+**Several ways of one thing.** Every make keeps its processor somewhere else. Of the widgets that share a `variant`, the first the device answers is kept, and none when it answers none: write each as a gauge with the same variant, title and place. A widget with a variant of its own is one a device may not have, a battery or a fan. [`presets/switch.json`](presets/switch.json) does both.
 
 **Layout.** Widgets are placed on a twelve-column grid, which divides into halves, thirds and quarters; widgets that are not placed find room on their own. A layout past the twelfth column, or two widgets on the same cells, is refused. Below 900 pixels the dashboard collapses to one column, in the author's order: top to bottom, then left to right.
 
-**Computed values.** A formula holds numeric OIDs, numbers, `+ - * /`, brackets, `rate()` per second, `delta()` since the last reading and `max()`. It is worked out each time the device is read, then stored and compared with its limits like a reading:
+**Computed values.** A formula holds numeric OIDs, numbers, `+ - * /`, brackets, `rate()` per second, `delta()` since the last reading and `max()`; with format 3, `max()` and `mean()` of any number of values and `pow10()`. It is worked out each time the device is read, then stored and compared with its limits like a reading:
 
 ```json
 { "kind": "chart", "title": "Use of the ports", "unit": "%",
@@ -768,7 +788,7 @@ This one watches an access switch: two tiles on the left, a wall of its ports �
   "threshold": { "min": 30, "forSeconds": 300 } }
 ```
 
-The first is true on the first sample; the second has to hold for five minutes, so a UPS self-test raises nothing. With `alertEnabled` left out a band is evaluated; set to `false`, it is only drawn as a reference line. `warnMin` and `warnMax`, inside the band, only change the colour. A band cannot go on a `rate` widget — it is compared with the raw reading, and a counter only goes up: put it on a computed value instead — and a reading carries one band at most.
+The first is true on the first sample; the second has to hold for five minutes, so a UPS self-test raises nothing. With `alertEnabled` left out a band is evaluated; set to `false`, it is only drawn as a reference line. `warnMin` and `warnMax`, inside the band, only change the colour. A band cannot go on a `rate` widget — it is compared with the raw reading, and a counter only goes up: put it on a computed value instead — and a reading carries one band at most. A state is held to those that are wrong, as the device gives them: `"threshold": { "is": ["3", "6"] }` beside its `labels`.
 
 **Maps.** A map is a drawing whose parts are readings — boxes, lines, labels and dots, placed in percentages of the widget, each optionally bound to one of the widget's own OIDs and coloured by what it reads. Deliberately not SVG: a preset picks among four shapes and cannot draw anything else.
 
@@ -795,15 +815,14 @@ The first is true on the first sample; the second has to hold for five minutes, 
 | `label` | `x`, `y` and the `text`, centred on the point |
 | `dot` | `x`, `y` — a marker for something too small to draw |
 
-Coordinates are percentages from the top left, 0 to 100, and nothing may run off the edge; a drawing holds up to 200 shapes. `aspect` is its width over its height, 0.2 to 12 — a rack front panel wants about eight to one. `background` is a file name, never a path: the picture itself is added in *Settings → Presets* — PNG, JPEG or GIF, up to 4 MiB — and stays on your machine.
+Coordinates are percentages from the top left, 0 to 100, and nothing may run off the edge; a drawing holds up to 200 shapes. `aspect` is its width over its height, 0.2 to 12 — a rack front panel wants about eight to one. `background` is a file name, never a path: the picture itself is added in *Settings → Models and pictures* — PNG, JPEG or GIF, up to 4 MiB — and stays on your machine.
 
 ### Adding and binding it
 
-1. *Settings → Presets*: add the file. A preset with problems is kept and listed with them — each with the path to its field, such as `widgets[2].layout` — and cannot be bound until they are fixed. The library states what a preset will cost before it runs: OIDs, cadence, requests and values a day, and how many readings carry a threshold.
-2. In the target manager, pick the preset when you add an equipment, or **Bind** it to one already there. **Detect** asks the equipment for its `sysObjectID` and puts the presets whose `match` names it first — advice, not a filter.
-3. Binding starts one monitoring session per equipment, polled with that equipment's own identifiers, and the **Dashboard** (`Ctrl + 8`) draws it. Bind one preset to several equipments and the dashboard can draw them together.
+1. *Monitor → Models*: import the file. A preset with problems is kept and listed with them — each with the path to its field, such as `widgets[2].layout` — and cannot be bound until they are fixed. 2. *Monitor → Watch…*: choose the devices. Those whose `match` fits are proposed, with what each reads, how many devices it is for and how many requests a minute it makes; any other can be chosen. A preset can also be picked in the Targets window as an equipment is added.
+3. One monitoring session starts per equipment, polled with that equipment's own identifiers, and the **Dashboard** (`Ctrl + 8`) draws it. Watch several equipments with one preset and the dashboard can draw them together.
 
-A bound dashboard is a **snapshot**: editing or deleting the file afterwards changes nothing already bound, and binding again adopts a new version. A preset file is at most 1 MiB, and lives in `presets/` in the configuration directory.
+What is watched is a **snapshot**: editing or deleting the file afterwards changes nothing already watched. The page of the model says how many devices are behind it, what would change, and gives them the new version when you ask. A preset file is at most 1 MiB, and lives in `presets/` in the configuration directory.
 
 ---
 

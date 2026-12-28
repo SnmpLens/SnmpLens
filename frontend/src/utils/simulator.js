@@ -499,23 +499,21 @@ function fileText(model, s, lang) {
 }
 
 /**
- * What a model is called: one coded in SnmpLens in the locale, one that is a
- * file, SnmpLens's own or somebody's, in the words of its file, which no
- * locale knows. A model that is gone is called by the ID its devices still carry.
+ * What a model is called, SnmpLens's own or somebody's: in the words of its
+ * file, which no locale knows. A model that is gone is called by the ID its
+ * devices still carry.
  */
-export function modelName(model, t, id = '', lang = '') {
-  if (!model) return id.replace(/^custom:/, '');
-  return model.name ? fileText(model, model.name, lang) : t(`simulator.model.${model.id}.name`);
+export function modelName(model, id = '', lang = '') {
+  return model ? fileText(model, model.name, lang) : id.replace(/^custom:/, '');
 }
 
-export function modelDescription(model, t, lang = '') {
-  if (!model) return '';
-  return model.name ? fileText(model, model.description, lang) : t(`simulator.model.${model.id}.description`);
+export function modelDescription(model, lang = '') {
+  return model ? fileText(model, model.description, lang) : '';
 }
 
-/** What one of a model's numbers is called: by its file, or in the locale. */
-export function paramLabel(model, p, t, lang = '') {
-  return p.label ? fileText(model, p.label, lang) : t(`simulator.param.${p.name}`);
+/** What one of a model's numbers is called. */
+export function paramLabel(model, p, lang = '') {
+  return fileText(model, p.label, lang);
 }
 
 /** Text as a search compares it: lower case, accents dropped — "ecran" finds "écran". */
@@ -529,13 +527,13 @@ export function fold(s) {
  * model — its name, vendor, description, category, ID, or a notification it
  * sends. "cisco bgp" finds the router; "onduleur" finds the UPS in French.
  */
-export function filterModels(models, query, category, t) {
+export function filterModels(models, query, category, t, lang = '') {
   const words = fold(query).split(/\s+/).filter(Boolean);
   return (models || []).filter((m) => {
     if (category && m.category !== category) return false;
     if (!words.length) return true;
     const text = fold([
-      modelName(m, t), m.vendor, modelDescription(m, t), t(`simulator.category.${m.category}`), m.id,
+      modelName(m, '', lang), m.vendor, modelDescription(m, lang), t(`simulator.category.${m.category}`), m.id,
       ...(m.notifications || []).map((n) => n.name),
     ].join(' '));
     return words.every((w) => text.includes(w));

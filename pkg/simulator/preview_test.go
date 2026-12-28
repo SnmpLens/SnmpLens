@@ -30,8 +30,8 @@ func TestAPreviewShowsWhatTheDeviceAnswers(t *testing.T) {
 		}
 	}
 	for oid, want := range map[string]string{
-		".1.3.6.1.2.1.25.3.3.1.2.196608": BehaviourGauge, // the first processor's load
-		".1.3.6.1.2.1.25.1.2.0":          BehaviourClock, // hrSystemDate
+		".1.3.6.1.2.1.25.3.3.1.2.196608": BehaviourDerived, // the first processor's load, which follows a control
+		".1.3.6.1.2.1.25.1.2.0":          BehaviourClock,   // hrSystemDate
 	} {
 		if got := by[oid].Behaviour; got != want {
 			t.Errorf("%s behaves as %q, want %q", oid, got, want)

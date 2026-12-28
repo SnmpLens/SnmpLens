@@ -297,16 +297,9 @@ func NewEngineID(modelID, deviceID string) (string, error) {
 // notifications are those of the device's model, about the provider its site has.
 func (d Device) notifications(m model) []Notification {
 	all := m.catalogue()
-	if d.Site == 0 {
-		return all
-	}
+	provider := m.live.box.network.providerOf(d.identity())
 	for i, n := range all {
-		all[i].Objects = slices.Clone(n.Objects)
-		for k, oid := range n.Objects {
-			if col, ok := strings.CutSuffix(oid, "."+bgpPeers[0].remote); ok {
-				all[i].Objects[k] = col + "." + wanPrefix(d.Site).Addr().Prev().String()
-			}
-		}
+		all[i] = n.from(provider)
 	}
 	return all
 }
@@ -365,27 +358,30 @@ func (d Device) made() ([]Object, map[string][]Object, *live, error) {
 		return nil, nil, nil, err
 	}
 	id := d.identity()
-	var all []Object
-	build := func(w *Wiring, of *liveShape, at *liveView) ([]Object, map[string][]Object, error) {
+	answers := func(w *Wiring, of *liveShape, at *liveView) []Object {
 		id := id
 		id.Wiring, id.live, id.set = w, of, at
-		all = withOverrides(m.build(id), own)
+		return withOverrides(m.build(id), own)
+	}
+	cut := func(all []Object) ([]Object, map[string][]Object, error) {
 		if !m.vlanContexts {
 			return all, nil, nil
 		}
 		return splitVLANs(all)
 	}
-	if m.live == nil {
-		views, contexts, err := build(id.Wiring, nil, nil)
-		return views, contexts, nil, err
-	}
 	of := m.live.shape(id)
-	views, contexts, err := build(id.Wiring, of, of.first(of.starts(d.Controls), time.Time{}).view(time.Time{}))
+	all := answers(id.Wiring, of, of.first(of.starts(d.Controls), time.Time{}).view(time.Time{}))
+	views, contexts, err := cut(all)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	l := newLive(of, all, d.Controls)
-	l.wiring, l.make = id.Wiring, build
+	l.wiring = id.Wiring
+	// It keeps no list of objects for as long as the device runs: that of a switch is
+	// a quarter of what its tables take.
+	l.make = func(w *Wiring, of *liveShape, at *liveView) ([]Object, map[string][]Object, error) {
+		return cut(answers(w, of, at))
+	}
 	return views, contexts, l, nil
 }
 

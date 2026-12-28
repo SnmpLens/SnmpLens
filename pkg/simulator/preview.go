@@ -71,7 +71,7 @@ func behaviourOf(r Reading) string {
 		return BehaviourStatic
 	case counter, *rateReading:
 		return BehaviourCounter
-	case gauge, loadText:
+	case gauge:
 		return BehaviourGauge
 	case uptimeReading, secondsUp, engineSeconds, routeSeconds:
 		return BehaviourUptime

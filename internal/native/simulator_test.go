@@ -537,9 +537,9 @@ func TestTheSimulatorsModelsAreFoundAsInTheWebview(t *testing.T) {
 	}
 }
 
-// Every key built from what Go serves — a category, a model's name and
-// description, a parameter — is one en.json has, which the key test cannot
-// see; and the categories offered are those a custom model may take.
+// Every category a model has is one en.json names, which the key test cannot see; and
+// the categories offered are those a custom model may take. What a model is called and
+// what its numbers are is its file's to say: TestTheShippedModelsSpeakEveryLanguage.
 func TestEverySimulatorKeyBuiltIsTranslated(t *testing.T) {
 	s := newShell(t, 1400)
 	ask := func(key string) {
@@ -552,14 +552,6 @@ func TestEverySimulatorKeyBuiltIsTranslated(t *testing.T) {
 	}
 	for _, m := range simulator.Models() {
 		ask(simCategoryKey + m.Category)
-		if m.Name != "" {
-			continue // a file, which names itself: TestAModelOfAFileIsSaidInItsWords
-		}
-		ask(simModelKey(m.ID, "name"))
-		ask(simModelKey(m.ID, "description"))
-		for _, p := range m.Params {
-			ask(simParamKey + p.Name)
-		}
 	}
 	src, err := os.ReadFile("../../pkg/simulator/custom.go")
 	if err != nil {

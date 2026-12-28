@@ -272,6 +272,7 @@
       "nonFunctional": "not functional"
     },
     "fr": {
+      "Palo Alto PA-3410 firewall": "Pare-feu Palo Alto PA-3410",
       "One of a pair of Palo Alto firewalls: which of the two is active, its sessions and new connections, its tunnels, its management and data processors, its power supplies and its fans.": "L’un des deux pare-feu Palo Alto d’une paire : lequel est actif, ses sessions et ses nouvelles connexions, ses tunnels, ses processeurs de gestion et de données, ses alimentations et ses ventilateurs.",
       "Ports": "Ports",
       "Tunnels": "Tunnels",
@@ -341,6 +342,7 @@
       "Processors and memory": "Processeurs et mémoire"
     },
     "de": {
+      "Palo Alto PA-3410 firewall": "Firewall Palo Alto PA-3410",
       "One of a pair of Palo Alto firewalls: which of the two is active, its sessions and new connections, its tunnels, its management and data processors, its power supplies and its fans.": "Eine von zwei Palo-Alto-Firewalls eines Paars: welche aktiv ist, ihre Sitzungen und neuen Verbindungen, ihre Tunnel, ihre Verwaltungs- und Datenprozessoren, ihre Netzteile und Lüfter.",
       "Ports": "Ports",
       "Tunnels": "Tunnel",
@@ -410,6 +412,7 @@
       "Processors and memory": "Prozessoren und Speicher"
     },
     "es": {
+      "Palo Alto PA-3410 firewall": "Cortafuegos Palo Alto PA-3410",
       "One of a pair of Palo Alto firewalls: which of the two is active, its sessions and new connections, its tunnels, its management and data processors, its power supplies and its fans.": "Uno de los dos cortafuegos Palo Alto de una pareja: cuál está activo, sus sesiones y conexiones nuevas, sus túneles, sus procesadores de gestión y de datos, sus fuentes de alimentación y sus ventiladores.",
       "Ports": "Puertos",
       "Tunnels": "Túneles",
@@ -479,6 +482,7 @@
       "Processors and memory": "Procesadores y memoria"
     },
     "zh": {
+      "Palo Alto PA-3410 firewall": "Palo Alto PA-3410 防火墙",
       "One of a pair of Palo Alto firewalls: which of the two is active, its sessions and new connections, its tunnels, its management and data processors, its power supplies and its fans.": "一对 Palo Alto 防火墙中的一台：哪一台处于活动状态、会话和新建连接、隧道、管理与数据处理器、电源和风扇。",
       "Ports": "端口",
       "Tunnels": "隧道",

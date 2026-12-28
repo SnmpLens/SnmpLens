@@ -2655,13 +2655,10 @@ goroutine.
 
 **A device's data: parameters, values of its own, a preview** (`params.go`, `overrides.go`, `preview.go`). A model
 may declare numbers a device can be given (`ModelParam`: the Catalyst's ports, the Synology's disks, the PDU's
-outlets, the Linux server's processors), bounded by what the model could be and named in the interface by
-`simulator.param.<name>`; the builder reads them through `Identity.count`, and a device given none is the model as
-catalogued. Two rules keep a parameter from breaking a notification. A Catalyst given fewer ports keeps its uplinks
-at the model's ifIndexes, and the bridge numbers its ports by their PLACE among the physical interfaces — the two
-coincided only while the ports were contiguous, and the first test of a smaller switch indexed past the end of the
-port list — so `buildCatalyst` converts ifIndexes to bridge ports (`portOf`). And the PDU never has fewer than the
-eight outlets its `rPDUOutletOff` names. `TestEveryModelParameterBuildsAtItsBounds` builds every model at every
+outlets, the Linux server's processors), bounded by what the model could be and named by its file, and a device given none
+is the model as catalogued. A parameter must not break a notification: a Catalyst given fewer ports keeps its uplinks at the
+model's ifIndexes, the bridge numbering its ports by their PLACE among the physical interfaces, and the PDU never has fewer
+than the eight outlets its `rPDUOutletOff` names. `TestEveryModelParameterBuildsAtItsBounds` builds every model at every
 bound and fails on a notification object that goes missing.
 
 A device's own values (`Override`) are written in a custom model's vocabulary — a type the SMI names, a value, hex
@@ -2703,22 +2700,17 @@ the device answers. A running device that is edited restarts; nothing starts by 
 to (`AutoStart`). The header's
 status and the modal read `simulatorStore`, which Go refreshes with `simulator:changed`.
 
-**A model is a vocabulary, not prose.** `simulator.Models()` serves an ID, a category and the notifications; the
-name and the description of a built-in model are `simulator.model.<id>`, and the category
-`simulator.category.<category>`, in the five locales, and `tests/simulator.test.mjs` requires `en.json` to answer
-for every ID and category in `pkg/simulator`. A custom model is the exception, and says so (`Custom`): no locale
-knows it, so it carries its own name, description and vendor. Values are pure functions of time (`values.go`):
+**A model names itself, in its file** (`simulator.Models()`), its words in the other languages included; only its category
+is a key of the five locales (`simulator.category.<category>`), which `tests/simulator.test.mjs` requires of every one in
+`pkg/simulator`. `Custom` says that it is the person's. Values are pure functions of time (`values.go`):
 counters that only go up and wrap at 32 bits as a real interface's do, gauges that swing, nothing ticking in the
 background.
 
-**A new device is a file and never Go code** (`pkg/simulator/devices/`, format 2): what it answers, what is set on its page,
+**A device is a file and never Go code** (`pkg/simulator/devices/`, format 2): what it answers, what is set on its page,
 what follows from that, what it breaks down with. What to know before touching any of it is in
-`.claude/rules/simulated-devices.md`; the models coded in Go are to become files too (`design/simulated-devices.md`).
+`.claude/rules/simulated-devices.md`.
 
-**The catalogue is what the presets poll.** Those of `pkg/simulator/devices/`, each a file, and seventeen in Go: a Linux server, a Windows server, the iDRAC9 of a
-PowerEdge R750, a Catalyst 2960 with 24 and with 48 ports, a Catalyst 9300-24T as a layer-3 core, an Aruba 2930F,
-an ISR 4331 with two eBGP sessions, a MikroTik RB4011, a FortiGate 60F, a UniFi U6 Pro, a SIP desk phone, a Synology
-NAS, a three-phase APC Smart-UPS, an APC switched rack PDU, an HP LaserJet and an ENTITY-SENSOR-MIB probe. Each says which bundled presets it feeds (`modelPresets`), and
+**The catalogue is what the presets poll.** Each model says which bundled presets it feeds (`modelPresets`), and
 `TestEveryModelFeedsItsPresets` expands those presets' widgets against it, discovery walks included — a model
 cannot be added without saying what it answers, nor a preset grow a widget its models leave empty. Three choices
 look odd without that. The Catalyst numbers its ports from 1, because "Switch drawing (24 ports)" polls
@@ -2818,8 +2810,8 @@ rows. LLDP-MIB lives under 1.0.8802, outside .1.3.6.1, as on a real device — a
 **What the agent counts is the agent's** (`agentobjects.go`). SNMPv2-MIB's snmp group, and for v3 snmpEngine, the MPD
 and USM statistics and snmpUnknownContexts, are read live from the counters the agent keeps as it answers — the
 request counted on ARRIVAL, as net-snmp does, so a GET of snmpInGetRequests counts itself — through the clock each
-request carries. Every device has them beside its model's objects, so neither a built-in model nor a file somebody
-wrote may answer them; a custom model that tries is refused at import, naming the OID.
+request carries. Every device has them beside its model's objects, so no model may answer them; one
+that tries is refused at import, naming the OID.
 
 **A package is a model spread over a folder** (`package.go`, `walk.go`): `model.json` — the lone-file format, its
 `system` optional once a walk records one —, `oids.json` and `oids/*.json`, `traps.json`, and `walks/` holding what a

@@ -205,6 +205,7 @@
       "lost": "lost"
     },
     "fr": {
+      "VMware ESXi 8 host": "Hôte VMware ESXi 8",
       "A host and its virtual machines: which run and which answer, its processors and memory, its datastores, the adapters that lead to them, its uplinks and its power supplies and fans.": "Un hôte et ses machines virtuelles : lesquelles tournent et lesquelles répondent, ses processeurs et sa mémoire, ses banques de données, les adaptateurs qui y mènent, ses liaisons réseau, ses alimentations et ses ventilateurs.",
       "Virtual machines": "Machines virtuelles",
       "Datastores": "Banques de données",
@@ -277,6 +278,7 @@
       "Processors, storage and processes": "Processeurs, stockage et processus"
     },
     "de": {
+      "VMware ESXi 8 host": "VMware-ESXi-8-Host",
       "A host and its virtual machines: which run and which answer, its processors and memory, its datastores, the adapters that lead to them, its uplinks and its power supplies and fans.": "Ein Host und seine virtuellen Maschinen: welche laufen und welche antworten, seine Prozessoren und sein Speicher, seine Datenspeicher, die Adapter dorthin, seine Uplinks sowie Netzteile und Lüfter.",
       "Virtual machines": "Virtuelle Maschinen",
       "Datastores": "Datenspeicher",
@@ -349,6 +351,7 @@
       "Processors, storage and processes": "Prozessoren, Speicher und Prozesse"
     },
     "es": {
+      "VMware ESXi 8 host": "Host VMware ESXi 8",
       "A host and its virtual machines: which run and which answer, its processors and memory, its datastores, the adapters that lead to them, its uplinks and its power supplies and fans.": "Un host y sus máquinas virtuales: cuáles funcionan y cuáles responden, sus procesadores y su memoria, sus almacenes de datos, los adaptadores que llevan a ellos, sus enlaces de red, sus fuentes de alimentación y sus ventiladores.",
       "Virtual machines": "Máquinas virtuales",
       "Datastores": "Almacenes de datos",
@@ -421,6 +424,7 @@
       "Processors, storage and processes": "Procesadores, almacenamiento y procesos"
     },
     "zh": {
+      "VMware ESXi 8 host": "VMware ESXi 8 主机",
       "A host and its virtual machines: which run and which answer, its processors and memory, its datastores, the adapters that lead to them, its uplinks and its power supplies and fans.": "一台主机及其虚拟机：哪些在运行、哪些有响应，处理器和内存、数据存储、通向它们的适配器、上行链路，以及电源和风扇。",
       "Virtual machines": "虚拟机",
       "Datastores": "数据存储",

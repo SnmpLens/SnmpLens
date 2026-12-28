@@ -10,40 +10,21 @@ import (
 	"github.com/gosnmp/gosnmp"
 )
 
-// The types of HOST-RESOURCES-TYPES the models use.
+// The kinds of device HOST-RESOURCES-MIB has a table for each of.
 const (
-	hrStorageOther         = ".1.3.6.1.2.1.25.2.1.1"
-	hrStorageRam           = ".1.3.6.1.2.1.25.2.1.2"
-	hrStorageVirtualMemory = ".1.3.6.1.2.1.25.2.1.3"
-	hrStorageFixedDisk     = ".1.3.6.1.2.1.25.2.1.4"
-	hrStorageFlashMemory   = ".1.3.6.1.2.1.25.2.1.9"
-
 	hrDeviceProcessor   = ".1.3.6.1.2.1.25.3.1.3"
 	hrDeviceNetwork     = ".1.3.6.1.2.1.25.3.1.4"
 	hrDevicePrinter     = ".1.3.6.1.2.1.25.3.1.5"
 	hrDeviceDiskStorage = ".1.3.6.1.2.1.25.3.1.6"
-
-	hrFSOther     = ".1.3.6.1.2.1.25.3.9.1"
-	hrFSNTFS      = ".1.3.6.1.2.1.25.3.9.9"
-	hrFSLinuxExt2 = ".1.3.6.1.2.1.25.3.9.23"
 )
 
 // hostResources is what HOST-RESOURCES-MIB (RFC 2790) says of a machine.
 type hostResources struct {
 	memoryKiB int
-	// users and processes are the ranges hrSystemNumUsers and
-	// hrSystemProcesses swing in. A machine that lists its processes counts
-	// them instead.
-	users, processes [2]float64
-	// usersAre is hrSystemNumUsers for a model file's, in the place of users.
-	usersAre Reading
-	storage  []storageArea
-	// processors are the hrDeviceIndex of each processor, which an agent
-	// chooses: net-snmp numbers them from 196608, Windows after its disks.
-	processors   []int
-	cpuLo, cpuHi float64
-	// cpu names the processors in hrDeviceTable.
-	cpu string
+	// users is hrSystemNumUsers, and running hrSystemProcesses for a machine that does
+	// not list its processes: one that does counts them.
+	users, running Reading
+	storage        []storageArea
 	// boot is hrSystemInitialLoadDevice, and bootParams what it started with.
 	boot       int
 	bootParams string
@@ -57,15 +38,12 @@ type storageArea struct {
 	index       int
 	kind, descr string
 	unit, size  int     // the allocation unit in bytes, and the size in units
-	lo, hi      float64 // the share of the size in use
-	period      time.Duration
-	// used is hrStorageUsed for a model file's, in the place of what swings; and
+	used        Reading // hrStorageUsed
 	// gone says that the area is not there just now.
-	used Reading
 	gone bool
 }
 
-// hrDevice is a device of hrDeviceTable other than a processor.
+// hrDevice is a device of hrDeviceTable: a processor, a disk, a network card.
 type hrDevice struct {
 	index int
 	kind  string // an hrDeviceType
@@ -76,11 +54,10 @@ type hrDevice struct {
 	// hrDiskStorageMedia: hardDisk(3), ramDisk(8).
 	diskKB, media int
 	removable     bool
-	// status is hrDeviceStatus, running when it is nil; load is a processor's
-	// share in use, when it is one of a model file's.
+	// status is hrDeviceStatus, and load a processor's share in use.
 	status, load Reading
 	// prints and wrong are hrPrinterStatus and hrPrinterDetectedErrorState of a
-	// model file's printer: idle, with nothing wrong, when they are nil.
+	// printer: idle, with nothing wrong, when they are nil.
 	prints, wrong Reading
 	gone          bool
 }
@@ -97,10 +74,10 @@ type process struct {
 	pid              int
 	name, path, args string
 	// kind is hrSWRunType: operatingSystem(2), deviceDriver(3), application(4).
-	kind  int
-	cpu   float64 // the share of one processor it uses
-	memKB int
-	// used and held are what a model file has it use, and gone that it does not run.
+	kind int
+	// busy says that it uses the processor, used is for how long it has, in hundredths
+	// of a second, and held its memory in kilobytes.
+	busy       bool
 	used, held Reading
 	gone       bool
 }
@@ -117,11 +94,8 @@ var noDate = []byte{0, 0, 1, 1, 0, 0, 0, 0}
 // addHostResources adds HOST-RESOURCES-MIB: the system scalars, the storage
 // table, the devices — the processors among them — the file systems, and what
 // is running and installed.
-func addHostResources(o *objects, seed uint64, hr hostResources) {
-	swing := func(n uint64, period time.Duration) Swing {
-		return Swing{Period: period, Seed: seed + 1<<16 + n}
-	}
-	processes := Gauge(hr.processes[0], hr.processes[1], swing(1, 7*time.Minute))
+func addHostResources(o *objects, hr hostResources) {
+	processes := hr.running
 	if len(hr.procs) > 0 {
 		running := 0
 		for _, p := range hr.procs {
@@ -131,56 +105,37 @@ func addHostResources(o *objects, seed uint64, hr hostResources) {
 		}
 		processes = Const(uint32(running))
 	}
-	users := hr.usersAre
-	if users == nil {
-		users = Gauge(hr.users[0], hr.users[1], swing(0, 20*time.Minute))
-	}
 	o.add("1.3.6.1.2.1.25.1.1.0", gosnmp.TimeTicks, Uptime())
 	o.add("1.3.6.1.2.1.25.1.2.0", gosnmp.OctetString, DateAndTime())
 	o.add("1.3.6.1.2.1.25.1.3.0", gosnmp.Integer, Const(cmp.Or(hr.boot, 1536)))
 	o.add("1.3.6.1.2.1.25.1.4.0", gosnmp.OctetString, Const(hr.bootParams))
-	o.add("1.3.6.1.2.1.25.1.5.0", gosnmp.Gauge32, users)
+	o.add("1.3.6.1.2.1.25.1.5.0", gosnmp.Gauge32, hr.users)
 	o.add("1.3.6.1.2.1.25.1.6.0", gosnmp.Gauge32, processes)
 	o.add("1.3.6.1.2.1.25.1.7.0", gosnmp.Integer, Const(0)) // no fixed limit
 	o.add("1.3.6.1.2.1.25.2.2.0", gosnmp.Integer, Const(hr.memoryKiB))
 
-	for i, st := range hr.storage {
+	for _, st := range hr.storage {
 		col := func(n int) string { return fmt.Sprintf("1.3.6.1.2.1.25.2.3.1.%d.%d", n, st.index) }
-		from, used := len(*o), st.used
-		if used == nil {
-			used = IntegerGauge(st.lo*float64(st.size), st.hi*float64(st.size), swing(100+uint64(i), st.period))
-		}
+		from := len(*o)
 		o.add(col(1), gosnmp.Integer, Const(st.index))
 		o.add(col(2), gosnmp.ObjectIdentifier, Const(st.kind))
 		o.add(col(3), gosnmp.OctetString, Const(st.descr))
 		o.add(col(4), gosnmp.Integer, Const(st.unit))
 		o.add(col(5), gosnmp.Integer, Const(st.size))
-		o.addNamed("hrStorageUsed", col(6), gosnmp.Integer, used)
+		o.addNamed("hrStorageUsed", col(6), gosnmp.Integer, st.used)
 		o.add(col(7), gosnmp.Counter32, Const(uint32(0)))
 		o.leave(from, st.gone)
 	}
 
-	device := func(index int, kind, descr string, status Reading) {
-		if status == nil {
-			status = Const(2) // running
-		}
-		col := func(n int) string { return fmt.Sprintf("1.3.6.1.2.1.25.3.2.1.%d.%d", n, index) }
-		o.add(col(1), gosnmp.Integer, Const(index))
-		o.add(col(2), gosnmp.ObjectIdentifier, Const(kind))
-		o.add(col(3), gosnmp.OctetString, Const(descr))
-		o.add(col(4), gosnmp.ObjectIdentifier, Const(".0.0"))
-		o.addNamed("hrDeviceStatus", col(5), gosnmp.Integer, status)
-		o.add(col(6), gosnmp.Counter32, Const(uint32(0)))
-	}
-	for i, index := range hr.processors {
-		device(index, hrDeviceProcessor, cmp.Or(hr.cpu, "GenuineIntel: Intel(R) Xeon(R) CPU"), nil)
-		o.add(fmt.Sprintf("1.3.6.1.2.1.25.3.3.1.1.%d", index), gosnmp.ObjectIdentifier, Const(".0.0"))
-		o.add(fmt.Sprintf("1.3.6.1.2.1.25.3.3.1.2.%d", index), gosnmp.Integer,
-			IntegerGauge(hr.cpuLo, hr.cpuHi, swing(200+uint64(i), 90*time.Second)))
-	}
 	for _, d := range hr.devices {
 		from := len(*o)
-		device(d.index, d.kind, d.descr, d.status)
+		col := func(n int) string { return fmt.Sprintf("1.3.6.1.2.1.25.3.2.1.%d.%d", n, d.index) }
+		o.add(col(1), gosnmp.Integer, Const(d.index))
+		o.add(col(2), gosnmp.ObjectIdentifier, Const(d.kind))
+		o.add(col(3), gosnmp.OctetString, Const(d.descr))
+		o.add(col(4), gosnmp.ObjectIdentifier, Const(".0.0"))
+		o.addNamed("hrDeviceStatus", col(5), gosnmp.Integer, d.status)
+		o.add(col(6), gosnmp.Counter32, Const(uint32(0)))
 		switch d.kind {
 		case hrDeviceProcessor:
 			o.add(fmt.Sprintf("1.3.6.1.2.1.25.3.3.1.1.%d", d.index), gosnmp.ObjectIdentifier, Const(".0.0"))
@@ -243,11 +198,11 @@ func addHostResources(o *objects, seed uint64, hr hostResources) {
 		}
 		o.add("1.3.6.1.2.1.25.4.1.0", gosnmp.Integer, Const(os))
 	}
-	for i, p := range hr.procs {
+	for _, p := range hr.procs {
 		col := func(c int) string { return fmt.Sprintf("1.3.6.1.2.1.25.4.2.1.%d.%d", c, p.pid) }
 		perf := func(c int) string { return fmt.Sprintf("1.3.6.1.2.1.25.5.1.1.%d.%d", c, p.pid) }
 		status := 2
-		if p.cpu >= 0.05 {
+		if p.busy {
 			status = 1
 		}
 		from := len(*o)
@@ -258,17 +213,8 @@ func addHostResources(o *objects, seed uint64, hr hostResources) {
 		o.add(col(5), gosnmp.OctetString, Const(p.args))
 		o.add(col(6), gosnmp.Integer, Const(cmp.Or(p.kind, 4)))
 		o.add(col(7), gosnmp.Integer, Const(status))
-		// Centi-seconds of processor since it started, and its memory.
-		n := 300 + uint64(i)
-		used, held := p.used, p.held
-		if used == nil {
-			used = IntegerCounter(p.cpu*100, uint64(100+4e5*p.cpu*unit(seed+n)), Swing{Depth: 0.8, Period: 3 * time.Minute, Seed: seed + n})
-		}
-		if held == nil {
-			held = IntegerGauge(float64(p.memKB)*0.97, float64(p.memKB)*1.03, swing(n, 10*time.Minute))
-		}
-		o.add(perf(1), gosnmp.Integer, used)
-		o.addNamed("hrSWRunPerfMem", perf(2), gosnmp.Integer, held)
+		o.add(perf(1), gosnmp.Integer, p.used)
+		o.addNamed("hrSWRunPerfMem", perf(2), gosnmp.Integer, p.held)
 		o.leave(from, p.gone)
 	}
 

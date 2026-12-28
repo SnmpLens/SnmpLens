@@ -18,7 +18,7 @@ func TestASimulatedDeviceIsPreviewedAndKeepsItsOwnValues(t *testing.T) {
 	d.Overrides = []simulator.Override{{OID: "1.3.6.1.2.1.1.4.0", Type: "OctetString", Value: "ops@example.net"}}
 
 	cpus, err := a.SimulatorPreview(d, SimulatorPreviewQuery{Filter: "1.3.6.1.2.1.25.3.3.1.2"})
-	if err != nil || cpus.Total != 4 || len(cpus.Rows) != 4 || cpus.Rows[0].Behaviour != simulator.BehaviourGauge {
+	if err != nil || cpus.Total != 4 || len(cpus.Rows) != 4 || cpus.Rows[0].Behaviour != simulator.BehaviourDerived {
 		t.Fatalf("four processors: %+v, %v", cpus, err)
 	}
 	contact, err := a.SimulatorPreview(d, SimulatorPreviewQuery{Filter: ".1.3.6.1.2.1.1.4.0"})

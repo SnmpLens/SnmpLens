@@ -185,8 +185,8 @@ func TestCabledDevicesHearEachOther(t *testing.T) {
 // through the Aruba, in the voice VLAN.
 func TestAStationIsLearntThroughEverySwitchOnItsWay(t *testing.T) {
 	b := newTestBench(t)
-	phoneMAC := deviceMAC(deviceSeed(b.phone.ID), 0)
-	pc := phonePC(deviceSeed(b.phone.ID))
+	phoneMAC := deviceMAC(deviceSeed(b.phone.ID), 1) // eth0's
+	pc := stationMAC(deviceSeed(b.phone.ID), 910)
 
 	// The Aruba says the VLAN in Q-BRIDGE-MIB.
 	qfdb := under(viewOf(t, b.aruba, ""), "1.3.6.1.2.1.17.7.1.2.2.1.2")
@@ -225,7 +225,7 @@ func TestAStationIsLearntThroughEverySwitchOnItsWay(t *testing.T) {
 func TestTheCoreKnowsEveryStationsAddress(t *testing.T) {
 	b := newTestBench(t)
 	core := viewOf(t, b.core, "")
-	phoneMAC := deviceMAC(deviceSeed(b.phone.ID), 0)
+	phoneMAC := deviceMAC(deviceSeed(b.phone.ID), 1) // eth0's
 
 	var v4, v6 bool
 	for inst, v := range under(core, "1.3.6.1.2.1.4.35.1.4") {
@@ -479,3 +479,8 @@ func TestADeviceOfAFileIsCabled(t *testing.T) {
 		t.Errorf("its addresses are %v, want %s alone", addrs, want)
 	}
 }
+
+// c9300Front and c9300Uplink are the interfaces of the simulated Catalyst 9300: its front
+// ports begin after its management port, and its uplinks have numbers of their own.
+func c9300Front(port int) int  { return 8 + port }
+func c9300Uplink(port int) int { return 40 + port }

@@ -149,9 +149,6 @@ type gauge struct {
 	lo, hi  float64
 	swing   Swing
 	integer bool
-	// wide is a level carried in 64 bits: a CounterBasedGauge64, which is a
-	// Counter64 on the wire.
-	wide bool
 }
 
 // Gauge answers a Gauge32 swinging between lo and hi.
@@ -163,21 +160,14 @@ func IntegerGauge(lo, hi float64, s Swing) Reading {
 	return gauge{lo: lo, hi: hi, swing: s, integer: true}
 }
 
-// Gauge64 is Gauge for a level too large for 32 bits — UCD-SNMP-MIB's memory in
-// kilobytes, as a CounterBasedGauge64.
-func Gauge64(lo, hi float64, s Swing) Reading { return gauge{lo: lo, hi: hi, swing: s, wide: true} }
-
 func (g gauge) value(k clock) float64 {
 	return math.Round(g.lo + (g.hi-g.lo)*(0.5+0.5*g.swing.wave(elapsed(k))))
 }
 
 func (g gauge) read(k clock) any {
 	v := g.value(k)
-	switch {
-	case g.integer:
+	if g.integer {
 		return int(v)
-	case g.wide:
-		return uint64(v)
 	}
 	return uint32(v)
 }
@@ -186,38 +176,16 @@ func (g gauge) check(t gosnmp.Asn1BER) error {
 	switch {
 	case g.integer && t != gosnmp.Integer:
 		return fmt.Errorf("this gauge is an Integer, not a %v", t)
-	case g.wide && t != gosnmp.Counter64:
-		return fmt.Errorf("this gauge is a Counter64, not a %v", t)
-	case !g.integer && !g.wide && t != gosnmp.Gauge32:
+	case !g.integer && t != gosnmp.Gauge32:
 		return fmt.Errorf("this gauge is a Gauge32, not a %v", t)
 	case math.IsNaN(g.lo) || math.IsNaN(g.hi) || g.hi < g.lo:
 		return fmt.Errorf("a gauge swings from a low to a high, not from %v to %v", g.lo, g.hi)
 	case g.integer && (g.lo < math.MinInt32 || g.hi > math.MaxInt32):
 		return fmt.Errorf("%v to %v does not fit an Integer32", g.lo, g.hi)
-	case g.wide && (g.lo < 0 || g.hi > 1<<62):
-		return fmt.Errorf("%v to %v does not fit a Counter64", g.lo, g.hi)
-	case !g.integer && !g.wide && (g.lo < 0 || g.hi > math.MaxUint32):
+	case !g.integer && (g.lo < 0 || g.hi > math.MaxUint32):
 		return fmt.Errorf("%v to %v does not fit a Gauge32", g.lo, g.hi)
 	}
 	return nil
-}
-
-// LoadText is a level written as a decimal string, as UCD-SNMP-MIB's laLoad
-// writes a load average: hundredths from lo to hi, read as "0.42". Built from
-// the arguments of an IntegerGauge in hundredths, the two agree.
-func LoadText(lo, hi float64, s Swing) Reading {
-	return loadText{gauge{lo: lo, hi: hi, swing: s, integer: true}}
-}
-
-type loadText struct{ g gauge }
-
-func (l loadText) read(k clock) any { return fmt.Sprintf("%.2f", l.g.value(k)/100) }
-
-func (l loadText) check(t gosnmp.Asn1BER) error {
-	if t != gosnmp.OctetString {
-		return fmt.Errorf("a load written out is an OCTET STRING, not a %v", t)
-	}
-	return l.g.check(gosnmp.Integer)
 }
 
 // DateAndTime answers the time now as SNMPv2-TC's DateAndTime, in the machine's

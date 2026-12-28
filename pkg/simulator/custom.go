@@ -115,6 +115,8 @@ type customFile struct {
 	Hardware      []customPart         `json:"hardware"`
 	Host          *customHost          `json:"host"`
 	UCD           *customUCD           `json:"ucd"`
+	BGP           *customBGP           `json:"bgp"`
+	Tunnels       *customTunnels       `json:"tunnels"`
 	Objects       []customObject       `json:"objects"`
 	Notifications []customNotification `json:"notifications"`
 
@@ -134,31 +136,19 @@ type customSystem struct {
 	Services *int   `json:"services"`
 }
 
-// customNetwork gives the device an address, drawn from its own identity so that
-// two devices of the model have two, and with it the standard MIBs of a host's
-// network: IP-MIB and the others of the stack. Cabled on the bench, it is given
-// the bench's.
-type customNetwork struct {
-	// Interface is the index of the one that has the address.
-	Interface     int      `json:"interface"`
-	PacketsPerSec float64  `json:"packetsPerSec"`
-	TCP           []uint16 `json:"tcp"`
-	UDP           []uint16 `json:"udp"`
-	// CDP is a device that speaks Cisco's discovery protocol besides LLDP.
-	CDP bool `json:"cdp"`
-}
-
 type customObject struct {
-	OID        string          `json:"oid"`
-	Type       string          `json:"type"`
-	Instances  []instance      `json:"instances"`
-	Value      json.RawMessage `json:"value"`
-	Hex        *string         `json:"hex"`
-	Uptime     bool            `json:"uptime"`
-	SecondsUp  bool            `json:"secondsUp"`
-	Gauge      *customGauge    `json:"gauge"`
-	Counter    *customCounter  `json:"counter"`
-	NotifyOnly bool            `json:"notifyOnly"`
+	OID       string          `json:"oid"`
+	Type      string          `json:"type"`
+	Instances []instance      `json:"instances"`
+	Value     json.RawMessage `json:"value"`
+	Hex       *string         `json:"hex"`
+	// MACOf is the index of an interface, whose address it is.
+	MACOf      instance       `json:"macOf"`
+	Uptime     bool           `json:"uptime"`
+	SecondsUp  bool           `json:"secondsUp"`
+	Gauge      *customGauge   `json:"gauge"`
+	Counter    *customCounter `json:"counter"`
+	NotifyOnly bool           `json:"notifyOnly"`
 	// Name is what its MIB calls it, which its page says when it changes.
 	Name string `json:"name"`
 	// Each makes it once for every row of a parameter, {#} being the row.
@@ -199,6 +189,9 @@ type customNotification struct {
 type noteObject struct {
 	OID  string `json:"oid"`
 	Text string `json:"text"`
+	// Number is the same of one that is a number: how bad it is, which such a device
+	// says beside the text.
+	Number *int32 `json:"number"`
 }
 
 func (o *noteObject) UnmarshalJSON(b []byte) error {
@@ -207,10 +200,10 @@ func (o *noteObject) UnmarshalJSON(b []byte) error {
 	}
 	type plain noteObject
 	if err := decodeStrict(b, (*plain)(o)); err != nil {
-		return fmt.Errorf("%s is neither an OID nor an \"oid\" with its \"text\": %w", clipped(b), err)
+		return fmt.Errorf("%s is neither an OID nor an \"oid\" with its \"text\" or \"number\": %w", clipped(b), err)
 	}
-	if o.Text == "" || len(o.Text) > maxNoteText {
-		return fmt.Errorf("%s: \"text\" is 1 to %d octets", clipped(b), maxNoteText)
+	if (o.Text == "") == (o.Number == nil) || len(o.Text) > maxNoteText {
+		return fmt.Errorf("%s: it has a \"text\" of 1 to %d octets, or a \"number\"", clipped(b), maxNoteText)
 	}
 	return nil
 }
@@ -354,8 +347,9 @@ func jsonKind(goType string) string {
 
 // systemGroup is a custom model's system group, checked.
 type systemGroup struct {
-	descr, objectID, contact, location string
-	services                           int
+	descr, contact, location template
+	objectID                 string
+	services                 int
 }
 
 // compiledObject is one object of a custom model, ready to be made for a device.
@@ -396,6 +390,10 @@ func (f customFile) newer(parts packageParts) string {
 		return "host"
 	case f.UCD != nil:
 		return "ucd"
+	case f.BGP != nil:
+		return "bgp"
+	case f.Tunnels != nil:
+		return "tunnels"
 	case len(f.Parameters) > 0:
 		return "parameters"
 	case len(f.Controls) > 0:
@@ -487,7 +485,10 @@ func (f customFile) compile(parts packageParts) (CustomModel, error) {
 	if live.box, err = live.compileBox(f, sys); err != nil {
 		return CustomModel{}, err
 	}
-	links := live.box.linkNotes()
+	for i, n := range notes {
+		notes[i] = n.from(live.box.network.providerOf(Identity{}))
+	}
+	links := live.box.linkNotes(live)
 	for _, n := range links {
 		if slices.ContainsFunc(notes, func(o Notification) bool { return o.Name == n.Name }) {
 			return CustomModel{}, fmt.Errorf("notifications: %s is sent by itself, when an interface goes that way", n.Name)
@@ -532,6 +533,7 @@ func (f customFile) compile(parts packageParts) (CustomModel, error) {
 		notifications: notes,
 		live:          live,
 		vlanContexts:  live.box.switching != nil && live.box.switching.MIB == learntCisco,
+		attached:      live.box.attached(live),
 		build: func(id Identity) []Object {
 			return appendRecorded(buildCustom(id, live, objs), id, recorded, uptime)
 		},
@@ -558,7 +560,7 @@ func (f customFile) compile(parts packageParts) (CustomModel, error) {
 				at := n.about(rowSpot(live.shape(id).spot(n.per-1, row)))
 				for k, name := range at.Objects {
 					o, err := parseOID(name)
-					if err != nil || at.text(k) == "" && tr.notification(o) == nil {
+					if err != nil || !at.says(k) && tr.notification(o) == nil {
 						return CustomModel{}, fmt.Errorf("notification %q carries %s, which the model does not answer", n.Name, name)
 					}
 				}
@@ -595,7 +597,7 @@ func (f customFile) compileLive(parts packageParts) (*liveModel, []Notification,
 	return m, notes, checkTranslations(f.Translations)
 }
 
-func (s *customSystem) check() (systemGroup, error) {
+func (s *customSystem) check(format int) (systemGroup, error) {
 	if s == nil {
 		return systemGroup{}, errors.New("\"system\" is missing: every device answers the system group, and a manager reads sysDescr and sysObjectID first")
 	}
@@ -617,7 +619,20 @@ func (s *customSystem) check() (systemGroup, error) {
 			return systemGroup{}, errors.New("system.services is 0 to 127 (RFC 3418)")
 		}
 	}
-	return systemGroup{descr: descr, objectID: id.String(), contact: s.Contact, location: s.Location, services: services}, nil
+	out := systemGroup{objectID: id.String(), services: services}
+	for _, t := range []struct {
+		to   *template
+		text string
+	}{{&out.descr, descr}, {&out.contact, s.Contact}, {&out.location, s.Location}} {
+		*t.to = template{parts: []templatePart{{text: t.text}}}
+		if format >= 2 {
+			*t.to = t.to.withOwn()
+		}
+		if len(t.to.fill(spot{})) > 255 {
+			return systemGroup{}, errors.New("a text of system is at most 255 octets, the name of the device counted at its longest")
+		}
+	}
+	return out, nil
 }
 
 // enterpriseNumber is the vendor the model's engine ID carries: the one given,
@@ -636,31 +651,6 @@ func (f customFile) enterpriseNumber(sysObjectID string) (uint32, error) {
 		return id[len(enterprises)], nil
 	}
 	return 8072, nil
-}
-
-// maxCustomPorts bounds the ports a device listens on.
-const maxCustomPorts = 64
-
-func (n *customNetwork) check(b *box, m *liveModel) error {
-	switch {
-	case n == nil:
-		return nil
-	case !slices.ContainsFunc(b.ifs, func(c boxInterface) bool {
-		return slices.ContainsFunc(m.always(c.each), func(at spot) bool { return c.index.fill(at) == strconv.Itoa(n.Interface) })
-	}):
-		return fmt.Errorf("network: \"interface\" is the index of an interface every such device has, not %d", n.Interface)
-	case !(n.PacketsPerSec >= 0 && n.PacketsPerSec <= 1e6):
-		return errors.New("network: \"packetsPerSec\" is 0 to 1000000")
-	case len(n.TCP) > maxCustomPorts || len(n.UDP) > maxCustomPorts:
-		return fmt.Errorf("network: at most %d ports", maxCustomPorts)
-	}
-	for _, ports := range [][]uint16{n.TCP, n.UDP} {
-		sorted := slices.Sorted(slices.Values(ports))
-		if len(sorted) > 0 && sorted[0] == 0 || len(slices.Compact(sorted)) < len(ports) {
-			return errors.New("network: a port is 1 to 65535, and given once")
-		}
-	}
-	return nil
 }
 
 // objectSource is a list of objects and the file of a package it was written
@@ -780,13 +770,13 @@ func (m *liveModel) compileObject(o customObject) (compiledObject, error) {
 	}
 
 	given := 0
-	for _, set := range []bool{o.Value != nil, o.Hex != nil, o.Uptime, o.SecondsUp, o.Gauge != nil, o.Counter != nil, o.Formula != ""} {
+	for _, set := range []bool{o.Value != nil, o.Hex != nil, o.MACOf != "", o.Uptime, o.SecondsUp, o.Gauge != nil, o.Counter != nil, o.Formula != ""} {
 		if set {
 			given++
 		}
 	}
 	if given != 1 {
-		return compiledObject{}, errors.New("give exactly one of \"value\", \"hex\", \"uptime\", \"secondsUp\", \"gauge\", \"counter\" and \"formula\"")
+		return compiledObject{}, errors.New("give exactly one of \"value\", \"hex\", \"macOf\", \"uptime\", \"secondsUp\", \"gauge\", \"counter\" and \"formula\"")
 	}
 	if o.Formula == "" && (len(o.Values) > 0 || o.Decimals != 0) {
 		return compiledObject{}, errors.New("\"values\" and \"decimals\" are for a \"formula\"")
@@ -799,6 +789,8 @@ func (m *liveModel) compileObject(o customObject) (compiledObject, error) {
 		reading, err = m.constantOf(typ, o.Value, each, tried)
 	case o.Hex != nil:
 		reading, err = m.hexOf(typ, *o.Hex, each, tried)
+	case o.MACOf != "":
+		reading, err = m.macOf(typ, string(o.MACOf), each)
 	case o.Uptime:
 		if typ != gosnmp.TimeTicks {
 			return compiledObject{}, errors.New("an uptime is TimeTicks")
@@ -910,7 +902,7 @@ func (m *liveModel) oneConstant(t gosnmp.Asn1BER, raw json.RawMessage, each int,
 	var tpl template
 	if isText {
 		var err error
-		if tpl, err = m.readTemplate(text, each); err != nil {
+		if tpl, err = m.readText(text, each); err != nil {
 			return nil, err
 		}
 	}
@@ -974,6 +966,22 @@ func numberOf(t gosnmp.Asn1BER, s string) (any, error) {
 		return nil, fmt.Errorf("%s is not a %v: a whole number from 0 to %d", s, t, uint32(math.MaxUint32))
 	}
 	return uint32(n), nil
+}
+
+// macOf is the address of the interface whose index a template says, or that of the
+// neighbour it names.
+func (m *liveModel) macOf(t gosnmp.Asn1BER, index string, each int) (func(place) Reading, error) {
+	if t != gosnmp.OctetString {
+		return nil, errors.New("\"macOf\" is for an OctetString")
+	}
+	tpl, err := m.readTemplate(index, each)
+	if err != nil {
+		return nil, err
+	}
+	if known := m.box.macs(m); !tpl.varies() && !known[index] {
+		return nil, fmt.Errorf("\"macOf\" is the index of an interface that has one, or the name of a neighbour, not %q", index)
+	}
+	return func(p place) Reading { return Const(p.of.macs[tpl.fill(p.spot)]) }, nil
 }
 
 // hexOf is an OCTET STRING given as its octets — a MAC address, a bit string —
@@ -1150,6 +1158,7 @@ func (m *liveModel) checkNotifications(sources []notificationSource) ([]Notifica
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", at, err)
 			}
+			t = t.withOwn()
 			text, err := m.readTemplate(c.Text, each)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", at, err)
@@ -1158,11 +1167,11 @@ func (m *liveModel) checkNotifications(sources []notificationSource) ([]Notifica
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", at, err)
 			}
-			if (t.varies() || text.varies()) && each < 0 {
+			if (t.numbered() || text.numbered()) && each < 0 {
 				return nil, fmt.Errorf("%s: %s has {#}, and \"each\" does not say of what", at, name)
 			}
-			note.Objects, note.texts = append(note.Objects, o.String()), append(note.texts, text.fill(first))
-			note.of, note.says = append(note.of, t), append(note.says, text)
+			note.Objects, note.texts, note.numbers = append(note.Objects, o.String()), append(note.texts, text.fill(first)), append(note.numbers, c.Number)
+			note.of, note.saying = append(note.of, t), append(note.saying, text)
 		}
 		out = append(out, note)
 	}
@@ -1182,8 +1191,10 @@ func buildCustom(id Identity, live *liveModel, objs []compiledObject) []Object {
 		is = of.first(of.starts(nil), time.Time{}).view(time.Time{})
 	}
 	var o objects
-	addSystem(&o, id, b.sys.descr, b.sys.objectID, b.sys.contact, b.sys.location, b.sys.services)
+	own := of.at(-1, 0)
+	addSystem(&o, id, b.sys.descr.fill(own), b.sys.objectID, b.sys.contact.fill(own), b.sys.location.fill(own), b.sys.services)
 	b.add(&o, id, of, is)
+	of.meet(o, b)
 	if b.host != nil {
 		b.host.add(&o, id.Seed, of, is)
 	}
@@ -1203,18 +1214,38 @@ func buildCustom(id Identity, live *liveModel, objs []compiledObject) []Object {
 		switch {
 		case c.each >= 0:
 			for row := 1; row <= of.counts[c.each]; row++ {
-				add(row-1, rowSpot(of.spot(c.each, row)))
+				add(row-1, of.at(c.each, row))
 			}
 		case len(c.instances) == 0:
-			add(0, spot{})
+			add(0, of.at(-1, 0))
 		default:
 			for j, inst := range c.instances {
-				add(j, spot{inst: inst})
+				add(j, spot{inst: inst, of: of})
 			}
 		}
 	}
 	of.rest = of.first(of.starts(nil), time.Time{})
 	return o
+}
+
+// meet keeps what the device's own objects say it is known by.
+func (s *liveShape) meet(built []Object, b *box) {
+	const phys, on = "1.3.6.1.2.1.2.2.1.6.", "1.3.6.1.2.1.4.20.1.2."
+	n := b.network
+	s.address, s.macs = "", map[string][]byte{}
+	for i, by := range b.neighbours {
+		s.macs[by.Name] = peerMAC(s.seed, 900+uint64(i))
+	}
+	for _, o := range built {
+		oid := strings.TrimPrefix(o.OID, ".")
+		if index, ok := strings.CutPrefix(oid, phys); ok {
+			s.macs[index], _ = o.Value.read(clock{}).([]byte)
+		} else if a, ok := strings.CutPrefix(oid, on); ok && n != nil && s.address == "" {
+			if at, _ := o.Value.read(clock{}).(int); at == n.Interface {
+				s.address = a
+			}
+		}
+	}
 }
 
 // custom holds the custom models every device may be made from.

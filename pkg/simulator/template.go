@@ -3,6 +3,7 @@ package simulator
 import (
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"regexp"
 	"slices"
 	"strconv"
@@ -26,9 +27,21 @@ type Spot struct {
 type spot struct {
 	inst string
 	Spot
+	// of is the device it is filled for, nil where a file is only checked.
+	of *liveShape
 }
 
-func rowSpot(s Spot) spot { return spot{strconv.Itoa(s.Row), s} }
+func rowSpot(s Spot) spot { return spot{inst: strconv.Itoa(s.Row), Spot: s} }
+
+// at is a row of each, or what is about none, as a text of the device is filled.
+func (s *liveShape) at(each, row int) spot {
+	if each < 0 {
+		return spot{of: s}
+	}
+	at := rowSpot(s.spot(each, row))
+	at.of = s
+	return at
+}
 
 // A template is a text of a model file with what stands for an instance in it.
 // {#} is the instance; a number may be added to it, or take it several times:
@@ -42,6 +55,104 @@ type templatePart struct {
 	text string
 	// sum is what is in the braces, nil for a text.
 	sum []templateTerm
+	// own is what is the device's own: selfName, selfAddress, selfProvider, selfLine, or
+	// the pattern of a serial number.
+	own string
+}
+
+// selfName stands for the name the device was given, selfAddress for the address it
+// has on its network, selfProvider for the one its provider has at the other end of its
+// line, and selfLine for the one it has there itself.
+const (
+	selfName     = "{name}"
+	selfAddress  = "{address}"
+	selfProvider = "{provider}"
+	selfLine     = "{line}"
+)
+
+var ownPattern = regexp.MustCompile(`\{name\}|\{address\}|\{provider\}|\{line\}|\{serial [^{}#]{1,60}\}`)
+
+// readText is readTemplate for a text a device says, which may hold what is its
+// own besides: its name, {name}, its address, {address}, its provider's, {provider},
+// the one that gave it, {line}, and a serial number drawn for it, {serial 5A9999E?}, each 9 being a digit and each
+// ? a letter or a digit. The same pattern is the same number wherever the device says
+// it, and another for each row.
+func (m *liveModel) readText(s string, each int) (template, error) {
+	t, err := m.readTemplate(s, each)
+	if err != nil || m.format < 2 {
+		return t, err
+	}
+	return t.withOwn(), nil
+}
+
+// withOwn is t with what is the device's own told from its texts.
+func (t template) withOwn() template {
+	var parts []templatePart
+	for _, p := range t.parts {
+		at := 0
+		for _, r := range ownPattern.FindAllStringIndex(p.text, -1) {
+			if r[0] > at {
+				parts = append(parts, templatePart{text: p.text[at:r[0]]})
+			}
+			parts = append(parts, templatePart{own: strings.TrimSuffix(strings.TrimPrefix(p.text[r[0]:r[1]], "{serial "), "}")})
+			if is := p.text[r[0]:r[1]]; is == selfName || is == selfAddress || is == selfProvider || is == selfLine {
+				parts[len(parts)-1].own = is
+			}
+			at = r[1]
+		}
+		if at < len(p.text) || p.sum != nil {
+			parts = append(parts, templatePart{text: p.text[at:], sum: p.sum})
+		}
+	}
+	return template{parts: parts}
+}
+
+// serialLetters are those a make writes serial numbers with: no vowel, to spell nothing.
+const serialLetters = "0123456789BCDFGHJKLMNPQRSTVWXYZ"
+
+// own is what is the device's own in a text: its name, its address, or the serial
+// number pattern says. Where there is no device, what is as long.
+func (at spot) own(pattern string) string {
+	if pattern == selfName {
+		if at.of == nil {
+			return strings.Repeat("x", MaxDeviceName)
+		}
+		return at.of.name
+	}
+	if pattern == selfAddress {
+		if at.of == nil || at.of.address == "" {
+			return "0.0.0.0"
+		}
+		return at.of.address
+	}
+	if pattern == selfProvider {
+		if at.of == nil || !at.of.provider.IsValid() {
+			return "0.0.0.0"
+		}
+		return at.of.provider.String()
+	}
+	if pattern == selfLine {
+		if at.of == nil || !at.of.line.IsValid() {
+			return "0.0.0.0"
+		}
+		return at.of.line.String()
+	}
+	if at.of == nil {
+		return pattern
+	}
+	h := fnv.New64a()
+	h.Write([]byte(pattern))
+	seed := mix(at.of.seed ^ h.Sum64() ^ uint64(at.Row)<<32)
+	out := []byte(pattern)
+	for i, c := range out {
+		switch n := mix(seed + uint64(i)); c {
+		case '9':
+			out[i] = byte('0' + n%10)
+		case '?':
+			out[i] = serialLetters[n%uint64(len(serialLetters))]
+		}
+	}
+	return string(out)
 }
 
 // templateTerm is times of one of the three, or a number when it is of none.
@@ -163,18 +274,45 @@ func bracesTerms(in string, of func(word string) (byte, error)) ([]templateTerm,
 
 // varies says that t is not the same for every instance.
 func (t template) varies() bool {
+	return slices.ContainsFunc(t.parts, func(p templatePart) bool { return p.sum != nil || p.own != "" })
+}
+
+// numbered says that t is not the same for every row, whatever the device.
+func (t template) numbered() bool {
 	return slices.ContainsFunc(t.parts, func(p templatePart) bool { return p.sum != nil })
+}
+
+func (t template) holds(own string) bool {
+	return slices.ContainsFunc(t.parts, func(p templatePart) bool { return p.own == own })
+}
+
+// with is t with what stands for one thing of the device's own said.
+func (t template) with(own, said string) template {
+	if !t.holds(own) {
+		return t
+	}
+	t.parts = slices.Clone(t.parts)
+	for i, p := range t.parts {
+		if p.own == own {
+			t.parts[i] = templatePart{text: said}
+		}
+	}
+	return t
 }
 
 // alone says that t is nothing but what stands for an instance: a number.
 func (t template) alone() bool { return len(t.parts) == 1 && t.parts[0].sum != nil }
 
 func (t template) fill(at spot) string {
-	if len(t.parts) == 1 && t.parts[0].sum == nil {
+	if len(t.parts) == 1 && !t.varies() {
 		return t.parts[0].text
 	}
 	var b strings.Builder
 	for _, p := range t.parts {
+		if p.own != "" {
+			b.WriteString(at.own(p.own))
+			continue
+		}
 		if p.sum == nil {
 			b.WriteString(p.text)
 			continue

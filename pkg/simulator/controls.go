@@ -274,6 +274,28 @@ type liveModel struct {
 	present []*formula
 }
 
+// following is one or the other, kept with those the device's tables follow.
+func (m *liveModel) following(w whether) (switched, error) {
+	if w.formula == "" {
+		return switched{is: w.is}, nil
+	}
+	f, err := m.presence(w.formula, -1)
+	return switched{by: f}, err
+}
+
+// switched is what is on or off, by itself or as a formula says.
+type switched struct {
+	is bool
+	by *formula
+}
+
+func (s switched) at(v *liveView) bool {
+	if s.by == nil {
+		return s.is
+	}
+	return s.by.at(v, 1) != 0
+}
+
 // presence is a formula that says whether the rows of each are there, kept once
 // however many objects a row has.
 func (m *liveModel) presence(src string, each int) (*formula, error) {

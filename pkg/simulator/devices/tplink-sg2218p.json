@@ -121,6 +121,7 @@
       "tooHot": "too hot"
     },
     "fr": {
+      "TP-Link Omada SG2218P (16 PoE ports)": "TP-Link Omada SG2218P (16 ports PoE)",
       "An entry-level managed switch: sixteen ports that power what is plugged into them, within 150 W for all, two uplinks, its processor and its memory. It has no fan, and says nothing of its temperature.": "Un commutateur administrable d’entrée de gamme : seize ports qui alimentent ce qui y est branché, dans la limite de 150 W pour tous, deux liaisons montantes, son processeur et sa mémoire. Il n’a pas de ventilateur, et ne dit rien de sa température.",
       "Ports": "Ports",
       "Uplinks": "Liaisons montantes",
@@ -171,6 +172,7 @@
       "MAC addresses": "Adresses MAC"
     },
     "de": {
+      "TP-Link Omada SG2218P (16 PoE ports)": "TP-Link Omada SG2218P (16 PoE-Ports)",
       "An entry-level managed switch: sixteen ports that power what is plugged into them, within 150 W for all, two uplinks, its processor and its memory. It has no fan, and says nothing of its temperature.": "Ein verwalteter Einstiegs-Switch: sechzehn Ports, die versorgen, was daran hängt, zusammen bis 150 W, zwei Uplinks, Prozessor und Speicher. Er hat keinen Lüfter und sagt nichts über seine Temperatur.",
       "Ports": "Ports",
       "Uplinks": "Uplinks",
@@ -221,6 +223,7 @@
       "MAC addresses": "MAC-Adressen"
     },
     "es": {
+      "TP-Link Omada SG2218P (16 PoE ports)": "TP-Link Omada SG2218P (16 puertos PoE)",
       "An entry-level managed switch: sixteen ports that power what is plugged into them, within 150 W for all, two uplinks, its processor and its memory. It has no fan, and says nothing of its temperature.": "Un conmutador gestionado de gama básica: dieciséis puertos que alimentan lo que se conecta, con 150 W para todos, dos enlaces ascendentes, su procesador y su memoria. No tiene ventilador y no dice nada de su temperatura.",
       "Ports": "Puertos",
       "Uplinks": "Enlaces ascendentes",
@@ -271,6 +274,7 @@
       "MAC addresses": "Direcciones MAC"
     },
     "zh": {
+      "TP-Link Omada SG2218P (16 PoE ports)": "TP-Link Omada SG2218P（16 个 PoE 端口）",
       "An entry-level managed switch: sixteen ports that power what is plugged into them, within 150 W for all, two uplinks, its processor and its memory. It has no fan, and says nothing of its temperature.": "入门级可管理交换机：十六个端口为接入设备供电，总计不超过 150 W，两条上行链路，处理器和内存。没有风扇，也不报告温度。",
       "Ports": "端口",
       "Uplinks": "上行链路",

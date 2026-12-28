@@ -214,6 +214,7 @@
       "unpowered": "no power"
     },
     "fr": {
+      "Cisco Catalyst 9200L (PoE stack)": "Cisco Catalyst 9200L (pile PoE)",
       "Up to four 24-port switches stacked as one, which power what is plugged into them: each port and the watts it gives, the ring that joins the switches, their processors, power supplies and fans.": "Jusqu’à quatre commutateurs de 24 ports empilés en un seul, qui alimentent ce qui y est branché : chaque port et les watts qu’il donne, l’anneau qui relie les commutateurs, leurs processeurs, alimentations et ventilateurs.",
       "Switches": "Commutateurs",
       "Ports": "Ports",
@@ -301,6 +302,7 @@
       "98 % for five minutes, as with a loop in the network": "98 % pendant cinq minutes, comme avec une boucle dans le réseau"
     },
     "de": {
+      "Cisco Catalyst 9200L (PoE stack)": "Cisco Catalyst 9200L (PoE-Stack)",
       "Up to four 24-port switches stacked as one, which power what is plugged into them: each port and the watts it gives, the ring that joins the switches, their processors, power supplies and fans.": "Bis zu vier gestapelte Switches mit 24 Ports, die versorgen, was an ihnen hängt: jeder Port und seine Watt, der Ring zwischen den Switches, ihre Prozessoren, Netzteile und Lüfter.",
       "Switches": "Switches",
       "Ports": "Ports",
@@ -388,6 +390,7 @@
       "98 % for five minutes, as with a loop in the network": "98 % für fünf Minuten, wie bei einer Schleife im Netz"
     },
     "es": {
+      "Cisco Catalyst 9200L (PoE stack)": "Cisco Catalyst 9200L (pila PoE)",
       "Up to four 24-port switches stacked as one, which power what is plugged into them: each port and the watts it gives, the ring that joins the switches, their processors, power supplies and fans.": "Hasta cuatro conmutadores de 24 puertos apilados en uno solo, que alimentan lo que se les conecta: cada puerto y los vatios que da, el anillo que une los conmutadores, sus procesadores, fuentes de alimentación y ventiladores.",
       "Switches": "Conmutadores",
       "Ports": "Puertos",
@@ -475,6 +478,7 @@
       "98 % for five minutes, as with a loop in the network": "98 % durante cinco minutos, como con un bucle en la red"
     },
     "zh": {
+      "Cisco Catalyst 9200L (PoE stack)": "Cisco Catalyst 9200L（PoE 堆叠）",
       "Up to four 24-port switches stacked as one, which power what is plugged into them: each port and the watts it gives, the ring that joins the switches, their processors, power supplies and fans.": "最多四台 24 端口交换机堆叠成一台，并为所接设备供电：每个端口及其瓦数、连接交换机的环路、处理器、电源和风扇。",
       "Switches": "交换机",
       "Ports": "端口",

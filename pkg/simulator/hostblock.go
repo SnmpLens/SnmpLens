@@ -18,7 +18,9 @@ import (
 // for a device whose agent is net-snmp's or has its tables, in UCD-SNMP-MIB.
 
 type customHost struct {
-	Users          amount                 `json:"users"`
+	Users amount `json:"users"`
+	// Running is how many processes a machine has that does not list them.
+	Running        amount                 `json:"running"`
 	MemoryKB       int                    `json:"memoryKB"`
 	BootDevice     int                    `json:"bootDevice"`
 	BootParameters string                 `json:"bootParameters"`
@@ -46,8 +48,8 @@ type customHostStorage struct {
 	Descr string   `json:"descr"`
 	// Unit is how many octets a unit has, and Size how many units there are, or a
 	// list the rows take in turn.
-	Unit int            `json:"unit"`
-	Size oneOrMany[int] `json:"size"`
+	Unit int               `json:"unit"`
+	Size oneOrMany[amount] `json:"size"`
 	// Used is the share of it that is in use, in percent.
 	Used  amount `json:"used"`
 	While string `json:"while"`
@@ -153,9 +155,51 @@ func (w follow) reads(of *liveShape, row int, t gosnmp.Asn1BER, times, most floa
 	return &formulaReading{of: of, f: w.f, row: row, typ: t, times: times, most: most}
 }
 
+// fixed is a number that stays the same for as long as the device runs: one that is
+// given, or worked out from the parameters, as a volume over however many disks there are.
+type fixed struct {
+	is, most float64
+	f        *formula
+}
+
+// fixedOf reads what the rows of each take in turn, whole numbers from 1 to most.
+func (m *liveModel) fixedOf(at string, list []amount, each int, most float64) ([]fixed, error) {
+	if len(list) == 0 {
+		return nil, fmt.Errorf("%s is missing", at)
+	}
+	out := make([]fixed, len(list))
+	for i, a := range list {
+		out[i] = fixed{is: a.is, most: most}
+		if a.formula == "" {
+			if !(a.is >= 1 && a.is <= most) || a.is != math.Trunc(a.is) {
+				return nil, fmt.Errorf("%s is 1 to %.0f", at, most)
+			}
+			continue
+		}
+		f, err := m.rateFormula(a.formula, each)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", at, err)
+		}
+		if len(f.controls) > 0 {
+			return nil, fmt.Errorf("%s: it does not change while the device runs, so it is worked out from the parameters alone", at)
+		}
+		out[i].f = f
+	}
+	return out, nil
+}
+
+func (x fixed) of(of *liveShape, row int) float64 {
+	if x.f == nil {
+		return x.is
+	}
+	starts := of.first(of.starts(nil), time.Time{}).view(time.Time{})
+	return min(max(math.Round(x.f.at(starts, row)), 1), x.most)
+}
+
 // host is the block, checked.
 type host struct {
 	users      follow
+	running    follow
 	memoryKB   int
 	boot       int
 	bootParams string
@@ -173,7 +217,7 @@ type hostRow struct {
 	index, descr, port template
 	kind               string
 	unit               int
-	sizes              []int
+	sizes              []fixed
 	diskKB             int
 	removable          bool
 	uses, holds, state follow
@@ -194,6 +238,12 @@ func (m *liveModel) compileHost(in *customHost) (*host, error) {
 	if h.users, err = m.followOf("host: \"users\"", in.Users, -1, 1e6); err != nil {
 		return nil, err
 	}
+	if h.running, err = m.followOf("host: \"running\"", in.Running, -1, 1e6); err != nil {
+		return nil, err
+	}
+	if in.Running != (amount{}) && len(in.Processes) > 0 {
+		return nil, errors.New("host: \"running\" is of a machine that does not list its \"processes\"")
+	}
 	if in.MemoryKB < 0 || in.MemoryKB > math.MaxInt32 || in.BootDevice < 0 || len(in.BootParameters) > 128 {
 		return nil, fmt.Errorf("host: \"memoryKB\" is 0 to %d, and \"bootParameters\" at most 128 octets", math.MaxInt32)
 	}
@@ -212,7 +262,7 @@ func (m *liveModel) compileHost(in *customHost) (*host, error) {
 		if r.index, err = m.readTemplate(string(index), r.each); err != nil {
 			return fail(err)
 		}
-		if r.descr, err = m.readTemplate(descr, r.each); err != nil {
+		if r.descr, err = m.readText(descr, r.each); err != nil {
 			return fail(err)
 		}
 		for _, s := range m.all(r.each) {
@@ -258,11 +308,12 @@ func (m *liveModel) compileHost(in *customHost) (*host, error) {
 		if r.kind, err = kindOf(at, c.Kind, "fixedDisk", storageKinds, storageTypes); err != nil {
 			return nil, err
 		}
-		if r.unit = cmp.Or(c.Unit, 1024); r.unit < 1 || len(c.Size) == 0 ||
-			slices.ContainsFunc(c.Size, func(n int) bool { return n < 1 || n > math.MaxInt32 }) {
-			return nil, fmt.Errorf("%s: \"size\" is how many times \"unit\" octets it holds, 1 to %d", at, math.MaxInt32)
+		if r.unit = cmp.Or(c.Unit, 1024); r.unit < 1 {
+			return nil, fmt.Errorf("%s: \"unit\" is a number of octets", at)
 		}
-		r.sizes = c.Size
+		if r.sizes, err = m.fixedOf(at+": \"size\"", c.Size, r.each, math.MaxInt32); err != nil {
+			return nil, err
+		}
 		if r.uses, err = m.followOf(at+": \"used\"", c.Used, r.each, 100); err != nil {
 			return nil, err
 		}
@@ -329,7 +380,7 @@ func (m *liveModel) compileHost(in *customHost) (*host, error) {
 		if r.path, err = m.readTemplate(c.Path, r.each); err != nil {
 			return nil, fmt.Errorf("%s: %w", at, err)
 		}
-		if r.args, err = m.readTemplate(c.Args, r.each); err != nil {
+		if r.args, err = m.readText(c.Args, r.each); err != nil {
 			return nil, fmt.Errorf("%s: %w", at, err)
 		}
 		if r.uses, err = m.followOf(at+": \"cpu\"", c.CPU, r.each, 6400); err != nil {
@@ -400,18 +451,18 @@ func (m *liveModel) statusOf(at string, a amount, each int) (follow, error) {
 // just now included.
 func rowsOf(of *liveShape, each int, do func(row int, at spot)) {
 	if each < 0 {
-		do(1, spot{})
+		do(1, of.at(-1, 0))
 		return
 	}
 	for row := 1; row <= of.counts[each]; row++ {
-		do(row, rowSpot(of.spot(each, row)))
+		do(row, of.at(each, row))
 	}
 }
 
 // add adds what the machine answers, as at says it is set.
 func (h *host) add(o *objects, seed uint64, of *liveShape, at *liveView) {
 	hr := hostResources{memoryKiB: h.memoryKB, boot: h.boot, bootParams: h.bootParams, fs: h.fs, software: h.software,
-		usersAre: h.users.reads(of, 1, gosnmp.Gauge32, 1, 0)}
+		users: h.users.reads(of, 1, gosnmp.Gauge32, 1, 0), running: h.running.reads(of, 1, gosnmp.Gauge32, 1, 0)}
 	number := func(t template, s spot) int { n, _ := strconv.Atoi(t.fill(s)); return n }
 	for _, r := range h.processors {
 		rowsOf(of, r.each, func(row int, s spot) {
@@ -421,7 +472,7 @@ func (h *host) add(o *objects, seed uint64, of *liveShape, at *liveView) {
 	}
 	for _, r := range h.storage {
 		rowsOf(of, r.each, func(row int, s spot) {
-			size := r.sizes[(row-1)%len(r.sizes)]
+			size := int(r.sizes[(row-1)%len(r.sizes)].of(of, row))
 			hr.storage = append(hr.storage, storageArea{index: number(r.index, s), kind: r.kind, descr: r.descr.fill(s), unit: r.unit, size: size,
 				used: r.uses.reads(of, row, gosnmp.Integer, float64(size)/100, float64(size)), gone: r.gone(at, row)})
 		})
@@ -439,19 +490,24 @@ func (h *host) add(o *objects, seed uint64, of *liveShape, at *liveView) {
 	}
 	for _, r := range h.processes {
 		rowsOf(of, r.each, func(row int, s spot) {
-			p := process{pid: number(r.index, s), name: r.descr.fill(s), path: r.path.fill(s), args: r.args.fill(s), kind: r.unit,
-				cpu: r.uses.is / 100, memKB: int(r.holds.is), gone: r.gone(at, row)}
-			if r.uses.f != nil {
-				p.cpu = 1 // running
-				p.used = newRate(rateReading{of: of, sum: []formulaAt{{r.uses.f, row}}, scale: 1, start: uint64(4e5 * unit(seed+300+uint64(len(hr.procs)))), whole: true})
+			n := 300 + uint64(len(hr.procs))
+			p := process{pid: number(r.index, s), name: r.descr.fill(s), path: r.path.fill(s), args: r.args.fill(s), kind: r.unit, gone: r.gone(at, row)}
+			if cpu := r.uses.is / 100; r.uses.f != nil {
+				p.busy = true
+				p.used = newRate(rateReading{of: of, sum: []formulaAt{{r.uses.f, row}}, scale: 1, start: uint64(4e5 * unit(seed+n)), whole: true})
+			} else {
+				p.busy = cpu >= 0.05
+				p.used = IntegerCounter(cpu*100, uint64(100+4e5*cpu*unit(seed+n)), Swing{Depth: 0.8, Period: 3 * time.Minute, Seed: seed + n})
 			}
 			if r.holds.f != nil {
 				p.held = r.holds.reads(of, row, gosnmp.Integer, 1, 0)
+			} else {
+				p.held = IntegerGauge(r.holds.is*0.97, r.holds.is*1.03, Swing{Period: 10 * time.Minute, Seed: seed + 1<<16 + n})
 			}
 			hr.procs = append(hr.procs, p)
 		})
 	}
-	addHostResources(o, seed, hr)
+	addHostResources(o, hr)
 }
 
 func (r *hostRow) gone(at *liveView, row int) bool { return r.while != nil && r.while.at(at, row) == 0 }
@@ -463,7 +519,7 @@ type customUCD struct {
 	// MemoryUsed and SwapUsed are shares, in percent.
 	MemoryUsed amount `json:"memoryUsed"`
 	SwapUsed   amount `json:"swapUsed"`
-	Processors int    `json:"processors"`
+	Processors amount `json:"processors"`
 	// User, System and Wait are shares of the processors, in percent.
 	User   amount `json:"user"`
 	System amount `json:"system"`
@@ -474,15 +530,16 @@ type customUCD struct {
 }
 
 type customUCDDisk struct {
-	Each   string           `json:"each"`
-	Path   string           `json:"path"`
-	Device string           `json:"device"`
-	SizeKB oneOrMany[int64] `json:"sizeKB"`
-	Used   amount           `json:"used"`
+	Each   string            `json:"each"`
+	Path   string            `json:"path"`
+	Device string            `json:"device"`
+	SizeKB oneOrMany[amount] `json:"sizeKB"`
+	Used   amount            `json:"used"`
 }
 
 type ucd struct {
 	customUCD
+	cpus               fixed
 	memory, swap       follow
 	user, system, wait follow
 	idle               follow
@@ -493,7 +550,7 @@ type ucd struct {
 type ucdRow struct {
 	each         int
 	path, device template
-	sizes        []int64
+	sizes        []fixed
 	used         follow
 }
 
@@ -502,10 +559,14 @@ func (m *liveModel) compileUCD(in *customUCD) (*ucd, error) {
 		return nil, nil
 	}
 	u := &ucd{customUCD: *in}
-	if in.MemoryKB < 1 || in.MemoryKB > math.MaxInt32 || in.SwapKB < 0 || in.SwapKB > math.MaxInt32 || in.Processors < 1 || in.Processors > 1024 {
-		return nil, fmt.Errorf("ucd: \"memoryKB\" is 1 to %d, \"swapKB\" 0 to as many, and \"processors\" 1 to 1024", math.MaxInt32)
+	if in.MemoryKB < 1 || in.MemoryKB > math.MaxInt32 || in.SwapKB < 0 || in.SwapKB > math.MaxInt32 {
+		return nil, fmt.Errorf("ucd: \"memoryKB\" is 1 to %d, and \"swapKB\" 0 to as many", math.MaxInt32)
 	}
-	var err error
+	cpus, err := m.fixedOf("ucd: \"processors\"", []amount{in.Processors}, -1, 1024)
+	if err != nil {
+		return nil, err
+	}
+	u.cpus = cpus[0]
 	for _, x := range []struct {
 		to *follow
 		is amount
@@ -544,9 +605,11 @@ func (m *liveModel) compileUCD(in *customUCD) (*ucd, error) {
 		if r.device, err = m.readTemplate(c.Device, r.each); err != nil {
 			return nil, fmt.Errorf("%s: %w", at, err)
 		}
-		if r.sizes = c.SizeKB; len(c.Path) == 0 || len(c.Path) > 200 || len(c.Device) > 200 || len(r.sizes) == 0 ||
-			slices.ContainsFunc(r.sizes, func(n int64) bool { return n < 1 || n > 1<<50 }) {
+		if len(c.Path) == 0 || len(c.Path) > 200 || len(c.Device) > 200 {
 			return nil, fmt.Errorf("%s: a disk has a \"path\" and a \"sizeKB\"", at)
+		}
+		if r.sizes, err = m.fixedOf(at+": \"sizeKB\"", c.SizeKB, r.each, 1<<50); err != nil {
+			return nil, err
 		}
 		if r.used, err = m.followOf(at+": \"used\"", c.Used, r.each, 100); err != nil {
 			return nil, err
@@ -566,32 +629,33 @@ func (a amount) written() string {
 
 func (u *ucd) add(o *objects, seed uint64, of *liveShape) {
 	share := func(w follow, times float64) Reading { return w.reads(of, 1, gosnmp.Integer, times, 0) }
-	info := ucdInfo{memKB: u.MemoryKB, swapKB: u.SwapKB, cpus: u.Processors,
+	cpus := int(u.cpus.of(of, 1))
+	info := ucdInfo{memKB: u.MemoryKB, swapKB: u.SwapKB, cpus: cpus,
 		memory: u.memory.reads(of, 1, gosnmp.Integer, float64(u.MemoryKB)/100, float64(u.MemoryKB)),
 		swap:   u.swap.reads(of, 1, gosnmp.Integer, float64(u.SwapKB)/100, float64(u.SwapKB)),
-		busy:   []Reading{share(u.user, 1), share(u.system, 1), share(u.idle, 1)},
+		busy:   [3]Reading{share(u.user, 1), share(u.system, 1), share(u.idle, 1)},
 	}
-	ticks := float64(u.Processors) // a hundredth of a second for each percent
+	ticks := float64(cpus) // a hundredth of a second for each percent
 	for i, w := range []follow{u.user, u.system, u.idle, u.wait} {
 		start := uint64(1e6 + 4e7*unit(seed+91000+uint64(i)))
 		if w.f == nil {
-			info.ticks = append(info.ticks, Counter(ticks*w.is, start, Swing{}))
+			info.ticks[i] = Counter(ticks*w.is, start, Swing{})
 			continue
 		}
-		info.ticks = append(info.ticks, newRate(rateReading{of: of, sum: []formulaAt{{w.f, 1}}, scale: ticks, start: start}))
+		info.ticks[i] = newRate(rateReading{of: of, sum: []formulaAt{{w.f, 1}}, scale: ticks, start: start})
 	}
-	for _, w := range u.load {
+	for i, w := range u.load {
 		var said Reading = Const(strconv.FormatFloat(w.is, 'f', 2, 64))
 		if w.f != nil {
 			said = &formulaReading{of: of, f: w.f, row: 1, typ: gosnmp.OctetString, decimals: 2}
 		}
-		info.loads = append(info.loads, [2]Reading{said, w.reads(of, 1, gosnmp.Integer, 100, 0)})
+		info.loads[i] = [2]Reading{said, w.reads(of, 1, gosnmp.Integer, 100, 0)}
 	}
 	for _, r := range u.disks {
 		rowsOf(of, r.each, func(row int, s spot) {
-			size := float64(r.sizes[(row-1)%len(r.sizes)])
+			size := r.sizes[(row-1)%len(r.sizes)].of(of, row)
 			info.disks = append(info.disks, ucdDisk{path: r.path.fill(s), device: r.device.fill(s), totalKB: size,
-				holds: r.used.reads(of, row, gosnmp.Counter64, size/100, size)})
+				used: r.used.reads(of, row, gosnmp.Counter64, size/100, size)})
 		})
 	}
 	addUCD(o, seed, info)

@@ -410,6 +410,7 @@
       "off": "switched off"
     },
     "fr": {
+      "pfSense firewall": "Pare-feu pfSense",
       "A pfSense firewall: whether it filters, its table of states, what it blocks, its ports and VPN, and its services, which are gone from the list of processes when they stop.": "Un pare-feu pfSense : s’il filtre, sa table d’états, ce qu’il bloque, ses ports et son VPN, et ses services, qui disparaissent de la liste des processus quand ils s’arrêtent.",
       "Ports": "Ports",
       "Processors": "Processeurs",
@@ -466,6 +467,7 @@
       "Processors, storage and processes": "Processeurs, stockage et processus"
     },
     "de": {
+      "pfSense firewall": "pfSense-Firewall",
       "A pfSense firewall: whether it filters, its table of states, what it blocks, its ports and VPN, and its services, which are gone from the list of processes when they stop.": "Eine pfSense-Firewall: ob sie filtert, ihre Zustandstabelle, was sie blockiert, ihre Ports und ihr VPN sowie ihre Dienste, die aus der Prozessliste verschwinden, wenn sie stoppen.",
       "Ports": "Ports",
       "Processors": "Prozessoren",
@@ -522,6 +524,7 @@
       "Processors, storage and processes": "Prozessoren, Speicher und Prozesse"
     },
     "es": {
+      "pfSense firewall": "Cortafuegos pfSense",
       "A pfSense firewall: whether it filters, its table of states, what it blocks, its ports and VPN, and its services, which are gone from the list of processes when they stop.": "Un cortafuegos pfSense: si filtra, su tabla de estados, lo que bloquea, sus puertos y su VPN, y sus servicios, que desaparecen de la lista de procesos cuando se detienen.",
       "Ports": "Puertos",
       "Processors": "Procesadores",
@@ -578,6 +581,7 @@
       "Processors, storage and processes": "Procesadores, almacenamiento y procesos"
     },
     "zh": {
+      "pfSense firewall": "pfSense 防火墙",
       "A pfSense firewall: whether it filters, its table of states, what it blocks, its ports and VPN, and its services, which are gone from the list of processes when they stop.": "一台 pfSense 防火墙：是否在过滤、状态表、拦截的内容、端口和 VPN，以及停止后会从进程列表中消失的服务。",
       "Ports": "端口",
       "Processors": "处理器",

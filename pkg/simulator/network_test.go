@@ -211,7 +211,7 @@ func TestTheSubnetsOfASite(t *testing.T) {
 			t.Errorf("%s is not of the bench", s.Prefix)
 		}
 	}
-	if len(uses) != len(c9300VLANs) || uses[""] {
+	if len(uses) != len(siteUses) || uses[""] {
 		t.Errorf("the uses named: %v", uses)
 	}
 }

@@ -240,6 +240,7 @@
       "nearlyFull": "nearly full"
     },
     "fr": {
+      "QNAP NAS, 8 bays": "NAS QNAP, 8 baies",
       "A QNAP storage server for a rack: its disks in one RAID 6 with a pool and two volumes, its power supplies and fans, its processors and memory, and what it notifies. A disk that fails degrades the pool, and the third one loses it.": "Un serveur de stockage QNAP pour baie : ses disques dans un RAID 6 avec un pool et deux volumes, ses alimentations et ses ventilateurs, ses processeurs et sa mémoire, et ce qu’il notifie. Un disque en panne dégrade le pool, le troisième le perd.",
       "Disks": "Disques",
       "Processors": "Processeurs",
@@ -302,6 +303,7 @@
       "Its ports": "Ses ports"
     },
     "de": {
+      "QNAP NAS, 8 bays": "QNAP-NAS, 8 Einschübe",
       "A QNAP storage server for a rack: its disks in one RAID 6 with a pool and two volumes, its power supplies and fans, its processors and memory, and what it notifies. A disk that fails degrades the pool, and the third one loses it.": "Ein QNAP-Speicherserver fürs Rack: seine Platten in einem RAID 6 mit einem Pool und zwei Volumes, Netzteile und Lüfter, Prozessoren und Speicher und was er meldet. Eine defekte Platte beeinträchtigt den Pool, die dritte kostet ihn.",
       "Disks": "Platten",
       "Processors": "Prozessoren",
@@ -364,6 +366,7 @@
       "Its ports": "Seine Ports"
     },
     "es": {
+      "QNAP NAS, 8 bays": "NAS QNAP, 8 bahías",
       "A QNAP storage server for a rack: its disks in one RAID 6 with a pool and two volumes, its power supplies and fans, its processors and memory, and what it notifies. A disk that fails degrades the pool, and the third one loses it.": "Un servidor de almacenamiento QNAP para bastidor: sus discos en un RAID 6 con un pool y dos volúmenes, sus fuentes y ventiladores, sus procesadores y memoria, y lo que notifica. Un disco averiado degrada el pool, y el tercero lo pierde.",
       "Disks": "Discos",
       "Processors": "Procesadores",
@@ -426,6 +429,7 @@
       "Its ports": "Sus puertos"
     },
     "zh": {
+      "QNAP NAS, 8 bays": "QNAP NAS，8 盘位",
       "A QNAP storage server for a rack: its disks in one RAID 6 with a pool and two volumes, its power supplies and fans, its processors and memory, and what it notifies. A disk that fails degrades the pool, and the third one loses it.": "一台机架式 QNAP 存储服务器：硬盘组成一个 RAID 6，含一个存储池和两个卷，还有电源、风扇、处理器和内存，以及它发出的通知。一块硬盘故障会使存储池降级，第三块故障则会丢失存储池。",
       "Disks": "硬盘",
       "Processors": "处理器",

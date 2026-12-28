@@ -132,7 +132,7 @@ func TestASimulatedDeviceIsSetFromItsPage(t *testing.T) {
 	if _, err := a.SimulatorSaveDevice(edit); err != nil {
 		t.Fatal(err)
 	}
-	if p := onPage(t, l, d.ID); listedDevice(a, d.ID).Adjusted != 0 || len(p.Controls) != 0 {
+	if p := onPage(t, l, d.ID); listedDevice(a, d.ID).Adjusted != 0 || p.Changed {
 		t.Errorf("made another model, it keeps %d of what it was set to", listedDevice(a, d.ID).Adjusted)
 	}
 }
@@ -273,8 +273,8 @@ func TestAShippedModelIsExportedAsItsFile(t *testing.T) {
 	if r := onlyResult(t, a.importSimulatorModels([]string{got})); !r.Success || r.ModelID != "custom:hpe-ilo5" {
 		t.Errorf("%+v", r)
 	}
-	if _, err := a.SimulatorExportModelDialog("linux-server"); err == nil {
-		t.Error("a model that is no file was exported")
+	if _, err := a.SimulatorExportModelDialog("no-such-model"); err == nil {
+		t.Error("a model there is not was exported")
 	}
 }
 

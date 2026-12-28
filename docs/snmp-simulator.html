@@ -271,7 +271,7 @@ try {
         A manager that writes <code>ifAdminStatus</code> shuts the port down too, and the page shows it.
       </p>
       <p data-next hidden>
-        So far eighteen models are made this way: the <strong>HPE ProLiant DL380 Gen10</strong>, as its iLO 5 answers, a
+        Every model has its page and its breakdowns. Eighteen are new: the <strong>HPE ProLiant DL380 Gen10</strong>, as its iLO 5 answers, a
         <strong>Juniper EX4300</strong> Virtual Chassis and a stack of <strong>Cisco Catalyst 9200L</strong> that power their ports, both of
         one to four members, a <strong>VMware ESXi 8</strong> host with its virtual machines, a <strong>pfSense</strong> and a
         <strong>Palo Alto PA-3410</strong> firewall, a <strong>Cisco 5520</strong> wireless controller with its access points, a
@@ -279,7 +279,7 @@ try {
         <strong>Cisco Nexus 9300</strong> that works in a pair, a <strong>Brocade G620</strong> of a storage network, an
         <strong>F5 BIG-IP</strong> load balancer and the servers behind it, a <strong>QNAP TS-873</strong> and a
         <strong>TrueNAS</strong> NAS, an <strong>Eaton 9PX</strong> UPS, an <strong>Axis Q1656</strong> camera and a
-        <strong>Ricoh IM C3000</strong> colour copier. The page of the others has <a href="#simulator-faults">how they answer</a>, and nothing else to set.
+        <strong>Ricoh IM C3000</strong> colour copier.
       </p>
       <p data-next hidden>
         What stops is gone, as on a real machine: a service that is stopped is no longer in the list of processes, and a datastore
@@ -567,15 +567,17 @@ try {
             <tr><td><code>breakdowns</code></td><td><code>steps</code>, each setting controls or sending a notification: at once, <code>after</code> a time, or <code>over</code> a time for a level. It lasts until it is ended, or <code>for</code> a time, and may come back <code>every</code> so often. <code>choose</code> is what it is about one of</td></tr>
             <tr><td><code>notify</code></td><td>On a control or a computed value: the notification sent on coming into a state, whatever brought it there</td></tr>
             <tr><td><code>notifications</code></td><td><code>each</code>, for one about a row. An object of theirs may be <code>{ "oid": …, "text": "Disk {#} failed" }</code>: what this one says there, for a device that says every event through one object</td></tr>
-            <tr><td><code>network</code></td><td>Which interface has the device's address: IP-MIB, TCP, UDP and the others then answer, and the device can be cabled to others</td></tr>
+            <tr><td><code>network</code></td><td>Which interface has the device's address: IP-MIB, TCP, UDP and the others then answer, and the device can be cabled to others. It also has the ports something listens on (<code>tcp</code>, <code>udp</code>), the <code>connections</code> there are, other <code>addresses</code>, how many <code>machines</code> of its network it has met, and, for a <code>router</code>, its <code>routes</code></td></tr>
+            <tr><td><code>bgp</code></td><td>Whom a router speaks BGP with: the <code>peers</code>, whether each session is <code>up</code>, and the <code>routes</code> it brings, which leave the routing table with it</td></tr>
+            <tr><td><code>tunnels</code></td><td>The VPN tunnels of a router, by the <code>mib</code> of its make, <code>cisco</code> or <code>fortinet</code>: a <code>list</code> of them, each with its <code>peer</code>, the <code>networks</code> it joins and whether it is <code>up</code></td></tr>
             <tr><td><code>parts</code></td><td>Subtrees with a name, which a fault can be kept to</td></tr>
             <tr><td><code>translations</code></td><td>The names of the file in other languages, by two letters and by the name itself</td></tr>
-            <tr><td><code>interfaces</code></td><td>With <code>each</code>, one for every port there is; <code>up</code>, <code>adminDown</code>, <code>errorsPerSec</code> and the traffic take a formula. <code>vlan</code>, <code>trunk</code> and <code>routed</code> say what a port of a switch is, <code>cage</code> and <code>fibre</code> what goes into it</td></tr>
+            <tr><td><code>interfaces</code></td><td>With <code>each</code>, one for every port there is; <code>up</code>, <code>adminDown</code>, <code>errorsPerSec</code> and the traffic take a formula. <code>vlan</code>, <code>trunk</code> and <code>routed</code> say what a port of a switch is, <code>cage</code> and <code>fibre</code> what goes into it, <code>combo</code> a cage beside a copper port, and <code>behind</code> how many machines it bridges for, as a desk phone does</td></tr>
             <tr><td><code>switching</code></td><td>Makes a switch of the device: its <code>vlans</code>, its <code>uplink</code>, how many <code>stations</code> each port has learnt, and by which <code>mib</code> it says so: <code>bridge</code>, <code>q-bridge</code> or <code>cisco</code>, one VLAN at a time</td></tr>
             <tr><td><code>neighbours</code></td><td>Who is heard <code>on</code> a port by LLDP, and by CDP with <code>"cdp": true</code> in <code>network</code>, while nothing of the bench is cabled to it</td></tr>
             <tr><td><code>hardware</code></td><td>The parts ENTITY-MIB lists: their <code>class</code>, the part they are <code>in</code>, their model and serial number</td></tr>
             <tr><td><code>host</code></td><td>A machine, as HOST-RESOURCES-MIB says it: its <code>processors</code> and their <code>load</code>, the areas of its <code>storage</code> and how much of each is <code>used</code>, its <code>fileSystems</code>, <code>devices</code>, <code>processes</code> and <code>software</code>. A share is in percent, and takes a formula. A <code>printer</code> among the devices has a <code>status</code> and its <code>errors</code>, such as <code>noPaper</code> or <code>jammed</code>, each with the formula that says when</td></tr>
-            <tr><td><code>ucd</code></td><td>The same machine as net-snmp says it (UCD-SNMP-MIB): its memory and swap, its load average, what its processors do and its <code>disks</code></td></tr>
+            <tr><td><code>ucd</code></td><td>The same machine as net-snmp says it (UCD-SNMP-MIB): its memory and swap, its load average, what its processors do and its <code>disks</code>. A size, there and in <code>host</code>, may go by the parameters</td></tr>
             <tr><td><code>while</code></td><td>On an object, or on a line of <code>host</code>: a formula, and it is answered only while that is not 0. A service that stops is gone from the list of processes, as on a real machine</td></tr>
           </tbody>
         </table>
@@ -593,6 +595,12 @@ try {
         <code>ge-{##-1}/0/{#-1}</code> is <code>ge-2/0/13</code>; <code>{#members}</code> asks for one by name, and
         <code>{100*#}</code> is a hundred times the number. A step of a breakdown that names no row is about what goes with the one chosen:
         the member that port is in, or every port of that member.
+      </p>
+      <p>
+        A text may hold what is each device's own: <code>{name}</code>, <code>{address}</code>, <code>{provider}</code> and
+        <code>{line}</code>, the two ends of its line to the Internet, and <code>{serial CN99?9XKWH}</code>, a serial number drawn
+        for it, each <code>9</code> being a digit and each <code>?</code> a letter or a digit. An object with
+        <code>"macOf": 2</code> is the MAC address of the interface 2, and with a neighbour's name, that neighbour's.
       </p>
       <p class="muted small">
         The example is <code>pkg/simulator/testdata/custom-model-live.json</code> in the repository, and the devices that come with

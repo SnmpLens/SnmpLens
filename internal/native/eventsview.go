@@ -22,18 +22,15 @@ import (
 // eventsPageView is EventsPanel.svelte: the title and its actions, the
 // filters, what is selected, and the journal, newest first.
 func (u *ui) eventsPageView(gtx C) D {
+	u.incidentsUpdate(gtx) // first: its menu reads the keys before the button that opened it
 	u.eventsUpdate(gtx)
 	p := &u.events
-	gap := layout.Rigid(layout.Spacer{Height: 10}.Layout)
-	parts := []layout.FlexChild{layout.Rigid(u.eventsHeader), gap, layout.Rigid(u.eventFilters), gap}
-	if len(p.selected) > 0 {
-		parts = append(parts, layout.Rigid(u.bulkBar), gap)
-	}
-	// Only the journal scrolls, as .events-container does: the filters stay
-	// where they are however far down it is read.
-	parts = append(parts, layout.Flexed(1, u.eventsList))
 	dims := layout.Inset{Top: 12, Left: 16, Right: 16, Bottom: 12}.Layout(gtx, func(gtx C) D {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
+		page := u.journalView
+		if u.incidents.all != nil {
+			page = u.incidentListView
+		}
+		return u.besideIncident(gtx, page)
 	})
 	if p.payload != nil {
 		u.payloadDialog(gtx)
@@ -42,6 +39,53 @@ func (u *ui) eventsPageView(gtx C) D {
 		u.clearEventsDialog(gtx)
 	}
 	return dims
+}
+
+// besideIncident is a page with the incident looked into at its right, or that one alone
+// where there is no room for both.
+func (u *ui) besideIncident(gtx C, page layout.Widget) D {
+	p := &u.incidents
+	size := gtx.Constraints.Max
+	if p.pane == nil {
+		return page(gtx)
+	}
+	if p.pane.alone = size.X < gtx.Dp(journalBesidePane+minIncidentPane); p.pane.alone {
+		return u.incidentPaneView(gtx)
+	}
+	room := size.X - gtx.Dp(journalBesidePane)
+	p.side.update(gtx, incidentPaneWidth, minIncidentPane, maxIncidentPane, gtx.Metric.PxToDp(room), true)
+	right := p.side.widthIn(gtx, incidentPaneWidth, room)
+	gap := gtx.Dp(12)
+	dims := layout.Flex{}.Layout(gtx,
+		layout.Flexed(1, func(gtx C) D {
+			gtx.Constraints.Min = gtx.Constraints.Max
+			return page(gtx)
+		}),
+		layout.Rigid(layout.Spacer{Width: 12}.Layout),
+		layout.Rigid(func(gtx C) D {
+			gtx.Constraints = layout.Exact(image.Pt(right-gap, size.Y))
+			return u.incidentPaneView(gtx)
+		}))
+	p.side.between(gtx, u.th, size.X-right+gap/2, size.Y, right)
+	return dims
+}
+
+// journalView is the journal, with the open incidents over it.
+func (u *ui) journalView(gtx C) D {
+	p := &u.events
+	gap := layout.Rigid(layout.Spacer{Height: 10}.Layout)
+	parts := []layout.FlexChild{layout.Rigid(u.eventsHeader), gap}
+	if u.incidents.known {
+		parts = append(parts, layout.Rigid(u.incidentsStrip), gap)
+	}
+	parts = append(parts, layout.Rigid(u.eventFilters), gap)
+	if len(p.selected) > 0 {
+		parts = append(parts, layout.Rigid(u.bulkBar), gap)
+	}
+	// Only the journal scrolls, as .events-container does: the filters stay
+	// where they are however far down it is read.
+	parts = append(parts, layout.Flexed(1, u.eventsList))
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
 }
 
 // eventsList is .events-container: the rows, then Load more while the
@@ -84,6 +128,13 @@ func (u *ui) eventsHeader(gtx C) D {
 	p := &u.events
 	th, tr := u.th, u.tr
 	c := th.C
+	button := func(click *widget.Clickable, kind kit.ButtonKind, label string) kit.ButtonStyle {
+		b := th.Button(click, kind, label)
+		if gtx.Metric.PxToDp(gtx.Constraints.Max.X) < 720 {
+			b = b.Smaller()
+		}
+		return b
+	}
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 		layout.Rigid(th.Label(17, c.Text, tr.T("events.title")).Bold().Layout),
 		layout.Rigid(func(gtx C) D {
@@ -95,11 +146,11 @@ func (u *ui) eventsHeader(gtx C) D {
 			})
 		}),
 		layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} }),
-		layout.Rigid(u.forRole(&p.ackAll, accounts.Operator, th.Button(&p.ackAll, kit.Tertiary, tr.T("events.ackAll")).WithIcon("check").Off(p.counts.Unacked == 0))),
+		layout.Rigid(u.forRole(&p.ackAll, accounts.Operator, button(&p.ackAll, kit.Tertiary, tr.T("events.ackAll")).WithIcon("check").Off(p.counts.Unacked == 0))),
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
-		layout.Rigid(th.Button(&p.export, kit.Tertiary, tr.T("common.export")).WithIcon("download").Off(len(p.items) == 0).Layout),
+		layout.Rigid(button(&p.export, kit.Tertiary, tr.T("common.export")).WithIcon("download").Off(len(p.items) == 0).Layout),
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
-		layout.Rigid(u.forRole(&p.clearAll, accounts.Admin, th.Button(&p.clearAll, kit.Danger, tr.T("events.clearAll")))),
+		layout.Rigid(u.forRole(&p.clearAll, accounts.Admin, button(&p.clearAll, kit.Danger, tr.T("events.clearAll")))),
 	)
 }
 
@@ -182,6 +233,9 @@ func (u *ui) eventFilters(gtx C) D {
 	if u.team.now.Joined {
 		sevs = append(sevs, th.Select(&p.taken, tr.T("native.taken.any"), tr.T("native.taken.nobody"), tr.T("native.taken.me")).Wide(210).Layout)
 	}
+	if p.incident > 0 {
+		cats = append(cats, th.Chip(&p.incidentGone, tr.T("native.incidents.number", "number", numbered(p.incident))).On(true).WithIcon("x").Layout)
+	}
 	return u.rows(gtx, 8,
 		th.Field(&p.search, tr.T("events.searchPlaceholder")).WithIcon("search").Layout,
 		func(gtx C) D { return kit.Flow(gtx, 6, cats...) },
@@ -214,6 +268,7 @@ func (u *ui) bulkBar(gtx C) D {
 		}
 		put(th.Button(&p.bulkTake, kit.Tertiary, label).WithIcon(takenIcon))
 	}
+	u.incidentButtons(put)
 	put(th.Button(&p.bulkAck, kit.Tertiary, tr.T("events.ack")).WithIcon("check"))
 	if u.may(accounts.Admin) {
 		put(th.Button(&p.bulkDel, kit.Danger, tr.T("common.delete")).WithIcon("trash-2"))
@@ -246,9 +301,9 @@ func (u *ui) noEvents(gtx C) D {
 // The columns of a row, .event-row's grid: the fixed ones in dp, the rest
 // shared in these proportions.
 var eventColumns = struct {
-	sel, dot, ts, cat, by, button unit.Dp
-	src, oid, sum                 float32
-}{26, 10, 140, 90, 90, 26, 1, 1, 2}
+	sel, dot, ts, cat, by, button, incident unit.Dp
+	src, oid, sum                           float32
+}{26, 10, 140, 90, 90, 26, 52, 1, 1, 2}
 
 // takenIcon is what seeing to an event is drawn as.
 const takenIcon = "target"
@@ -305,6 +360,16 @@ func (u *ui) eventRowView(gtx C, i int) D {
 		source = u.anon.shownTarget(u.traps.labels, e.Source)
 	}
 	title := u.eventTitle(e)
+	// Beside an incident there is less room: what is the least read goes first.
+	room := gtx.Metric.PxToDp(gtx.Constraints.Max.X)
+	tight, tighter := room < 860, room < 760
+	when, whenWide := eventTime(e.Ts), eventColumns.ts
+	if tight {
+		when, whenWide = eventAt(e.Ts, "02/01 15:04"), 84
+	}
+	if tight && e.Category == events.CategoryTrap && e.OID != "" {
+		title = u.eventOID(e).name + " · " + title
+	}
 	m := op.Record(gtx.Ops)
 	dims := layout.Inset{Left: 10, Right: 10, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
@@ -328,23 +393,29 @@ func (u *ui) eventRowView(gtx C, i int) D {
 					return D{Size: image.Pt(s, s)}
 				})
 			}),
-			fixed(eventColumns.ts, th.Label(12, c.Muted, eventTime(e.Ts)).Layout),
-			fixed(eventColumns.cat, th.Label(11, c.Muted, u.vocabulary(categoryKeys, e.Category)).Layout),
+			fixed(whenWide, th.Label(12, c.Muted, when).Layout),
+			only(!tighter, fixed(eventColumns.cat, th.Label(11, c.Muted, u.vocabulary(categoryKeys, e.Category)).Layout)),
 			share(eventColumns.src, func(gtx C) D {
 				return th.Tip(&r.srcTip, cmpOr(u.anon.shownAddr(e.Source), "—")).Layout(gtx, th.Label(12, c.Text, source).Layout)
 			}),
-			share(eventColumns.oid, func(gtx C) D {
+			only(!tight, share(eventColumns.oid, func(gtx C) D {
 				if e.OID == "" {
 					return D{}
 				}
 				s := u.eventOID(e)
 				return th.Tip(&r.oidTip, s.tip).Layout(gtx, th.Code(11, c.OID, s.name).Layout)
-			}),
+			})),
 			share(eventColumns.sum, func(gtx C) D {
 				return th.Tip(&r.sumTip, u.anon.shownText(e.Summary)).Layout(gtx, th.Label(12, c.Text, title).Layout)
 			}),
+			only(u.incidents.ever(), fixed(eventColumns.incident, func(gtx C) D {
+				if e.Incident == 0 {
+					return D{}
+				}
+				return u.textLink(gtx, &r.incident, 12, numbered(e.Incident))
+			})),
 			layout.Rigid(func(gtx C) D {
-				if !u.m.assist.found {
+				if !u.m.assist.found || tight {
 					return D{}
 				}
 				gtx.Constraints.Min.X, gtx.Constraints.Max.X = 0, gtx.Dp(eventColumns.button)
@@ -370,7 +441,7 @@ func (u *ui) eventRowView(gtx C, i int) D {
 					return u.smallIcon(gtx, &r.take, takenIcon, col)
 				})
 			})),
-			only(u.may(accounts.Admin), fixed(eventColumns.button, func(gtx C) D {
+			only(u.may(accounts.Admin) && !tight, fixed(eventColumns.button, func(gtx C) D {
 				return th.Tip(&r.tryTip, tr.T("native.trial.fromEvent")).Layout(gtx, func(gtx C) D {
 					return u.smallIcon(gtx, &r.try, "route", c.Muted)
 				})
@@ -402,6 +473,9 @@ func (u *ui) eventRowView(gtx C, i int) D {
 	call := m.Stop()
 	rect := image.Rectangle{Max: dims.Size}
 	kit.Fill(gtx, c.Card, rect, 0)
+	if pane := u.incidents.pane; pane != nil && pane.number == e.Incident {
+		kit.Fill(gtx, kit.Mix(c.Accent, c.Card, 0.08), rect, 0)
+	}
 	if selected {
 		kit.Fill(gtx, kit.Mix(c.Accent, c.Card, 0.18), rect, 0)
 	}

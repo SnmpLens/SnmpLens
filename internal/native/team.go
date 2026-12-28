@@ -24,6 +24,7 @@ import (
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/database"
+	"SnmpLens/pkg/incidents"
 )
 
 // This window as one of several of a server (design/server.md): where the connection
@@ -159,6 +160,13 @@ var refusals = map[string]message{
 	accounts.TooLong:  {key: "native.team.refusal.passwordLong"},
 	accounts.TooEasy:  {key: "native.team.refusal.passwordEasy"},
 	accounts.WasUsed:  {key: "native.team.refusal.passwordUsed"},
+
+	incidents.ErrNoTitle.ErrorCode(): {key: "native.team.refusal.incidentTitle"},
+	incidents.ErrTooLong.ErrorCode(): {key: "native.team.refusal.incidentLong"},
+	incidents.ErrNotOpen.ErrorCode(): {key: "native.team.refusal.incidentNotOpen"},
+	incidents.ErrNoEvent.ErrorCode(): {key: "native.team.refusal.incidentNoEvent"},
+	incidents.ErrNoNote.ErrorCode():  {key: "native.team.refusal.incidentNoNote"},
+	incidents.ErrNobody.ErrorCode():  {key: "native.team.refusal.incidentNobody"},
 
 	library.ErrStandard.ErrorCode(): {key: "native.team.refusal.standardMib"},
 	library.ErrThere.ErrorCode():    {key: "native.team.refusal.fileThere"},

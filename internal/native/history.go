@@ -485,6 +485,7 @@ func (p *historyPage) pickForDiff(e *histEntry) {
 
 // historyUpdate reads what was done on the tab since the last frame.
 func (u *ui) historyUpdate(gtx C) {
+	u.labelsFollow(gtx)
 	p := &u.history
 	if !p.shown {
 		p.shown = true

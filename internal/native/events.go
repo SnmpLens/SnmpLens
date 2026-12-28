@@ -96,6 +96,7 @@ type eventRow struct {
 	payloadTip        kit.Tip
 	ackTip, takeTip   kit.Tip
 	byTip             kit.Tip
+	incident          widget.Clickable
 }
 
 // eventsPage is EventsPanel.svelte's state and eventsStore's.
@@ -115,25 +116,30 @@ type eventsPage struct {
 	done, looking bool
 	looked        time.Time
 
-	search    widget.Editor
-	typedAt   time.Time
-	searched  string
-	cats      [4]widget.Clickable
-	catOn     map[string]bool
-	sevs      [5]widget.Clickable
-	minSev    string
-	unacked   widget.Bool
-	taken     kit.Select // who sees to them, on a server (takenOf)
-	ackAll    widget.Clickable
-	export    widget.Clickable
-	clearAll  widget.Clickable
-	loadMore  widget.Clickable
-	bulkAck   widget.Clickable
-	bulkTake  widget.Clickable
-	bulkDel   widget.Clickable
-	selected  map[string]bool
-	rowsState map[string]*eventRow
-	list      widget.List
+	search   widget.Editor
+	typedAt  time.Time
+	searched string
+	cats     [4]widget.Clickable
+	catOn    map[string]bool
+	sevs     [5]widget.Clickable
+	minSev   string
+	unacked  widget.Bool
+	taken    kit.Select // who sees to them, on a server (takenOf)
+	ackAll   widget.Clickable
+	export   widget.Clickable
+	clearAll widget.Clickable
+	loadMore widget.Clickable
+	bulkAck  widget.Clickable
+	bulkTake widget.Clickable
+	bulkDel  widget.Clickable
+	// What is ticked opens an incident, goes into one, or out of it (incidents.go).
+	bulkIncident, bulkInto, bulkOut widget.Clickable
+	// incident keeps the events of one, 0 for all.
+	incident     int64
+	incidentGone widget.Clickable
+	selected     map[string]bool
+	rowsState    map[string]*eventRow
+	list         widget.List
 
 	// payload is the raw notification a row opened, in its dialog.
 	payload     *widget.Editor
@@ -168,7 +174,7 @@ const (
 // is here, on a server.
 func (p *eventsPage) filterNow(me string) events.Filter {
 	f := events.Filter{MinSeverity: p.minSev, Search: strings.TrimSpace(p.search.Text()),
-		UnackedOnly: p.unacked.Value, Limit: eventsPageSize}
+		UnackedOnly: p.unacked.Value, Incident: p.incident, Limit: eventsPageSize}
 	for _, c := range eventCategories {
 		if p.catOn[c] {
 			f.Categories = append(f.Categories, c)
@@ -513,6 +519,9 @@ func liveMatches(e events.Event, f events.Filter) bool {
 	if f.SessionID != "" && e.SessionID != f.SessionID {
 		return false
 	}
+	if f.Incident != 0 && e.Incident != f.Incident {
+		return false // it comes into one a moment after it is journalled, and is read then
+	}
 	if f.TakenBy != "" && e.TakenBy != f.TakenBy || f.Untaken && e.TakenBy != "" {
 		return false
 	}
@@ -594,16 +603,21 @@ func (u *ui) journalFollowed(gtx C) {
 	}
 	p := &u.events
 	p.done = p.done || done
+	if u.m.takeIncidents() {
+		u.incidents.stale, p.done = true, true
+	}
 	if another {
+		u.incidents.stale, u.incidents.earlier = true, false
 		// What was journalled meanwhile was told to nobody here.
 		for _, c := range u.monitor.cards {
-			c.alerts = incidents{}
+			c.alerts = sessionAlerts{}
 		}
 		if tabs[u.tab.Selected].id == tabEvents && p.shown {
 			u.reloadEvents()
 		}
 		u.history.shown = false // read again if it is what is shown
 	}
+	u.incidentsFollow(gtx)
 	if tabs[u.tab.Selected].id == tabEvents && p.shown {
 		u.eventsFollow(gtx)
 	}
@@ -632,12 +646,17 @@ func (u *ui) eventTitle(e events.Event) string {
 
 // eventTime is formatTimestamp: the day and the time, as the webview writes
 // them whatever the language.
-func eventTime(ts string) string {
+func eventTime(ts string) string { return eventAt(ts, "02/01/2006 15:04:05") }
+
+// eventMinute is the same to the minute.
+func eventMinute(ts string) string { return eventAt(ts, "02/01/2006 15:04") }
+
+func eventAt(ts, format string) string {
 	t, err := time.Parse(time.RFC3339Nano, ts)
 	if err != nil {
 		return ts
 	}
-	return t.Local().Format("02/01/2006 15:04:05")
+	return t.Local().Format(format)
 }
 
 // oidShownFor is resolveOidDisplay over the panel's tree: the nearest node
@@ -710,6 +729,7 @@ func (u *ui) openPayload(id string) {
 
 // eventsUpdate reads what was done on the tab since the last frame.
 func (u *ui) eventsUpdate(gtx C) {
+	u.labelsFollow(gtx)
 	p := &u.events
 	if !p.shown {
 		p.shown = true
@@ -797,6 +817,23 @@ func (u *ui) eventsUpdate(gtx C) {
 		u.takeEvents(ids, !u.mineAll(ids))
 		p.selected = nil
 	}
+	if p.bulkIncident.Clicked(gtx) {
+		u.newIncident(u.listed(p.selectedIDs()))
+	}
+	if p.bulkInto.Clicked(gtx) {
+		u.openInto()
+	}
+	if p.bulkOut.Clicked(gtx) {
+		ids := p.selectedIDs()
+		if in := oneIncident(u.listed(ids)); in > 0 {
+			u.leaveIncident(in, ids)
+			p.selected = nil
+		}
+	}
+	if p.incidentGone.Clicked(gtx) {
+		p.incident = 0
+		u.reloadEvents()
+	}
 	if p.bulkDel.Clicked(gtx) {
 		u.deleteEvents(p.selectedIDs())
 		p.selected = nil
@@ -824,6 +861,9 @@ func (u *ui) eventsUpdate(gtx C) {
 		}
 		if r.take.Clicked(gtx) {
 			u.takeEvents([]string{e.ID}, !u.mine(e))
+		}
+		if r.incident.Clicked(gtx) && e.Incident > 0 {
+			u.openIncident(e.Incident)
 		}
 		if r.ask.Clicked(gtx) {
 			u.askAboutEvent(e)

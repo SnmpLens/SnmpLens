@@ -606,7 +606,13 @@ func (u *ui) trapsUpdate(gtx C, f frame) {
 			}
 		}
 	}
-	if gtx.Now.Sub(p.labelsAt) > 2*time.Second {
+	u.labelsFollow(gtx)
+}
+
+// labelsFollow keeps the names the targets have, for the tabs that name where something is
+// from: the notifications, the journal, the history.
+func (u *ui) labelsFollow(gtx C) {
+	if p := &u.traps; gtx.Now.Sub(p.labelsAt) > 2*time.Second {
 		p.labels, p.labelsAt = targetLabels(u.app.Targets()), gtx.Now
 	}
 }

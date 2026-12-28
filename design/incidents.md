@@ -52,10 +52,10 @@ A window's backup does not carry them, since they are history; a server's does, 
 
 ## Steps
 
-- [ ] 1. The model, the tables, what comes in by itself
-- [ ] 2. The server: rights, groups of targets, the record
-- [ ] 3. The window: the open ones, the panel, opening one, all of them
-- [ ] 4. The report, the documentation, the five languages
+- [x] 1. The model, the tables, what comes in by itself
+- [x] 2. The server: rights, groups of targets, the record
+- [x] 3. The window: the open ones, the panel, opening one, all of them
+- [x] 4. The report, the documentation, the five languages
 
 ## Left out of the first version
 

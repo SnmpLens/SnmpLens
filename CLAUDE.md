@@ -486,7 +486,8 @@ added to the list only when the filter would list it (`liveMatches`, the SQL's c
 included, which the renderer's `matchesFilter` leaves to the next reload). A title is the stored key in the window's
 language, or the English written at insert. On a server an event says who acknowledged it and who sees to it
 (`EventsTake`: taken, given back, taken over); what others do comes as `event:changed`, and the events listed are asked
-again by their IDs, never taken out of the list because the filter would no longer list them.
+again by their IDs, never taken out of the list because the filter would no longer list them. The incidents a person keeps
+beside it have a file of their own, `.claude/rules/incidents.md`.
 
 **The History tab is the webview's** (`internal/native/history.go`, `historyview.go`, `historydiff.go`): the
 history listed when the tab is opened (`RecentHistory`), a long entry without its results (`storage.HistoryCut`), which are

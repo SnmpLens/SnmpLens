@@ -14,10 +14,10 @@ import (
 	"SnmpLens/pkg/storage"
 )
 
-// incidents is AlertTimeline's list: the threshold and reachability events
+// sessionAlerts is AlertTimeline's list: the threshold and reachability events
 // the journal holds for a session, newest first, the newest page read when
 // the card is first drawn and what is journalled after added as it comes.
-type incidents struct {
+type sessionAlerts struct {
 	asked bool
 	items []events.Event
 }

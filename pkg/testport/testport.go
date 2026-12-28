@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -61,27 +62,50 @@ func next() int {
 // "tcp" or "udp". Nothing answers there until the test has something do so.
 func Free(t testing.TB, network, address string) int {
 	t.Helper()
+	return free(t, address, network)
+}
+
+// Both is a port nothing holds on address over TCP nor over UDP, for what listens on the two.
+// One the system gives for TCP may be kept from UDP, and so may the next hundred: Windows
+// keeps such ranges for itself.
+func Both(t testing.TB, address string) int {
+	t.Helper()
+	return free(t, address, "tcp", "udp")
+}
+
+func free(t testing.TB, address string, networks ...string) int {
+	t.Helper()
 	var err error
-	for range 2 * size {
+	for range 3 * size {
 		port := next()
 		at := net.JoinHostPort(address, strconv.Itoa(port))
-		if network == "udp" {
-			var c net.PacketConn
-			if c, err = net.ListenPacket(network, at); err == nil {
-				defer c.Close()
-			}
-		} else {
-			var l net.Listener
-			if l, err = net.Listen(network, at); err == nil {
-				defer l.Close()
+		for _, network := range networks {
+			if err = opens(network, at); err != nil {
+				break
 			}
 		}
 		if err == nil && port != 0 {
 			return port
 		}
 	}
-	t.Skipf("no %s port on %q: %v", network, address, err)
+	t.Skipf("no %s port on %q: %v", strings.Join(networks, " and "), address, err)
 	return 0
+}
+
+// opens is why nothing can listen at an address, nil when something can.
+func opens(network, at string) error {
+	if network == "udp" {
+		c, err := net.ListenPacket(network, at)
+		if err == nil {
+			c.Close()
+		}
+		return err
+	}
+	l, err := net.Listen(network, at)
+	if err == nil {
+		l.Close()
+	}
+	return err
 }
 
 // Closed is an address of this computer where nothing answers, "127.0.0.1:10042".

@@ -43,7 +43,7 @@ type PreviewRow struct {
 // they read once it has run for since. Only what makes the answers is checked:
 // the model, its parameters and d's own values.
 func PreviewRows(d Device, since time.Duration) ([]PreviewRow, error) {
-	objs, err := d.objects()
+	objs, _, l, err := d.made()
 	if err != nil {
 		return nil, err
 	}
@@ -53,6 +53,9 @@ func PreviewRows(d Device, since time.Duration) ([]PreviewRow, error) {
 	}
 	now := time.Now()
 	c := clock{started: now.Add(-max(since, 0)), now: now}
+	if l != nil {
+		c.live = l.shape.first(l.base, c.started).view(now)
+	}
 	out := make([]PreviewRow, len(t.entries))
 	for i, e := range t.entries {
 		out[i] = PreviewRow{OID: e.oid.String(), Type: smiTypeName(e.typ), Value: shown(e.typ, e.val.read(c)),
@@ -66,7 +69,7 @@ func behaviourOf(r Reading) string {
 	switch r.(type) {
 	case constant:
 		return BehaviourStatic
-	case counter:
+	case counter, *rateReading:
 		return BehaviourCounter
 	case gauge, loadText:
 		return BehaviourGauge

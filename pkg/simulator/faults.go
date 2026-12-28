@@ -39,6 +39,10 @@ type Faults struct {
 	// time; 0 is a device that never does.
 	OutageSec      int `json:"outageSec"`
 	OutageEverySec int `json:"outageEverySec"`
+	// Under limits all of it but CounterSpeed to the requests that read or
+	// reach something of this subtree: one table a device is slow to give, or
+	// never gives. Empty is all of them.
+	Under string `json:"under,omitempty"`
 }
 
 // MaxLatencyMs bounds a latency and its jitter: past it, a manager has long
@@ -79,6 +83,11 @@ func (f Faults) Check() error {
 		return fmt.Errorf("an outage lasts %d seconds or more, and at most half the time between two, itself at most %d", MinOutageSec, MaxOutageEverySec)
 	case !slices.Contains(counterSpeeds, f.CounterSpeed):
 		return fmt.Errorf("counters run at 1, 10, 100 or 1000 times their speed, not %d", f.CounterSpeed)
+	}
+	if f.Under != "" {
+		if _, err := parseOID(f.Under); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -140,6 +149,32 @@ func counterSeconds(c clock) float64 {
 type faultState struct {
 	faults Faults
 	warp   *warp
+	// under is Faults.Under read, nil for the whole device.
+	under oid
+}
+
+func stateOf(f Faults) *faultState {
+	s := &faultState{faults: f}
+	if f.Under != "" {
+		s.under, _ = parseOID(f.Under) // Check has read it
+	}
+	return s
+}
+
+// concerns reports whether a request, or what answers it, is under what the
+// faults are limited to.
+func (s *faultState) concerns(req *gosnmp.SnmpPacket, ans answer) bool {
+	if s.under == nil {
+		return true
+	}
+	for _, vars := range [][]gosnmp.SnmpPDU{req.Variables, ans.vars} {
+		for _, v := range vars {
+			if id, err := parseArcs(v.Name); err == nil && id.hasPrefix(s.under) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // SetFaults changes what a running agent does wrong, from its next message on,
@@ -155,7 +190,7 @@ func (a *Agent) SetFaults(f Faults) error {
 	defer a.faultMu.Unlock()
 	if started.IsZero() {
 		// Start runs the counters from where the faults say.
-		a.faults.Store(&faultState{faults: f})
+		a.faults.Store(stateOf(f))
 		return nil
 	}
 	a.setFaultsLocked(f, time.Now(), started)
@@ -165,7 +200,7 @@ func (a *Agent) SetFaults(f Faults) error {
 // setFaultsLocked keeps f, and moves the counters' warp on when their speed
 // changes, so that they run on from where they are at now. faultMu is held.
 func (a *Agent) setFaultsLocked(f Faults, now, started time.Time) {
-	next := &faultState{faults: f}
+	next := stateOf(f)
 	if prev := a.faults.Load(); prev != nil {
 		next.warp = prev.warp
 	}
@@ -177,12 +212,14 @@ func (a *Agent) setFaultsLocked(f Faults, now, started time.Time) {
 		next.warp = &warp{at: now, base: counterSeconds(clock{started: started, now: now, warp: next.warp}), speed: speed}
 	}
 	a.faults.Store(next)
+	if a.live != nil {
+		a.live.setSpeed(f.speed(), now)
+	}
 }
 
 // injectedError is the error the agent's faults answer a request with instead
 // of its answer, if they answer this one with one.
-func (a *Agent) injectedError(ver gosnmp.SnmpVersion, req *gosnmp.SnmpPacket) (answer, bool) {
-	fs := a.faults.Load()
+func (a *Agent) injectedError(ver gosnmp.SnmpVersion, req *gosnmp.SnmpPacket, fs *faultState) (answer, bool) {
 	if fs == nil || !fs.faults.errs(roll()) {
 		return answer{}, false
 	}

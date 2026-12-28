@@ -82,6 +82,22 @@ type Notification struct {
 	// linkDown says about an interface is what a GET says about it at that
 	// moment.
 	Objects []string
+	// per is the parameter whose rows it is about one of, from 1, whose number
+	// {#} stands for in Objects; 0 for one about the device.
+	per int
+}
+
+// about is n for one row of what it is about.
+func (n Notification) about(row int) Notification {
+	if n.per == 0 {
+		return n
+	}
+	objects := make([]string, len(n.Objects))
+	for i, oid := range n.Objects {
+		objects[i] = fillRow(oid, max(row, 1))
+	}
+	n.Objects = objects
+	return n
 }
 
 // NotificationInfo is a notification as the interface lists it.
@@ -503,18 +519,38 @@ func (nt *notifier) find(name string) (Notification, bool) {
 // none.
 func (nt *notifier) pick(name string) (Notification, bool) {
 	if name != "" {
-		return nt.find(name)
+		n, ok := nt.find(name)
+		return n.about(1), ok
 	}
 	if len(nt.catalogue) == 0 {
 		return Notification{}, false
 	}
-	return nt.catalogue[rand.IntN(len(nt.catalogue))], true
+	return nt.catalogue[rand.IntN(len(nt.catalogue))].about(1), true
+}
+
+// sendAbout sends the notification of that name about a row of the device, and
+// says where to: nowhere, for a device with no destination.
+func (a *Agent) sendAbout(name string, row int) []string {
+	if a.notify == nil {
+		return nil
+	}
+	n, ok := a.notify.find(name)
+	if !ok {
+		return nil
+	}
+	a.notify.fire(n.about(row))
+	to := make([]string, len(a.notify.out))
+	for i, o := range a.notify.out {
+		to[i] = net.JoinHostPort(o.Host, strconv.Itoa(o.Port))
+	}
+	return to
 }
 
 // deliver sends n to o now and, for an INFORM, waits for the acknowledgement.
 func (nt *notifier) deliver(o *outbound, n Notification) error {
 	a := nt.a
 	c := clock{started: a.started, now: time.Now(), stats: &a.stats}
+	c.live = a.view(c.now)
 	if fs := a.faults.Load(); fs != nil {
 		c.warp = fs.warp
 	}
@@ -759,7 +795,7 @@ func (a *Agent) Notify(name string) ([]Delivery, error) {
 		return nil, ErrTooFast
 	}
 	done := make(chan Delivery, len(nt.out))
-	nt.enqueue(n, done)
+	nt.enqueue(n.about(1), done)
 	got := make(map[string]Delivery, len(nt.out))
 	for range nt.out {
 		select {

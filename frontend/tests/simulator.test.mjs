@@ -71,6 +71,7 @@ const {
   CATEGORY_ICONS,
   modelName,
   modelDescription,
+  paramLabel,
   filterModels,
   devicesOfModel,
   importReport,
@@ -385,6 +386,19 @@ for (const file of readdirSync(goDir)) {
     categories.add(m[2]);
   }
 }
+// One that comes with SnmpLens as a file names itself, as somebody's does: no locale has a key for it.
+const shippedDir = new URL('devices/', goDir);
+for (const file of readdirSync(shippedDir).filter((f) => f.endsWith('.json'))) {
+  const raw = JSON.parse(readFileSync(new URL(file, shippedDir), 'utf8'));
+  const m = { id: raw.id, category: raw.category, name: raw.name, description: raw.description, texts: raw.translations,
+    params: (raw.parameters || []).map((p) => ({ name: p.id, label: p.name })) };
+  const noKey = (k) => { throw new Error(`asked the locale for ${k}`); };
+  check(`${file} is named by itself, in the window's language when it can`,
+    modelName(m, noKey) === raw.name && modelDescription(m, noKey, 'xx') === raw.description &&
+    modelDescription(m, noKey, 'fr') === raw.translations.fr[raw.description] &&
+    m.params.every((p) => paramLabel(m, p, noKey, 'fr') && paramLabel(m, p, noKey) === p.label));
+  categories.add(raw.category);
+}
 check('the models were found in pkg/simulator', ids.size >= 9, [...ids].join(', '));
 for (const category of categories) {
   check(`en.json names the category ${category}`, Boolean(en.simulator?.category?.[category]));
@@ -565,9 +579,12 @@ for (const key of ['imported', 'failed']) {
 const faultsGo = readFileSync(new URL('../../pkg/simulator/faults.go', import.meta.url), 'utf8');
 const faultTags = goTags(faultsGo, 'Faults').sort();
 const goConst = (name) => faultsGo.match(new RegExp(`${name}\\s*=\\s*(\\d+)`))?.[1];
+check('faults limited to a part of the device, by the other window, stay limited to it',
+  faultsPayload(editableFaults({ ...blankFaults(), lossPercent: 50, under: '1.3.6.1.2.1.2' })).under === '1.3.6.1.2.1.2' &&
+  faultsPayload(blankFaults()).under === '');
 const sentFaults = faultsPayload({ latencyMs: '250.4', jitterMs: 99999, lossPercent: -5, mute: 1, error: 'genErr', errorPercent: 0, counterSpeed: '100' });
 check('the faults sent are what Go reads, and nothing else',
-  faultTags.length === 9 && JSON.stringify(Object.keys(sentFaults).sort()) === JSON.stringify(faultTags),
+  faultTags.length === 10 && JSON.stringify(Object.keys(sentFaults).sort()) === JSON.stringify(faultTags),
   `${Object.keys(sentFaults).sort()} vs ${faultTags}`);
 check('and in bounds',
   sentFaults.latencyMs === 250 && sentFaults.jitterMs === 10000 && sentFaults.lossPercent === 0 && sentFaults.mute === true &&

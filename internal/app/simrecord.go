@@ -149,36 +149,43 @@ func (a *App) emitRecording(objects int) {
 
 // SimulatorExportModelDialog writes a custom model to a ZIP the user names, as
 // a package folder — its model file, its other files, and its icon under the
-// name the model gives it — which imports back as the same model. It returns
-// where the file went, or "" when the dialog was cancelled.
+// name the model gives it — which imports back as the same model, and one that
+// comes with SnmpLens as the file it is made of. It returns where the file went,
+// or "" when the dialog was cancelled.
 func (a *App) SimulatorExportModelDialog(id string) (string, error) {
 	s := a.sim
 	if s == nil {
 		return "", errNoSimulator
 	}
-	slug, ok := simulator.CustomModelSlug(id)
-	if !ok {
-		return "", fmt.Errorf("%q is not a custom model", id)
-	}
-	s.mu.Lock()
-	data, err := s.exportModel(slug)
-	s.mu.Unlock()
-	if err != nil {
-		return "", err
+	data, shipped := simulator.ShippedModel(id)
+	name, ext, filter := id, ".json", FileFilter{DisplayName: "Simulator model (JSON)", Pattern: "*.json"}
+	if !shipped {
+		slug, ok := simulator.CustomModelSlug(id)
+		if !ok {
+			return "", fmt.Errorf("the model %q is no file", id)
+		}
+		s.mu.Lock()
+		var err error
+		data, err = s.exportModel(slug)
+		s.mu.Unlock()
+		if err != nil {
+			return "", err
+		}
+		name, ext, filter = slug, ".zip", FileFilter{DisplayName: "Simulator model package (ZIP)", Pattern: "*.zip"}
 	}
 	if a.desk == nil {
 		return "", fmt.Errorf("no window")
 	}
 	dest, err := a.desk.SaveFile(FileDialog{
 		Title:           "Export simulator model",
-		DefaultFilename: slug + ".zip",
-		Filters:         []FileFilter{{DisplayName: "Simulator model package (ZIP)", Pattern: "*.zip"}},
+		DefaultFilename: name + ext,
+		Filters:         []FileFilter{filter},
 	})
 	if err != nil || dest == "" {
 		return "", err
 	}
-	if !strings.EqualFold(filepath.Ext(dest), ".zip") {
-		dest += ".zip"
+	if !strings.EqualFold(filepath.Ext(dest), ext) {
+		dest += ext
 	}
 	if err := os.WriteFile(dest, data, 0o644); err != nil {
 		return "", fmt.Errorf("writing %s: %w", filepath.Base(dest), err)

@@ -3,6 +3,7 @@ package simulator
 import (
 	"errors"
 	"sync"
+	"time"
 )
 
 // ErrRunning is returned for a device that is already running.
@@ -119,6 +120,129 @@ func (f *Fleet) SetFaults(id string, faults Faults) error {
 		return ErrNotRunning
 	}
 	return a.SetFaults(faults)
+}
+
+// agent is the one running a device, or ErrNotRunning.
+func (f *Fleet) agent(id string) (*Agent, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if a := f.agents[id]; a != nil {
+		return a, nil
+	}
+	return nil, ErrNotRunning
+}
+
+// settings are what a running device can be set to.
+func (f *Fleet) settings(id string) (*live, error) {
+	a, err := f.agent(id)
+	if err != nil {
+		return nil, err
+	}
+	if a.live == nil {
+		return nil, errors.New("the device's model has nothing to set")
+	}
+	return a.live, nil
+}
+
+// SetControl sets one of a running device's controls, by its key.
+func (f *Fleet) SetControl(id, key string, v float64) error {
+	l, err := f.settings(id)
+	if err != nil {
+		return err
+	}
+	return l.set(key, v, time.Now())
+}
+
+// BreakDown starts a breakdown of a running device, about one row of what it is
+// about; Mend ends it.
+func (f *Fleet) BreakDown(id, breakdown string, row int) error {
+	l, err := f.settings(id)
+	if err != nil {
+		return err
+	}
+	return l.start(breakdown, row, time.Now())
+}
+
+// Try has a running device break down as d says, without its model having it.
+func (f *Fleet) Try(id string, d BreakdownDraft, row int) error {
+	l, err := f.settings(id)
+	if err != nil {
+		return err
+	}
+	return l.try(d, row, time.Now())
+}
+
+// Mend ends a breakdown under way.
+func (f *Fleet) Mend(id, breakdown string, row int) error {
+	l, err := f.settings(id)
+	if err != nil {
+		return err
+	}
+	return l.stop(breakdown, row, time.Now())
+}
+
+// Restore puts everything of a running device back as its model starts it.
+func (f *Fleet) Restore(id string) error {
+	l, err := f.settings(id)
+	if err != nil {
+		return err
+	}
+	l.restore(time.Now())
+	return nil
+}
+
+// Page is what d can be adjusted by and where it is: as it runs, or as it
+// would start.
+func (f *Fleet) Page(d Device) (DevicePage, error) {
+	if a, err := f.agent(d.ID); err == nil {
+		if a.live == nil {
+			return DevicePage{}, nil
+		}
+		return a.live.page(time.Now()), nil
+	}
+	_, _, l, err := d.made()
+	if err != nil || l == nil {
+		return DevicePage{}, err
+	}
+	return l.page(time.Now()), nil
+}
+
+// Settings are what a person set of a running device, by key.
+func (f *Fleet) Settings(id string) (map[string]float64, error) {
+	l, err := f.settings(id)
+	if err != nil {
+		return nil, err
+	}
+	return l.kept(), nil
+}
+
+// Adopt has a running device take the breakdowns of the model of that ID, which
+// is its own written again. It reports false when anything else of it is not
+// the same, which takes a restart; a device that is not running takes it when it
+// starts.
+func (f *Fleet) Adopt(id, modelID string) bool {
+	a, err := f.agent(id)
+	if err != nil {
+		return true
+	}
+	m, ok := findModel(modelID)
+	return ok && a.live != nil && a.live.adopt(m.live)
+}
+
+// SetOf is d with one of its controls set, for one that is not running.
+func (d Device) SetOf(key string, v float64) (Device, error) {
+	_, _, l, err := d.made()
+	if err != nil {
+		return d, err
+	}
+	if l == nil {
+		return d, errors.New("the device's model has nothing to set")
+	}
+	if err := l.set(key, v, time.Now()); err != nil {
+		return d, err
+	}
+	d.Controls = l.kept()
+	return d, nil
 }
 
 // Status reports whether a device is running, and its counters if it is.

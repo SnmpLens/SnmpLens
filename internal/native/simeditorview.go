@@ -68,8 +68,6 @@ func (u *ui) simEditorBody(gtx C) D {
 		parts = u.simTraps()
 	case "data":
 		parts = u.simData()
-	case "faults":
-		parts = u.simFaultsTab()
 	}
 	head := []layout.Widget{
 		th.Label(16, c.Text, title).Bold().Layout,
@@ -355,7 +353,7 @@ func (u *ui) simData() []layout.Widget {
 		var cells []layout.Widget
 		for _, p := range m.Params {
 			ed := e.param(p.Name)
-			cells = append(cells, u.fld(u.paramName(p.Name), func(gtx C) D {
+			cells = append(cells, u.fld(u.paramName(m, p), func(gtx C) D {
 				return u.rows(gtx, 4,
 					th.Field(ed, strconv.Itoa(p.Default)).Wide(120).Layout,
 					u.sub(tr.T("simulator.data.range", "min", p.Min, "max", p.Max, "default", p.Default)),
@@ -466,13 +464,4 @@ func (u *ui) previewTable(gtx C) D {
 			return r.Value
 		},
 	}).Layout(gtx)
-}
-
-func (u *ui) simFaultsTab() []layout.Widget {
-	d := &u.sim
-	e := d.editor
-	if _, ok := d.device(e.id); !ok {
-		return []layout.Widget{u.iconNote("zap", u.tr.T("simulator.faults.saveFirst"))}
-	}
-	return []layout.Widget{func(gtx C) D { return u.faultsLayout(gtx, &e.faults, d.busy[e.id], false) }}
 }

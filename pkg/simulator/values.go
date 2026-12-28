@@ -70,6 +70,11 @@ func (s Swing) area(t float64) float64 {
 	return v
 }
 
+// swung is how much a counter of one a second counts from a time to another.
+func (s Swing) swung(from, to float64) float64 {
+	return to - from + min(max(s.Depth, 0), 0.95)*(s.area(to)-s.area(from))
+}
+
 func elapsed(c clock) float64 { return c.now.Sub(c.started).Seconds() }
 
 // counter is a count that grows by perSecond on average and swings around that

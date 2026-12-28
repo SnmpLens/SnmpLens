@@ -4,8 +4,8 @@
     python3 internal/native/kit/fonts/han.py DIR
 
 DIR holds the three files named in SOURCES, as noto-cjk publishes them. To be
-run again when frontend/src/i18n/zh.json takes a character the faces do not
-have, which TestEveryLanguageIsDrawnByTheEmbeddedFaces says. It needs fontTools
+run again when frontend/src/i18n/zh.json, or a simulated device that comes with
+SnmpLens (pkg/simulator/devices), takes a character the faces do not have, which TestEveryLanguageIsDrawnByTheEmbeddedFaces says. It needs fontTools
 and writes the SnmpLensHan-*.otf beside this file.
 """
 import hashlib
@@ -43,6 +43,9 @@ def characters():
     wanted = set()
     for text in strings(json.loads((repo / 'frontend/src/i18n/zh.json').read_text('utf-8'))):
         wanted.update(map(ord, text))
+    for device in sorted((repo / 'pkg/simulator/devices').glob('*.json')):
+        for text in strings(json.loads(device.read_text('utf-8')).get('translations', {}).get('zh', {})):
+            wanted.update(map(ord, text))
     wanted.update(range(0x3000, 0x3012))
     wanted.update(range(0xFF01, 0xFF5F))
     return wanted - set(TTFont(here / 'Inter-Regular.ttf').getBestCmap()) - {0x0A} | {0x20}

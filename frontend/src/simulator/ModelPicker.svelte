@@ -1,5 +1,5 @@
 <script>
-  import { _ } from 'svelte-i18n';
+  import { _, locale } from 'svelte-i18n';
   import { createEventDispatcher, tick } from 'svelte';
   import Icon from '../Icon.svelte';
   import ModelIcon from './ModelIcon.svelte';
@@ -131,7 +131,7 @@
       <ModelIcon category={selected.category} icon={icons[selected.id] || ''} size={56} />
       <div class="detail-text">
         <strong>{modelName(selected, $_)}</strong>
-        <p>{modelDescription(selected, $_)}</p>
+        <p>{modelDescription(selected, $_, $locale)}</p>
         <p class="sends"><Icon name="radio" size={12} /> {selected.notifications.map((n) => n.name).join(' · ')}</p>
       </div>
       {#if selected.custom}

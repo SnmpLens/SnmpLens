@@ -1,0 +1,615 @@
+package native
+
+import (
+	"image"
+	"image/color"
+	"slices"
+	"strconv"
+	"strings"
+
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/text"
+	"gioui.org/unit"
+	"gioui.org/widget/material"
+
+	"SnmpLens/internal/app"
+	"SnmpLens/internal/native/icon"
+	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/simulator"
+)
+
+// simPageWide is the width from which the page has two columns, and simPageSide
+// the second's.
+const (
+	simPageWide = 860
+	simPageSide = 400
+	// simChangesShown is how many changes are shown until all are asked for.
+	simChangesShown = 12
+)
+
+func (u *ui) simPageBody(gtx C) D {
+	d := &u.sim
+	p := d.page
+	th, tr := u.th, u.tr
+	dev, ok := d.device(p.id)
+	if !ok {
+		return D{Size: gtx.Constraints.Max}
+	}
+	m := u.modelOf(dev.Model)
+	parts := []layout.Widget{func(gtx C) D { return u.simPageHead(gtx, dev, m) }}
+	if p.failed != "" {
+		parts = append(parts, th.Label(13, th.C.Bad, p.failed).Wrapped(4).Layout)
+	}
+	if p.read && len(p.data.Controls) == 0 {
+		parts = append(parts, u.iconNote("circle-help", tr.T("native.simpage.nothingToSet")))
+	}
+	if len(p.data.Computed) > 0 || p.data.Changed {
+		parts = append(parts, func(gtx C) D { return u.simStates(gtx, m) })
+	}
+	for _, r := range p.data.Runs {
+		parts = append(parts, func(gtx C) D { return u.simRun(gtx, m, r) })
+	}
+	parts = append(parts, func(gtx C) D {
+		main, side := u.simGroups(dev, m), []layout.Widget{}
+		if len(p.data.Controls) > 0 {
+			side = append(side, func(gtx C) D { return u.simBreakdowns(gtx, dev, m) })
+		}
+		side = append(side, func(gtx C) D { return u.faultsView(gtx, p, m) })
+		if gtx.Metric.PxToDp(gtx.Constraints.Max.X) < simPageWide || len(main) == 0 {
+			return u.column(gtx, 14, slices.Concat(main, side)...)
+		}
+		return layout.Flex{}.Layout(gtx,
+			layout.Flexed(1, func(gtx C) D { return u.column(gtx, 14, main...) }),
+			layout.Rigid(layout.Spacer{Width: 14}.Layout),
+			layout.Rigid(u.fixed(simPageSide, func(gtx C) D { return u.column(gtx, 14, side...) })),
+		)
+	})
+	if len(p.data.Controls) > 0 {
+		parts = append(parts, func(gtx C) D { return u.simChanges(gtx, dev, m) })
+	}
+	return material.List(th.Material(), &p.list).Layout(gtx, len(parts), func(gtx C, i int) D {
+		return layout.Inset{Left: 20, Right: 20, Top: 7, Bottom: 7}.Layout(gtx, parts[i])
+	})
+}
+
+// column lays parts out one under another with that much between two of them, and
+// nothing after the last, which rows leaves. What draws nothing takes no room.
+func (u *ui) column(gtx C, gap unit.Dp, parts ...layout.Widget) D {
+	y, wide := 0, 0
+	for _, w := range parts {
+		g := gtx
+		g.Constraints.Min.Y = 0
+		m := op.Record(gtx.Ops)
+		dims := w(g)
+		call := m.Stop()
+		if dims.Size.Y == 0 {
+			continue
+		}
+		if y > 0 {
+			y += gtx.Dp(gap)
+		}
+		at := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
+		call.Add(gtx.Ops)
+		at.Pop()
+		y, wide = y+dims.Size.Y, max(wide, dims.Size.X)
+	}
+	return D{Size: image.Pt(max(wide, gtx.Constraints.Min.X), y)}
+}
+
+// whole gives w all the width there is, whatever it needs.
+func whole(w layout.Widget) layout.Widget {
+	return func(gtx C) D {
+		d := w(gtx)
+		d.Size.X = max(d.Size.X, gtx.Constraints.Max.X)
+		return d
+	}
+}
+
+// fixed lays w out over exactly that width.
+func (u *ui) fixed(wide unit.Dp, w layout.Widget) layout.Widget {
+	return func(gtx C) D {
+		gtx.Constraints.Max.X = min(gtx.Dp(wide), gtx.Constraints.Max.X)
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		d := w(gtx)
+		d.Size.X = gtx.Constraints.Max.X
+		return d
+	}
+}
+
+// simPageHead is who the device is and what is done with the whole of it.
+func (u *ui) simPageHead(gtx C, dev app.SimulatedDevice, m *simulator.ModelInfo) D {
+	p := u.sim.page
+	th, tr := u.th, u.tr
+	c := th.C
+	busy := u.sim.busy[dev.ID]
+	category := "other"
+	if m != nil {
+		category = m.Category
+	}
+	state, col := tr.T("simulator.stopped"), c.Muted
+	if dev.Running {
+		state, col = tr.T("native.simpage.running"), c.Good
+	}
+	var acts []func(C) D
+	if dev.Running {
+		acts = append(acts, th.Button(&p.stop, kit.Secondary, tr.T("common.stop")).WithIcon("square").Smaller().Off(busy).Layout)
+	} else {
+		acts = append(acts, th.Button(&p.start, kit.Primary, tr.T("common.start")).WithIcon("play").Smaller().Off(busy).Layout)
+	}
+	acts = append(acts,
+		th.Button(&p.target, kit.Secondary, tr.T("simulator.addAsTarget")).WithIcon("target").Smaller().Layout,
+		th.Button(&p.configure, kit.Secondary, tr.T("native.simpage.configure")).WithIcon("pencil").Smaller().Layout,
+	)
+	// One coded in the program is no file; one that is a file names itself.
+	if m != nil && m.Name != "" {
+		acts = append(acts, th.Button(&p.export, kit.Secondary, tr.T("native.simpage.export")).WithIcon("download").Smaller().Layout)
+	}
+	who := func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(th.IconButton(&p.back, "chevron-left").Layout),
+			layout.Rigid(layout.Spacer{Width: 8}.Layout),
+			layout.Rigid(func(gtx C) D { return u.modelIcon(gtx, category, dev.Model, 34) }),
+			layout.Rigid(layout.Spacer{Width: 12}.Layout),
+			layout.Flexed(1, func(gtx C) D {
+				return u.column(gtx, 2,
+					func(gtx C) D {
+						return kit.Flow(gtx, 10, th.Label(17, c.Text, dev.Name).Bold().Layout, func(gtx C) D {
+							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+								layout.Rigid(func(gtx C) D { return th.Mark(gtx, col, 8) }),
+								layout.Rigid(layout.Spacer{Width: 6}.Layout),
+								layout.Rigid(th.Label(13, col, state).Medium().Layout),
+							)
+						})
+					},
+					func(gtx C) D {
+						return kit.Flow(gtx, 6, th.Label(12, c.Muted, u.modelName(m, dev.Model)+" ·").Layout,
+							th.Code(12, c.TextLight, dev.Address+":"+strconv.Itoa(dev.Port)).Layout)
+					},
+				)
+			}),
+		)
+	}
+	if gtx.Metric.PxToDp(gtx.Constraints.Max.X) < simPageWide {
+		return u.column(gtx, 10, who, func(gtx C) D { return kit.Flow(gtx, 8, acts...) })
+	}
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Flexed(1, who),
+		layout.Rigid(func(gtx C) D { return kit.Flow(gtx, 8, acts...) }),
+	)
+}
+
+// simStates is what the device says of itself, which nobody sets: it follows from
+// what is set.
+func (u *ui) simStates(gtx C, m *simulator.ModelInfo) D {
+	p := u.sim.page
+	th, tr := u.th, u.tr
+	c := th.C
+	said := []func(C) D{}
+	for _, x := range p.data.Computed {
+		if x.Group != "" {
+			continue
+		}
+		said = append(said, u.simComputed(m, x))
+	}
+	if len(said) > 0 {
+		said = append([]func(C) D{th.Label(13, c.Muted, tr.T("native.simpage.says")).Layout}, said...)
+	}
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Flexed(1, whole(func(gtx C) D { return kit.Flow(gtx, 16, said...) })),
+		layout.Rigid(func(gtx C) D {
+			if !p.data.Changed {
+				return D{}
+			}
+			return th.Button(&p.restore, kit.Secondary, tr.T("native.simpage.restore")).WithIcon("undo-2").Smaller().Layout(gtx)
+		}),
+	)
+}
+
+func (u *ui) simComputed(m *simulator.ModelInfo, x simulator.PageComputed) func(C) D {
+	th := u.th
+	c := th.C
+	text, col := levelSays(x.Value, x.Unit, 1), c.Text
+	if x.State != nil {
+		text, col = u.simText(m, x.State.Name, 0), c.Kind(toneState(x.State.Tone))
+	}
+	return func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx C) D {
+				if x.State == nil {
+					return D{}
+				}
+				return layout.Inset{Right: 7}.Layout(gtx, func(gtx C) D { return th.Mark(gtx, col, 9) })
+			}),
+			layout.Rigid(th.Label(13, c.TextLight, u.simText(m, x.Name, x.Row)).Layout),
+			layout.Rigid(layout.Spacer{Width: 5}.Layout),
+			layout.Rigid(th.Label(13, col, text).Bold().Layout),
+		)
+	}
+}
+
+// simRun is a breakdown under way: what it is doing, and when that ends.
+func (u *ui) simRun(gtx C, m *simulator.ModelInfo, r simulator.PageRun) D {
+	p := u.sim.page
+	th, tr := u.th, u.tr
+	c := th.C
+	name := u.simText(m, r.Name, r.Row)
+	if r.Row > 0 && !strings.Contains(r.Name, "{#}") {
+		name = tr.T("native.simpage.numbered", "name", name, "n", r.Row)
+	}
+	what := tr.T("native.simpage.untilStopped")
+	share := -1.0
+	switch {
+	case r.Resting:
+		what = tr.T("native.simpage.comesBack", "time", lastingText(r.Next.Sub(gtx.Now)))
+	case len(r.Moves) > 0:
+		words := make([]string, len(r.Moves))
+		longest := r.Moves[0]
+		for i, x := range r.Moves {
+			words[i] = u.simText(m, x.Name, x.Row) + " → " + levelSays(x.To, x.Unit, 1)
+			if x.By.After(longest.By) {
+				longest = x
+			}
+		}
+		what = tr.T("native.simpage.moving", "what", strings.Join(words, ", "), "time", lastingText(longest.By.Sub(gtx.Now)))
+		if whole := longest.By.Sub(longest.From); whole > 0 {
+			share = min(max(float64(gtx.Now.Sub(longest.From))/float64(whole), 0), 1)
+		}
+	case !r.Next.IsZero():
+		what = tr.T("native.simpage.goesOn", "time", lastingText(r.Next.Sub(gtx.Now)))
+	}
+	rec := op.Record(gtx.Ops)
+	dims := layout.Inset{Left: 14, Right: 14, Top: 9, Bottom: 9}.Layout(gtx, func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx C) D { return icon.Layout(gtx, "triangle-alert", 17, c.Warn) }),
+			layout.Rigid(layout.Spacer{Width: 10}.Layout),
+			layout.Flexed(1, func(gtx C) D {
+				return u.column(gtx, 5,
+					func(gtx C) D {
+						return kit.Flow(gtx, 10, th.Label(14, c.Text, name).Bold().Layout, th.Label(13, c.TextLight, what).Wrapped(3).Layout)
+					},
+					func(gtx C) D {
+						if share < 0 {
+							return D{}
+						}
+						size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(5))
+						kit.Fill(gtx, c.Border, image.Rectangle{Max: size}, size.Y/2)
+						kit.Fill(gtx, c.Warn, image.Rect(0, 0, int(float64(size.X)*share), size.Y), size.Y/2)
+						return D{Size: size}
+					},
+				)
+			}),
+			layout.Rigid(layout.Spacer{Width: 12}.Layout),
+			layout.Rigid(th.Button(made(p.mends, runKey(r)), kit.Secondary, tr.T("native.simpage.mend")).Smaller().Layout),
+		)
+	})
+	call := rec.Stop()
+	box := image.Rectangle{Max: dims.Size}
+	kit.Fill(gtx, kit.Mix(c.Warn, c.Card, 0.1), box, gtx.Dp(6))
+	kit.Outline(gtx, c.Warn, box, gtx.Dp(6), gtx.Dp(1))
+	call.Add(gtx.Ops)
+	return dims
+}
+
+// simSection is a panel of the page: its title, what is said beside it, and its
+// lines.
+func (u *ui) simSection(gtx C, glyph, title string, head layout.Widget, parts ...layout.Widget) D {
+	th := u.th
+	return th.Card(gtx, 14, func(gtx C) D {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		top := func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx C) D {
+					if glyph == "" {
+						return D{}
+					}
+					return layout.Inset{Right: 7}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, glyph, 15, th.C.TextLight) })
+				}),
+				layout.Rigid(th.Label(14, th.C.Text, title).Bold().Layout),
+				layout.Flexed(1, func(gtx C) D {
+					if head == nil {
+						return D{}
+					}
+					return layout.E.Layout(gtx, head)
+				}),
+			)
+		}
+		return u.column(gtx, 9, append([]layout.Widget{top}, parts...)...)
+	})
+}
+
+// sliderRow is a level on one line: its name, the slider, where it is, and what is
+// after it.
+func (u *ui) sliderRow(label string, name, value unit.Dp, slider layout.Widget, at string, after layout.Widget) layout.Widget {
+	th := u.th
+	return func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(u.fixed(name, th.Label(13, th.C.TextLight, label).Wrapped(2).Layout)),
+			layout.Rigid(layout.Spacer{Width: 10}.Layout),
+			layout.Flexed(1, slider),
+			layout.Rigid(layout.Spacer{Width: 10}.Layout),
+			layout.Rigid(u.fixed(value, th.Code(12, th.C.Text, at).Aligned(text.End).Layout)),
+			layout.Rigid(func(gtx C) D {
+				if after == nil {
+					return D{}
+				}
+				return after(gtx)
+			}),
+		)
+	}
+}
+
+// simGroups is a section for each group of what can be set, in the file's order:
+// the levels one under another, then the states side by side.
+func (u *ui) simGroups(dev app.SimulatedDevice, m *simulator.ModelInfo) []layout.Widget {
+	p := u.sim.page
+	var names []string
+	for _, c := range p.data.Controls {
+		if !slices.Contains(names, c.Group) {
+			names = append(names, c.Group)
+		}
+	}
+	var out []layout.Widget
+	for _, g := range names {
+		out = append(out, func(gtx C) D {
+			var levels, states []layout.Widget
+			for i := range p.data.Controls {
+				if c := &p.data.Controls[i]; c.Group != g {
+					continue
+				} else if c.Level != nil {
+					levels = append(levels, u.simLevel(m, c))
+				} else {
+					states = append(states, u.simState(m, c))
+				}
+			}
+			if len(states) > 0 {
+				levels = append(levels, func(gtx C) D { return u.filled(gtx, 136, 10, states...) })
+			}
+			title := u.simText(m, g, 0)
+			if g == "" {
+				title = u.tr.T("native.simpage.settings")
+			}
+			var said []func(C) D
+			for _, x := range p.data.Computed {
+				if x.Group == g && g != "" {
+					said = append(said, u.simComputed(m, x))
+				}
+			}
+			var head layout.Widget
+			if len(said) > 0 {
+				head = func(gtx C) D { return kit.Flow(gtx, 14, said...) }
+			}
+			return u.simSection(gtx, "", title, head, levels...)
+		})
+	}
+	return out
+}
+
+// filled lays cells out side by side, as many to a row as there is room for at
+// that width, all as wide.
+func (u *ui) filled(gtx C, least unit.Dp, gap unit.Dp, cells ...layout.Widget) D {
+	per := max(1, (gtx.Constraints.Max.X+gtx.Dp(gap))/(gtx.Dp(least)+gtx.Dp(gap)))
+	var rows []layout.Widget
+	for i := 0; i < len(cells); i += per {
+		rows = append(rows, func(gtx C) D {
+			var row []layout.FlexChild
+			for j := range per {
+				if j > 0 {
+					row = append(row, layout.Rigid(layout.Spacer{Width: gap}.Layout))
+				}
+				row = append(row, layout.Flexed(1, func(gtx C) D {
+					if i+j >= len(cells) {
+						return D{Size: image.Pt(gtx.Constraints.Max.X, 0)}
+					}
+					return cells[i+j](gtx)
+				}))
+			}
+			return layout.Flex{}.Layout(gtx, row...)
+		})
+	}
+	return u.column(gtx, gap, rows...)
+}
+
+// simBack is the button that puts one setting back where the model starts it,
+// there only for one a person moved.
+func (u *ui) simBack(c *simulator.PageControl) layout.Widget {
+	p := u.sim.page
+	return u.fixed(26, func(gtx C) D {
+		if p.at(c) == c.Start || c.To == c.Start || c.Held != "" {
+			return D{}
+		}
+		return u.th.IconButton(made(p.resets, c.Key), "undo-2").Smaller().Layout(gtx)
+	})
+}
+
+func (u *ui) simLevel(m *simulator.ModelInfo, c *simulator.PageControl) layout.Widget {
+	p := u.sim.page
+	th := u.th
+	s := made(p.sliders, c.Key)
+	v := p.at(c)
+	if s.Held {
+		v = s.Value
+	}
+	st := levelState(c.Level, v)
+	style := th.Slider(s, levelRange(c.Level)).As(st)
+	limit := ""
+	for _, x := range []struct {
+		at  *float64
+		key string
+	}{{c.Level.High, "native.simpage.limit"}, {c.Level.Low, "native.simpage.least"}} {
+		if x.at != nil {
+			style.Marks = append(style.Marks, *x.at)
+			limit = u.tr.T(x.key, "value", levelSays(*x.at, c.Level.Unit, c.Level.Step))
+		}
+	}
+	return u.sliderRow(u.simText(m, c.Name, c.Row), 130, 64, style.Layout, levelSays(v, c.Level.Unit, c.Level.Step), func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(layout.Spacer{Width: 10}.Layout),
+			layout.Rigid(u.fixed(92, th.Label(12, th.C.Muted, limit).Layout)),
+			layout.Rigid(u.simBack(c)),
+		)
+	})
+}
+
+func (u *ui) simState(m *simulator.ModelInfo, c *simulator.PageControl) layout.Widget {
+	p := u.sim.page
+	th := u.th
+	names := make([]string, len(c.States))
+	for i, s := range c.States {
+		names[i] = u.simText(m, s.Name, 0)
+	}
+	col := th.C.Muted
+	if i := stateAt(c.States, p.at(c)); i >= 0 {
+		col = th.C.Kind(toneState(c.States[i].Tone))
+	}
+	return func(gtx C) D {
+		return u.column(gtx, 4,
+			func(gtx C) D {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx C) D { return th.Mark(gtx, col, 8) }),
+					layout.Rigid(layout.Spacer{Width: 6}.Layout),
+					layout.Flexed(1, th.Label(12, th.C.TextLight, u.simText(m, c.Name, c.Row)).Layout),
+				)
+			},
+			func(gtx C) D {
+				return th.Select(made(p.states, c.Key), names...).Wide(gtx.Metric.PxToDp(gtx.Constraints.Max.X)).Layout(gtx)
+			},
+		)
+	}
+}
+
+// simBreakdowns is what the device breaks down with, each started by a button.
+func (u *ui) simBreakdowns(gtx C, dev app.SimulatedDevice, m *simulator.ModelInfo) D {
+	p := u.sim.page
+	th, tr := u.th, u.tr
+	c := th.C
+	var parts []layout.Widget
+	if !dev.Running {
+		parts = append(parts, u.sub(tr.T("native.simpage.startFirst")))
+	}
+	for i := range p.data.Breakdowns {
+		b := &p.data.Breakdowns[i]
+		r := made(p.breaks, b.ID)
+		parts = append(parts, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, func(gtx C) D {
+					return u.column(gtx, 1, th.Label(13, c.Text, u.simText(m, b.Name, 0)).Medium().Wrapped(2).Layout,
+						func(gtx C) D {
+							if b.Note == "" {
+								return D{}
+							}
+							return th.Label(12, c.Muted, u.simText(m, b.Note, 0)).Wrapped(3).Layout(gtx)
+						})
+				}),
+				layout.Rigid(layout.Spacer{Width: 8}.Layout),
+				layout.Rigid(func(gtx C) D {
+					if b.Rows < 2 {
+						return D{}
+					}
+					rows := make([]string, b.Rows)
+					for j := range rows {
+						rows[j] = tr.T("native.simpage.nth", "n", j+1)
+					}
+					return layout.Inset{Right: 6}.Layout(gtx, th.Select(&r.which, rows...).Wide(80).Layout)
+				}),
+				layout.Rigid(th.Button(&r.run, kit.Secondary, tr.T("native.simpage.run")).WithIcon("play").Smaller().Off(!dev.Running).Layout),
+				layout.Rigid(func(gtx C) D {
+					if m == nil || !m.Custom {
+						return D{}
+					}
+					return layout.Inset{Left: 4}.Layout(gtx, func(gtx C) D {
+						if p.dropping == b.ID {
+							return th.Button(&r.drop, kit.Danger, tr.T("simulator.confirmDelete")).Smaller().Layout(gtx)
+						}
+						return th.IconButton(&r.drop, "trash-2").Smaller().Layout(gtx)
+					})
+				}),
+			)
+		})
+	}
+	return u.simSection(gtx, "zap", tr.T("native.simpage.breakdowns"),
+		th.Button(&p.create, kit.Tertiary, tr.T("native.simpage.create")).WithIcon("plus").Smaller().Layout, parts...)
+}
+
+// simChanges is what changed, the newest first, as a manager that reads the device
+// finds it.
+func (u *ui) simChanges(gtx C, dev app.SimulatedDevice, m *simulator.ModelInfo) D {
+	p := u.sim.page
+	th, tr := u.th, u.tr
+	c := th.C
+	list := p.data.Changes
+	var parts []layout.Widget
+	if len(list) == 0 {
+		parts = append(parts, u.sub(tr.T("native.simpage.noChange")))
+	}
+	shown := len(list)
+	if !p.allChanges {
+		shown = min(shown, simChangesShown)
+	}
+	for i := range shown {
+		x := list[len(list)-1-i]
+		parts = append(parts, func(gtx C) D {
+			kind, col, name, said := u.simChange(dev, m, x)
+			return layout.Flex{}.Layout(gtx,
+				layout.Rigid(u.fixed(86, th.Code(12, c.Muted, clockText(x.At, tr.Locale())).Layout)),
+				layout.Rigid(u.fixed(104, th.Label(12, col, kind).Medium().Layout)),
+				layout.Flexed(1, name),
+				layout.Rigid(layout.Spacer{Width: 12}.Layout),
+				layout.Rigid(func(gtx C) D {
+					gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(420))
+					return th.Label(12, c.TextLight, said).Aligned(text.End).Wrapped(2).Layout(gtx)
+				}),
+			)
+		})
+	}
+	var head layout.Widget
+	if len(list) > simChangesShown {
+		label := tr.T("native.simpage.allChanges", "count", len(list))
+		if p.allChanges {
+			label = tr.T("native.simpage.lastChanges")
+		}
+		head = th.Button(&p.more, kit.Tertiary, label).Smaller().Layout
+	}
+	return u.simSection(gtx, "history", tr.T("native.simpage.changes"), head, parts...)
+}
+
+// simChange is a line of what changed: its kind, what it is about, and what it says.
+func (u *ui) simChange(dev app.SimulatedDevice, m *simulator.ModelInfo, x simulator.Change) (kind string, col color.NRGBA, name layout.Widget, said string) {
+	th, tr := u.th, u.tr
+	c := th.C
+	switch x.Kind {
+	case simulator.ChangeNotification:
+		said = tr.T("native.simpage.sentNowhere")
+		if len(x.Sent) > 0 {
+			to := slices.Clone(x.Sent)
+			if u.anon.on {
+				for i := range to {
+					to[i] = maskString(to[i])
+				}
+			}
+			said = tr.T("native.simpage.sentTo", "where", strings.Join(to, ", "))
+		} else if !dev.Running {
+			said = ""
+		}
+		return tr.T("native.simpage.notification"), c.OID, th.Code(12, c.Text, x.Name).Layout, said
+	case simulator.ChangeBreakdown, simulator.ChangeMended:
+		what := u.simText(m, x.Name, x.Row)
+		if x.Row > 0 && !strings.Contains(x.Name, "{#}") {
+			what = tr.T("native.simpage.numbered", "name", what, "n", x.Row)
+		}
+		kind, col = tr.T("native.simpage.breakdown"), c.Warn
+		if x.Kind == simulator.ChangeMended {
+			kind, col = tr.T("native.simpage.over"), c.Good
+		}
+		return kind, col, th.Label(12, c.Text, what).Layout, ""
+	}
+	object := x.Object
+	if object == "" {
+		object = x.OID
+	}
+	said = x.From + " → " + x.To
+	if x.Over > 0 {
+		said = tr.T("native.simpage.within", "change", said, "time", lastingText(x.Over))
+	}
+	return tr.T("native.simpage.value"), c.TextLight, th.Code(12, c.Text, object).Layout, said
+}

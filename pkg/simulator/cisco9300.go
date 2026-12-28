@@ -28,8 +28,8 @@ var catalyst9300 = model{
 	enterprise: 9,
 	build:      buildCatalyst9300,
 	notifications: []Notification{
-		linkNotification(false, c9300Uplink(4)), // the spare uplink, dark
-		linkNotification(true, c9300Front(1)),   // the first server
+		linkNotification(false, uint32(c9300Uplink(4))), // the spare uplink, dark
+		linkNotification(true, uint32(c9300Front(1))),   // the first server
 		ciscoConfigManEvent,
 	},
 	vlanContexts: true,

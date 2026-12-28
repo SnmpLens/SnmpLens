@@ -38,7 +38,7 @@ func mustOID(s string) oid {
 // linkChange is an interface that is no longer as it was.
 type linkChange struct {
 	column   string // which of the two states
-	index    int
+	index    uint32
 	was, now int
 }
 
@@ -183,7 +183,7 @@ func (t *tree) carry(old *tree, before, after clock) []linkChange {
 					column = "ifOperStatus"
 					changed[index] = true
 				}
-				links = append(links, linkChange{column: column, index: int(index), was: was, now: now})
+				links = append(links, linkChange{column: column, index: index, was: was, now: now})
 			}
 		case e.oid.hasPrefix(lastChangeColumn):
 			if e.val = o.val; changed[index] {
@@ -369,7 +369,7 @@ func (l *live) sayLinks(links []linkChange, sent []string, now time.Time) {
 		was, now int
 	}
 	var ways []way
-	first, count := map[way]int{}, map[way]int{}
+	first, count := map[way]uint32{}, map[way]int{}
 	for _, c := range links {
 		w := way{c.column, c.was, c.now}
 		if count[w]++; count[w] == 1 {
@@ -377,7 +377,7 @@ func (l *live) sayLinks(links []linkChange, sent []string, now time.Time) {
 		}
 	}
 	for _, w := range ways {
-		index := strconv.Itoa(first[w])
+		index := strconv.FormatUint(uint64(first[w]), 10)
 		l.say(Change{At: now, Kind: ChangeValue, OID: map[bool]string{true: oidIfOperStatus, false: oidIfAdminStatus}[w.column == "ifOperStatus"] + "." + index,
 			Object: w.column + "." + index, From: linkState(w.was), To: linkState(w.now), Others: count[w] - 1})
 	}

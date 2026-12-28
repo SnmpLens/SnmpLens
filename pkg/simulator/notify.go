@@ -116,7 +116,7 @@ var (
 
 // linkNotification is RFC 2863's linkDown or linkUp about the interface at
 // index, with the three objects that RFC has it carry.
-func linkNotification(up bool, index int) Notification {
+func linkNotification(up bool, index uint32) Notification {
 	n := Notification{Name: "linkDown", OID: oidSnmpTraps + ".3"}
 	if up {
 		n = Notification{Name: "linkUp", OID: oidSnmpTraps + ".4"}

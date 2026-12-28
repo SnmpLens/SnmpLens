@@ -208,7 +208,7 @@ func buildCatalyst(id Identity, ports int, sysObjectID, model string) []Object {
 // catalystNotifications are a Catalyst's: linkDown about its spare uplink,
 // which is down, linkUp about the one in use, and a configuration change.
 func catalystNotifications(ports int) []Notification {
-	return []Notification{linkNotification(false, ports+2), linkNotification(true, ports+1), ciscoConfigManEvent}
+	return []Notification{linkNotification(false, uint32(ports+2)), linkNotification(true, uint32(ports+1)), ciscoConfigManEvent}
 }
 
 // isr4331 is a branch router: a WAN port to its transit provider, a LAN port, a

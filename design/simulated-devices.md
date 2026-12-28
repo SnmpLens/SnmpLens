@@ -27,7 +27,8 @@ that a version of SnmpLens that does not know it refuses it with a sentence rath
 - `interfaces`, `switching`, `neighbours`, `hardware`: the blocks. What no list of objects can say of a device that has
   ports (which bridge, in which VLANs, who is heard on them, what they are screwed into) is written once, and answered in
   every standard MIB that says any of it, by the code the seventeen are made with. They take rows and formulas.
-- `host`, `ucd`: a machine, said once and answered by HOST-RESOURCES-MIB and by net-snmp's own.
+- `host`, `ucd`: a machine, said once and answered by HOST-RESOURCES-MIB and by net-snmp's own. A printer among its
+  devices has what it is doing and what is wrong with it, by name: `"errors": { "noPaper": "under(paper, 1)" }`.
 - `while`, on an object or a line of a machine: it is answered only while the formula is not 0. A service that stops is not
   a state in most MIBs, it is a process that is no longer listed, and a datastore whose network is lost is a disk that is gone.
 - `parts`: subtrees with a name, which a fault may be limited to.

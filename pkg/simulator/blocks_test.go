@@ -87,6 +87,9 @@ func TestPortsOfEachMemberAreNumberedByIt(t *testing.T) {
 	if at := NumberAt("ge-{#members-1}/0/{##-1}", Spot{Row: 7, Of: 2, Place: 3}); at != "1/2" {
 		t.Errorf("a port is numbered %q", at)
 	}
+	if at := NumberAt("Eth1/{#+48}, to spine {#}", Spot{Row: 2}); at != "50" {
+		t.Errorf("the second spine is on port %s", at)
+	}
 	if at := NameAt("Slot {#-1} of {#members}", Spot{Row: 7}); at != "Slot 6 of {#members}" {
 		t.Errorf("a name is %q", at)
 	}

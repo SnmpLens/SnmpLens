@@ -1,0 +1,394 @@
+{
+  "formatVersion": 3,
+  "name": "Fibre Channel switch (Brocade)",
+  "author": "SnmpLens",
+  "description": "A Brocade switch of a storage network: whether it is online, its ports, its links to the other switches of the fabric, the ports that wait for credits before they may send, those that receive damaged frames, its processor, its memory, its temperatures, its fans and its power supplies. The ports are discovered when you bind it. It watches a link of the fabric that is lost, a port that is faulty or waits for more than a fifth of the time, and a fan or a power supply that fails.",
+  "match": {
+    "vendor": "Brocade",
+    "answers": [
+      "1.3.6.1.4.1.1588.2.1.1.1.1.7.0",
+      "1.3.6.1.4.1.1588.2.1.1.1.6.2.1.4",
+      "1.3.6.1.4.1.1588.2.1.1.1.26.1.0"
+    ]
+  },
+  "intervalSec": 60,
+  "widgets": [
+    {
+      "kind": "availability",
+      "title": "Availability",
+      "oids": [
+        "1.3.6.1.2.1.1.3.0"
+      ],
+      "view": {
+        "periodSec": 86400
+      },
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "status",
+      "title": "Switch",
+      "oids": [
+        "1.3.6.1.4.1.1588.2.1.1.1.1.7.0"
+      ],
+      "labels": {
+        "1": "online",
+        "2": "offline",
+        "3": "testing",
+        "4": "faulty"
+      },
+      "states": {
+        "1": "good",
+        "2": "bad",
+        "3": "warn",
+        "4": "bad"
+      },
+      "threshold": {
+        "is": [
+          "2",
+          "4"
+        ]
+      },
+      "layout": {
+        "x": 3,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Processor",
+      "oids": [
+        "1.3.6.1.4.1.1588.2.1.1.1.26.1.0"
+      ],
+      "unit": "%",
+      "threshold": {
+        "max": 90,
+        "warnMax": 75,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 6,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Memory",
+      "oids": [
+        "1.3.6.1.4.1.1588.2.1.1.1.26.6.0"
+      ],
+      "unit": "%",
+      "threshold": {
+        "max": 95,
+        "warnMax": 80,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 9,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Links to the other switches",
+      "oids": [
+        "1.3.6.1.4.1.1588.2.1.1.1.2.9.1.6.{#}"
+      ],
+      "labels": {
+        "0": "down",
+        "1": "starting",
+        "2": "starting",
+        "3": "starting",
+        "4": "starting",
+        "5": "up"
+      },
+      "states": {
+        "0": "bad",
+        "1": "warn",
+        "2": "warn",
+        "3": "warn",
+        "4": "warn",
+        "5": "good"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.1588.2.1.1.1.2.9.1.6",
+        "max": 64,
+        "named": "instance"
+      },
+      "threshold": {
+        "is": [
+          "0"
+        ]
+      },
+      "layout": {
+        "x": 0,
+        "y": 1,
+        "w": 4
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Ports",
+      "oids": [
+        "1.3.6.1.4.1.1588.2.1.1.1.6.2.1.4.{#}"
+      ],
+      "labels": {
+        "0": "unknown",
+        "1": "online",
+        "2": "offline",
+        "3": "testing",
+        "4": "faulty"
+      },
+      "states": {
+        "0": "none",
+        "1": "good",
+        "2": "none",
+        "3": "warn",
+        "4": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.1588.2.1.1.1.6.2.1.36",
+        "max": 256
+      },
+      "threshold": {
+        "is": [
+          "4"
+        ]
+      },
+      "view": {
+        "size": "small"
+      },
+      "layout": {
+        "x": 4,
+        "y": 1,
+        "w": 8
+      }
+    },
+    {
+      "kind": "ranking",
+      "title": "Time spent waiting for credits",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.4.1.1588.2.1.1.1.6.2.1.20.{#}) * 0.00025"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.4.1.1588.2.1.1.1.6.2.1.36",
+        "max": 256
+      },
+      "threshold": {
+        "max": 20,
+        "warnMax": 5,
+        "forSeconds": 300
+      },
+      "view": {
+        "top": 8,
+        "decimals": 1
+      },
+      "layout": {
+        "x": 0,
+        "y": 2,
+        "w": 4,
+        "h": 2
+      }
+    },
+    {
+      "kind": "ranking",
+      "title": "Damaged frames received",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.4.1.1588.2.1.1.1.6.2.1.22.{#})"
+        }
+      ],
+      "unit": "/s",
+      "discover": {
+        "walk": "1.3.6.1.4.1.1588.2.1.1.1.6.2.1.36",
+        "max": 256
+      },
+      "threshold": {
+        "max": 1,
+        "forSeconds": 300
+      },
+      "view": {
+        "top": 8,
+        "decimals": 1
+      },
+      "layout": {
+        "x": 4,
+        "y": 2,
+        "w": 4,
+        "h": 2
+      }
+    },
+    {
+      "kind": "ranking",
+      "title": "Frames thrown away",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.4.1.1588.2.1.1.1.6.2.1.28.{#})"
+        }
+      ],
+      "unit": "/s",
+      "discover": {
+        "walk": "1.3.6.1.4.1.1588.2.1.1.1.6.2.1.36",
+        "max": 256
+      },
+      "threshold": {
+        "max": 1,
+        "forSeconds": 300
+      },
+      "view": {
+        "top": 8,
+        "decimals": 1
+      },
+      "layout": {
+        "x": 8,
+        "y": 2,
+        "w": 4,
+        "h": 2
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Temperature",
+      "oids": [
+        "1.3.6.1.4.1.1588.2.1.1.1.1.22.1.4.{#}"
+      ],
+      "unit": "°C",
+      "discover": {
+        "walk": "1.3.6.1.4.1.1588.2.1.1.1.1.22.1.5",
+        "where": {
+          "column": "1.3.6.1.4.1.1588.2.1.1.1.1.22.1.2",
+          "is": [
+            "1"
+          ]
+        }
+      },
+      "threshold": {
+        "max": 70,
+        "warnMax": 60,
+        "forSeconds": 600
+      },
+      "view": {
+        "sort": "highest",
+        "decimals": 0
+      },
+      "layout": {
+        "x": 0,
+        "y": 4,
+        "w": 4
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Fans",
+      "oids": [
+        "1.3.6.1.4.1.1588.2.1.1.1.1.22.1.3.{#}"
+      ],
+      "labels": {
+        "1": "unknown",
+        "2": "faulty",
+        "3": "too low",
+        "4": "normal",
+        "5": "too high",
+        "6": "absent"
+      },
+      "states": {
+        "1": "none",
+        "2": "bad",
+        "3": "bad",
+        "4": "good",
+        "5": "bad",
+        "6": "none"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.1588.2.1.1.1.1.22.1.5",
+        "where": {
+          "column": "1.3.6.1.4.1.1588.2.1.1.1.1.22.1.2",
+          "is": [
+            "2"
+          ]
+        }
+      },
+      "threshold": {
+        "is": [
+          "2",
+          "3",
+          "5"
+        ]
+      },
+      "layout": {
+        "x": 4,
+        "y": 4,
+        "w": 4
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Power supplies",
+      "oids": [
+        "1.3.6.1.4.1.1588.2.1.1.1.1.22.1.3.{#}"
+      ],
+      "labels": {
+        "1": "unknown",
+        "2": "faulty",
+        "3": "too low",
+        "4": "normal",
+        "5": "too high",
+        "6": "absent"
+      },
+      "states": {
+        "1": "none",
+        "2": "bad",
+        "3": "bad",
+        "4": "good",
+        "5": "bad",
+        "6": "none"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.1588.2.1.1.1.1.22.1.5",
+        "where": {
+          "column": "1.3.6.1.4.1.1588.2.1.1.1.1.22.1.2",
+          "is": [
+            "3"
+          ]
+        }
+      },
+      "threshold": {
+        "is": [
+          "2",
+          "3",
+          "5"
+        ]
+      },
+      "layout": {
+        "x": 8,
+        "y": 4,
+        "w": 4
+      }
+    },
+    {
+      "kind": "events",
+      "title": "Events",
+      "layout": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 2
+      }
+    }
+  ]
+}

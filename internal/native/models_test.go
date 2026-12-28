@@ -2,6 +2,7 @@ package native
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -125,7 +126,14 @@ func TestAModelIsChangedThenGivenToItsDevices(t *testing.T) {
 	m := p.library.pane
 	s.settle("the model read", func() bool { return m.ready })
 	s.frame()
-	s.wants("2 devices", "Inbound use", "> 90 % for 5m", "read in 10 ways, by the make")
+	ways := 0
+	for _, l := range m.lines {
+		ways = max(ways, l.ways)
+	}
+	s.wants("2 devices", "Inbound use", "> 90 % for 5m", fmt.Sprintf("read in %d ways, by the make", ways))
+	if ways < 2 {
+		t.Errorf("the processor is read in %d ways", ways)
+	}
 
 	s.push(clickFor(m.names, "Inbound use"))
 	s.wants("ifHCInOctets.{#}")

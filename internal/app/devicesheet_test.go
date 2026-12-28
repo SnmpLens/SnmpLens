@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -36,6 +37,10 @@ func TestEverySimulatedDeviceHasASheet(t *testing.T) {
 		"pfsense-firewall":          cpu | memory | disks | processes | software,
 		"paloalto-pa3410":           cpu | memory | disks,
 		"qnap-ts873":                cpu | memory | disks | processes,
+		"cisco-nexus-9300":          cpu | memory,
+		"f5-bigip-4200":             cpu | memory | disks | processes,
+		"truenas-scale":             cpu | memory | disks | processes,
+		"ricoh-imc3000":             memory | disks,
 	}
 	l := newLiveApp(t)
 	life := &Lifecycle{a: l.App}
@@ -69,7 +74,7 @@ func TestEverySimulatedDeviceHasASheet(t *testing.T) {
 		if f.ListsProcesses != s.Has(devicesheet.Processes) || f.ListsSoftware != s.Has(devicesheet.Software) {
 			t.Errorf("%s: lists processes %v, software %v", m.ID, f.ListsProcesses, f.ListsSoftware)
 		}
-		if bridges := strings.HasPrefix(m.ID, "cisco-catalyst") || m.ID == "aruba-2930f-24" || m.ID == "juniper-ex4300" || m.ID == "huawei-s5720"; f.Bridges != bridges {
+		if bridges := strings.HasPrefix(m.ID, "cisco-catalyst") || m.ID == "aruba-2930f-24" || m.ID == "juniper-ex4300" || slices.Contains([]string{"huawei-s5720", "cisco-nexus-9300", "aruba-cx-6300", "tplink-sg2218p"}, m.ID); f.Bridges != bridges {
 			t.Errorf("%s bridges: %v", m.ID, f.Bridges)
 		}
 		addressed := 0

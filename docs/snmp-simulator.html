@@ -194,7 +194,7 @@ try {
       <p>
         The <strong data-ui="app.status.simulator">Simulator</strong> in the header runs SNMP agents on your own machine:
         devices answering v1, v2c and v3 — the whole USM, discovery, reports and time windows
-        included — from a catalogue of <span data-old>seventeen</span><span data-next hidden>twenty-seven</span> models or from models of your own. Each answers a
+        included — from a catalogue of <span data-old>seventeen</span><span data-next hidden>thirty-five</span> models or from models of your own. Each answers a
         whole agent's walk — IF-MIB, IP, TCP, UDP, ENTITY, BRIDGE, LLDP, HOST-RESOURCES, UCD and
         the vendor's own MIBs — built from one description of the device, so that they agree with
         each other the way a real agent's do, with counters that move and wrap.
@@ -271,12 +271,15 @@ try {
         A manager that writes <code>ifAdminStatus</code> shuts the port down too, and the page shows it.
       </p>
       <p data-next hidden>
-        So far ten models are made this way: the <strong>HPE ProLiant DL380 Gen10</strong>, as its iLO 5 answers, a
+        So far eighteen models are made this way: the <strong>HPE ProLiant DL380 Gen10</strong>, as its iLO 5 answers, a
         <strong>Juniper EX4300</strong> Virtual Chassis and a stack of <strong>Cisco Catalyst 9200L</strong> that power their ports, both of
         one to four members, a <strong>VMware ESXi 8</strong> host with its virtual machines, a <strong>pfSense</strong> and a
         <strong>Palo Alto PA-3410</strong> firewall, a <strong>Cisco 5520</strong> wireless controller with its access points, a
-        <strong>Huawei S5720</strong> switch, a <strong>QNAP TS-873</strong> NAS and an <strong>Eaton 9PX</strong> UPS. The page of
-        the others has <a href="#simulator-faults">how they answer</a>, and nothing else to set.
+        <strong>Huawei S5720</strong>, an <strong>Aruba CX 6300M</strong> and a <strong>TP-Link SG2218P</strong> switch, a
+        <strong>Cisco Nexus 9300</strong> that works in a pair, a <strong>Brocade G620</strong> of a storage network, an
+        <strong>F5 BIG-IP</strong> load balancer and the servers behind it, a <strong>QNAP TS-873</strong> and a
+        <strong>TrueNAS</strong> NAS, an <strong>Eaton 9PX</strong> UPS, an <strong>Axis Q1656</strong> camera and a
+        <strong>Ricoh IM C3000</strong> colour copier. The page of the others has <a href="#simulator-faults">how they answer</a>, and nothing else to set.
       </p>
       <p data-next hidden>
         What stops is gone, as on a real machine: a service that is stopped is no longer in the list of processes, and a datastore
@@ -571,7 +574,7 @@ try {
             <tr><td><code>switching</code></td><td>Makes a switch of the device: its <code>vlans</code>, its <code>uplink</code>, how many <code>stations</code> each port has learnt, and by which <code>mib</code> it says so: <code>bridge</code>, <code>q-bridge</code> or <code>cisco</code>, one VLAN at a time</td></tr>
             <tr><td><code>neighbours</code></td><td>Who is heard <code>on</code> a port by LLDP, and by CDP with <code>"cdp": true</code> in <code>network</code>, while nothing of the bench is cabled to it</td></tr>
             <tr><td><code>hardware</code></td><td>The parts ENTITY-MIB lists: their <code>class</code>, the part they are <code>in</code>, their model and serial number</td></tr>
-            <tr><td><code>host</code></td><td>A machine, as HOST-RESOURCES-MIB says it: its <code>processors</code> and their <code>load</code>, the areas of its <code>storage</code> and how much of each is <code>used</code>, its <code>fileSystems</code>, <code>devices</code>, <code>processes</code> and <code>software</code>. A share is in percent, and takes a formula</td></tr>
+            <tr><td><code>host</code></td><td>A machine, as HOST-RESOURCES-MIB says it: its <code>processors</code> and their <code>load</code>, the areas of its <code>storage</code> and how much of each is <code>used</code>, its <code>fileSystems</code>, <code>devices</code>, <code>processes</code> and <code>software</code>. A share is in percent, and takes a formula. A <code>printer</code> among the devices has a <code>status</code> and its <code>errors</code>, such as <code>noPaper</code> or <code>jammed</code>, each with the formula that says when</td></tr>
             <tr><td><code>ucd</code></td><td>The same machine as net-snmp says it (UCD-SNMP-MIB): its memory and swap, its load average, what its processors do and its <code>disks</code></td></tr>
             <tr><td><code>while</code></td><td>On an object, or on a line of <code>host</code>: a formula, and it is answered only while that is not 0. A service that stops is gone from the list of processes, as on a real machine</td></tr>
           </tbody>

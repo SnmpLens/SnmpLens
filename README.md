@@ -133,7 +133,7 @@ copy and [the one on the site](https://snmplens.com/comparison.html) cannot disa
 | **MIB editor** | Yes, with diagnostics | Not listed | Not listed | Yes |
 | **Monitoring that continues with the window closed** | Yes | Enterprise | Not listed | Not listed |
 | **Alerts routed to syslog, a webhook or email** | All three | Email (Pro) | Email | Not listed |
-| **Device simulator for testing without hardware** | Built in, 27 models, cabled to each other | Separate product | Not listed | Not listed |
+| **Device simulator for testing without hardware** | Built in, 35 models, cabled to each other | Separate product | Not listed | Not listed |
 | **Source code available** | Yes, MIT | No | No | Yes, GPLv2 |
 | **Latest release the project itself dates** | v1.18.0, December 2026 | Not dated on the product page | Not dated on the product page | 0.9, June 2019 |
 
@@ -181,11 +181,11 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 - **Maps** — boxes, lines, labels and dots bound to OIDs and coloured by what each reading is doing, drawn over a picture of your rack or site. Backgrounds are yours: PNG, JPEG or GIF, checked by decoding them; SVG is deliberately refused
 - **Several equipments on one dashboard** — one monitoring session per equipment, drawn together as a group
 - **A snapshot, not a link** — editing or deleting a preset never changes a device already watched with it; the page of the models says what a change comes to and gives it to them when you ask
-- **Twenty-nine presets included** — switches, the power their ports give, routers, servers, VMware ESXi hosts, FortiGate, Palo Alto and pfSense firewalls, Synology and QNAP NAS, UPSs, rack PDUs, printers, UniFi access points, Cisco wireless controllers, Dell iDRAC, HPE iLO and environment probes, with simpler ones to learn from and a tour of every widget
+- **Thirty-five presets included** — switches, the power their ports give, Cisco Nexus pairs, Brocade Fibre Channel switches, routers, servers, VMware ESXi hosts, FortiGate, Palo Alto and pfSense firewalls, F5 load balancers, Synology, QNAP and TrueNAS NAS, UPSs, rack PDUs, printers, UniFi access points, Cisco wireless controllers, Axis cameras, Dell iDRAC, HPE iLO and environment probes, with simpler ones to learn from and a tour of every widget
 
 ### Simulator
 
-- **Simulated devices on this machine** — SNMP agents on loopback addresses, answering v1, v2c and v3 (the whole USM) from twenty-seven models: Linux and Windows servers, a VMware ESXi host, an iDRAC, an HPE server's iLO, Catalyst access and core switches, stacks of Catalyst and of Juniper EX switches, an Aruba and a Huawei switch, a router, a MikroTik, FortiGate, pfSense and Palo Alto firewalls, a UniFi access point, a Cisco wireless controller, a desk phone, Synology and QNAP NAS, APC and Eaton UPSs, a rack PDU, a printer and an environment probe
+- **Simulated devices on this machine** — SNMP agents on loopback addresses, answering v1, v2c and v3 (the whole USM) from thirty-five models: Linux and Windows servers, a VMware ESXi host, an iDRAC, an HPE server's iLO, Catalyst access and core switches, stacks of Catalyst and of Juniper EX switches, two Aruba, a Huawei and a TP-Link switch, a Cisco Nexus of a pair, a Brocade Fibre Channel switch, a router, a MikroTik, FortiGate, pfSense and Palo Alto firewalls, a UniFi access point, a Cisco wireless controller, a desk phone, Synology, QNAP and TrueNAS NAS, an F5 load balancer, APC and Eaton UPSs, a rack PDU, two printers, a camera and an environment probe
 - **Settings and breakdowns, live** — the page of a device sets its temperatures, fans, disks and power supplies while it runs, and breaks it down: a fan stops, the processors heat up, the notifications leave. Make breakdowns of your own without writing a file, or write the whole device as one
 - **A whole agent's walk** — IF-MIB, IP, TCP, UDP, ENTITY, BRIDGE, LLDP, HOST-RESOURCES, UCD and each vendor's own MIBs, agreeing with each other, with counters that move and wrap
 - **Notifications** — traps and INFORMs in every version, to SnmpLens or anywhere on the network: at boot, on a refused request, on a schedule, or on demand

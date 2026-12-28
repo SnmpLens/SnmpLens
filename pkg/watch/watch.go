@@ -165,6 +165,50 @@ var objects = []object{
 	{oid: private + "1991.1.1.2.13.1.1", family: Sensor, table: true, quantities: map[string]Quantity{"4": Temperature}},
 	{oid: private + "1916.1.32.1.2", family: Processor, quantities: map[string]Quantity{"0": Load}}, // Extreme
 
+	{oid: private + "47196.4.1.1.3.22.1.0.1.1", family: Processor, table: true, quantities: map[string]Quantity{"3": Load, "4": Used}, // Aruba's CX
+		families: map[string]Family{"4": Memory}},
+	{oid: private + "47196.4.1.1.3.11.2.1.1", family: Sensor, table: true, row: "p", quantities: map[string]Quantity{"11": State}},
+	{oid: private + "47196.4.1.1.3.11.3.1.1", family: Sensor, table: true, row: "t", quantities: map[string]Quantity{"7": Temperature}},
+	{oid: private + "47196.4.1.1.3.11.5.1.1", family: Sensor, table: true, row: "f", quantities: map[string]Quantity{"10": State}},
+	{oid: private + "47196.4.1.1.3.8.1.1.1", family: Power, table: true, row: "p"},
+	{oid: private + "11863.6.4.1.1.1.1", family: Processor, table: true, quantities: map[string]Quantity{"2": Load}}, // TP-Link
+	{oid: private + "11863.6.4.1.2.1.1", family: Memory, table: true, quantities: map[string]Quantity{"2": Used}},
+	{oid: private + "11863.6.56.1.1", family: Power},
+	{oid: private + "11863.6.56.1.1.2.1.1", family: Power, table: true, row: "p", quantities: map[string]Quantity{"11": State}},
+	{oid: private + "9.9.305.1.1.1", family: Processor, quantities: map[string]Quantity{"0": Load}}, // Cisco's Nexus
+	{oid: private + "9.9.305.1.1.2", family: Memory, quantities: map[string]Quantity{"0": Used}},
+	{oid: private + "9.9.91.1.1.1.1", family: Sensor, table: true, row: "e"},
+	{oid: private + "9.9.117.1.1.2.1", family: Sensor, table: true, row: "p", quantities: map[string]Quantity{"2": State}},
+	{oid: private + "9.9.117.1.4.1.1", family: Sensor, table: true, row: "f", quantities: map[string]Quantity{"1": State}},
+	{oid: private + "9.9.807", family: System}, // the two of a pair, and their vPCs
+	{oid: private + "9.9.807.1.4.2.1", family: Port, table: true, row: "v", quantities: map[string]Quantity{"4": State}},
+
+	{oid: private + "1588.2.1.1.1.1.7", family: System, quantities: map[string]Quantity{"0": State}}, // Brocade's Fibre Channel
+	{oid: private + "1588.2.1.1.1.1.22.1", family: Sensor, table: true, row: "e", quantities: map[string]Quantity{"3": State}},
+	{oid: private + "1588.2.1.1.1.2.9.1", family: Port, table: true, row: "i", quantities: map[string]Quantity{"6": State}},
+	{oid: private + "1588.2.1.1.1.6.2.1", family: Port, table: true, row: "f", quantities: map[string]Quantity{"4": State}},
+	{oid: private + "1588.2.1.1.1.26.1", family: Processor, quantities: map[string]Quantity{"0": Load}},
+	{oid: private + "1588.2.1.1.1.26.6", family: Memory, quantities: map[string]Quantity{"0": Used}},
+
+	{oid: private + "3375.2", family: System}, // F5: its pair, its connections, what it balances
+	{oid: private + "3375.2.1.1.2.1.44", family: Memory},
+	{oid: private + "3375.2.1.1.2.1.45", family: Memory},
+	{oid: private + "3375.2.1.1.2.20.29", family: Processor, quantities: map[string]Quantity{"0": Load}},
+	{oid: private + "3375.2.1.3.2.1.2.1", family: Sensor, table: true, row: "f", quantities: map[string]Quantity{"2": State}},
+	{oid: private + "3375.2.1.3.2.2.2.1", family: Sensor, table: true, row: "p", quantities: map[string]Quantity{"2": State}},
+	{oid: private + "3375.2.1.3.2.3.2.1", family: Sensor, table: true, row: "t", quantities: map[string]Quantity{"2": Temperature}},
+	{oid: private + "3375.2.2.5.5.2.1", family: System, table: true, row: "g", quantities: map[string]Quantity{"2": State}},
+	{oid: private + "3375.2.2.5.6.2.1", family: System, table: true, row: "m", quantities: map[string]Quantity{"5": State}},
+	{oid: private + "3375.2.2.10.2.3.1", family: System, table: true, row: "v"},
+	{oid: private + "3375.2.2.10.13.2.1", family: System, table: true, row: "v", quantities: map[string]Quantity{"2": State}},
+
+	{oid: private + "368.4.1", family: Sensor}, // Axis's cameras
+	{oid: private + "368.4.1.3.1", family: Sensor, table: true, row: "t", quantities: map[string]Quantity{"3": State, "4": Temperature}},
+	{oid: private + "368.4.1.8.1", family: Disk, table: true, row: "c", quantities: map[string]Quantity{"3": State}},
+	{oid: private + "368.4.1.100.1", family: Memory, quantities: map[string]Quantity{"1.0": Used}},
+	{oid: private + "368.4.1.100.2", family: Disk, row: "b", quantities: map[string]Quantity{"1.0": Used}},
+	{oid: private + "368.4.1.100.3", family: Processor, quantities: map[string]Quantity{"1.0": Load}},
+
 	{oid: private + "12356.101.4.1.3", family: Processor, quantities: map[string]Quantity{"0": Load}},
 	{oid: private + "12356.101.4.1.4", family: Memory, quantities: map[string]Quantity{"0": Used}},
 	{oid: private + "12356.101.4.1.5", family: Memory},
@@ -229,6 +273,10 @@ var objects = []object{
 	{oid: private + "6574.1", family: System, quantities: map[string]Quantity{"2.0": Temperature}},
 	{oid: private + "6574.2.1.1", family: Disk, table: true, row: "y", quantities: map[string]Quantity{"5": State, "6": Temperature}},
 	{oid: private + "6574.3.1.1", family: Disk, table: true, row: "v", quantities: map[string]Quantity{"3": State}},
+	// TrueNAS's pools and disks, and what it reads from its memory.
+	{oid: private + "50536.1", family: Memory},
+	{oid: private + "50536.1.1.1.1", family: Disk, table: true, row: "o"},
+	{oid: private + "50536.3.1", family: Disk, table: true, row: "y", quantities: map[string]Quantity{"3": Temperature}},
 	// QNAP's: the system, its disks and volumes, then what its storage manager says.
 	{oid: private + "24681.1", family: System},
 	{oid: private + "24681.1.3.1", family: Processor, quantities: map[string]Quantity{"0": Load}},

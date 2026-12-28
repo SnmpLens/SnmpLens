@@ -71,7 +71,17 @@ type customHostDevice struct {
 	Interface instance `json:"interface"`
 	SizeKB    int      `json:"sizeKB"`
 	Removable bool     `json:"removable"`
-	While     string   `json:"while"`
+	// Printer is what a printer is doing, and what is wrong with it.
+	Printer *customHostPrinter `json:"printer"`
+	While   string             `json:"while"`
+}
+
+type customHostPrinter struct {
+	// Status is hrPrinterStatus, idle(3) unless the file says otherwise.
+	Status amount `json:"status"`
+	// Errors are what it complains of, by the names HOST-RESOURCES-MIB has for them,
+	// each for as long as its formula is not 0.
+	Errors map[string]amount `json:"errors"`
 }
 
 type customHostProcess struct {
@@ -102,6 +112,11 @@ var (
 	fileSystemKinds = map[string]int{"other": 1, "unknown": 2, "ufs": 3, "fat": 5, "ntfs": 9, "journaled": 11, "nfs": 14, "fat32": 22, "ext2": 23}
 	processKinds    = map[string]int{"unknown": 1, "operatingSystem": 2, "deviceDriver": 3, "application": 4}
 )
+
+// printerErrors are the bits of hrPrinterDetectedErrorState, the first being the highest
+// of its first octet.
+var printerErrors = []string{"lowPaper", "noPaper", "lowToner", "noToner", "doorOpen", "jammed", "offline", "serviceRequested",
+	"inputTrayMissing", "outputTrayMissing", "markerSupplyMissing", "outputNearFull", "outputFull", "inputTrayEmpty", "overduePreventMaint"}
 
 const (
 	storageTypes    = ".1.3.6.1.2.1.25.2.1."
@@ -164,6 +179,10 @@ type hostRow struct {
 	uses, holds, state follow
 	path, args         template
 	while              *formula
+	// prints and wrong are a printer's: what it is doing, and the bits of what is
+	// wrong with it, in that many octets.
+	prints, wrong follow
+	octets        int
 }
 
 func (m *liveModel) compileHost(in *customHost) (*host, error) {
@@ -283,6 +302,14 @@ func (m *liveModel) compileHost(in *customHost) (*host, error) {
 			return nil, fmt.Errorf("%s: \"sizeKB\" is a number of kilobytes", at)
 		}
 		r.diskKB, r.removable = c.SizeKB, c.Removable
+		if c.Printer != nil {
+			if r.kind != hrDevicePrinter {
+				return nil, fmt.Errorf("%s: \"printer\" is for a device of the kind printer", at)
+			}
+			if err := m.compilePrinter(&r, c.Printer); err != nil {
+				return nil, fmt.Errorf("%s: \"printer\": %w", at, err)
+			}
+		}
 		h.devices = append(h.devices, r)
 	}
 	for i, c := range in.Processes {
@@ -324,6 +351,41 @@ func (m *liveModel) compileHost(in *customHost) (*host, error) {
 		h.software = append(h.software, software{name: c.Name, installed: day.Add(9 * time.Hour)})
 	}
 	return h, nil
+}
+
+func (m *liveModel) compilePrinter(r *hostRow, c *customHostPrinter) (err error) {
+	if c.Status.formula == "" && c.Status.is == 0 {
+		c.Status.is = 3
+	}
+	if r.prints, err = m.followOf("\"status\"", c.Status, r.each, 5); err != nil {
+		return err
+	}
+	r.octets = 1
+	// One formula for them all, each one's bit counted once whatever it gives.
+	bits := []string{"0"}
+	for _, name := range sortedKeys(c.Errors) {
+		i := slices.Index(printerErrors, name)
+		if i < 0 {
+			return fmt.Errorf("one of the \"errors\" is %s, not %q", strings.Join(printerErrors, ", "), name)
+		}
+		if i >= 8 {
+			r.octets = 2
+		}
+		when := c.Errors[name]
+		if when.formula == "" {
+			when.formula = strconv.FormatFloat(when.is, 'f', -1, 64)
+		}
+		if _, err := m.parseFormula(when.formula, r.each); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		bits = append(bits, fmt.Sprintf("if(%s, %d, 0)", when.formula, 1<<(15-i)))
+	}
+	all := strings.Join(bits, " + ")
+	if r.octets == 1 {
+		all = "(" + all + ") / 256"
+	}
+	r.wrong, err = m.followOf("\"errors\"", amount{formula: all}, r.each, 0)
+	return err
 }
 
 // statusOf is hrDeviceStatus, running unless the file says otherwise.
@@ -368,6 +430,11 @@ func (h *host) add(o *objects, seed uint64, of *liveShape, at *liveView) {
 		rowsOf(of, r.each, func(row int, s spot) {
 			hr.devices = append(hr.devices, hrDevice{index: number(r.index, s), kind: r.kind, descr: r.descr.fill(s), ifIndex: number(r.port, s),
 				diskKB: r.diskKB, removable: r.removable, status: r.state.reads(of, row, gosnmp.Integer, 1, 0), gone: r.gone(at, row)})
+			if r.wrong.f != nil {
+				d := &hr.devices[len(hr.devices)-1]
+				d.prints = r.prints.reads(of, row, gosnmp.Integer, 1, 0)
+				d.wrong = &formulaReading{of: of, f: r.wrong.f, row: row, typ: gosnmp.OctetString, octets: r.octets}
+			}
 		})
 	}
 	for _, r := range h.processes {

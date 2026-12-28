@@ -1,0 +1,365 @@
+{
+  "formatVersion": 3,
+  "name": "Camera (Axis)",
+  "author": "SnmpLens",
+  "description": "An Axis camera: whether its image, its sound and its memory card are there, whether somebody opened its casing, its temperatures, its fan and its power supply, how busy it is and what it sends. Its sensors and its cards are discovered when you bind it. It watches a lost image, a casing that is open, a memory card that is no longer written, a temperature out of bounds, and a camera that sends nothing.",
+  "match": {
+    "vendor": "Axis",
+    "answers": [
+      "1.3.6.1.4.1.368.4.1.4.1.2",
+      "1.3.6.1.4.1.368.4.1.3.1.4",
+      "1.3.6.1.4.1.368.4.1.100.3.1.0"
+    ]
+  },
+  "intervalSec": 60,
+  "widgets": [
+    {
+      "kind": "availability",
+      "title": "Availability",
+      "oids": [
+        "1.3.6.1.2.1.1.3.0"
+      ],
+      "view": {
+        "periodSec": 86400
+      },
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Processor",
+      "oids": [
+        "1.3.6.1.4.1.368.4.1.100.3.1.0"
+      ],
+      "unit": "%",
+      "threshold": {
+        "max": 95,
+        "warnMax": 85,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 3,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Memory",
+      "oids": [
+        "1.3.6.1.4.1.368.4.1.100.1.1.0"
+      ],
+      "unit": "%",
+      "threshold": {
+        "max": 95,
+        "warnMax": 85,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 6,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Storage",
+      "oids": [
+        "1.3.6.1.4.1.368.4.1.100.2.1.0"
+      ],
+      "unit": "%",
+      "threshold": {
+        "max": 98,
+        "warnMax": 90,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 9,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Image",
+      "oids": [
+        "1.3.6.1.4.1.368.4.1.4.1.2.{#}"
+      ],
+      "labels": {
+        "1": "ok",
+        "2": "lost"
+      },
+      "states": {
+        "1": "good",
+        "2": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.368.4.1.4.1.2",
+        "named": "instance"
+      },
+      "threshold": {
+        "is": [
+          "2"
+        ]
+      },
+      "layout": {
+        "x": 0,
+        "y": 1,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Sound",
+      "oids": [
+        "1.3.6.1.4.1.368.4.1.5.1.2.{#}"
+      ],
+      "labels": {
+        "1": "ok",
+        "2": "lost"
+      },
+      "states": {
+        "1": "good",
+        "2": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.368.4.1.5.1.2",
+        "named": "instance"
+      },
+      "threshold": {
+        "is": [
+          "2"
+        ]
+      },
+      "layout": {
+        "x": 3,
+        "y": 1,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Casing",
+      "oids": [
+        "1.3.6.1.4.1.368.4.1.6.1.3.{#}"
+      ],
+      "labels": {
+        "1": "closed",
+        "2": "open"
+      },
+      "states": {
+        "1": "good",
+        "2": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.368.4.1.6.1.3",
+        "named": "instance"
+      },
+      "threshold": {
+        "is": [
+          "2"
+        ]
+      },
+      "layout": {
+        "x": 6,
+        "y": 1,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Memory card",
+      "oids": [
+        "1.3.6.1.4.1.368.4.1.8.1.3.{#}"
+      ],
+      "labels": {
+        "1": "ok",
+        "2": "failed"
+      },
+      "states": {
+        "1": "good",
+        "2": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.368.4.1.8.1.2"
+      },
+      "threshold": {
+        "is": [
+          "2"
+        ]
+      },
+      "layout": {
+        "x": 9,
+        "y": 1,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Temperature",
+      "oids": [
+        "1.3.6.1.4.1.368.4.1.3.1.4.{#}"
+      ],
+      "unit": "°C",
+      "discover": {
+        "walk": "1.3.6.1.4.1.368.4.1.3.1.4",
+        "named": "instance"
+      },
+      "view": {
+        "sort": "highest",
+        "decimals": 0
+      },
+      "layout": {
+        "x": 0,
+        "y": 2,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Temperature state",
+      "oids": [
+        "1.3.6.1.4.1.368.4.1.3.1.3.{#}"
+      ],
+      "labels": {
+        "1": "ok",
+        "2": "failed",
+        "3": "out of bounds"
+      },
+      "states": {
+        "1": "good",
+        "2": "bad",
+        "3": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.368.4.1.3.1.3",
+        "named": "instance"
+      },
+      "threshold": {
+        "is": [
+          "2",
+          "3"
+        ]
+      },
+      "layout": {
+        "x": 3,
+        "y": 2,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Fans",
+      "oids": [
+        "1.3.6.1.4.1.368.4.1.2.1.3.{#}"
+      ],
+      "labels": {
+        "1": "ok",
+        "2": "failed"
+      },
+      "states": {
+        "1": "good",
+        "2": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.368.4.1.2.1.3",
+        "named": "instance"
+      },
+      "threshold": {
+        "is": [
+          "2"
+        ]
+      },
+      "layout": {
+        "x": 6,
+        "y": 2,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Power supplies",
+      "oids": [
+        "1.3.6.1.4.1.368.4.1.1.1.3.{#}"
+      ],
+      "labels": {
+        "1": "ok",
+        "2": "failed"
+      },
+      "states": {
+        "1": "good",
+        "2": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.368.4.1.1.1.3",
+        "named": "instance"
+      },
+      "threshold": {
+        "is": [
+          "2"
+        ]
+      },
+      "layout": {
+        "x": 9,
+        "y": 2,
+        "w": 3
+      }
+    },
+    {
+      "kind": "chart",
+      "title": "Sent",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.2.1.31.1.1.1.10.{#}) * 8 / 1000000"
+        }
+      ],
+      "unit": "Mbit/s",
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 4,
+        "where": {
+          "column": "1.3.6.1.2.1.2.2.1.3",
+          "is": [
+            "6",
+            "161"
+          ]
+        }
+      },
+      "threshold": {
+        "min": 0.05,
+        "forSeconds": 300
+      },
+      "view": {
+        "periodSec": 86400
+      },
+      "layout": {
+        "x": 0,
+        "y": 3,
+        "w": 12,
+        "h": 2
+      }
+    },
+    {
+      "kind": "events",
+      "title": "Events",
+      "layout": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 2
+      }
+    }
+  ]
+}

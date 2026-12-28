@@ -224,6 +224,49 @@ func TestARowOfAFileWithoutBlocksGoes(t *testing.T) {
 	}
 }
 
+// A printer says what it is doing and what is wrong with it: a bit for each thing, in
+// as many octets as the file's own take.
+func TestAPrinterSaysWhatIsWrongWithIt(t *testing.T) {
+	device := `{ "index": 9, "kind": "disk", "descr": "sda", "sizeKB": 4000000 }`
+	with := func(errors string) string {
+		return strings.Replace(hostModel, device, `{ "index": 9, "kind": "printer", "descr": "printer", "printer": { "status": "if(over(cpu, 50), 4, 3)", "errors": {`+errors+`} } }`, 1)
+	}
+	d := useMachine(t, with(`"lowPaper": "under(memory, 20)", "noPaper": "under(memory, 1)", "jammed": "is(san, lost) * 7", "inputTrayEmpty": "under(memory, 1)"`))
+	f, g := startStack(t, d)
+	check := func(status int, wrong string) {
+		t.Helper()
+		if got := said(t, g, hr+".3.5.1"); got["1.9"] != status || got["2.9"] != wrong {
+			t.Errorf("the printer says %v and %q, not %d and %q", got["1.9"], got["2.9"], status, wrong)
+		}
+	}
+	check(3, "\x00\x00")
+	for control, to := range map[string]float64{"cpu": 80, "memory": 0, "san": 2} {
+		if err := f.SetControl("machine-1", control, to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// lowPaper(0), noPaper(1) and jammed(5), then inputTrayEmpty(13).
+	check(4, "\xc4\x04")
+	page, err := f.Page(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(page.Changes, func(c Change) bool { return c.Object == "hrPrinterDetectedErrorState.9" && c.To == "c4:04" }) {
+		t.Errorf("what is wrong with it is not said to have changed: %+v", page.Changes)
+	}
+	_, g = startStack(t, useMachine(t, with(`"doorOpen": 1`)))
+	check(3, "\x08")
+	for from, want := range map[string]string{
+		with(`"onFire": 1`):       `not "onFire"`,
+		with(`"jammed": "speed"`): "jammed",
+		strings.Replace(hostModel, `"sizeKB": 4000000 }`, `"printer": {} }`, 1): "of the kind printer",
+	} {
+		if _, err := ParseCustomModel([]byte(from)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", want, err)
+		}
+	}
+}
+
 func TestAMachineIsRefusedForWhatIsWrong(t *testing.T) {
 	for from, c := range map[string]struct{ to, want string }{
 		`"formatVersion": 2`: {`"formatVersion": 1`, `"formatVersion": 2`},

@@ -1,5 +1,5 @@
 <script>
-  import { _ } from 'svelte-i18n';
+  import { _, locale } from 'svelte-i18n';
   import { createEventDispatcher, onMount } from 'svelte';
   import { onBackdrop } from './utils/modal';
   import { simulatorStore } from './stores/simulatorStore';
@@ -9,7 +9,7 @@
   import {
     SIM_VERSIONS, MAX_EVERY, MAX_DESTINATIONS, MAX_SCHEDULES, blankDevice, blankV3, blankDestination, blankSchedule,
     editableDevice, deviceProblems, devicePayload, addDeviceAsTarget, notificationsOf, trapActivity, deliveryReport,
-    modelOf, modelName, modelDescription, importReport, firstImported, recordRequest, recordableTargets, deviceImportReport,
+    modelOf, modelName, modelDescription, paramLabel, importReport, firstImported, recordRequest, recordableTargets, deviceImportReport,
     deviceGroups, faultChips, categoryIcon, EDITOR_TABS, tabsWithProblems, OVERRIDE_TYPES, MAX_OVERRIDES,
     blankOverride, previewPayload, previewQuery, PREVIEW_COLUMNS,
   } from './utils/simulator.js';
@@ -558,7 +558,7 @@
             <ModelIcon category={model?.category || 'other'} icon={$simulatorStore.icons[editing.model] || ''} size={44} />
             <div class="model-card-text">
               <span class="model-card-name">{modelName(model, $_, editing.model)}</span>
-              <span class="model-card-description">{modelDescription(model, $_)}</span>
+              <span class="model-card-description">{modelDescription(model, $_, $locale)}</span>
             </div>
           </div>
         {:else}
@@ -777,7 +777,7 @@
           <div class="grid params">
             {#each editedModel.params as p (p.name)}
               <div class="form-group">
-                <label for="sim-param-{p.name}">{$_(`simulator.param.${p.name}`)}</label>
+                <label for="sim-param-{p.name}">{paramLabel(editedModel, p, $_, $locale)}</label>
                 <input id="sim-param-{p.name}" type="number" min={p.min} max={p.max} placeholder={String(p.default)}
                   bind:value={editing.params[p.name]} />
                 <span class="field-hint">{$_('simulator.data.range', { values: { min: p.min, max: p.max, default: p.default } })}</span>

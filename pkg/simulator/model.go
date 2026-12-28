@@ -27,6 +27,9 @@ type ModelInfo struct {
 	Vendor      string `json:"vendor,omitempty"`
 	// Params are the numbers a device of the model may be given (params.go).
 	Params []ModelParam `json:"params"`
+	// Texts are what a model file says in other languages, by language and by the
+	// text it says itself.
+	Texts map[string]map[string]string `json:"texts,omitempty"`
 }
 
 // Identity is what makes one device differ from another of the same model.
@@ -52,6 +55,8 @@ type Identity struct {
 	Quiet bool
 	// Receivers are who the device sends its notifications to.
 	Receivers []netip.AddrPort
+	// live is what the device can be set to, for a model that says any of it.
+	live *liveShape
 }
 
 type model struct {
@@ -62,6 +67,9 @@ type model struct {
 	// notifications are the model's own, beside the generic ones every device
 	// sends.
 	notifications []Notification
+	// live is what a model file says its devices can be set to; nil for one
+	// that is no file.
+	live *liveModel
 	// vlanContexts is an agent answering BRIDGE-MIB one VLAN at a time, as
 	// Cisco IOS does (Object.VLAN).
 	vlanContexts bool
@@ -90,7 +98,7 @@ var models = []model{
 // Models lists the models a device can be made from: the catalogue, then the
 // custom models by name.
 func Models() []ModelInfo {
-	all := slices.Concat(models, customModels())
+	all := slices.Concat(builtin(), customModels())
 	out := make([]ModelInfo, len(all))
 	for i, m := range all {
 		info := m.ModelInfo
@@ -109,7 +117,7 @@ func (m model) catalogue() []Notification {
 }
 
 func findModel(id string) (model, bool) {
-	for _, m := range models {
+	for _, m := range builtin() {
 		if m.ID == id {
 			return m, true
 		}

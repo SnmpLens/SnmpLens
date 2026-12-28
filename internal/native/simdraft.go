@@ -48,7 +48,6 @@ var simTabs = []struct {
 	{"access", "simulator.tab.access", []string{"versions", "community", "writeCommunity", "noUser", "users"}},
 	{"traps", "simulator.tab.traps", []string{"destinations", "schedules"}},
 	{"data", "simulator.tab.data", []string{"params", "overrides"}},
-	{"faults", "simulator.tab.faults", nil},
 }
 
 type simDraftUser struct {

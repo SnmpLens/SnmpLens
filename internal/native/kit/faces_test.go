@@ -38,6 +38,10 @@ func messages(t *testing.T, path string) []string {
 			out = append(out, v)
 		}
 	}
+	// A simulated device that is a file says its words in it, in every language.
+	if device, ok := tree.(map[string]any); ok && device["kind"] == "snmplens-simulator-model" {
+		tree = device["translations"]
+	}
 	walk(tree)
 	return out
 }
@@ -50,6 +54,11 @@ func TestEveryLanguageIsDrawnByTheEmbeddedFaces(t *testing.T) {
 	if err != nil || len(files) < 5 {
 		t.Fatalf("the languages: %v, %v", files, err)
 	}
+	devices, err := filepath.Glob("../../../pkg/simulator/devices/*.json")
+	if err != nil || len(devices) == 0 {
+		t.Fatalf("the simulated devices: %v, %v", devices, err)
+	}
+	files = append(files, devices...)
 	th := NewTheme()
 	for _, f := range files {
 		lacking := map[rune]bool{}

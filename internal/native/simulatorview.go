@@ -30,6 +30,14 @@ func (u *ui) simulatorOverlay(gtx C) {
 		u.th.Dialog(&d.dlg, title).WithIcon("server-cog").Wide(760).Layout(gtx, u.simEditorBody, u.simEditorActions)
 		return
 	}
+	if p := d.page; p != nil {
+		if p.form != nil {
+			u.th.Dialog(&d.dlg, u.tr.T("native.simbreak.title")).WithIcon("zap").Wide(800).Layout(gtx, u.breakFormBody, u.breakFormActions)
+			return
+		}
+		u.th.Dialog(&d.dlg, title).WithIcon("server-cog").Wide(1180).Layout(gtx, u.simPageBody, nil)
+		return
+	}
 	if d.network != nil {
 		u.th.Dialog(&d.dlg, u.tr.T("native.simnet.formTitle")).WithIcon("workflow").Wide(760).Layout(gtx, u.netFormBody, u.netFormActions)
 		return
@@ -188,8 +196,7 @@ func (u *ui) simChip(gtx C, s string, warn bool) D {
 }
 
 // simDeviceRow is .device: its state, its icon and who it is, then what
-// can be done with it on a line of its own, and its faults under it when
-// open.
+// can be done with it on a line of its own.
 func (u *ui) simDeviceRow(gtx C, dev app.SimulatedDevice) D {
 	d := &u.sim
 	r := d.row(dev.ID)
@@ -253,6 +260,16 @@ func (u *ui) simDeviceRow(gtx C, dev app.SimulatedDevice) D {
 		text := tr.T(faultChipKeys[f.kind], f.args...)
 		second = append(second, func(gtx C) D { return u.simChip(gtx, text, true) })
 	}
+	for _, b := range dev.Breakdowns {
+		text := u.simText(model, b.Name, b.Row)
+		if b.Row > 0 && !strings.Contains(b.Name, "{#}") {
+			text = tr.T("native.simpage.numbered", "name", text, "n", b.Row)
+		}
+		second = append(second, func(gtx C) D { return u.simChip(gtx, text, true) })
+	}
+	if dev.Adjusted > 0 {
+		second = append(second, func(gtx C) D { return u.simChip(gtx, tr.T("native.simpage.adjusted", "count", dev.Adjusted), false) })
+	}
 	if dev.Quiet {
 		second = append(second, func(gtx C) D { return u.simChip(gtx, tr.T("native.simnet.quietChip"), false) })
 	}
@@ -277,9 +294,8 @@ func (u *ui) simDeviceRow(gtx C, dev app.SimulatedDevice) D {
 		left = append(left, th.Select(&r.send, opts...).Wide(170).Off(busy).Layout)
 	}
 	left = append(left, th.Button(&r.target, kit.Tertiary, tr.T("simulator.addAsTarget")).WithIcon("target").Smaller().Layout)
-	right := []func(C) D{
-		th.IconButton(&r.faults, "zap").On(len(faultChips(dev.Faults)) > 0 || d.faultsOpen == dev.ID).Layout,
-	}
+	left = append(left, th.Button(&r.page, kit.Tertiary, tr.T("native.simpage.open")).WithIcon("sliders-horizontal").Smaller().Layout)
+	right := []func(C) D{}
 	if dev.Running {
 		right = append(right, th.IconButton(&r.restart, "refresh-cw").Off(busy).Layout)
 	}
@@ -331,11 +347,6 @@ func (u *ui) simDeviceRow(gtx C, dev app.SimulatedDevice) D {
 					)
 				})
 			},
-		}
-		if d.faultsOpen == dev.ID {
-			parts = append(parts, func(gtx C) D {
-				return layout.Inset{Top: 4}.Layout(gtx, func(gtx C) D { return u.faultsLayout(gtx, &d.faults, busy, true) })
-			})
 		}
 		return u.rows(gtx, 8, parts...)
 	})

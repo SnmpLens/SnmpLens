@@ -38,9 +38,22 @@ func (a *Agent) process(ver gosnmp.SnmpVersion, req *gosnmp.SnmpPacket, c clock,
 	case gosnmp.SetRequest:
 		st.inSets.Add(1)
 	}
-	ans, injected := a.injectedError(ver, req)
+	var ans answer
+	injected := false
+	fs := a.faults.Load()
+	if fs == nil || fs.under == nil {
+		ans, injected = a.injectedError(ver, req, fs)
+	}
 	if !injected {
 		ans = a.dispatch(ver, req, c, write, view)
+		// Limited to a subtree, what a request reaches is known once it is
+		// answered.
+		if fs != nil && fs.under != nil && fs.concerns(req, ans) {
+			c.reached()
+			if e, ok := a.injectedError(ver, req, fs); ok {
+				ans = e
+			}
+		}
 	}
 	switch {
 	case ans.status != gosnmp.NoError:

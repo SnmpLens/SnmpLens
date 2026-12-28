@@ -493,19 +493,29 @@ export function modelOf(models, id) {
   return (models || []).find((m) => m.id === id);
 }
 
-/**
- * What a model is called: a built-in one in the locale, a custom one in the
- * words of its file, which no locale knows. A model that is gone is called by
- * the ID its devices still carry.
- */
-export function modelName(model, t, id = '') {
-  if (!model) return id.replace(/^custom:/, '');
-  return model.custom ? model.name : t(`simulator.model.${model.id}.name`);
+/** What a model file says, in that language when the file has it. */
+function fileText(model, s, lang) {
+  return model.texts?.[lang]?.[s] || s || '';
 }
 
-export function modelDescription(model, t) {
+/**
+ * What a model is called: one coded in SnmpLens in the locale, one that is a
+ * file, SnmpLens's own or somebody's, in the words of its file, which no
+ * locale knows. A model that is gone is called by the ID its devices still carry.
+ */
+export function modelName(model, t, id = '', lang = '') {
+  if (!model) return id.replace(/^custom:/, '');
+  return model.name ? fileText(model, model.name, lang) : t(`simulator.model.${model.id}.name`);
+}
+
+export function modelDescription(model, t, lang = '') {
   if (!model) return '';
-  return model.custom ? model.description || '' : t(`simulator.model.${model.id}.description`);
+  return model.name ? fileText(model, model.description, lang) : t(`simulator.model.${model.id}.description`);
+}
+
+/** What one of a model's numbers is called: by its file, or in the locale. */
+export function paramLabel(model, p, t, lang = '') {
+  return p.label ? fileText(model, p.label, lang) : t(`simulator.param.${p.name}`);
 }
 
 /** Text as a search compares it: lower case, accents dropped — "ecran" finds "écran". */
@@ -617,7 +627,8 @@ export function editableFaults(f) {
 export function faultsPayload(f) {
   const whole = (v, lo, hi) => Math.min(Math.max(Math.round(Number(v) || 0), lo), hi);
   const error = f.error === 'tooBig' || f.error === 'genErr' ? f.error : '';
-  // The panel has no field for the outages: it sends back what it was given.
+  // The panel has no field for the outages, nor for the part of the device the
+  // faults are limited to: it sends back what it was given.
   const outage = Number(f.outageSec) > 0 ? whole(f.outageSec, MIN_OUTAGE_SEC, MAX_OUTAGE_EVERY_SEC / 2) : 0;
   return {
     latencyMs: whole(f.latencyMs, 0, MAX_LATENCY_MS),
@@ -629,6 +640,7 @@ export function faultsPayload(f) {
     error,
     errorPercent: error ? whole(f.errorPercent, 1, 100) : 0,
     counterSpeed: COUNTER_SPEEDS.includes(Number(f.counterSpeed)) ? Number(f.counterSpeed) : 1,
+    under: f.under || '',
   };
 }
 

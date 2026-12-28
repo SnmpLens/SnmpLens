@@ -140,6 +140,7 @@ var docPlaces = slices.Concat([]docPlace{
 		u.openSimulator()
 		u.newNetwork()
 	}},
+	{id: "simulator/device", icon: "sliders-horizontal", path: []message{{key: "simulator.title"}, {key: "native.simpage.title"}}, in: "simulator", open: func(u *ui, with string) { u.openSimulatedNamed(with) }},
 	{id: "rules/try", icon: "stethoscope", path: []message{{key: "settings.title"}, {key: "settings.tabs.notify"}, {key: "native.trial.title"}}, open: func(u *ui, _ string) {
 		if !u.settings.open {
 			u.openSection("notify")
@@ -240,6 +241,8 @@ func (u *ui) placeNow() string {
 		return "rules/try"
 	case u.finder.open:
 		return "mib/finder"
+	case u.sim.open && u.sim.page != nil:
+		return "simulator/device"
 	case u.sim.open:
 		return "simulator"
 	case u.watching.adding != nil:
@@ -314,6 +317,7 @@ func (u *ui) clearWay(id string) bool {
 	case stays && u.unsaved(),
 		u.finder.open && u.finder.fetching != "",
 		u.sim.open && u.sim.editor != nil && id != "simulator",
+		u.sim.open && u.sim.page != nil && u.sim.page.form != nil,
 		u.targets.open && u.targets.adding && u.targets.add.text.Len() > 0:
 		return false
 	case stays:

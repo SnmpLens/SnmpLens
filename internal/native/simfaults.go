@@ -12,8 +12,9 @@ import (
 	"SnmpLens/pkg/simulator"
 )
 
-// FaultsPanel.svelte: what a device is made to do wrong, applied at once to
-// the running device and kept with it.
+// How a simulated device answers: late, not at all, with an error, its counters
+// faster than they are. Each is applied to the running device as soon as it is
+// set, and kept with it.
 
 var simCounterSpeeds = []int{1, 10, 100, 1000}
 
@@ -21,66 +22,140 @@ var simCounterSpeeds = []int{1, 10, 100, 1000}
 var simErrors = []string{"", "genErr", "tooBig"}
 
 type faultsForm struct {
-	mute                          widget.Bool
-	latency, jitter, loss, errPct widget.Editor
+	// v is what the form shows, and dirty says that the device is still to say so.
+	v     simulator.Faults
+	dirty bool
+
+	mute                         widget.Bool
+	latency, jitter, loss, share kit.Slider
 	// outage is in seconds, every in minutes.
-	outage, every         widget.Editor
-	errKind, speed        kit.Select
-	closeIt, clear, apply widget.Clickable
+	outage, every        widget.Editor
+	typing               bool
+	errKind, speed, part kit.Select
+	clear                widget.Clickable
 }
 
-// load is editableFaults: what the device does wrong, an error's share 100
-// until one is chosen.
+// What the sliders go between.
+var (
+	latencyRange = kit.Range{Max: simMaxLatencyMs, Step: 50}
+	percentRange = kit.Range{Max: 100, Step: 1}
+	shareRange   = kit.Range{Min: 1, Max: 100, Step: 1}
+)
+
+// load shows what a device does wrong, an error's share 100 until one is chosen.
 func (f *faultsForm) load(v simulator.Faults) {
+	v.CounterSpeed = max(v.CounterSpeed, 1)
+	f.v, f.dirty = v, false
 	f.mute.Value = v.Mute
-	for _, e := range []struct {
-		ed *widget.Editor
-		n  int
-	}{{&f.latency, v.LatencyMs}, {&f.jitter, v.JitterMs}, {&f.loss, v.LossPercent}} {
-		single(e.ed, strconv.Itoa(e.n))
-	}
 	every := 15.0
 	if v.OutageSec > 0 {
 		every = float64(v.OutageEverySec) / 60
 	}
 	single(&f.outage, strconv.Itoa(v.OutageSec))
 	single(&f.every, minutes(every))
-	pct := 100
-	if v.Error != "" {
-		pct = v.ErrorPercent
+	f.outage.Submit, f.every.Submit = true, true
+	f.errKind.Selected = max(0, indexIn(simErrors, v.Error))
+	f.speed.Selected = max(0, slices.Index(simCounterSpeeds, v.CounterSpeed))
+}
+
+// follow shows what the device is said to do, unless it is still to say what was
+// set here.
+func (f *faultsForm) follow(v simulator.Faults) {
+	v.CounterSpeed = max(v.CounterSpeed, 1)
+	if v == f.v {
+		f.dirty = false
+		return
 	}
-	single(&f.errPct, strconv.Itoa(pct))
-	f.errKind = kit.Select{Selected: max(0, indexIn(simErrors, v.Error))}
-	f.speed = kit.Select{Selected: max(0, slices.Index(simCounterSpeeds, max(v.CounterSpeed, 1)))}
+	if !f.dirty && !f.typing {
+		f.load(v)
+	}
 }
 
 // minutes writes them so that whole seconds are read back.
 func minutes(m float64) string { return strconv.FormatFloat(math.Round(m*100)/100, 'f', -1, 64) }
 
-// value is faultsPayload: each figure rounded into its bounds.
-func (f *faultsForm) value() simulator.Faults {
-	whole := func(s string, lo, hi int) int {
-		n := jsNumber(s)
-		if math.IsNaN(n) {
-			n = 0
+// outageOf reads the two fields of an outage: long enough to be seen, and no
+// longer than half of what is between two.
+func outageOf(seconds, every string) (sec, everySec int) {
+	n := jsNumber(seconds)
+	if math.IsNaN(n) || n <= 0 {
+		return 0, 0
+	}
+	sec = min(max(int(math.Round(n)), simulator.MinOutageSec), simulator.MaxOutageEverySec/2)
+	m := jsNumber(every)
+	if math.IsNaN(m) {
+		m = 0
+	}
+	return sec, int(math.Round(min(max(m*60, float64(2*sec)), simulator.MaxOutageEverySec)))
+}
+
+// update reads the form, and says whether what the device does wrong is to change.
+func (f *faultsForm) update(gtx C, parts []simulator.Part) (simulator.Faults, bool) {
+	was, set := f.v, false
+	slide := func(s *kit.Slider, r kit.Range, to *int) {
+		moved, done := s.Update(gtx, r, float64(*to))
+		if moved {
+			*to = int(math.Round(s.Value))
 		}
-		return min(max(int(math.Round(n)), lo), hi)
+		set = set || done
 	}
-	out := simulator.Faults{
-		LatencyMs: whole(f.latency.Text(), 0, simMaxLatencyMs), JitterMs: whole(f.jitter.Text(), 0, simMaxLatencyMs),
-		LossPercent: whole(f.loss.Text(), 0, 100), Mute: f.mute.Value,
-		Error: simErrors[f.errKind.Selected], CounterSpeed: simCounterSpeeds[f.speed.Selected],
+	slide(&f.latency, latencyRange, &f.v.LatencyMs)
+	slide(&f.jitter, latencyRange, &f.v.JitterMs)
+	slide(&f.loss, percentRange, &f.v.LossPercent)
+	if f.v.Error != "" {
+		slide(&f.share, shareRange, &f.v.ErrorPercent)
 	}
-	if out.Error != "" {
-		out.ErrorPercent = whole(f.errPct.Text(), 1, 100)
+	if f.mute.Update(gtx) {
+		f.v.Mute, set = f.mute.Value, true
 	}
-	if out.OutageSec = whole(f.outage.Text(), 0, simulator.MaxOutageEverySec/2); out.OutageSec > 0 {
-		out.OutageSec = max(out.OutageSec, simulator.MinOutageSec)
-		every := jsNumber(f.every.Text())
-		if math.IsNaN(every) {
-			every = 0
+	if f.errKind.Update(gtx, len(simErrors)) {
+		f.v.Error, set = simErrors[f.errKind.Selected], true
+		if f.v.ErrorPercent = 0; f.v.Error != "" {
+			f.v.ErrorPercent = 100
 		}
-		out.OutageEverySec = int(math.Round(min(max(every*60, float64(2*out.OutageSec)), simulator.MaxOutageEverySec)))
+	}
+	if f.speed.Update(gtx, len(simCounterSpeeds)) {
+		f.v.CounterSpeed, set = simCounterSpeeds[f.speed.Selected], true
+	}
+	under := f.under(parts)
+	if f.part.Update(gtx, len(under)) && f.part.Selected < len(under) {
+		f.v.Under, set = under[f.part.Selected].OID, true
+	}
+	f.part.Selected = max(0, slices.IndexFunc(under, func(p simulator.Part) bool { return p.OID == f.v.Under }))
+
+	enter := submitted(gtx, &f.outage, &f.every)
+	typing := gtx.Focused(&f.outage) || gtx.Focused(&f.every)
+	if enter || f.typing && !typing {
+		sec, every := outageOf(f.outage.Text(), f.every.Text())
+		if sec != f.v.OutageSec || sec > 0 && every != f.v.OutageEverySec {
+			f.v.OutageSec, f.v.OutageEverySec, set = sec, every, true
+		}
+		shown := f.v
+		f.load(f.v)
+		f.v = shown
+	}
+	f.typing = typing
+	if f.clear.Clicked(gtx) {
+		f.load(simulator.Faults{})
+		set = true
+	}
+	if !set || f.v == was && !f.held() {
+		return f.v, set && f.v != was
+	}
+	f.dirty = true
+	return f.v, true
+}
+
+func (f *faultsForm) held() bool {
+	return f.latency.Held || f.jitter.Held || f.loss.Held || f.share.Held
+}
+
+// under is what the faults may be limited to: all of the device, a part its model
+// names, or the one they are limited to already.
+func (f *faultsForm) under(parts []simulator.Part) []simulator.Part {
+	out := append([]simulator.Part{{}}, parts...)
+	if f.v.Under != "" && !slices.ContainsFunc(out, func(p simulator.Part) bool { return p.OID == f.v.Under }) {
+		out = append(out, simulator.Part{Name: f.v.Under, OID: f.v.Under})
 	}
 	return out
 }
@@ -127,77 +202,58 @@ func faultChips(f simulator.Faults) []faultChip {
 	return out
 }
 
-// updateFaults reads the panel: what to apply, nil for nothing, and whether
-// it was closed.
-func (f *faultsForm) update(gtx C) (apply *simulator.Faults, closed bool) {
-	f.errKind.Update(gtx, len(simErrors))
-	f.speed.Update(gtx, len(simCounterSpeeds))
-	if f.closeIt.Clicked(gtx) {
-		closed = true
-	}
-	if f.clear.Clicked(gtx) {
-		f.load(simulator.Faults{})
-		v := f.value()
-		apply = &v
-	}
-	if f.apply.Clicked(gtx) {
-		v := f.value()
-		apply = &v
-	}
-	return apply, closed
-}
-
-// faultsLayout draws the panel; closable says whether it has its own Close.
-func (u *ui) faultsLayout(gtx C, f *faultsForm, busy, closable bool) D {
+// faultsView draws them, as a section of the device's page.
+func (u *ui) faultsView(gtx C, p *simPage, m *simulator.ModelInfo) D {
 	th, tr := u.th, u.tr
-	c := th.C
-	unit := func(s string) layout.Widget { return th.Label(13, c.Muted, s).Layout }
-	figure := func(ed *widget.Editor) layout.Widget { return th.Field(ed, "").Wide(80).Layout }
-	line := func(label string, parts ...layout.Widget) layout.Widget {
+	f := &p.answers
+	level := func(label string, s *kit.Slider, r kit.Range, v int, unit string) layout.Widget {
+		return u.sliderRow(label, 120, 76, th.Slider(s, r).Layout, levelSays(float64(v), unit, 1), nil)
+	}
+	field := func(label string, parts ...layout.Widget) layout.Widget {
 		return func(gtx C) D {
-			return u.labelled(gtx, label, func(gtx C) D {
-				children := make([]func(C) D, len(parts))
-				for i, p := range parts {
-					children[i] = p
-				}
-				return kit.Flow(gtx, 6, children...)
-			})
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(u.fixed(120, th.Label(13, th.C.TextLight, label).Wrapped(2).Layout)),
+				layout.Rigid(layout.Spacer{Width: 10}.Layout),
+				layout.Flexed(1, func(gtx C) D {
+					children := make([]func(C) D, len(parts))
+					for i, w := range parts {
+						children[i] = w
+					}
+					return kit.Flow(gtx, 6, children...)
+				}),
+			)
 		}
 	}
-	errs := []string{tr.T("simulator.faults.errorNone"), "genErr", "tooBig"}
+	unit := func(s string) layout.Widget { return th.Label(13, th.C.Muted, s).Layout }
 	speeds := make([]string, len(simCounterSpeeds))
 	for i, s := range simCounterSpeeds {
 		speeds[i] = "×" + strconv.Itoa(s)
 	}
-	errorParts := []layout.Widget{th.Select(&f.errKind, errs...).Wide(140).Layout}
-	if f.errKind.Selected > 0 {
-		errorParts = append(errorParts, figure(&f.errPct), unit("%"))
+	parts := []layout.Widget{
+		level(tr.T("simulator.faults.latency"), &f.latency, latencyRange, f.v.LatencyMs, "ms"),
+		level(tr.T("native.simpage.jitter"), &f.jitter, latencyRange, f.v.JitterMs, "ms"),
+		level(tr.T("simulator.faults.loss"), &f.loss, percentRange, f.v.LossPercent, "%"),
+		field(tr.T("simulator.faults.error"), th.Select(&f.errKind, tr.T("simulator.faults.errorNone"), "genErr", "tooBig").Wide(150).Layout),
 	}
-	foot := []func(C) D{}
-	if closable {
-		foot = append(foot, th.Button(&f.closeIt, kit.Secondary, tr.T("common.close")).Smaller().Layout)
+	if f.v.Error != "" {
+		parts = append(parts, level(tr.T("native.simpage.share"), &f.share, shareRange, f.v.ErrorPercent, "%"))
 	}
-	foot = append(foot,
-		th.Button(&f.clear, kit.Secondary, tr.T("simulator.faults.clear")).Smaller().Off(busy).Layout,
-		th.Button(&f.apply, kit.Primary, tr.T("simulator.faults.apply")).Smaller().Off(busy).Layout,
-	)
-	return u.rows(gtx, 10,
-		u.iconNote("zap", tr.T("simulator.faults.hint")),
+	parts = append(parts,
+		field(tr.T("native.simpage.silent"), th.Field(&f.outage, "").Wide(56).Layout, unit(tr.T("simulator.faults.outageFor")),
+			th.Field(&f.every, "").Wide(56).Layout, unit(tr.T("simulator.faults.outageEvery"))),
 		th.Checkbox(&f.mute, tr.T("simulator.faults.mute")).Layout,
-		func(gtx C) D {
-			return u.formGrid(gtx,
-				line(tr.T("simulator.faults.latency"), figure(&f.latency), unit("ms ±"), figure(&f.jitter), unit("ms")),
-				line(tr.T("simulator.faults.loss"), figure(&f.loss), unit("%")),
-				line(tr.T("simulator.faults.outage"), figure(&f.outage), unit(tr.T("simulator.faults.outageFor")), figure(&f.every), unit(tr.T("simulator.faults.outageEvery"))),
-				line(tr.T("simulator.faults.error"), errorParts...),
-				line(tr.T("simulator.faults.counters"), th.Select(&f.speed, speeds...).Wide(100).Layout),
-			)
-		},
-		func(gtx C) D {
-			return layout.Flex{}.Layout(gtx,
-				layout.Flexed(1, func(gtx C) D { return D{Size: gtx.Constraints.Min} }),
-				layout.Rigid(func(gtx C) D { return kit.Flow(gtx, 8, foot...) }),
-			)
-		},
 	)
+	if under := f.under(p.data.Parts); len(under) > 1 {
+		names := []string{tr.T("native.simpage.allOfIt")}
+		for _, x := range under[1:] {
+			names = append(names, u.simText(m, x.Name, 0))
+		}
+		parts = append(parts, field(tr.T("native.simpage.under"), th.Select(&f.part, names...).Wide(200).Layout))
+	}
+	parts = append(parts, field(tr.T("simulator.faults.counters"), th.Select(&f.speed, speeds...).Wide(100).Layout))
+	var head layout.Widget
+	if len(faultChips(f.v)) > 0 {
+		head = th.Button(&f.clear, kit.Tertiary, tr.T("simulator.faults.clear")).Smaller().Layout
+	}
+	return u.simSection(gtx, "activity", tr.T("native.simpage.answers"), head, parts...)
 }

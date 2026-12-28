@@ -194,7 +194,7 @@ try {
       <p>
         The <strong data-ui="app.status.simulator">Simulator</strong> in the header runs SNMP agents on your own machine:
         devices answering v1, v2c and v3 — the whole USM, discovery, reports and time windows
-        included — from a catalogue of seventeen models or from models of your own. Each answers a
+        included — from a catalogue of <span data-old>seventeen</span><span data-next hidden>eighteen</span> models or from models of your own. Each answers a
         whole agent's walk — IF-MIB, IP, TCP, UDP, ENTITY, BRIDGE, LLDP, HOST-RESOURCES, UCD and
         the vendor's own MIBs — built from one description of the device, so that they agree with
         each other the way a real agent's do, with counters that move and wrap.
@@ -242,8 +242,36 @@ try {
         before you create it.
       </p>
 
+      <h3 id="simulated-device" data-for="simulator/device" data-find="slider temperature fan disk power supply failure alarm test an alert" data-next hidden>The page of a device</h3>
+      <p data-next hidden>
+        In the native window, <strong data-ui="native.simpage.open">Adjust…</strong> on a device opens its page, where it is
+        changed while it runs, without restarting it. What there is to set is its model's to say: on the HPE
+        server, the temperatures, each fan, each power supply, the disks, the memory and the load. The states the device gives of
+        itself are at the top, and nobody sets them: they follow from the rest, as they do on the real one.
+        What is set is kept with the device, and <strong data-ui="native.simpage.restore">Put everything back</strong> undoes all of it.
+      </p>
+      <p data-next hidden>
+        <strong data-ui="native.simpage.breakdowns">Breakdowns</strong> change several things together, at once or little by
+        little: a fan stops, and the processors heat up over five minutes. You choose which fan, start it, watch how far it
+        is, and end it. The device sends the notifications the real one would, so a breakdown is how you
+        see a trap arrive, a limit crossed and a <a href="snmp-alerting.html#sinks">message</a> leave.
+        <strong data-ui="native.simpage.changes">What just changed</strong>, at the bottom, lists each object as a manager reads it, and where each
+        notification was sent.
+      </p>
+      <p data-next hidden>
+        <strong data-ui="native.simpage.create">Create a breakdown…</strong> puts one together without writing a file: what changes,
+        to what, when, and how it ends — when you end it, by itself, or by itself and then again every few hours. Try it on the
+        device first, then keep it. A model that comes with SnmpLens is never changed: the breakdown goes into a copy of
+        your own, a file you can export and share.
+      </p>
+      <p data-next hidden>
+        So far one model is made this way, the <strong>HPE ProLiant DL380 Gen10</strong>, as its iLO 5 answers. The page
+        of the others has <a href="#simulator-faults">how they answer</a>, and nothing else to set.
+      </p>
+
       <h3>The editor</h3>
-      <p>Five tabs, and a tab holding something to fix is marked with a dot:</p>
+      <p data-old>Five tabs, and a tab holding something to fix is marked with a dot:</p>
+      <p data-next hidden>Four tabs, and a tab holding something to fix is marked with a dot:</p>
       <ul>
         <li><strong data-ui="simulator.tab.identity">Device</strong> — the model, the name (its sysName), the address and the
           port, its own sysLocation and sysContact, and whether it starts with SnmpLens. A saved
@@ -254,7 +282,7 @@ try {
         <li><strong data-ui="settings.tabs.notify">Notifications</strong> — where it sends traps and INFORMs, and when.</li>
         <li><strong data-ui="simulator.tab.data">Data</strong> — the model's size, values of its own, and a preview of
           everything it answers.</li>
-        <li><strong data-ui="simulator.tab.faults">Faults</strong> — what it is made to do wrong, applied at once to a saved
+        <li data-old><strong data-ui="simulator.tab.faults">Faults</strong> — what it is made to do wrong, applied at once to a saved
           device.</li>
       </ul>
       <p>
@@ -332,8 +360,18 @@ try {
           refused request, and on two schedules.</figcaption>
       </figure>
 
-      <h3>Faults</h3>
-      <p>
+      <h3 id="simulator-faults">Faults</h3>
+      <p data-next hidden>
+        <strong data-ui="native.simpage.answers">SNMP answers</strong>, on the page of a device, makes it misbehave while it runs,
+        without restarting it — its uptime and counters are what a fault is tested against: a latency
+        that varies, a share of requests lost, a device silent for some seconds every few minutes or for good (it still sends its
+        notifications), a share answered with <code>genErr</code> or <code>tooBig</code>, and counters running
+        10, 100 or 1000 times faster, so that a Counter32 wraps in minutes. A model may name parts of itself, and the fault can
+        be kept to one: the disks no longer answer and the rest does. They are what the reachability alerts, the
+        <a href="snmp-monitoring.html#overrun">overload guardrail</a> and the counter-wrap arithmetic are tested
+        against, and they are kept with the device. In the classic window they are behind the lightning button of the list.
+      </p>
+      <p data-old>
         The lightning button in the list, or the <strong data-ui="simulator.tab.faults">Faults</strong> tab, makes a device
         misbehave while it runs, without restarting it — its uptime and counters are what a fault
         is tested against: a latency with jitter, a share of requests lost, a device that answers
@@ -451,6 +489,80 @@ try {
       <p class="muted small">
         The example is <code>pkg/simulator/testdata/custom-model.json</code> in the repository;
         32473 is the enterprise number RFC 5612 reserves for documentation.
+      </p>
+    </section>
+
+    <section id="simulator-live" data-find="formatVersion 2 parameters controls computed breakdowns formula" data-next hidden>
+      <h2>A model that can be set and that breaks down</h2>
+      <p>
+        With <code>"formatVersion": 2</code>, a file also says what is adjusted on a device while it runs, what follows
+        from it, and what it breaks down with. <a href="#simulated-device">Its page</a> is drawn from that, and nothing of it is in the
+        program: the HPE server that comes with SnmpLens is such a file, which
+        <strong data-ui="native.simpage.export">Export its file…</strong> gives you to start from.
+      </p>
+      <pre><code>{
+  "kind": "snmplens-simulator-model",
+  "formatVersion": 2,
+  "id": "acme-chiller",
+  "name": "Acme Chiller 8",
+  "vendor": "Acme",
+  "category": "environment",
+  "system": { "descr": "Acme Chiller 8, firmware 1.4", "objectId": "1.3.6.1.4.1.32473.1.8" },
+  "interfaces": [{ "index": 1, "descr": "eth0", "name": "eth0", "speedMbps": 100, "up": true }],
+  "network": { "interface": 1, "packetsPerSec": 2, "tcp": [443], "udp": [161] },
+
+  "parameters": [{ "id": "pumps", "name": "Pumps", "min": 1, "max": 4, "default": 2 }],
+  "controls": [
+    { "id": "water", "name": "Water", "group": "Cooling", "level": { "min": 0, "max": 40, "start": 7, "swing": 0.5, "step": 0.5, "unit": "°C", "high": 12 } },
+    { "id": "pump", "name": "Pump {#}", "group": "Cooling", "each": "pumps", "states": { "running": 1, "stopped": 2, "failed": 3 },
+      "warn": ["stopped"], "bad": ["failed"], "notify": { "failed": "acmePumpFailed" } }
+  ],
+  "computed": [
+    { "id": "state", "name": "State", "formula": "max(pump, 1 + over(water, 12))",
+      "states": { "ok": 1, "degraded": 2, "failed": 3 }, "warn": ["degraded"], "bad": ["failed"] }
+  ],
+  "objects": [
+    { "oid": "1.3.6.1.4.1.32473.8.1.0", "name": "acmeState.0", "type": "Integer32", "formula": "state" },
+    { "oid": "1.3.6.1.4.1.32473.8.2.0", "name": "acmeWaterTenths.0", "type": "Integer32", "formula": "water * 10" },
+    { "oid": "1.3.6.1.4.1.32473.8.3.1.1.{#}", "name": "acmePumpIndex.{#}", "each": "pumps", "type": "Integer32", "value": "{#}" },
+    { "oid": "1.3.6.1.4.1.32473.8.3.1.2.{#}", "name": "acmePumpState.{#}", "each": "pumps", "type": "Integer32", "formula": "pump" },
+    { "oid": "1.3.6.1.4.1.32473.8.3.1.3.{#}", "name": "acmePumpLitres.{#}", "each": "pumps", "type": "Counter32", "counter": { "formula": "if(is(pump, running), 12, 0)" } }
+  ],
+  "breakdowns": [
+    { "id": "pump-fails", "name": "A pump fails", "note": "The water warms up over ten minutes", "choose": "pumps",
+      "steps": [{ "set": { "pump": "failed" } }, { "set": { "water": 15 }, "over": "10m" }], "end": { "over": "3m" } }
+  ],
+  "notifications": [
+    { "name": "acmePumpFailed", "oid": "1.3.6.1.4.1.32473.0.8", "each": "pumps", "objects": ["1.3.6.1.4.1.32473.8.3.1.2.{#}"] }
+  ],
+  "parts": [{ "name": "Pumps", "oid": "1.3.6.1.4.1.32473.8.3" }],
+  "translations": { "fr": { "Acme Chiller 8": "Groupe froid Acme 8", "Water": "Eau", "Pump {#}": "Pompe {#}", "A pump fails": "Une pompe tombe en panne" } }
+}</code></pre>
+      <div class="table-scroll">
+        <table>
+          <caption class="visually-hidden">What the second version of a simulator model file adds</caption>
+          <thead><tr><th scope="col">Field</th><th scope="col">What it says</th></tr></thead>
+          <tbody>
+            <tr><td><code>parameters</code></td><td>Numbers chosen when the device is made, 16 at most: how many pumps it has. <code>"each"</code> then makes one of something for each, <code>{#}</code> being its number, and <code>{#+1}</code> or <code>{#-1}</code> the one beside it</td></tr>
+            <tr><td><code>controls</code></td><td>What is set on its page: a <code>level</code> between two bounds — where it starts, how much it <code>swing</code>s by itself, the limits it is drawn as wrong past — or one of several <code>states</code>, with the number the MIB gives each</td></tr>
+            <tr><td><code>computed</code></td><td>What follows from the controls, by a formula, and is never set by hand</td></tr>
+            <tr><td><code>objects</code></td><td><code>formula</code> in the place of <code>value</code>, with <code>decimals</code>, or <code>values</code> to say a text for a number; a <code>counter</code> takes a <code>formula</code> for how much it grows a second. <code>name</code> is what its MIB calls it, which the page says when it changes</td></tr>
+            <tr><td><code>breakdowns</code></td><td><code>steps</code>, each setting controls or sending a notification: at once, <code>after</code> a time, or <code>over</code> a time for a level. It lasts until it is ended, or <code>for</code> a time, and may come back <code>every</code> so often. <code>choose</code> is what it is about one of</td></tr>
+            <tr><td><code>notify</code></td><td>On a control or a computed value: the notification sent on coming into a state, whatever brought it there</td></tr>
+            <tr><td><code>network</code></td><td>Which interface has the device's address: IP-MIB, TCP, UDP and the others then answer, and the device can be cabled to others</td></tr>
+            <tr><td><code>parts</code></td><td>Subtrees with a name, which a fault can be kept to</td></tr>
+            <tr><td><code>translations</code></td><td>The names of the file in other languages, by two letters and by the name itself</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        A formula is numbers, <code>+ - * /</code>, brackets, the names above, and <code>max</code>, <code>min</code>,
+        <code>sum</code>, <code>mean</code>, <code>over(a, b)</code>, <code>under(a, b)</code>, <code>is(pump, failed)</code>,
+        <code>if(a, b, c)</code> and <code>round</code>. Inside the first four, a control there are several of stands for all of them;
+        elsewhere, for the row's own. There is nothing else in a file: no script, no path, no address to call.
+      </p>
+      <p class="muted small">
+        The example is <code>pkg/simulator/testdata/custom-model-live.json</code> in the repository.
       </p>
     </section>
 

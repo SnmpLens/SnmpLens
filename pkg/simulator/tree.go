@@ -55,6 +55,18 @@ type clock struct {
 	// warp is where the counters are once a fault has changed their speed
 	// (faults.go); nil when none ever has.
 	warp *warp
+	// live is what the device is set to (live.go); nil where no agent is
+	// answering, or for a model that has nothing to set.
+	live *liveView
+	// concerned is set by a request that reaches what the faults are limited
+	// to; nil where nobody asks.
+	concerned *bool
+}
+
+func (c clock) reached() {
+	if c.concerned != nil {
+		*c.concerned = true
+	}
 }
 
 // uptime is the time since the agent started, in hundredths of a second.

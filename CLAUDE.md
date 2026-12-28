@@ -703,7 +703,8 @@ header over the bound methods the webview calls. The form is `utils/simulator.js
 a device are built in Go as the renderer builds them (`internal/app/simtarget.go`: `addDeviceAsTarget`, through
 `sealedOverride`, which `SetTargetOverride` shares; `recordRequest` from the target's identifiers). A category, a model
 or a parameter names its key at run time, which the key test cannot read, so `TestEverySimulatorKeyBuiltIsTranslated`
-asks `en.json` for every one `pkg/simulator` serves. Its generated networks are this window's own (see **The simulator**).
+asks `en.json` for every one `pkg/simulator` serves. Its generated networks are this window's own (see **The simulator**),
+and so is the page of a device (`.claude/rules/simulated-devices.md`), where its faults are too.
 
 **Choosing among many targets is one component** (`targetpick.go`: a map's devices, the port map's gateways, the
 Monitor form). Up to forty, a chip each, as `TargetChips.svelte`; past that a chip a group, which switches it whole, a
@@ -2710,7 +2711,11 @@ knows it, so it carries its own name, description and vendor. Values are pure fu
 counters that only go up and wrap at 32 bits as a real interface's do, gauges that swing, nothing ticking in the
 background.
 
-**The catalogue is what the presets poll.** Seventeen models: a Linux server, a Windows server, the iDRAC9 of a
+**A new device is a file and never Go code** (`pkg/simulator/devices/`, format 2): what it answers, what is set on its page,
+what follows from that, what it breaks down with. What to know before touching any of it is in
+`.claude/rules/simulated-devices.md`; the models coded in Go are to become files too (`design/simulated-devices.md`).
+
+**The catalogue is what the presets poll.** Seventeen models in Go, and the iLO 5 of a ProLiant DL380 as a file: a Linux server, a Windows server, the iDRAC9 of a
 PowerEdge R750, a Catalyst 2960 with 24 and with 48 ports, a Catalyst 9300-24T as a layer-3 core, an Aruba 2930F,
 an ISR 4331 with two eBGP sessions, a MikroTik RB4011, a FortiGate 60F, a UniFi U6 Pro, a SIP desk phone, a Synology
 NAS, a three-phase APC Smart-UPS, an APC switched rack PDU, an HP LaserJet and an ENTITY-SENSOR-MIB probe. Each says which bundled presets it feeds (`modelPresets`), and

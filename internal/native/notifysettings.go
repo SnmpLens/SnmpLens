@@ -135,8 +135,13 @@ func (u *ui) readNotify() {
 			u.failed(err)
 		}
 		u.m.post(func() {
-			if f.gen == gen {
-				f.sinks, f.routes, f.deliveries, f.programs = sinks, routes, deliveries, programs
+			if f.gen != gen {
+				return
+			}
+			f.sinks, f.routes, f.programs = sinks, routes, programs
+			// Another filter was chosen meanwhile: what it asked for may have come first.
+			if f.filter == filter {
+				f.deliveries = deliveries
 			}
 		})
 	}()

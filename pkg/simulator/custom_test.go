@@ -211,7 +211,7 @@ func TestCustomModelsAreRefusedForWhatIsWrong(t *testing.T) {
 		{name: "a file cut short", raw: `{"kind": `, want: "ends before the model does"},
 		{name: "a stray character", raw: "{\n  \"kind\": x\n}", want: "line 2, column"},
 		{name: "a preset", raw: `{"formatVersion": 1, "name": "Ports", "widgets": []}`, want: "not a simulator model"},
-		{name: "a later format", edit: func(m map[string]any) { m["formatVersion"] = 2 }, want: "format version 2"},
+		{name: "a later format", edit: func(m map[string]any) { m["formatVersion"] = 3 }, want: "format version 3"},
 		{name: "a misspelt field", edit: func(m map[string]any) {
 			m["objects"] = []any{object("oid", "1.3.6.1.4.1.32473.2.1.0", "type", "Integer32", "vaule", 7)}
 		}, want: `unknown field "vaule"`},

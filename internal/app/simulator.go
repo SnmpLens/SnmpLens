@@ -168,6 +168,10 @@ type SimulatedDevice struct {
 	// values it answers in place of its model's.
 	Params    map[string]int       `json:"params"`
 	Overrides []simulator.Override `json:"overrides"`
+	// Adjusted is how much of it a person set on its page, and Breakdowns those
+	// under way.
+	Adjusted   int                          `json:"adjusted"`
+	Breakdowns []simulator.RunningBreakdown `json:"breakdowns"`
 	// Network is the generated network it is of, if any (simnetwork.go), and
 	// Quiet a device that says nothing to its neighbours.
 	Network string `json:"network"`
@@ -245,6 +249,7 @@ func (s *simulatorService) view(d simulator.Device) SimulatedDevice {
 		Running: running, Packets: stats.Packets, Traps: traps,
 		Location: d.Location, Contact: d.Contact, AutoStart: d.AutoStart, Faults: d.Faults,
 		Params: maps.Clone(d.Params), Overrides: append([]simulator.Override{}, d.Overrides...),
+		Adjusted: len(d.Controls), Breakdowns: append([]simulator.RunningBreakdown{}, stats.Breakdowns...),
 		Network: d.Network, Site: d.Site, Quiet: d.Quiet, VPN: d.VPN,
 	}
 }
@@ -387,6 +392,9 @@ func (a *App) SimulatorSaveDevice(d simulator.Device) (SimulatedDevice, error) {
 		// which does not know of a generated network either.
 		was := s.devices[i]
 		d.EngineID, d.EngineBoots, d.Faults = was.EngineID, was.EngineBoots, was.Faults
+		if d.Controls = nil; d.Model == was.Model {
+			d.Controls = was.Controls
+		}
 		d.Network, d.Site, d.Quiet, d.VPN, d.Old = was.Network, was.Site, was.Quiet, was.VPN, was.Old
 	}
 	if err := d.Validate(); err != nil {

@@ -64,6 +64,8 @@ type Config struct {
 	// other, and names the column: that needs the MIB, which the agent does not
 	// have. Nil, rows are written like any instance and never destroyed whole.
 	RowStatus func(instance string) (column string, ok bool)
+	// live is what the device can be set to while it runs (live.go).
+	live *live
 }
 
 // Stats counts what an agent did with what it received — most of all what it
@@ -91,6 +93,15 @@ type Stats struct {
 	Notifications []DestinationStats
 	// Suppressed counts the notifications the agent's cap held back.
 	Suppressed uint32
+	// Breakdowns are those under way.
+	Breakdowns []RunningBreakdown
+}
+
+// RunningBreakdown is a breakdown under way: its name is the model file's, and
+// Row what it is about, 0 for the whole device.
+type RunningBreakdown struct {
+	Name string `json:"name"`
+	Row  int    `json:"row"`
 }
 
 type counters struct {
@@ -151,6 +162,8 @@ type Agent struct {
 	// message; faultMu serialises changing it, which moves the counters' warp.
 	faults  atomic.Pointer[faultState]
 	faultMu sync.Mutex
+	// live is what the device can be set to, nil when nothing can.
+	live *live
 	// self tells the device from another, for the moments its outages come at.
 	self uint64
 }
@@ -220,7 +233,10 @@ func NewAgent(cfg Config) (*Agent, error) {
 	if err := cfg.Faults.Check(); err != nil {
 		return nil, fmt.Errorf("simulator: faults: %w", err)
 	}
-	a.faults.Store(&faultState{faults: cfg.Faults})
+	a.faults.Store(stateOf(cfg.Faults))
+	if a.live = cfg.live; a.live != nil {
+		a.live.send = a.sendAbout
+	}
 	return a, nil
 }
 
@@ -306,6 +322,9 @@ func (a *Agent) Start() error {
 		a.setFaultsLocked(fs.faults, a.started, a.started)
 		a.faultMu.Unlock()
 	}
+	if a.live != nil {
+		a.live.begin(a.started, a.faults.Load().faults.speed())
+	}
 	go a.serve(conn, a.started, a.done)
 	if a.notify != nil {
 		a.notify.start()
@@ -324,9 +343,20 @@ func (a *Agent) Stop() {
 	}
 	conn.Close()
 	<-done
+	if a.live != nil {
+		a.live.end()
+	}
 	if a.notify != nil {
 		a.notify.stop()
 	}
+}
+
+// view is what the device is set to at t, for one that can be set to anything.
+func (a *Agent) view(t time.Time) *liveView {
+	if a.live == nil {
+		return nil
+	}
+	return a.live.state.Load().view(t)
 }
 
 // Addr is the address the agent answers on, with the port it was given when it
@@ -365,6 +395,9 @@ func (a *Agent) Stats() Stats {
 		st.Notifications = nt.stats()
 		st.Suppressed = nt.suppressed.Load()
 	}
+	if a.live != nil {
+		st.Breakdowns = a.live.running()
+	}
 	return st
 }
 
@@ -386,18 +419,22 @@ func (a *Agent) serve(conn *net.UDPConn, started time.Time, done chan struct{}) 
 			continue
 		}
 		fs := a.faults.Load()
-		if fs != nil && (fs.faults.drops(roll()) || fs.faults.out(time.Now(), a.self)) {
+		lost := fs != nil && (fs.faults.drops(roll()) || fs.faults.out(time.Now(), a.self))
+		if lost && fs.under == nil {
 			// Lost on the way: the agent never sees it, and counts nothing.
 			continue
 		}
 		c := clock{started: started, now: time.Now(), stats: &a.stats}
+		c.live = a.view(c.now)
 		if fs != nil {
 			c.warp = fs.warp
 		}
+		concerned := fs != nil && fs.under == nil
+		c.concerned = &concerned
 		out := a.handle(buf[:n], c)
 		switch {
-		case out == nil:
-		case fs != nil && (fs.faults.LatencyMs > 0 || fs.faults.JitterMs > 0):
+		case out == nil || lost && concerned:
+		case concerned && (fs.faults.LatencyMs > 0 || fs.faults.JitterMs > 0):
 			// Late, and without holding up the messages after it: a slow
 			// device, not a stuck one.
 			time.AfterFunc(fs.faults.delay(draw()), func() { _, _ = conn.WriteToUDPAddrPort(out, from) })

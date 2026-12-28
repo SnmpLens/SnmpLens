@@ -134,6 +134,23 @@ func TestARowGoesAndComesBack(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The service has been given some of a processor by then: its count is no more
+	// where it starts, which is where it must not come back to.
+	const counted = ".1.3.6.1.2.1.25.5.1.1.1.100"
+	count := func() int {
+		res, err := g.Get([]string{counted})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Variables[0].Value.(int)
+	}
+	set("cpu", 100)
+	for start, until := count(), time.Now().Add(30*time.Second); count() < start+4; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatal("the service is given no processor")
+		}
+	}
+	set("cpu", 20)
 	whole := said(t, g, ".1.3.6.1")
 	set("san", 2)
 	set("service", 2)
@@ -164,7 +181,7 @@ func TestARowGoesAndComesBack(t *testing.T) {
 		t.Errorf("%d objects, and %d once all is back", len(whole), len(back))
 	}
 	// The time a processor gave it goes on from what it was.
-	if was, is := whole["2.1.25.5.1.1.1.100"].(int), back["2.1.25.5.1.1.1.100"].(int); is < was || is > was+100 {
+	if was, is := whole["2.1.25.5.1.1.1.100"].(int), back["2.1.25.5.1.1.1.100"].(int); is < was || is > was+1000 {
 		t.Errorf("the service had %d hundredths of a processor, and has %d", was, is)
 	}
 	p, err := f.Page(d)

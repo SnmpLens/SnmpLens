@@ -147,9 +147,17 @@ func (a *Agent) retree(objects []Object, contexts map[string][]Object, started t
 	return changed, nil
 }
 
-// carry has the counters of t go on from where they are in old, and returns the
-// interfaces that are in another state than they were there.
+// carry has the counters of t go on from where they are in old, those of a row that is
+// not there included, and returns the interfaces that are in another state than they
+// were there.
 func (t *tree) carry(old *tree, before, after clock) []linkChange {
+	for _, e := range t.notifyOnly {
+		if o := old.get(e.oid); o != nil {
+			e.goOn(o, before, after)
+		} else if o := old.notifyOnly[e.name]; o != nil {
+			e.goOn(o, before, after)
+		}
+	}
 	var links []linkChange
 	changed := map[uint32]bool{}
 	i := 0
@@ -158,22 +166,20 @@ func (t *tree) carry(old *tree, before, after clock) []linkChange {
 		for i < len(old.entries) && slices.Compare(old.entries[i].oid, e.oid) < 0 {
 			i++
 		}
-		if i == len(old.entries) {
-			break
+		if i == len(old.entries) || !slices.Equal(old.entries[i].oid, e.oid) {
+			if o := old.notifyOnly[e.name]; o != nil { // back
+				e.goOn(o, before, after)
+			}
+			continue
 		}
 		o := &old.entries[i]
-		if !slices.Equal(o.oid, e.oid) || o.typ != e.typ {
+		if o.typ != e.typ {
 			continue
 		}
 		index := e.oid[len(e.oid)-1]
 		switch {
-		case e.typ == gosnmp.Counter32 || e.typ == gosnmp.Counter64 || counts(e.val):
-			if slices.ContainsFunc(agentSubtrees, e.oid.hasPrefix) {
-				continue
-			}
-			if by := countOf(o.val.read(before)) - countOf(e.val.read(after)); by != 0 {
-				e.val = carried{e.val, by}
-			}
+		case e.isCount():
+			e.goOn(o, before, after)
 		case e.oid.hasPrefix(adminColumn), e.oid.hasPrefix(operColumn):
 			was, _ := o.val.read(before).(int)
 			now, _ := e.val.read(after).(int)
@@ -192,6 +198,21 @@ func (t *tree) carry(old *tree, before, after clock) []linkChange {
 		}
 	}
 	return links
+}
+
+// isCount says that e counts, and so never goes back.
+func (e *entry) isCount() bool {
+	return e.typ == gosnmp.Counter32 || e.typ == gosnmp.Counter64 || counts(e.val)
+}
+
+// goOn has e, when it counts, go on from where o is. The agent counts its own itself.
+func (e *entry) goOn(o *entry, before, after clock) {
+	if !e.isCount() || o.typ != e.typ || slices.ContainsFunc(agentSubtrees, e.oid.hasPrefix) {
+		return
+	}
+	if by := countOf(o.val.read(before)) - countOf(e.val.read(after)); by != 0 {
+		e.val = carried{e.val, by}
+	}
 }
 
 // counts says that r is an INTEGER that counts what a formula says.

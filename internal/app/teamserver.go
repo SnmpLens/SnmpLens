@@ -134,6 +134,7 @@ func (l *Lifecycle) Serve(say func(event string, data ...any)) (*TeamServer, err
 		logs.Warnf("server: the SNMPv3 users notifications are heard from could not be given: %v", err)
 	}
 	a.followTime(true)
+	a.repeater.start()
 	t.working.Go(t.cleanUp)
 	t.working.Go(t.keep)
 	return t, nil
@@ -151,6 +152,7 @@ func (a *App) serverConfig() service.Config {
 
 // Stop ends what it does by itself. The application is stopped as any other.
 func (t *TeamServer) Stop() {
+	t.a.repeater.close()
 	close(t.stop)
 	t.working.Wait()
 	t.keepRounds()

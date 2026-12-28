@@ -227,7 +227,7 @@ func (eng *Engine) Start() {
 	}
 	eng.resumeActiveSessions()
 	if eng.timeWatch != nil {
-		eng.timeWatch.again.start()
+		eng.timeWatch.again.Start()
 	}
 }
 
@@ -315,7 +315,7 @@ func (eng *Engine) close() {
 		eng.snmpClient.StopTrapListener()
 	}
 	if eng.timeWatch != nil {
-		eng.timeWatch.again.close()
+		eng.timeWatch.again.Close()
 	}
 	// Then the router: every producer is stopped, so what it has queued is all
 	// there will ever be. Anything it cannot write stays above the watermark

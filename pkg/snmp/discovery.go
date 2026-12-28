@@ -38,6 +38,9 @@ type DiscoveryResult struct {
 	// AnswersV3 says that a device not reachable speaks SNMPv3 and accepted
 	// no user it was asked as.
 	AnswersV3 bool `json:"answersV3,omitempty"`
+	// Started is when it says that it started, for whoever scans: two addresses that
+	// answer the same one are likely to be of one device.
+	Started time.Time `json:"-"`
 }
 
 // DiscoveryCredential is one set of identifiers a scan tries, under the ID its
@@ -54,9 +57,35 @@ type Scanned struct {
 	IP      string `json:"ip"`
 }
 
-// scanSockets bounds the requests a scan has out at once, under macOS's 256
-// open files, whatever the number of identifiers it tries.
+// scanSockets bounds the requests the scans of a client have out at once, under
+// macOS's 256 open files, whatever the number of identifiers they try: one that
+// is done again by itself may come while a person scans.
 const scanSockets = 128
+
+// sockets are those they share.
+type sockets struct {
+	// turn has whoever takes several take them all before the next one does: two that
+	// each had half of what they need would wait for each other.
+	turn  sync.Mutex
+	once  sync.Once
+	taken chan struct{}
+}
+
+// take waits for n of them, and gives back what puts them back.
+func (s *sockets) take(n int) (put func()) {
+	s.once.Do(func() { s.taken = make(chan struct{}, scanSockets) })
+	n = min(max(n, 1), scanSockets)
+	s.turn.Lock()
+	defer s.turn.Unlock()
+	for range n {
+		s.taken <- struct{}{}
+	}
+	return func() {
+		for range n {
+			<-s.taken
+		}
+	}
+}
 
 // DiscoverWith scans a CIDR range with several identifiers, those a person
 // already holds, and says which each device answered to: the first of creds,
@@ -126,13 +155,18 @@ func (c *Client) tryEach(ctx context.Context, ips []string, creds []DiscoveryCre
 	}
 
 	var wg sync.WaitGroup
-	sem := make(chan struct{}, min(50, max(1, scanSockets/max(1, len(users), len(communities)))))
+	atOnce := max(1, len(users), len(communities))
+	sem := make(chan struct{}, min(50, max(1, scanSockets/atOnce)))
 	for i, ip := range ips {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
+			if ctx.Err() != nil {
+				return
+			}
+			defer c.scans.take(atOnce)()
 			if ctx.Err() == nil {
 				each(i, c.discoverOne(ctx, ip, users, communities, port, timeoutSec))
 			}
@@ -271,6 +305,11 @@ func (c *Client) attempt(ctx context.Context, ip string, cr DiscoveryCredential,
 	result.SysUpTime = text(sysUpTime)
 	result.SysObjectID = text(sysObjectID)
 	result.Vendor = enterprise.Vendor(result.SysObjectID)
+	if r := values[sysUpTime]; r != nil {
+		if ticks, ok := r.Value.(int64); ok && ticks > 0 {
+			result.Started = time.Now().Add(-time.Duration(ticks) * 10 * time.Millisecond)
+		}
+	}
 	return result
 }
 
@@ -283,6 +322,12 @@ func (c *Client) attempt(ctx context.Context, ip string, cr DiscoveryCredential,
 // process dies with nothing on screen to say why. Nothing stopped either from
 // being typed.
 const MaxDiscoveryHosts = 65536
+
+// ScanSize is how many addresses a scan of a network asks, or why it is refused.
+func ScanSize(cidr string) (int, error) {
+	ips, err := expandCIDR(cidr)
+	return len(ips), err
+}
 
 func expandCIDR(cidr string) ([]string, error) {
 	if ip := net.ParseIP(strings.TrimSpace(cidr)); ip != nil {

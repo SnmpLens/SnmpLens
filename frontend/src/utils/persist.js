@@ -54,6 +54,9 @@ export const KEYS = [
   // The native window's network maps, and what their devices last said.
   'snmplens_native_maps',
   'snmplens_native_map_seen',
+  // The discoveries it does again and again, and what was done of each.
+  'snmplens_native_repeats',
+  'snmplens_native_repeat_runs',
 ];
 
 const kept = new Set(KEYS);

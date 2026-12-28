@@ -127,6 +127,7 @@ type shell struct {
 // fakeApp is the application as the window asks it, holding its settings in
 // memory.
 type fakeApp struct {
+	fakeRepeats
 	version chan string
 	general app.GeneralSettings
 	saved   []app.GeneralSettings

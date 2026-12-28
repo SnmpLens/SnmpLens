@@ -68,6 +68,9 @@ func (u *ui) networkPageView(gtx C, f frame) D {
 	if u.watchHere() {
 		u.watchView(gtx)
 	}
+	if p.view == netDiscovery {
+		u.repeatDialogs(gtx)
+	}
 	u.netListView(gtx)
 	return d
 }
@@ -97,10 +100,16 @@ func (u *ui) discoveryView(gtx C) D {
 			return u.progressBar(gtx, float32(pr.Current)/float32(pr.Total), strconv.Itoa(pr.Current)+"/"+strconv.Itoa(pr.Total)+" — "+u.anon.shownAddr(pr.IP))
 		}))
 	}
+	repeated := u.repeatsHere() && (len(p.repeats.now.Plans) > 0 || p.repeats.failed != "")
 	switch {
 	case len(p.results) > 0:
 		parts = append(parts, gap, layout.Rigid(u.discoveryHeader), layout.Rigid(layout.Spacer{Height: 8}.Layout),
-			layout.Flexed(1, u.discoveryTable))
+			layout.Flexed(3, u.discoveryTable))
+		if repeated {
+			parts = append(parts, gap, layout.Flexed(2, u.repeatsView))
+		}
+	case repeated:
+		parts = append(parts, gap, layout.Flexed(1, u.repeatsView))
 	case !p.scanning:
 		parts = append(parts, gap, layout.Rigid(func(gtx C) D {
 			return th.Card(gtx, 28, func(gtx C) D {
@@ -144,6 +153,7 @@ func (u *ui) discoveryControls(gtx C) D {
 			return kit.Flow(gtx, 12,
 				u.toolSelect(tr.T("discovery.timeoutLabel"), &p.timeout, 80, timeouts...),
 				u.forRole(&p.scan, accounts.Admin, th.Button(&p.scan, kit.Primary, scan).WithIcon("search").Off(p.scanning || len(ids) == 0)),
+				u.repeatButton(),
 			)
 		},
 		func(gtx C) D {
@@ -203,6 +213,12 @@ func (u *ui) discoveryHeader(gtx C) D {
 		th.Checkbox(&p.reachableOnly, tr.T("discovery.showReachableOnly")).Layout,
 		u.forRole(&p.addAll, accounts.Admin, th.Button(&p.addAll, kit.Tertiary, tr.T("discovery.addAllReachable")).WithIcon("plus").Smaller()),
 		th.Button(&p.csv, kit.Tertiary, tr.T("results.csv")).WithIcon("download").Smaller().Layout,
+		func(gtx C) D {
+			if len(p.repeats.now.Plans) == 0 {
+				return D{} // nothing is under them
+			}
+			return th.Button(&p.closed, kit.Ghost, tr.T("common.close")).WithIcon("x").Smaller().Layout(gtx)
+		},
 	)
 }
 

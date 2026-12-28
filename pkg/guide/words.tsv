@@ -19,6 +19,7 @@ interface,interfaces,link,linkdown,linkup	nic,cable down,port down,link down	int
 map,topology	diagram,drawing,layout of the network,network map	carte,plan,topologie,schéma,cartographie	karte,topologie,netzplan,plan	mapa,topología,plano,esquema	拓扑,地图,网络图
 neighbour,neighbours,lldp,cdp	neighbor,neighbors,adjacent,connected to	voisin,voisins,voisinage,relié,branché	nachbar,nachbarn	vecino,vecinos,conectado	邻居
 discovery,discover,scan,sweep,range,subnet	find devices,look for devices,search network,scanner	découverte,découvrir,scanner,scan,trouver des appareils,balayage,plage	suche,suchen,entdecken,erkennung,scannen,bereich	descubrimiento,descubrir,escanear,escaneo,rango	发现,扫描
+repeat,repeats,repeated,regularly	scheduled,scheduling,automatically,recurring,every day,every night,every hour,every week	planifié,planifiée,planifier,programmé,programmée,récurrent,récurrente,régulièrement,répéter,répété,chaque nuit,chaque jour	geplant,geplante,zeitplan,wiederholen,wiederholt,regelmäßig,täglich	programado,programada,programar,repetir,repetido,periódico,regularmente,cada día	计划,定时,重复,定期,每天
 address,addresses,ip	ip address	adresse,adresses	adresse,adressen	dirección,direcciones	地址
 mac,vendor	manufacturer,maker,oui,hardware address	fabricant,constructeur,marque,adresse mac	hersteller,mac-adresse	fabricante,marca,dirección mac	厂商,制造商
 name,names	label,rename	nom,noms,nommer,renommer,étiquette	name,namen,umbenennen,bezeichnung	nombre,nombres,renombrar,etiqueta	名称,名字,重命名

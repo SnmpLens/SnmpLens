@@ -48,6 +48,10 @@ var stateKeys = map[string]bool{
 	// Its network maps, and what their devices last said.
 	"snmplens_native_maps":     true,
 	"snmplens_native_map_seen": true,
+	// The discoveries it does again and again with what they found, and what was done of
+	// each (repeats.go).
+	"snmplens_native_repeats":     true,
+	"snmplens_native_repeat_runs": true,
 }
 
 // maxStateBytes bounds one document. The largest is the settings, a few

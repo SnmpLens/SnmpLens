@@ -223,6 +223,38 @@ try {
         The other tools of the <span data-ui="app.tabs.network">Network</span> tab, from the ping to the RADIUS test, have
         <a href="network-tools.html">a page of their own</a>.
       </p>
+      <h3 id="repeated" data-next hidden data-find="schedule scheduled automatic recurring regularly every day night new devices approve pending ignore cron">Repeat a discovery</h3>
+      <div data-next hidden>
+        <p>
+          <strong data-ui="native.repeats.repeat">Repeat…</strong>, beside <span data-ui="discovery.scan">Scan</span>, has the
+          same scan done again by itself: every so many hours, or at a time of each day or of a day of the week. It takes over
+          the range, the identifiers and the timeout you have just set. SnmpLens does it while it is open, in the
+          <a href="settings-and-files.html">background</a> as well, one scan at a time; in a team, the
+          <a href="team-server.html">server</a> does it, from its own network, and its administrators look after it.
+        </p>
+        <ul>
+          <li>
+            <strong data-ui="native.repeats.approve">Wait for approval</strong>: the new devices are listed under the scans, and you
+            add or ignore each of them. One you ignore stays ignored until you say otherwise.
+          </li>
+          <li>
+            <strong data-ui="native.repeats.addThem">Add by itself</strong>: each becomes a target of the group you chose, with the
+            identifiers it answered to, 500 at most each time. What seems to be another address of a device you have already, and a
+            target you had removed, still wait for you.
+          </li>
+          <li>Only what answers SNMP with these identifiers is taken. A target you have already is never changed, and no monitoring starts by itself.</li>
+          <li>
+            You are told when there is something new, when a scan fails and when one was missed, by an event your
+            <a href="snmp-alerting.html#routes">rules</a> may send on. A time at which SnmpLens was closed is missed, and is not made
+            up for later.
+          </li>
+          <li>The last 30 runs of each scan are kept, with what they found. A <a href="settings-and-files.html#backup">backup</a> carries the scans and what waits, and not their runs.</li>
+        </ul>
+        <p>
+          A scan whose profile or group you delete is no longer done, and says so, rather than being done with other identifiers. A
+          community travels in clear at each run: prefer SNMPv3 users for a scan that is repeated.
+        </p>
+      </div>
       <h3 id="port-map" data-for="network/ports" data-find="mac address which port plugged switch port cam table">Port map</h3>
       <p>
         <strong data-ui="app.tabs.network network.ports">Network → Port map</strong> says what is plugged into which port of a switch: the

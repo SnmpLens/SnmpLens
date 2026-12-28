@@ -184,6 +184,7 @@ type ui struct {
 	ops       operations
 	traps     trapsPage
 	events    eventsPage
+	incidents incidentsPage
 	history   historyPage
 	monitor   monitorPage
 	network   networkPage

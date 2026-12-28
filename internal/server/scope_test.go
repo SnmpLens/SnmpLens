@@ -12,6 +12,7 @@ import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/incidents"
 	"SnmpLens/pkg/simulator"
 	"SnmpLens/pkg/simulator/simtest"
 	"SnmpLens/pkg/snmp"
@@ -110,6 +111,29 @@ func TestSomebodyHeldToAGroupSeesNothingElse(t *testing.T) {
 	if ask("RecentHistory", []any{10}, &history); len(history) != 1 || history[0]["id"] != "alice/lyon" {
 		t.Errorf("the history she sees: %v", history)
 	}
+	// An incident of her device, one of another's, and one that is of both.
+	var journal events.Page
+	must(alice.ask("EventsQuery", []any{events.Filter{Categories: []string{events.CategoryOperation}, Limit: 100}}, &journal))
+	about := func(address string) string {
+		return journal.Items[slices.IndexFunc(journal.Items, func(e events.Event) bool { return e.Source == address })].ID
+	}
+	var hers, others, both incidents.Incident
+	must(alice.ask("IncidentOpen", []any{incidents.Draft{Title: "the Lyon one", Device: lyon.Target()}, ""}, &hers))
+	must(alice.ask("IncidentOpen", []any{incidents.Draft{Title: "in Paris", Events: []string{about(paris.Target())}}, ""}, &others))
+	must(alice.ask("IncidentOpen", []any{incidents.Draft{Title: "Paris and the other", Device: lyon.Target()}, ""}, &both))
+	must(alice.ask("IncidentJoin", []any{both.Number, []string{about(paris.Target())}, ""}, new(int)))
+	var some incidents.Page
+	ask("IncidentsQuery", []any{incidents.Filter{}}, &some)
+	if len(some.Items) != 1 || some.Items[0].Number != hers.Number || some.Counts[incidents.Open] != 1 {
+		t.Errorf("the incidents she sees: %+v", some)
+	}
+	// Whatever she says of herself.
+	ask("IncidentsQuery", []any{incidents.Filter{Within: true, Sources: []string{paris.Target(), lyon.Target()}}}, &some)
+	if len(some.Items) != 1 {
+		t.Errorf("the incidents she sees by asking for more: %+v", some)
+	}
+	var detail incidents.Detail
+	ask("IncidentRead", []any{hers.Number}, &detail)
 	var alerts []storage.SourceAlerts
 	ask("OpenAlerts", []any{[]string{paris.Target(), lyon.Target(), "127.0.0.1"}}, &alerts)
 	var round app.MapReading
@@ -145,6 +169,10 @@ func TestSomebodyHeldToAGroupSeesNothingElse(t *testing.T) {
 		"MonitorCreate":              {engine.SessionDraft{Name: "x", OIDs: []string{uptime}, Targets: []string{paris.Target()}, IntervalMs: 1000}},
 		"MonitorCreatePresetSession": {engine.SessionDraft{Name: "x", OIDs: []string{uptime}, Targets: []string{lyon.Target(), paris.Target()}, IntervalMs: 1000}},
 		"DeviceMany":                 {where, []string{name}}, "DeviceRecord": {where, []string{"1.3"}}, "DeviceSet": {where, write},
+		"IncidentRead": {both.Number}, "IncidentNote": {others.Number, "hers", ""}, "IncidentJoin": {hers.Number, []string{theirs}, ""},
+		"IncidentOpen":       {incidents.Draft{Title: "x", Events: []string{theirs}}, ""},
+		"IncidentLeave":      {both.Number, []string{theirs}, ""},
+		"IncidentChange":     {hers.Number, []incidents.Edit{{Field: incidents.DidDevice, Was: lyon.Target(), Is: paris.Target()}}, "", ""},
 		"DeleteHistoryEntry": {"alice/lyon"}, "DeleteHistoryEntries": {[]string{"dora/mine", "alice/paris"}},
 	} {
 		if err := dora.ask(method, params); !errors.Is(err, team.NotYours) && !errors.Is(err, team.NotListed) {

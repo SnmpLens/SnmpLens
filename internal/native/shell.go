@@ -173,6 +173,10 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.ops.set.asking = nil
 			}
+		case u.incidents.modal() && tabs[u.tab.Selected].id == tabEvents && !u.settings.open:
+			if e.Name == key.NameEscape {
+				u.incidents.escape()
+			}
 		case u.network.list.open && e.Name == key.NameEscape && !u.settings.open:
 			u.network.list.open = false
 		case u.network.repeats.modal() && u.network.view == netDiscovery && tabs[u.tab.Selected].id == tabNetwork:
@@ -442,6 +446,7 @@ func (u *ui) layout(gtx C) D {
 	}
 	u.mibOverlays(gtx)
 	u.operationsOverlays(gtx)
+	u.incidentsOverlay(gtx)
 	u.mapMenuOverlay(gtx)
 	if !u.aside.open {
 		u.exportOverlay(gtx)

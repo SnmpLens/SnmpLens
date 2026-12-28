@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/incidents"
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/service"
 	"SnmpLens/pkg/storage"
@@ -172,7 +173,8 @@ func ImportBundle(dataDir string, store secrets.Store, b Bundle, cfg service.Con
 }
 
 // holdsSomething reports whether the database at path holds anything a
-// supervision would lose: a session, a destination, a route, a journalled event.
+// supervision would lose: a session, a destination, a route, an incident, a
+// journalled event.
 // No database holds nothing.
 func holdsSomething(path string) (bool, error) {
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
@@ -183,6 +185,10 @@ func holdsSomething(path string) (bool, error) {
 		return false, err
 	}
 	defer st.Close()
+	return holds(st)
+}
+
+func holds(st *storage.Storage) (bool, error) {
 	sessions, err := st.ListSessions()
 	if err != nil || len(sessions) > 0 {
 		return len(sessions) > 0, err
@@ -194,6 +200,10 @@ func holdsSomething(path string) (bool, error) {
 	routes, err := st.ListRoutes()
 	if err != nil || len(routes) > 0 {
 		return len(routes) > 0, err
+	}
+	known, err := st.QueryIncidents(incidents.Filter{Limit: 1}, nil)
+	if err != nil || len(known.Items) > 0 {
+		return len(known.Items) > 0, err
 	}
 	page, err := st.QueryEvents(events.Filter{Limit: 1})
 	if err != nil {

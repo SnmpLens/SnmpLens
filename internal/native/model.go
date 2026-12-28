@@ -113,6 +113,7 @@ type model struct {
 	// the one there was, or was away for a while.
 	docsIn              map[string]bool
 	eventsDone, another bool
+	incidentsDone       bool // something was done to an incident, by whomever
 	// filesIn are the kinds of the team's files that are not as they were (teamfiles.go).
 	filesIn map[library.Kind]bool
 
@@ -167,6 +168,15 @@ func (m *model) takeDone() (events, another bool) {
 	events, another = m.eventsDone, m.another
 	m.eventsDone, m.another = false, false
 	return events, another
+}
+
+// takeIncidents says whether something was done to an incident since the last frame.
+func (m *model) takeIncidents() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	done := m.incidentsDone
+	m.incidentsDone = false
+	return done
 }
 
 // takeDocs hands over the documents others changed since the last frame.
@@ -393,6 +403,11 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		m.eventsDone = true
 		m.mu.Unlock()
 		m.refreshHead()
+		m.invalidate()
+	case "incidents:changed":
+		m.mu.Lock()
+		m.incidentsDone = true
+		m.mu.Unlock()
 		m.invalidate()
 	case "monitor:samples":
 		if len(data) == 0 {

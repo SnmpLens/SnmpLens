@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"maps"
 	"net/netip"
 	"slices"
 	"strings"
@@ -32,8 +33,8 @@ func newCampus(t *testing.T, spec SimulatedNetworkSpec, models ...string) campus
 	l := newLiveApp(t)
 	c := campus{life: &Lifecycle{a: l.App}, node: map[string]string{}, name: map[string]string{}}
 	spec.Name, spec.Targets = "Campus", true
-	if _, err := c.life.CreateSimulatedNetwork(context.Background(), spec, nil); err != nil {
-		t.Fatal(err)
+	if made, err := c.life.CreateSimulatedNetwork(context.Background(), spec, nil); err != nil || made.Started != made.Devices {
+		t.Fatalf("%+v, %v", made, err)
 	}
 	alwaysThere(t, l.App)
 	for _, d := range l.ListSimulatedDevices() {
@@ -43,7 +44,8 @@ func newCampus(t *testing.T, spec SimulatedNetworkSpec, models ...string) campus
 	}
 	r, err := c.life.ReadMap(context.Background(), MapRound{Devices: c.devices, Links: true}, nil)
 	if err != nil || len(r.Seen) != len(c.devices) {
-		t.Fatalf("%d of %d devices: %v, %v", len(r.Seen), len(c.devices), r.Unanswered, err)
+		maps.DeleteFunc(r.Answers, func(_, why string) bool { return why == "" })
+		t.Fatalf("%d of %d devices: %v, %v, %v", len(r.Seen), len(c.devices), r.Answers, r.Warnings, err)
 	}
 	g, at := topology.Draw(r.Seen)
 	c.graph, c.seen, c.at = g, r.Seen, at

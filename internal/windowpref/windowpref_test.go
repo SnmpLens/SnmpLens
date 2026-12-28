@@ -2,6 +2,7 @@ package windowpref
 
 import (
 	"os"
+	"sync"
 	"testing"
 )
 
@@ -76,5 +77,31 @@ func TestSettlingKeepsAChoiceAndWritesTheDefaultWhereThereIsNone(t *testing.T) {
 	}
 	if got := Load(dir); got != chosen {
 		t.Fatalf("settling replaced %+v with %+v", chosen, got)
+	}
+}
+
+// The welcome is recorded as seen while the classic window is being chosen in it: neither
+// takes back what the other wrote.
+func TestTwoChangesAtOnceAreBothKept(t *testing.T) {
+	dir := t.TempDir()
+	for i := range 50 {
+		if err := Save(dir, Defaults()); err != nil {
+			t.Fatal(err)
+		}
+		var both sync.WaitGroup
+		for _, with := range []func(*Choice){
+			func(c *Choice) { c.Welcomed = true },
+			func(c *Choice) { c.Window = WebView },
+		} {
+			both.Go(func() {
+				if err := Change(dir, with); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		both.Wait()
+		if got := Load(dir); got.Window != WebView || !got.Welcomed {
+			t.Fatalf("at the %d. time, the choice is %+v, want the classic window and the welcome seen", i+1, got)
+		}
 	}
 }

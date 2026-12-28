@@ -160,7 +160,7 @@ type sessionCard struct {
 	// liveKeys are the live charts drawn last, in their order.
 	liveKeys []string
 	opts     map[string]*chartOpts
-	alerts   incidents
+	alerts   sessionAlerts
 	hist     historyRange
 	// restored is whether the document's view of the session was applied.
 	restored bool

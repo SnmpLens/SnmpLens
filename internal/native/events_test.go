@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"SnmpLens/internal/engine"
 	"SnmpLens/pkg/events"
 )
 
@@ -20,6 +21,8 @@ type fakeJournal struct {
 	payloads map[string]string
 	// refusal is what every write is answered, when there is one.
 	refusal error
+	// real, when there is one, is a supervision that keeps the journal and the incidents.
+	real *engine.Engine
 }
 
 func (f *fakeJournal) refuseWrites(err error) {
@@ -51,6 +54,9 @@ func (f *fakeJournal) add(e events.Event) events.Event {
 }
 
 func (f *fakeJournal) EventsQuery(filter events.Filter) (events.Page, error) {
+	if f.real != nil {
+		return f.real.EventsQuery(filter)
+	}
 	f.jMu.Lock()
 	defer f.jMu.Unlock()
 	f.queries++
@@ -87,6 +93,9 @@ func (f *fakeJournal) EventsPayload(id string) (string, error) {
 }
 
 func (f *fakeJournal) EventsCounts() (events.Counts, error) {
+	if f.real != nil {
+		return f.real.EventsCounts()
+	}
 	f.jMu.Lock()
 	defer f.jMu.Unlock()
 	c := events.Counts{UnackedBySev: map[string]int{}, UnackedByCatego: map[string]int{}}
@@ -128,6 +137,9 @@ func (f *fakeJournal) EventsAck(ids []string) error {
 }
 
 func (f *fakeJournal) EventsAckAll(filter events.Filter) error {
+	if f.real != nil {
+		return f.real.EventsAckAll(filter)
+	}
 	if err := f.writeRefused(); err != nil {
 		return err
 	}
@@ -159,6 +171,9 @@ func (f *fakeJournal) TakeEvents(ids []string, held string, mine bool) (n int, e
 }
 
 func (f *fakeJournal) EventsDelete(ids []string) error {
+	if f.real != nil {
+		return f.real.EventsDelete(ids)
+	}
 	if err := f.writeRefused(); err != nil {
 		return err
 	}

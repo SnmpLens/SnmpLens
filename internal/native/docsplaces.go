@@ -101,6 +101,13 @@ var docPlaces = slices.Concat([]docPlace{
 			u.openNewBoard(nil)
 		}},
 	tabPlace("events", "scroll-text", "app.tabs.events", tabEvents),
+	{id: "events/incidents", icon: incidentIcon, path: []message{{key: "app.tabs.events"}, {key: "native.incidents.title"}}, in: "events",
+		open: func(u *ui, _ string) {
+			u.tab.Selected = indexOf(tabEvents)
+			if u.incidents.all == nil {
+				u.allIncidents()
+			}
+		}},
 	{id: "mib/library", icon: "book-marked", path: []message{{key: "app.tabs.mib"}, {key: "mibLibrary.viewLibrary"}}, open: func(u *ui, with string) {
 		if with != "" {
 			u.openInLibrary("", with, "", nil)
@@ -249,6 +256,9 @@ func (u *ui) placeNow() string {
 	case tabDashboard:
 		return "dashboard"
 	case tabEvents:
+		if u.incidents.all != nil || u.incidents.pane != nil {
+			return "events/incidents"
+		}
 		return "events"
 	case tabMIB:
 		if u.lib.editor {

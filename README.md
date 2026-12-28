@@ -173,7 +173,7 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 - **Computed values** — a formula over what the device answers, such as a port's traffic in percent of its speed or how full a disk is, drawn and held to a limit like any reading
 - **Presets** — small JSON files describing what to poll on one kind of equipment and how to draw it. Meant to be shared: a preset picks from a fixed vocabulary of widgets and cannot carry anything that executes
 - **Preset library** — *Settings → Presets*: add a preset file. A preset with problems is kept and listed with them, and cannot be bound until they are fixed
-- **Cost stated before binding** — OIDs, cadence, requests and values a day, how many readings carry a threshold and how many of those can raise an incident
+- **Cost stated before binding** — OIDs, cadence, requests and values a day, how many readings carry a threshold and how many of those can raise an alert
 - **Device detection** — asks an equipment for its `sysObjectID` and puts the presets written for it first
 - **Discovery at bind time** — a widget can name a column to walk instead of listing its instances, so one preset fits a 24-port switch and a 48-port chassis, with every port named the way the equipment names it
 - **Layout** — widgets placed on a twelve-column grid, collapsing to one column on a narrow window
@@ -242,7 +242,7 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 
 - **Real-time OID Polling** with interactive charts: zoom, pan, full screen, CSV and PNG
 - **Multiple View Modes** — raw values, delta, rate (per-second), and latency. Counter wraps are corrected, and rates derived from the time that actually elapsed
-- **Threshold Alerts** — a minimum, a maximum and how long it must be breached for. A value oscillating around its threshold is one incident, not forty; a device that stops answering is its own kind of incident
+- **Threshold Alerts** — a minimum, a maximum and how long it must be breached for. A value oscillating around its threshold is one alert, not forty; a device that stops answering is its own kind of alert
 - **Computed values** — a percentage of a total, bits per second, a sum, a difference or your own formula, stored, charted and held to a threshold like a reading. Added in the native window
 - **Runs in the background** — the poll clock lives in the Go backend, so sessions, thresholds and alerts keep running with the window closed. Tray icon, start at login (per-user, never asks for elevation), and sessions resumed at startup
 - **Runs as a system service** — from boot, with nobody signed in: a Windows service under its own virtual account, or a systemd unit with only the right to bind port 162. Installed from *Settings → Background* or by the installer, it takes over the window's sessions, destinations, trap users and history, and the window drives it while it runs; removing it brings them back. `SnmpLens --headless` runs the same supervision in a terminal or under any service manager
@@ -546,7 +546,7 @@ SnmpLens
 │   ├── monitor/                # The poll clock, threshold episodes, counter wraps, overload guardrail
 │   ├── preset/                 # Dashboard presets: validation, cost, discovery, layout, thresholds, maps
 │   ├── imagegate/              # The decode check a map background has to pass
-│   ├── events/                 # The event journal vocabulary
+│   ├── events/ incidents/      # The event journal vocabulary; what an incident is and what comes into it
 │   ├── notify/                 # Alert routing: syslog, webhook, email, program, templates, durable outbox
 │   ├── storage/                # SQLite (WAL): history, sessions, events, rules, outbox
 │   ├── secrets/                # Credential store held by the operating system
@@ -736,7 +736,7 @@ This one watches an access switch: two tiles on the left, a wall of its ports �
 | `table` * | A line per instance and a column per object, through `columns` | 8 columns |
 | `timeline` * | What each state was over a day, a week or a month | 64 |
 | `availability` * | The share of the time something was in a good state, against a goal | 64 |
-| `events` * | The device's latest traps and incidents | none |
+| `events` * | The device's latest traps and alerts | none |
 | `text` * | A heading or a note | none |
 
 \* Needs `"formatVersion": 2`, and is drawn by the native window. [`presets/widget-tour.json`](presets/widget-tour.json) uses every kind and every option.
@@ -831,7 +831,7 @@ Each alert destination (*Settings → Notifications*) can carry its own subject 
 | `oid` | OID concerned, when there is one | `1.3.6.1.2.1.2.2.1.10.1` |
 | `value` | Measured value, when the event carries one | `912.5` |
 | `sessionName`, `sessionId` | The monitoring session, by the name you gave it and by its identifier | `WAN Paris` |
-| `dedupKey`, `corrId` | What recognises a repeat of the same incident, and ties a resolution to its alert | |
+| `dedupKey`, `corrId` | What recognises a repeat of the same alert, and ties a resolution to its alert | |
 | `id`, `seq` | The event's unique identifier, and its number in the journal | `1042` |
 | `ts`, `tsLocal` | The time in UTC (ISO 8601), and in this machine's time zone | `2026-09-01T09:12:44Z` |
 | `hostname`, `appVersion` | The machine running SnmpLens, and its version | `workstation` |

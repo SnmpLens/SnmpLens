@@ -89,6 +89,7 @@ type Engine struct {
 	pacer      *pacer
 	timeWatch  *timeWatch
 	incidents  openIncidents
+	followed   followed
 	secrets    secrets.Store
 	programs   Programs
 	asks       func(target string) bool

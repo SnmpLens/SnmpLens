@@ -508,6 +508,7 @@ func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error
 // what the whole application did before routing moved to a background worker,
 // so falling back to it can never be worse than not having one.
 func (eng *Engine) routeEvent(e events.Event) {
+	eng.joinIncidents([]events.Event{e})
 	groups, err := eng.routedGroupsFor(e)
 	if err != nil {
 		logs.Warnf("notify: could not route event %s: %v", e.ID, err)

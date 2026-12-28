@@ -13,6 +13,7 @@ package remote
 import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/incidents"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
@@ -118,6 +119,16 @@ type Host interface {
 	EventsAckBy(filter events.Filter, by string) error
 	EventsTake(filter events.Filter, by string) (int, error)
 	EventsCountsOf(filter events.Filter) (events.Counts, error)
+	// The incidents (design/incidents.md), which people open over the journal, change and
+	// annotate; by is who does, "" where one person has the application to themselves.
+	IncidentsQuery(f incidents.Filter) (incidents.Page, error)
+	IncidentRead(number int64) (incidents.Detail, error)
+	IncidentOpen(d incidents.Draft, by string) (incidents.Incident, error)
+	IncidentJoin(number int64, ids []string, by string) (int, error)
+	IncidentLeave(number int64, ids []string, by string) (int, error)
+	IncidentChange(number int64, edits []incidents.Edit, text, by string) error
+	IncidentNote(number int64, text, by string) error
+	IncidentDelete(number int64) error
 	// Journal records an event of the window's own: a refused SET.
 	Journal(e events.Event)
 	// RecordSystemEvent journals a system event: a MIB that did not load.

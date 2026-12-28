@@ -138,8 +138,11 @@ func (g *giver) UpdateOffer(ctx context.Context) (team.Update, error) {
 // UpdatePart is a piece of one of them, which begins at an octet of it: nothing past its
 // end.
 func (g *giver) UpdatePart(ctx context.Context, name string, at int64) ([]byte, error) {
+	if at < 0 {
+		return nil, team.NoPackage
+	}
 	from, size, err := updater.Folder(g.s.place.packagesOf(g.s.version)).Open(ctx, name)
-	if errors.Is(err, fs.ErrNotExist) || err == nil && at < 0 {
+	if errors.Is(err, fs.ErrNotExist) {
 		err = team.NoPackage
 	}
 	if err != nil {

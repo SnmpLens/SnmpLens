@@ -1,6 +1,7 @@
 package simulator
 
 import (
+	"encoding/binary"
 	"fmt"
 	"math"
 	"strconv"
@@ -18,6 +19,8 @@ type formulaReading struct {
 	// it is written with when it says the number.
 	words    map[int]string
 	decimals int
+	// octets is how many octets it says the number in, bit by bit, unless it is 0.
+	octets int
 	// times is what a number is multiplied by, unless it is 0, and most what it is
 	// kept under, unless it is: a share in percent said in kilobytes.
 	times, most float64
@@ -48,6 +51,9 @@ func (r *formulaReading) value(x float64) any {
 	}
 	switch r.typ {
 	case gosnmp.OctetString:
+		if r.octets > 0 {
+			return binary.BigEndian.AppendUint64(nil, uint64(max(x, 0)))[8-r.octets:]
+		}
 		if w, ok := r.words[int(math.Round(x))]; ok {
 			return w
 		}

@@ -251,6 +251,64 @@
       "title": "Processor",
       "calcs": [
         {
+          "formula": "max(1.3.6.1.4.1.47196.4.1.1.3.22.1.0.1.1.3.{#})"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.4.1.47196.4.1.1.3.22.1.0.1.1.3",
+        "max": 8,
+        "together": true
+      },
+      "variant": "processor",
+      "threshold": {
+        "max": 90,
+        "warnMax": 75,
+        "forSeconds": 600
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 4,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Processor",
+      "calcs": [
+        {
+          "formula": "max(1.3.6.1.4.1.11863.6.4.1.1.1.1.2.{#})"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.4.1.11863.6.4.1.1.1.1.2",
+        "max": 8,
+        "together": true
+      },
+      "variant": "processor",
+      "threshold": {
+        "max": 90,
+        "warnMax": 75,
+        "forSeconds": 600
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 4,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Processor",
+      "calcs": [
+        {
           "formula": "mean(1.3.6.1.2.1.25.3.3.1.2.{#})"
         }
       ],
@@ -487,6 +545,64 @@
         "1.3.6.1.4.1.1991.1.1.2.1.53.0"
       ],
       "unit": "%",
+      "variant": "memory",
+      "threshold": {
+        "max": 95,
+        "warnMax": 85,
+        "forSeconds": 600
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 8,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Memory",
+      "calcs": [
+        {
+          "formula": "max(1.3.6.1.4.1.47196.4.1.1.3.22.1.0.1.1.4.{#})"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.4.1.47196.4.1.1.3.22.1.0.1.1.4",
+        "max": 8,
+        "together": true
+      },
+      "variant": "memory",
+      "threshold": {
+        "max": 95,
+        "warnMax": 85,
+        "forSeconds": 600
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 8,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Memory",
+      "calcs": [
+        {
+          "formula": "max(1.3.6.1.4.1.11863.6.4.1.2.1.1.2.{#})"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.4.1.11863.6.4.1.2.1.1.2",
+        "max": 8,
+        "together": true
+      },
       "variant": "memory",
       "threshold": {
         "max": 95,
@@ -956,6 +1072,29 @@
     },
     {
       "kind": "grid",
+      "title": "Temperature",
+      "calcs": [
+        {
+          "formula": "1.3.6.1.4.1.47196.4.1.1.3.11.3.1.1.7.{#} / 1000"
+        }
+      ],
+      "unit": "°C",
+      "discover": {
+        "walk": "1.3.6.1.4.1.47196.4.1.1.3.11.3.1.1.5"
+      },
+      "variant": "temperature",
+      "view": {
+        "sort": "highest",
+        "decimals": 0
+      },
+      "layout": {
+        "x": 0,
+        "y": 5,
+        "w": 4
+      }
+    },
+    {
+      "kind": "grid",
       "title": "Fans",
       "oids": [
         "1.3.6.1.4.1.9.9.13.1.4.1.3.{#}"
@@ -1073,6 +1212,43 @@
         "w": 4
       },
       "variant": "fans"
+    },
+    {
+      "kind": "grid",
+      "title": "Fans",
+      "oids": [
+        "1.3.6.1.4.1.47196.4.1.1.3.11.5.1.1.10.{#}"
+      ],
+      "labels": {
+        "1": "unknown",
+        "2": "absent",
+        "3": "starting",
+        "4": "ok",
+        "5": "fault"
+      },
+      "states": {
+        "1": "none",
+        "2": "none",
+        "3": "warn",
+        "4": "good",
+        "5": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.47196.4.1.1.3.11.5.1.1.4",
+        "max": 32
+      },
+      "variant": "fans",
+      "threshold": {
+        "is": [
+          "5"
+        ],
+        "forSeconds": 300
+      },
+      "layout": {
+        "x": 4,
+        "y": 5,
+        "w": 4
+      }
     },
     {
       "kind": "grid",
@@ -1236,6 +1412,72 @@
         "w": 4
       },
       "variant": "supplies"
+    },
+    {
+      "kind": "grid",
+      "title": "Power supplies",
+      "oids": [
+        "1.3.6.1.4.1.47196.4.1.1.3.11.2.1.1.11.{#}"
+      ],
+      "labels": {
+        "1": "ok",
+        "2": "absent",
+        "3": "no mains",
+        "4": "failed",
+        "5": "failed",
+        "6": "failed",
+        "7": "warning",
+        "8": "unknown",
+        "9": "not supported",
+        "10": "warning",
+        "11": "starting",
+        "12": "absent",
+        "13": "wrong airflow",
+        "14": "not redundant",
+        "15": "mixed inputs",
+        "16": "voltage too high",
+        "17": "voltage too low"
+      },
+      "states": {
+        "1": "good",
+        "2": "none",
+        "3": "bad",
+        "4": "bad",
+        "5": "bad",
+        "6": "bad",
+        "7": "warn",
+        "8": "none",
+        "9": "warn",
+        "10": "warn",
+        "11": "warn",
+        "12": "none",
+        "13": "warn",
+        "14": "warn",
+        "15": "warn",
+        "16": "bad",
+        "17": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.47196.4.1.1.3.11.2.1.1.3",
+        "max": 32
+      },
+      "variant": "supplies",
+      "threshold": {
+        "is": [
+          "3",
+          "4",
+          "5",
+          "6",
+          "16",
+          "17"
+        ],
+        "forSeconds": 300
+      },
+      "layout": {
+        "x": 8,
+        "y": 5,
+        "w": 4
+      }
     },
     {
       "kind": "grid",

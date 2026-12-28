@@ -579,10 +579,10 @@ func (u *ui) simLevel(m *simulator.ModelInfo, c *simulator.PageControl) layout.W
 			limit = u.tr.T(x.key, "value", levelSays(*x.at, c.Level.Unit, c.Level.Step))
 		}
 	}
-	return u.sliderRow(u.simText(m, c.Name, c.Spot), 130, 64, style.Layout, levelSays(v, c.Level.Unit, c.Level.Step), func(gtx C) D {
+	return u.sliderRow(u.simText(m, c.Name, c.Spot), 130, 80, style.Layout, levelSays(v, c.Level.Unit, c.Level.Step), func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(layout.Spacer{Width: 10}.Layout),
-			layout.Rigid(u.fixed(92, th.Label(12, th.C.Muted, limit).Layout)),
+			layout.Rigid(u.fixed(108, th.Label(12, th.C.Muted, limit).Layout)),
 			layout.Rigid(u.simBack(c)),
 		)
 	})

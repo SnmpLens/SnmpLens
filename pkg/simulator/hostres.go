@@ -79,7 +79,10 @@ type hrDevice struct {
 	// status is hrDeviceStatus, running when it is nil; load is a processor's
 	// share in use, when it is one of a model file's.
 	status, load Reading
-	gone         bool
+	// prints and wrong are hrPrinterStatus and hrPrinterDetectedErrorState of a
+	// model file's printer: idle, with nothing wrong, when they are nil.
+	prints, wrong Reading
+	gone          bool
 }
 
 // hrFS is a file system of hrFSTable, on the storage area storage.
@@ -185,8 +188,12 @@ func addHostResources(o *objects, seed uint64, hr hostResources) {
 		case hrDeviceNetwork:
 			o.add(fmt.Sprintf("1.3.6.1.2.1.25.3.4.1.1.%d", d.index), gosnmp.Integer, Const(d.ifIndex))
 		case hrDevicePrinter:
-			o.add(fmt.Sprintf("1.3.6.1.2.1.25.3.5.1.1.%d", d.index), gosnmp.Integer, Const(3)) // idle
-			o.add(fmt.Sprintf("1.3.6.1.2.1.25.3.5.1.2.%d", d.index), gosnmp.OctetString, Const([]byte{0x00}))
+			prints, wrong := d.prints, d.wrong
+			if prints == nil {
+				prints, wrong = Const(3), Const([]byte{0x00}) // idle
+			}
+			o.addNamed("hrPrinterStatus", fmt.Sprintf("1.3.6.1.2.1.25.3.5.1.1.%d", d.index), gosnmp.Integer, prints)
+			o.addNamed("hrPrinterDetectedErrorState", fmt.Sprintf("1.3.6.1.2.1.25.3.5.1.2.%d", d.index), gosnmp.OctetString, wrong)
 		case hrDeviceDiskStorage:
 			removable := 2
 			if d.removable {

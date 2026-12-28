@@ -132,6 +132,32 @@
         "w": 12,
         "h": 2
       }
+    },
+    {
+      "kind": "ranking",
+      "title": "Power of each port",
+      "calcs": [
+        {
+          "formula": "1.3.6.1.4.1.47196.4.1.1.3.8.1.1.1.7.{#} / 1000"
+        }
+      ],
+      "unit": "W",
+      "discover": {
+        "walk": "1.3.6.1.4.1.47196.4.1.1.3.8.1.1.1.7",
+        "max": 440,
+        "named": "instance"
+      },
+      "variant": "watts",
+      "view": {
+        "top": 12,
+        "decimals": 1
+      },
+      "layout": {
+        "x": 0,
+        "y": 3,
+        "w": 12,
+        "h": 2
+      }
     }
   ]
 }

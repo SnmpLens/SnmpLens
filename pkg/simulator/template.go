@@ -215,9 +215,11 @@ func NameAt(name string, at Spot) string {
 }
 
 // NumberAt is what a name says of the row it is about and nothing else, 0/13 for
-// ge-0/0/13 written ge-{#members-1}/0/{##-1}: how the device numbers it. It is empty
-// for a name that does not say.
+// ge-0/0/13 written ge-{#members-1}/0/{##-1}: how the device numbers it. What follows a
+// comma is what the row is for, as in "Eth1/{#+48}, to spine {#}". It is empty for a
+// name that does not say.
 func NumberAt(name string, at Spot) string {
+	name, _, _ = strings.Cut(name, ",")
 	said := bracesPattern.FindAllString(name, -1)
 	for i, in := range said {
 		said[i] = numberFor(in, at)

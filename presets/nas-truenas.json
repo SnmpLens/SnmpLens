@@ -1,0 +1,276 @@
+{
+  "formatVersion": 3,
+  "name": "NAS (TrueNAS)",
+  "author": "SnmpLens",
+  "description": "A TrueNAS and its ZFS pools: what each reads and writes, how full its datasets are, the temperature of each disk, how much is read from memory rather than from the disks, its processor, its memory and its ports. The pools and the disks are discovered when you bind it. It watches a dataset more than 80 % full, where ZFS slows down, and a disk above 50 °C. The health of a pool is given as a text, which cannot be watched as a value: have it send its alerts to SnmpLens for that.",
+  "match": {
+    "vendor": "iXsystems",
+    "answers": [
+      "1.3.6.1.4.1.50536.1.1.1.1.3",
+      "1.3.6.1.4.1.50536.1.1.1.1.10",
+      "1.3.6.1.4.1.50536.1.3.4.0",
+      "1.3.6.1.4.1.50536.3.1.3"
+    ]
+  },
+  "intervalSec": 120,
+  "widgets": [
+    {
+      "kind": "availability",
+      "title": "Availability",
+      "oids": [
+        "1.3.6.1.2.1.1.3.0"
+      ],
+      "view": {
+        "periodSec": 86400
+      },
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Processor",
+      "calcs": [
+        {
+          "formula": "mean(1.3.6.1.2.1.25.3.3.1.2.{#})"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.2.1.25.3.3.1.2",
+        "together": true
+      },
+      "threshold": {
+        "max": 90,
+        "warnMax": 75,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 3,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Memory",
+      "calcs": [
+        {
+          "formula": "max(1.3.6.1.2.1.25.2.3.1.6.{#} / 1.3.6.1.2.1.25.2.3.1.5.{#} * 100)"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.2.1.25.2.3.1.3",
+        "where": {
+          "column": "1.3.6.1.2.1.25.2.3.1.2",
+          "is": [
+            "1.3.6.1.2.1.25.2.1.2"
+          ]
+        },
+        "together": true
+      },
+      "threshold": {
+        "max": 95,
+        "warnMax": 90,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 6,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Read from memory",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.4.1.50536.1.3.4.0) / max(rate(1.3.6.1.4.1.50536.1.3.4.0) + rate(1.3.6.1.4.1.50536.1.3.5.0), 0.001) * 100"
+        }
+      ],
+      "unit": "%",
+      "threshold": {
+        "min": 0,
+        "warnMin": 70,
+        "alertEnabled": false
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 9,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Volumes",
+      "calcs": [
+        {
+          "formula": "1.3.6.1.2.1.25.2.3.1.6.{#} / 1.3.6.1.2.1.25.2.3.1.5.{#} * 100"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.2.1.25.2.3.1.3",
+        "where": {
+          "column": "1.3.6.1.2.1.25.2.3.1.2",
+          "is": [
+            "1.3.6.1.2.1.25.2.1.4"
+          ]
+        }
+      },
+      "threshold": {
+        "max": 90,
+        "warnMax": 80,
+        "forSeconds": 900
+      },
+      "view": {
+        "sort": "highest",
+        "decimals": 0
+      },
+      "layout": {
+        "x": 0,
+        "y": 1,
+        "w": 12
+      }
+    },
+    {
+      "kind": "chart",
+      "title": "Read by each pool",
+      "calcs": [
+        {
+          "formula": "1.3.6.1.4.1.50536.1.1.1.1.10.{#} / 1000000"
+        }
+      ],
+      "unit": "MB/s",
+      "discover": {
+        "walk": "1.3.6.1.4.1.50536.1.1.1.1.2",
+        "max": 8
+      },
+      "view": {
+        "periodSec": 86400
+      },
+      "layout": {
+        "x": 0,
+        "y": 2,
+        "w": 6,
+        "h": 2
+      }
+    },
+    {
+      "kind": "chart",
+      "title": "Written by each pool",
+      "calcs": [
+        {
+          "formula": "1.3.6.1.4.1.50536.1.1.1.1.11.{#} / 1000000"
+        }
+      ],
+      "unit": "MB/s",
+      "discover": {
+        "walk": "1.3.6.1.4.1.50536.1.1.1.1.2",
+        "max": 8
+      },
+      "view": {
+        "periodSec": 86400
+      },
+      "layout": {
+        "x": 6,
+        "y": 2,
+        "w": 6,
+        "h": 2
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Disk temperature",
+      "calcs": [
+        {
+          "formula": "1.3.6.1.4.1.50536.3.1.3.{#} / 1000"
+        }
+      ],
+      "unit": "°C",
+      "discover": {
+        "walk": "1.3.6.1.4.1.50536.3.1.2",
+        "max": 128
+      },
+      "threshold": {
+        "max": 50,
+        "warnMax": 45,
+        "forSeconds": 900
+      },
+      "view": {
+        "sort": "highest",
+        "decimals": 0
+      },
+      "layout": {
+        "x": 0,
+        "y": 4,
+        "w": 8
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Interfaces",
+      "oids": [
+        "1.3.6.1.2.1.2.2.1.8.{#}"
+      ],
+      "labels": {
+        "1": "up",
+        "2": "down",
+        "3": "testing",
+        "4": "unknown",
+        "5": "dormant",
+        "6": "absent",
+        "7": "lower layer down"
+      },
+      "states": {
+        "1": "good",
+        "2": "none",
+        "3": "warn",
+        "5": "warn",
+        "6": "none",
+        "7": "warn"
+      },
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 256,
+        "where": {
+          "column": "1.3.6.1.2.1.2.2.1.3",
+          "is": [
+            "6",
+            "161"
+          ]
+        }
+      },
+      "view": {
+        "size": "small"
+      },
+      "layout": {
+        "x": 8,
+        "y": 4,
+        "w": 4
+      }
+    },
+    {
+      "kind": "events",
+      "title": "Events",
+      "layout": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 2
+      }
+    }
+  ]
+}

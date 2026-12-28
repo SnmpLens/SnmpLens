@@ -27,6 +27,8 @@ type Object struct {
 	// community indexed by it (public@20) or the SNMPv3 context vlan-20. 0 is
 	// every view; on any other model it is ignored.
 	VLAN int
+	// name is what its MIB calls it, when something says so.
+	name string
 }
 
 // Reading is what an object answers when it is asked.
@@ -162,6 +164,9 @@ type tree struct {
 	objects map[string]bool
 	// notifyOnly holds, by OID, the objects only a notification reads.
 	notifyOnly map[string]*entry
+	// written is what SETs wrote, the last of each: what is written again when the
+	// device's tables are made again.
+	written []change
 }
 
 type entry struct {
@@ -169,6 +174,8 @@ type entry struct {
 	name string // the OID as gosnmp names a varbind
 	typ  gosnmp.Asn1BER
 	val  Reading
+	// called is what its MIB calls it, when something says so.
+	called string
 }
 
 func (e *entry) varbind(c clock) gosnmp.SnmpPDU {
@@ -192,7 +199,7 @@ func newTree(objects []Object) (*tree, error) {
 		if err := o.Value.check(o.Type); err != nil {
 			return nil, fmt.Errorf("%s: %w", id, err)
 		}
-		e := entry{oid: id, name: id.String(), typ: o.Type, val: o.Value}
+		e := entry{oid: id, name: id.String(), typ: o.Type, val: o.Value, called: o.name}
 		if o.NotifyOnly {
 			if t.notifyOnly[e.name] != nil {
 				return nil, fmt.Errorf("%s is declared twice", id)

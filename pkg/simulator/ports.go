@@ -39,6 +39,10 @@ func (s *stack) bundled() {
 			whole.under = append(whole.under, f.index)
 			whole.speed += f.speed
 			whole.inRate, whole.outRate, whole.errorRate = whole.inRate+f.inRate, whole.outRate+f.outRate, whole.errorRate+f.errorRate
+			whole.of = f.of
+			for k := range f.by {
+				whole.by[k] = slices.Concat(whole.by[k], f.by[k])
+			}
 		}
 		s.ifs = append(s.ifs, whole)
 	}
@@ -168,7 +172,7 @@ func addCiscoPorts(o *objects, b bridgeInfo, byIndex map[int]iface, blocked map[
 // moduleOf is what is in a port that takes a module: its description and its
 // model, "" when there is nothing.
 func moduleOf(f iface, mfg string) (descr, model string) {
-	if !f.up || !f.cage || !f.fibre && f.either {
+	if !f.up && !f.plugged || !f.cage || !f.fibre && f.either {
 		return "", ""
 	}
 	fast := f.speed >= 10_000_000_000
@@ -193,7 +197,11 @@ func moduleOf(f iface, mfg string) (descr, model string) {
 // withModules is a switch's hardware with the cage of each port that takes a
 // module, and the module in it: the port is in the module, which is in the cage.
 func withModules(parts []physical, ifs []iface) []physical {
-	const cages, plugged = 3000, 6000 // what is added to a port's own index
+	// What is added to a port's own index: more than any there is, in a stack whose
+	// members are numbered by the thousand.
+	last := slices.MaxFunc(parts, func(a, b physical) int { return a.index - b.index }).index
+	cages := max(3000, (last/1000+1)*1000)
+	plugged := 2 * cages
 	mfg := parts[0].mfg
 	out := slices.Clone(parts)
 	for i, p := range parts {
@@ -220,7 +228,7 @@ func withModules(parts []physical, ifs []iface) []physical {
 func mauOf(f iface) int {
 	kind := 0
 	switch {
-	case f.cage && !f.either && !f.up:
+	case f.cage && !f.either && !f.up && !f.plugged:
 		return 0
 	case f.fibre && f.speed >= 10_000_000_000:
 		return 36 // 10GBASE-SR

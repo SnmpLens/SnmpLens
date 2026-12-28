@@ -20,6 +20,10 @@ type Fleet struct {
 	// RowStatus is given to every device the fleet starts: see
 	// Config.RowStatus. Set before the first start.
 	RowStatus func(instance string) (column string, ok bool)
+	// LinksChanged is told, on a goroutine of its own, that a port of a device went
+	// up or down by what the device is set to: the device at the other end of its
+	// cable is to be told. Set before the first start.
+	LinksChanged func(id string)
 }
 
 // NewFleet returns a fleet running nothing.
@@ -49,6 +53,9 @@ func (f *Fleet) Start(d Device) error {
 	}
 	if f.agents[d.ID] != nil {
 		return ErrRunning
+	}
+	if a.live != nil && f.LinksChanged != nil {
+		a.live.onLinks = func() { f.LinksChanged(d.ID) }
 	}
 	if err := a.Start(); err != nil {
 		return err
@@ -103,11 +110,24 @@ func (f *Fleet) Rewire(d Device) error {
 	if a == nil {
 		return ErrNotRunning
 	}
+	if a.live != nil {
+		return a.live.rewire(d.Wiring, time.Now())
+	}
 	objs, contexts, err := d.views()
 	if err != nil {
 		return err
 	}
 	return a.Rewire(objs, contexts)
+}
+
+// Now is what a running device is set to, by key, by a person or by a breakdown;
+// nil for one that does not run, or that has nothing to set.
+func (f *Fleet) Now(id string) map[string]float64 {
+	l, err := f.settings(id)
+	if err != nil {
+		return nil
+	}
+	return l.now()
 }
 
 // SetFaults changes what a running device does wrong, without restarting it;

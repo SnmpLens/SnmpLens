@@ -81,10 +81,10 @@ func buildWindowsServer(id Identity) []Object {
 		memoryKiB: 16777216, // 16 GiB
 		users:     [2]float64{1, 3},
 		storage: []storageArea{
-			{1, hrStorageFixedDisk, `C:\ Label:  Serial Number ` + serial(1), 4096, 32768000, 0.46, 0.52, 3 * time.Hour},
-			{2, hrStorageFixedDisk, `D:\ Label:Data  Serial Number ` + serial(2), 4096, 131072000, 0.61, 0.62, 12 * time.Hour},
-			{3, hrStorageVirtualMemory, "Virtual Memory", 65536, 327680, 0.35, 0.55, 6 * time.Minute},
-			{4, hrStorageRam, "Physical Memory", 65536, 262144, 0.5, 0.7, 4 * time.Minute},
+			{index: 1, kind: hrStorageFixedDisk, descr: `C:\ Label:  Serial Number ` + serial(1), unit: 4096, size: 32768000, lo: 0.46, hi: 0.52, period: 3 * time.Hour},
+			{index: 2, kind: hrStorageFixedDisk, descr: `D:\ Label:Data  Serial Number ` + serial(2), unit: 4096, size: 131072000, lo: 0.61, hi: 0.62, period: 12 * time.Hour},
+			{index: 3, kind: hrStorageVirtualMemory, descr: "Virtual Memory", unit: 65536, size: 327680, lo: 0.35, hi: 0.55, period: 6 * time.Minute},
+			{index: 4, kind: hrStorageRam, descr: "Physical Memory", unit: 65536, size: 262144, lo: 0.5, hi: 0.7, period: 4 * time.Minute},
 		},
 		processors: []int{5, 6, 7, 8},
 		cpuLo:      3,

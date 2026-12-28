@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/simulator"
@@ -89,12 +90,35 @@ func (s *simulatorService) settleModelsLocked(results []SimulatorModelImportResu
 
 // planLocked is the wiring of every cabled device as the bench stands.
 func (s *simulatorService) planLocked() map[string]*simulator.Wiring {
-	return simulator.PlanBench(s.devices, s.links)
+	devices := slices.Clone(s.devices)
+	for i := range devices {
+		// A port that is down is a cable nothing goes through.
+		devices[i].Now = s.fleet.Now(devices[i].ID)
+	}
+	return simulator.PlanBench(devices, s.links)
 }
 
+// linksChanged recables the bench soon after a port of a running device went up or
+// down: what is at the other end of the cable is then without it. All the ports of
+// a switch that loses its power are one change.
+func (s *simulatorService) linksChanged() {
+	if !s.replanning.CompareAndSwap(false, true) {
+		return
+	}
+	time.AfterFunc(linksSettle, func() {
+		s.replanning.Store(false)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.rewireLocked()
+	})
+}
+
+// linksSettle is how long the bench waits for the other ports that change at the
+// same time.
+const linksSettle = 100 * time.Millisecond
+
 // rewireLocked applies the bench as it stands to every running device whose
-// wiring it changes, and to no other: what a SET wrote to a device is not lost
-// to a cable plugged in elsewhere.
+// wiring it changes, and to no other.
 func (s *simulatorService) rewireLocked() {
 	plan := s.planLocked()
 	for _, d := range s.devices {

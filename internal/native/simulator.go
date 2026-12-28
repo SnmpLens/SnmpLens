@@ -223,7 +223,7 @@ func (u *ui) modelName(m *simulator.ModelInfo, id string) string {
 	case m == nil:
 		return strings.TrimPrefix(id, "custom:")
 	case m.Name != "":
-		return u.simText(m, m.Name, 0)
+		return u.simText(m, m.Name, simulator.Spot{})
 	}
 	return u.tr.T(simModelKey(m.ID, "name"))
 }
@@ -233,7 +233,7 @@ func (u *ui) modelDescription(m *simulator.ModelInfo) string {
 	case m == nil:
 		return ""
 	case m.Name != "":
-		return u.simText(m, m.Description, 0)
+		return u.simText(m, m.Description, simulator.Spot{})
 	}
 	return u.tr.T(simModelKey(m.ID, "description"))
 }
@@ -450,7 +450,7 @@ func (u *ui) categoryName(c string) string { return u.tr.T(simCategoryKey + c) }
 // window's.
 func (u *ui) paramName(m *simulator.ModelInfo, p simulator.ModelParam) string {
 	if p.Label != "" {
-		return u.simText(m, p.Label, 0)
+		return u.simText(m, p.Label, simulator.Spot{})
 	}
 	return u.tr.T(simParamKey + p.Name)
 }

@@ -58,7 +58,13 @@ type Discover struct {
 	// Together makes one value of all the rows and not one of each: the formulas say
 	// how, by mean or max.
 	Together bool `json:"together,omitempty"`
+	// Named is NamedByInstance where the walked values name nothing: a table of power
+	// that counts its ports and calls them nothing.
+	Named string `json:"named,omitempty"`
 }
+
+// NamedByInstance has a row called by its instance, 1/14 for 1.14.
+const NamedByInstance = "instance"
 
 // Instance is one row a walk found.
 type Instance struct {

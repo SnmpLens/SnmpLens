@@ -18,6 +18,9 @@ type formulaReading struct {
 	// it is written with when it says the number.
 	words    map[int]string
 	decimals int
+	// times is what a number is multiplied by, unless it is 0, and most what it is
+	// kept under, unless it is: a share in percent said in kilobytes.
+	times, most float64
 	// oid and name are the object's, name as its file calls it, and states
 	// those of the control or the computed value it is, if it is just that.
 	oid, name string
@@ -37,6 +40,12 @@ func (r *formulaReading) read(c clock) any { return r.value(r.f.at(settingsAt(r.
 
 // value is x as the object says it.
 func (r *formulaReading) value(x float64) any {
+	if r.times != 0 {
+		x *= r.times
+	}
+	if r.most > 0 {
+		x = min(max(x, 0), r.most)
+	}
 	switch r.typ {
 	case gosnmp.OctetString:
 		if w, ok := r.words[int(math.Round(x))]; ok {
@@ -70,28 +79,79 @@ func (r *formulaReading) check(t gosnmp.Asn1BER) error {
 	return nil
 }
 
-// rateReading is a counter that grows by what a formula says.
+// formulaAt is a formula worked out for a row.
+type formulaAt struct {
+	f   *formula
+	row int
+}
+
+// rateReading is a counter that grows by what formulas say: by scale times their
+// sum, and what is fixed, a second.
 type rateReading struct {
 	of    *liveShape
-	f     *formula
-	row   int
-	slot  int // among the device's
+	sum   []formulaAt
+	fixed float64
+	scale float64
+	slot  int // among the shape's
 	start uint64
 	swing Swing
 	wide  bool
+	// whole is an INTEGER that counts all the same (IntegerCounter).
+	whole bool
+}
+
+// newRate is a counter of the device of is the shape of.
+func newRate(r rateReading) *rateReading {
+	r.slot = len(r.of.rates)
+	r.of.rates = append(r.of.rates, &r)
+	return &r
+}
+
+func (r *rateReading) rate(v *liveView) float64 {
+	x := r.fixed
+	for _, a := range r.sum {
+		x += min(max(a.f.at(v, a.row), 0), maxCustomRate)
+	}
+	return x * r.scale
+}
+
+// follows says that one of the controls that are true in which is one the
+// counter's rate depends on.
+func (r *rateReading) follows(which []bool) bool {
+	for _, a := range r.sum {
+		for i := range a.f.controls {
+			if which[i] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (r *rateReading) read(c clock) any {
 	v := settingsAt(r.of, c)
+	if v.st.of != r.of {
+		v = r.of.latest.Load().view(v.now)
+	}
 	n := r.start + uint64(v.st.tracks[r.slot].at(v.st.countedAt(v.now), r.swing))
-	if r.wide {
+	switch {
+	case r.wide:
 		return n
+	case r.whole:
+		return int(n % (1 << 31))
 	}
 	return uint32(n)
 }
 
 func (r *rateReading) check(t gosnmp.Asn1BER) error {
-	if want := map[bool]gosnmp.Asn1BER{true: gosnmp.Counter64, false: gosnmp.Counter32}[r.wide]; t != want {
+	want := gosnmp.Counter32
+	switch {
+	case r.wide:
+		want = gosnmp.Counter64
+	case r.whole:
+		want = gosnmp.Integer
+	}
+	if t != want {
 		return fmt.Errorf("this counter is a %v, not a %v", want, t)
 	}
 	return nil

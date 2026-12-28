@@ -434,15 +434,19 @@ type cdpNeighbour struct {
 func cdpOf(id Identity, ifs []iface, invented []cdpNeighbour) []cdpNeighbour {
 	w := id.Wiring
 	if w == nil {
-		return invented
+		w = &Wiring{}
 	}
 	byName, byIndex := map[string]int{}, map[int]string{}
 	for _, f := range ifs {
-		byName[f.ifName()], byIndex[f.index] = f.index, f.ifName()
+		byName[f.ifName()] = f.index
+		if !f.silent() {
+			byIndex[f.index] = f.ifName()
+		}
 	}
 	var out []cdpNeighbour
 	for _, n := range invented {
-		if _, cabled := w.Ports[byIndex[n.ifIndex]]; !cabled && !w.Only {
+		name, there := byIndex[n.ifIndex]
+		if _, cabled := w.Ports[name]; there && !cabled && !w.Only {
 			out = append(out, n)
 		}
 	}
@@ -451,7 +455,7 @@ func cdpOf(id Identity, ifs []iface, invented []cdpNeighbour) []cdpNeighbour {
 		ifIndex, ok := byName[name]
 		// CDP's address here is IPv4: a neighbour answering on ::1 alone is
 		// heard by LLDP.
-		if !ok || !p.CDP || p.Quiet || !p.Addr.Is4() {
+		if !ok || !p.CDP || p.Quiet || w.Ports[name].Dead || !p.Addr.Is4() {
 			continue
 		}
 		out = append(out, cdpNeighbour{ifIndex: ifIndex, name: p.Name, addr: p.Addr, version: p.Descr,
@@ -493,10 +497,13 @@ func addCDP(o *objects, id Identity, neighbours []cdpNeighbour) {
 	o.add(cdp+"3.4.0", gosnmp.OctetString, Const(id.Name))
 	for i, n := range neighbours {
 		col := func(c int) string { return fmt.Sprintf(cdp+"2.1.1.%d.%d.%d", c, n.ifIndex, i+1) }
-		addr := n.addr.As4()
+		addr := []byte{} // of one that gives none
+		if n.addr.Is4() {
+			addr = n.addr.AsSlice()
+		}
 		caps := binary.BigEndian.AppendUint32(nil, n.caps)
 		o.add(col(3), gosnmp.Integer, Const(1)) // ip
-		o.add(col(4), gosnmp.OctetString, Const(addr[:]))
+		o.add(col(4), gosnmp.OctetString, Const(addr))
 		o.add(col(5), gosnmp.OctetString, Const(n.version))
 		o.add(col(6), gosnmp.OctetString, Const(n.name))
 		o.add(col(7), gosnmp.OctetString, Const(n.port))

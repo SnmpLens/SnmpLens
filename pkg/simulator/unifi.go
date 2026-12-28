@@ -175,10 +175,10 @@ func buildUniFiU6Pro(id Identity) []Object {
 		memoryKiB: mem,
 		users:     [2]float64{0, 1},
 		storage: []storageArea{
-			{1, hrStorageRam, "Physical memory", 1024, mem, 0.41, 0.52, 25 * time.Minute},
-			{6, hrStorageOther, "Memory buffers", 1024, mem, 0.01, 0.02, 30 * time.Minute},
-			{7, hrStorageOther, "Cached memory", 1024, mem, 0.12, 0.16, 25 * time.Minute},
-			{31, hrStorageFixedDisk, "/", 4096, 7_680, 0.61, 0.62, 12 * time.Hour},
+			{index: 1, kind: hrStorageRam, descr: "Physical memory", unit: 1024, size: mem, lo: 0.41, hi: 0.52, period: 25 * time.Minute},
+			{index: 6, kind: hrStorageOther, descr: "Memory buffers", unit: 1024, size: mem, lo: 0.01, hi: 0.02, period: 30 * time.Minute},
+			{index: 7, kind: hrStorageOther, descr: "Cached memory", unit: 1024, size: mem, lo: 0.12, hi: 0.16, period: 25 * time.Minute},
+			{index: 31, kind: hrStorageFixedDisk, descr: "/", unit: 4096, size: 7_680, lo: 0.61, hi: 0.62, period: 12 * time.Hour},
 		},
 		processors: []int{196608, 196609, 196610, 196611},
 		cpuLo:      2,
@@ -195,7 +195,7 @@ func buildUniFiU6Pro(id Identity) []Object {
 	addUCD(&o, id.Seed, ucdInfo{
 		memKB: mem, memUsed: [2]float64{0.35, 0.45}, cpus: 4,
 		load: [2]float64{0.2, 0.9}, user: [2]float64{2, 20}, system: [2]float64{1, 9},
-		disks: []ucdDisk{{"/", "overlay", 30720, [2]float64{0.61, 0.62}}},
+		disks: []ucdDisk{{path: "/", device: "overlay", totalKB: 30720, used: [2]float64{0.61, 0.62}}},
 	})
 	return o
 }

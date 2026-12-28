@@ -40,7 +40,7 @@ func TestABreakdownIsPutInAFileAndTakenOut(t *testing.T) {
 	t0 := time.Now()
 	l, tr := benchLive(t, Device{ID: "x", Name: "x", Model: m.ID()}, t0)
 	var sent []string
-	l.send = func(name string, row int) []string { sent = append(sent, name); return nil }
+	l.send = func(name string, _ Spot) []string { sent = append(sent, name); return nil }
 	if err := l.start("dust-everywhere", 2, t0); err != nil {
 		t.Fatal(err)
 	}

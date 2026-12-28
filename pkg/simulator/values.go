@@ -345,13 +345,20 @@ func as(t gosnmp.Asn1BER, v float64) any {
 // something the device brought up at boot, a BGP session, has been up.
 func SecondsUp() Reading { return secondsUp{} }
 
-type secondsUp struct{}
+// secondsUp is a Gauge32, or an Integer32 when whole: some MIBs count so.
+type secondsUp struct{ whole bool }
 
-func (secondsUp) read(c clock) any { return uint32(c.now.Sub(c.started) / time.Second) }
+func (s secondsUp) read(c clock) any {
+	n := c.now.Sub(c.started) / time.Second
+	if s.whole {
+		return int(n)
+	}
+	return uint32(n)
+}
 
-func (secondsUp) check(t gosnmp.Asn1BER) error {
-	if t != gosnmp.Gauge32 {
-		return fmt.Errorf("seconds up are a Gauge32, not a %v", t)
+func (s secondsUp) check(t gosnmp.Asn1BER) error {
+	if want := gosnmp.Gauge32; t != want && !(s.whole && t == gosnmp.Integer) {
+		return fmt.Errorf("seconds up are a %v, not a %v", want, t)
 	}
 	return nil
 }

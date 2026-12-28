@@ -23,6 +23,12 @@ that a version of SnmpLens that does not know it refuses it with a sentence rath
   A step of a breakdown may send one too, for what is no state.
 - `network`: which interface has the address. The standard tables (IP, TCP, UDP) are then made as they are for any model,
   and the device can be cabled.
+- `interfaces`, `switching`, `neighbours`, `hardware`: the blocks. What no list of objects can say of a device that has
+  ports (which bridge, in which VLANs, who is heard on them, what they are screwed into) is written once, and answered in
+  every standard MIB that says any of it, by the code the seventeen are made with. They take rows and formulas.
+- `host`, `ucd`: a machine, said once and answered by HOST-RESOURCES-MIB and by net-snmp's own.
+- `while`, on an object or a line of a machine: it is answered only while the formula is not 0. A service that stops is not
+  a state in most MIBs, it is a process that is no longer listed, and a datastore whose network is lost is a disk that is gone.
 - `parts`: subtrees with a name, which a fault may be limited to.
 - `translations`: the texts above in other languages, by the text itself. An `en` block says better what a MIB writes as
   one word (`predictiveFailure`).
@@ -30,6 +36,11 @@ that a version of SnmpLens that does not know it refuses it with a sentence rath
 A formula is numbers, `+ - * /`, brackets, names, `max min sum mean`, `over under is if round`. It has no loop, no text
 and no way out, and everything is bounded: a stranger wrote it. Inside `max`, `min`, `sum` and `mean` a control there are
 several of stands for all of them; elsewhere for the row's own. A division by zero is 0, since a device answers something.
+
+A parameter may be counted for each of another (`per`: 48 ports a member). Its rows are numbered one after the other, and a
+name or an OID says where one is: `{#}` within its member, `{##}` its member, `{#members}` by name, `{100*#+10}` with the
+arithmetic a make numbers its ports by. A step of a breakdown that names no row is about what goes with the row chosen: a
+fan's member, a member's ports. Without that rule, a fan that stops heated every switch of the stack.
 
 What is not in it, on purpose: a script, a path, an address. Only SNMP is simulated: a device made mute still answers a
 ping, being this computer.
@@ -43,6 +54,12 @@ state may change by itself (a level on its way, or one that swings across a limi
 A counter follows a formula by its integral, settled at each change: whatever is done to its rate, it never goes back,
 which a manager reads as a wrap.
 
+A port that goes down takes its rows with it: what was learnt behind it, its neighbour, the routes through it. A
+line that is there `while` something holds goes the same way. Those tables
+are made again and swapped in, and the counters and what a SET wrote stay. The device at the other end of a cable hears of
+it too: the bench is planned again a moment later, once for however many ports moved. A SET that means something (shutting
+a port down by `ifAdminStatus`) moves the control that says it, so the page and the manager see one device.
+
 A breakdown lays its settings over the person's, and taking it away gives those back. Of two that set the same thing the
 last one wins. Something set by hand during a breakdown is the person's from then on. What a person sets is kept with the
 device, as its faults are; a breakdown ends with the device.
@@ -52,6 +69,9 @@ device, as its faults are; a breakdown ends with the device.
 One per device, drawn from its file, in the simulator's window: the state it gives of itself, the controls by group, the
 breakdowns, the faults of its answers, and what changed as a manager reads it. What needs a restart (address, identifiers,
 parameters) stays in the editor.
+
+Rows by the dozen are a wall: one square a port, a line a member, coloured by the state, and only the chosen one has its
+settings beside it. Two hundred sliders are nobody's page.
 
 A breakdown can be made there without writing a file. A shipped model is never changed: the breakdown goes into the
 person's own copy of it, which their device then uses and which can be exported.

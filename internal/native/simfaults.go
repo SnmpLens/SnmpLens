@@ -246,7 +246,7 @@ func (u *ui) faultsView(gtx C, p *simPage, m *simulator.ModelInfo) D {
 	if under := f.under(p.data.Parts); len(under) > 1 {
 		names := []string{tr.T("native.simpage.allOfIt")}
 		for _, x := range under[1:] {
-			names = append(names, u.simText(m, x.Name, 0))
+			names = append(names, u.simText(m, x.Name, simulator.Spot{}))
 		}
 		parts = append(parts, field(tr.T("native.simpage.under"), th.Select(&f.part, names...).Wide(200).Layout))
 	}

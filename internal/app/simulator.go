@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/secrets"
@@ -48,7 +49,10 @@ type simulatorService struct {
 	// rewires only the devices it changes.
 	links []simulator.Link
 	wired map[string]*simulator.Wiring
-	fleet *simulator.Fleet
+	// replanning says that the bench is about to be recabled, a port of a device
+	// having gone up or down.
+	replanning atomic.Bool
+	fleet      *simulator.Fleet
 	// modelDir holds the custom models (simmodels.go), and models is what
 	// it held when it was last read.
 	modelDir string
@@ -64,6 +68,7 @@ func newSimulatorService(dir string) *simulatorService {
 		fleet:    simulator.NewFleet(),
 		wired:    map[string]*simulator.Wiring{},
 	}
+	s.fleet.LinksChanged = func(string) { s.linksChanged() }
 	s.load()
 	// The custom models before any device is validated or started: a device
 	// names its model by ID.

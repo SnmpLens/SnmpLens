@@ -194,7 +194,7 @@ try {
       <p>
         The <strong data-ui="app.status.simulator">Simulator</strong> in the header runs SNMP agents on your own machine:
         devices answering v1, v2c and v3 — the whole USM, discovery, reports and time windows
-        included — from a catalogue of <span data-old>seventeen</span><span data-next hidden>eighteen</span> models or from models of your own. Each answers a
+        included — from a catalogue of <span data-old>seventeen</span><span data-next hidden>twenty-two</span> models or from models of your own. Each answers a
         whole agent's walk — IF-MIB, IP, TCP, UDP, ENTITY, BRIDGE, LLDP, HOST-RESOURCES, UCD and
         the vendor's own MIBs — built from one description of the device, so that they agree with
         each other the way a real agent's do, with counters that move and wrap.
@@ -265,8 +265,20 @@ try {
         your own, a file you can export and share.
       </p>
       <p data-next hidden>
-        So far one model is made this way, the <strong>HPE ProLiant DL380 Gen10</strong>, as its iLO 5 answers. The page
-        of the others has <a href="#simulator-faults">how they answer</a>, and nothing else to set.
+        On a switch or a stack, the ports are a wall of small squares, one line for each member, coloured by their state: click
+        one to pull its cable out, to shut it down, or to have it count errors. A device
+        <a href="#simulated-network">cabled</a> to it loses its neighbour as it would in a rack, and what it had learnt behind that port.
+        A manager that writes <code>ifAdminStatus</code> shuts the port down too, and the page shows it.
+      </p>
+      <p data-next hidden>
+        So far five models are made this way: the <strong>HPE ProLiant DL380 Gen10</strong>, as its iLO 5 answers, a
+        <strong>Juniper EX4300</strong> Virtual Chassis and a stack of <strong>Cisco Catalyst 9200L</strong> that power their ports, both of
+        one to four members, a <strong>VMware ESXi 8</strong> host with its virtual machines, and a <strong>pfSense</strong> firewall. The page of
+        the others has <a href="#simulator-faults">how they answer</a>, and nothing else to set.
+      </p>
+      <p data-next hidden>
+        What stops is gone, as on a real machine: a service that is stopped is no longer in the list of processes, and a datastore
+        whose storage network is lost is no longer among the disks. The page says it, and a manager that asks for it is answered that it does not exist.
       </p>
 
       <h3>The editor</h3>
@@ -552,17 +564,32 @@ try {
             <tr><td><code>network</code></td><td>Which interface has the device's address: IP-MIB, TCP, UDP and the others then answer, and the device can be cabled to others</td></tr>
             <tr><td><code>parts</code></td><td>Subtrees with a name, which a fault can be kept to</td></tr>
             <tr><td><code>translations</code></td><td>The names of the file in other languages, by two letters and by the name itself</td></tr>
+            <tr><td><code>interfaces</code></td><td>With <code>each</code>, one for every port there is; <code>up</code>, <code>adminDown</code>, <code>errorsPerSec</code> and the traffic take a formula. <code>vlan</code>, <code>trunk</code> and <code>routed</code> say what a port of a switch is, <code>cage</code> and <code>fibre</code> what goes into it</td></tr>
+            <tr><td><code>switching</code></td><td>Makes a switch of the device: its <code>vlans</code>, its <code>uplink</code>, how many <code>stations</code> each port has learnt, and by which <code>mib</code> it says so: <code>bridge</code>, <code>q-bridge</code> or <code>cisco</code>, one VLAN at a time</td></tr>
+            <tr><td><code>neighbours</code></td><td>Who is heard <code>on</code> a port by LLDP, and by CDP with <code>"cdp": true</code> in <code>network</code>, while nothing of the bench is cabled to it</td></tr>
+            <tr><td><code>hardware</code></td><td>The parts ENTITY-MIB lists: their <code>class</code>, the part they are <code>in</code>, their model and serial number</td></tr>
+            <tr><td><code>host</code></td><td>A machine, as HOST-RESOURCES-MIB says it: its <code>processors</code> and their <code>load</code>, the areas of its <code>storage</code> and how much of each is <code>used</code>, its <code>fileSystems</code>, <code>devices</code>, <code>processes</code> and <code>software</code>. A share is in percent, and takes a formula</td></tr>
+            <tr><td><code>ucd</code></td><td>The same machine as net-snmp says it (UCD-SNMP-MIB): its memory and swap, its load average, what its processors do and its <code>disks</code></td></tr>
+            <tr><td><code>while</code></td><td>On an object, or on a line of <code>host</code>: a formula, and it is answered only while that is not 0. A service that stops is gone from the list of processes, as on a real machine</td></tr>
           </tbody>
         </table>
       </div>
       <p>
         A formula is numbers, <code>+ - * /</code>, brackets, the names above, and <code>max</code>, <code>min</code>,
         <code>sum</code>, <code>mean</code>, <code>over(a, b)</code>, <code>under(a, b)</code>, <code>is(pump, failed)</code>,
-        <code>if(a, b, c)</code> and <code>round</code>. Inside the first four, a control there are several of stands for all of them;
+        <code>if(a, b, c)</code>, <code>round</code> and <code>draw(a, b)</code>, a number between the two that each row keeps. Inside the first four, a control there are several of stands for all of them;
         elsewhere, for the row's own. There is nothing else in a file: no script, no path, no address to call.
       </p>
+      <p>
+        A parameter may be <code>per</code> another: 48 ports <code>"per": "members"</code> is 192 rows on a stack of four. In a row of
+        those, <code>{#}</code> is its number within its member and <code>{##}</code> the member's, so that
+        <code>ge-{##-1}/0/{#-1}</code> is <code>ge-2/0/13</code>; <code>{#members}</code> asks for one by name, and
+        <code>{100*#}</code> is a hundred times the number. A step of a breakdown that names no row is about what goes with the one chosen:
+        the member that port is in, or every port of that member.
+      </p>
       <p class="muted small">
-        The example is <code>pkg/simulator/testdata/custom-model-live.json</code> in the repository.
+        The example is <code>pkg/simulator/testdata/custom-model-live.json</code> in the repository, and the devices that come with
+        SnmpLens are in <code>pkg/simulator/devices/</code>.
       </p>
     </section>
 

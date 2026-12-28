@@ -110,6 +110,10 @@ var agentSubtrees = []oid{{1, 3, 6, 1, 2, 1, 11}, {1, 3, 6, 1, 6, 3}}
 // out when it says any, rather than mixed in with the rows it makes.
 var ifMIBSubtrees = []oid{{1, 3, 6, 1, 2, 1, 2}, {1, 3, 6, 1, 2, 1, 31, 1}}
 
+// hostSubtree is what its "host" makes, HOST-RESOURCES-MIB, and ucdSubtree what its
+// "ucd" does.
+var hostSubtree, ucdSubtree = oid{1, 3, 6, 1, 2, 1, 25}, oid{1, 3, 6, 1, 4, 1, 2021}
+
 // stackSubtrees are what its "network" makes as well: the IP, ICMP, TCP, UDP and
 // EtherLike MIBs, sysORTable, and LLDP's on the bench.
 var stackSubtrees = slices.Concat(ifMIBSubtrees, []oid{{1, 3, 6, 1, 2, 1, 1, 9}, {1, 3, 6, 1, 2, 1, 4}, {1, 3, 6, 1, 2, 1, 5},

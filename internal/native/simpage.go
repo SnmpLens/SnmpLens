@@ -50,6 +50,8 @@ type simPage struct {
 
 	sliders map[string]*kit.Slider
 	states  map[string]*kit.Select
+	// walls are which row is chosen of the settings there are many of, by group.
+	walls   map[string]*kit.Choice
 	resets  map[string]*widget.Clickable
 	breaks  map[string]*breakRow
 	mends   map[string]*widget.Clickable
@@ -89,7 +91,7 @@ func made[K comparable, V any](m map[K]*V, k K) *V {
 }
 
 func (u *ui) openSimPage(dev app.SimulatedDevice) {
-	p := &simPage{id: dev.ID, sliders: map[string]*kit.Slider{}, states: map[string]*kit.Select{}, resets: map[string]*widget.Clickable{},
+	p := &simPage{id: dev.ID, sliders: map[string]*kit.Slider{}, states: map[string]*kit.Select{}, walls: map[string]*kit.Choice{}, resets: map[string]*widget.Clickable{},
 		breaks: map[string]*breakRow{}, mends: map[string]*widget.Clickable{}, shown: map[string]float64{}}
 	p.list.Axis = layout.Vertical
 	p.answers.load(dev.Faults)
@@ -276,8 +278,22 @@ func (u *ui) updateSimPage(gtx C) {
 		p.allChanges = !p.allChanges
 	}
 
+	for of, w := range p.walls {
+		if !w.Update(gtx) {
+			continue
+		}
+		// The one looked at is the one a breakdown is about.
+		for i := range p.data.Breakdowns {
+			if b := &p.data.Breakdowns[i]; b.Each != "" && strings.HasSuffix(of, "/"+b.Each) && w.Selected < b.Rows {
+				made(p.breaks, b.ID).which.Selected = w.Selected
+			}
+		}
+	}
 	for i := range p.data.Controls {
 		c := &p.data.Controls[i]
+		if !p.shows(c) {
+			continue
+		}
 		if made(p.resets, c.Key).Clicked(gtx) {
 			u.set(p, c.Key, c.Start, true)
 		}
@@ -364,16 +380,34 @@ func (u *ui) simAsTarget(id string) {
 
 // simText is what a model's file says, in the window's language when the file has
 // it, about a row where there is one.
-func (u *ui) simText(m *simulator.ModelInfo, s string, row int) string {
+func (u *ui) simText(m *simulator.ModelInfo, s string, at simulator.Spot) string {
 	if m != nil {
 		if said := m.Texts[u.tr.Locale()][s]; said != "" {
 			s = said
 		}
 	}
-	if row > 0 {
-		return strings.ReplaceAll(s, "{#}", strconv.Itoa(row))
+	return simulator.NameAt(s, at)
+}
+
+// simNamed is the same for something whose name may not say which row it is about.
+func (u *ui) simNamed(m *simulator.ModelInfo, s string, at simulator.Spot) string {
+	name := u.simText(m, s, at)
+	if at.Row > 0 && !simulator.Numbered(s) {
+		return u.tr.T("native.simpage.numbered", "name", name, "n", spotNumber(at))
 	}
-	return s
+	return name
+}
+
+// spotNumber is which row at is, as its device numbers it or as a person counts them:
+// 2/14 for the fourteenth port of the second member.
+func spotNumber(at simulator.Spot) string {
+	if at.Number != "" {
+		return at.Number
+	}
+	if at.Of > 0 {
+		return strconv.Itoa(at.Of) + "/" + strconv.Itoa(at.Place)
+	}
+	return strconv.Itoa(at.Row)
 }
 
 // levelSays writes a level with its unit, no finer than its step.
@@ -417,6 +451,8 @@ func toneState(t string) kit.State {
 		return kit.StateWarn
 	case simulator.ToneBad:
 		return kit.StateBad
+	case simulator.ToneOff:
+		return kit.StateUnknown
 	}
 	return kit.StateValue
 }

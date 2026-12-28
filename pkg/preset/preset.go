@@ -61,8 +61,11 @@ const (
 	// a port's packets in error is worked out from eight counters, and a stack
 	// has four hundred ports.
 	MaxOIDsPerPreset = 5000
-	// MaxWidgets bounds the panel, and the render loop that draws it.
+	// MaxWidgets bounds the panel, and the render loop that draws it: those of
+	// one variant are one, since one of them is kept.
 	MaxWidgets = 40
+	// maxWritten bounds the file, its variants included.
+	maxWritten = 160
 	// MinIntervalSec floors the declared cadence, and it is a POLICY rather
 	// than a restatement of something downstream. The scheduler's own floor is
 	// minInterval = 250 ms (pkg/monitor/scheduler.go), which exists to stop a
@@ -409,11 +412,7 @@ func Validate(p Preset) []Error {
 	if len(p.Widgets) == 0 {
 		errs = append(errs, errf("widgets", "empty", nil))
 	}
-	if len(p.Widgets) > MaxWidgets {
-		errs = append(errs, errf("widgets", "tooMany", map[string]string{
-			"found": fmt.Sprint(len(p.Widgets)), "max": fmt.Sprint(MaxWidgets),
-		}))
-	}
+	errs = append(errs, checkCount(p.Widgets)...)
 
 	for i, w := range p.Widgets {
 		at := fmt.Sprintf("widgets[%d]", i)

@@ -3,6 +3,7 @@ package native
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -72,19 +73,25 @@ func (f *fakeSimulator) DropSimulatedBreakdown(id, breakdown string) error {
 // theILO is a window with one simulated iLO running, and its page open.
 func theILO(t *testing.T, width int) (*shell, *simPage) {
 	t.Helper()
-	dev := simulator.Device{ID: "ilo", Name: "srv-ilo-01", Model: "hpe-ilo5", Address: "127.0.0.1", Port: testport.Free(t, "udp", "127.0.0.1"),
-		Versions: []string{"v2c"}, Community: "public", EngineID: "8000000b030200000000aa"}
+	return simulated(t, width, simulator.Device{ID: "ilo", Name: "srv-ilo-01", Model: "hpe-ilo5"})
+}
+
+// simulated is a window with dev running, and its page open.
+func simulated(t *testing.T, width int, dev simulator.Device) (*shell, *simPage) {
+	t.Helper()
+	dev.Address, dev.Port = "127.0.0.1", testport.Free(t, "udp", "127.0.0.1")
+	dev.Versions, dev.Community, dev.EngineID = []string{"v2c"}, "public", "8000000b030200000000aa"
 	s := newShell(t, width)
-	s.app.simFleet, s.app.simReal = simulator.NewFleet(), map[string]simulator.Device{"ilo": dev}
+	s.app.simFleet, s.app.simReal = simulator.NewFleet(), map[string]simulator.Device{dev.ID: dev}
 	if err := s.app.simFleet.Start(dev); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.app.simFleet.StopAll)
 	s.app.simModels = simulator.Models()
-	s.app.simDevices = []app.SimulatedDevice{{ID: "ilo", Name: dev.Name, Model: dev.Model, Address: dev.Address, Port: dev.Port, Versions: dev.Versions, Running: true}}
+	s.app.simDevices = []app.SimulatedDevice{{ID: dev.ID, Name: dev.Name, Model: dev.Model, Address: dev.Address, Port: dev.Port, Versions: dev.Versions, Running: true}}
 	s.push(&s.u.hdr.simulator)
 	s.settle("the devices", func() bool { return s.u.sim.read })
-	s.push(&s.u.sim.row("ilo").page)
+	s.push(&s.u.sim.row(dev.ID).page)
 	s.settle("the page", func() bool { return s.u.sim.page != nil && s.u.sim.page.read })
 	return s, s.u.sim.page
 }
@@ -308,7 +315,7 @@ func TestAModelOfAFileIsSaidInItsWords(t *testing.T) {
 	}
 	s.u.tr = inWords(t, "fr")
 	s.frame()
-	if got := s.u.simText(m, "Fan {#}", 3); got == "Fan 3" || !strings.HasSuffix(got, "3") {
+	if got := s.u.simText(m, "Fan {#}", simulator.Spot{Row: 3}); got == "Fan 3" || !strings.HasSuffix(got, "3") {
 		t.Errorf("in French, a fan is %q", got)
 	}
 	if got := s.u.modelDescription(m); got == m.Description || got == "" {
@@ -394,4 +401,37 @@ func TestTheShippedModelsSpeakEveryLanguage(t *testing.T) {
 			}
 		}
 	}
+}
+
+// The ports of a switch are a wall of numbered squares, a line for each member, and
+// what is set is the one chosen's. A breakdown is started about one of them.
+func TestThePortsOfAStackAreAWall(t *testing.T) {
+	s, p := simulated(t, 1400, simulator.Device{ID: "ex", Name: "ex-01", Model: "juniper-ex4300"})
+	wall := p.walls["Ports/ports"]
+	if wall == nil {
+		t.Fatalf("no wall of ports: %v", slices.Collect(maps.Keys(p.walls)))
+	}
+	if p.shows(p.control("port.50")) || !p.shows(p.control("port.1")) {
+		t.Error("the settings on the page are not the first port's")
+	}
+	// The second port of the second member.
+	s.push(wall.Option(49))
+	s.frame()
+	s.frame()
+	chosen := p.states["port.50"]
+	if chosen == nil || !p.shows(p.control("port.50")) {
+		t.Fatal("the port chosen has no setting")
+	}
+	if which := p.breaks["cable-out"].which.Selected; which != 49 {
+		t.Errorf("a breakdown would be about port %d", which+1)
+	}
+	at := slices.IndexFunc(p.control("port.50").States, func(x simulator.State) bool { return x.Name == "shut" })
+	chosen.Choose(at)
+	s.settle("the port shut", func() bool { return p.control("port.50").To == float64(p.control("port.50").States[at].Value) })
+	m := s.u.modelOf("juniper-ex4300")
+	if got := s.u.simNamed(m, p.control("port.50").Name, p.control("port.50").Spot); !strings.Contains(got, "ge-1/0/1") {
+		t.Errorf("the second port of the second member is %q", got)
+	}
+	// What just changed names the port as the switch does.
+	s.settle("what changed", func() bool { return len(p.data.Changes) > 0 })
 }

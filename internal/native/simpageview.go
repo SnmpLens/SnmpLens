@@ -211,7 +211,7 @@ func (u *ui) simComputed(m *simulator.ModelInfo, x simulator.PageComputed) func(
 	c := th.C
 	text, col := levelSays(x.Value, x.Unit, 1), c.Text
 	if x.State != nil {
-		text, col = u.simText(m, x.State.Name, 0), c.Kind(toneState(x.State.Tone))
+		text, col = u.simText(m, x.State.Name, simulator.Spot{}), c.Kind(toneState(x.State.Tone))
 	}
 	return func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -221,7 +221,7 @@ func (u *ui) simComputed(m *simulator.ModelInfo, x simulator.PageComputed) func(
 				}
 				return layout.Inset{Right: 7}.Layout(gtx, func(gtx C) D { return th.Mark(gtx, col, 9) })
 			}),
-			layout.Rigid(th.Label(13, c.TextLight, u.simText(m, x.Name, x.Row)).Layout),
+			layout.Rigid(th.Label(13, c.TextLight, u.simText(m, x.Name, x.Spot)).Layout),
 			layout.Rigid(layout.Spacer{Width: 5}.Layout),
 			layout.Rigid(th.Label(13, col, text).Bold().Layout),
 		)
@@ -233,10 +233,7 @@ func (u *ui) simRun(gtx C, m *simulator.ModelInfo, r simulator.PageRun) D {
 	p := u.sim.page
 	th, tr := u.th, u.tr
 	c := th.C
-	name := u.simText(m, r.Name, r.Row)
-	if r.Row > 0 && !strings.Contains(r.Name, "{#}") {
-		name = tr.T("native.simpage.numbered", "name", name, "n", r.Row)
-	}
+	name := u.simNamed(m, r.Name, r.Spot)
 	what := tr.T("native.simpage.untilStopped")
 	share := -1.0
 	switch {
@@ -246,7 +243,7 @@ func (u *ui) simRun(gtx C, m *simulator.ModelInfo, r simulator.PageRun) D {
 		words := make([]string, len(r.Moves))
 		longest := r.Moves[0]
 		for i, x := range r.Moves {
-			words[i] = u.simText(m, x.Name, x.Row) + " → " + levelSays(x.To, x.Unit, 1)
+			words[i] = u.simText(m, x.Name, x.Spot) + " → " + levelSays(x.To, x.Unit, 1)
 			if x.By.After(longest.By) {
 				longest = x
 			}
@@ -310,7 +307,7 @@ func (u *ui) simSection(gtx C, glyph, title string, head layout.Widget, parts ..
 					if head == nil {
 						return D{}
 					}
-					return layout.E.Layout(gtx, head)
+					return layout.Inset{Left: 12}.Layout(gtx, func(gtx C) D { return layout.E.Layout(gtx, head) })
 				}),
 			)
 		}
@@ -353,9 +350,15 @@ func (u *ui) simGroups(dev app.SimulatedDevice, m *simulator.ModelInfo) []layout
 	for _, g := range names {
 		out = append(out, func(gtx C) D {
 			var levels, states []layout.Widget
+			walls := map[string]bool{}
 			for i := range p.data.Controls {
 				if c := &p.data.Controls[i]; c.Group != g {
 					continue
+				} else if p.walled(c.Each, c.Rows, c.Spot) {
+					if !walls[c.Each] {
+						walls[c.Each] = true
+						levels = append(levels, u.simWall(m, g, c.Each))
+					}
 				} else if c.Level != nil {
 					levels = append(levels, u.simLevel(m, c))
 				} else {
@@ -365,13 +368,13 @@ func (u *ui) simGroups(dev app.SimulatedDevice, m *simulator.ModelInfo) []layout
 			if len(states) > 0 {
 				levels = append(levels, func(gtx C) D { return u.filled(gtx, 136, 10, states...) })
 			}
-			title := u.simText(m, g, 0)
+			title := u.simText(m, g, simulator.Spot{})
 			if g == "" {
 				title = u.tr.T("native.simpage.settings")
 			}
 			var said []func(C) D
 			for _, x := range p.data.Computed {
-				if x.Group == g && g != "" {
+				if x.Group == g && g != "" && !p.walled(x.Each, x.Rows, x.Spot) {
 					said = append(said, u.simComputed(m, x))
 				}
 			}
@@ -383,6 +386,126 @@ func (u *ui) simGroups(dev app.SimulatedDevice, m *simulator.ModelInfo) []layout
 		})
 	}
 	return out
+}
+
+// simWallFrom is how many of one kind there are before they are a wall of numbered
+// squares, one of them set at a time, rather than each its own setting; simStackFrom is
+// the same for the members of a stack, where each has several.
+const (
+	simWallFrom  = 8
+	simStackFrom = 4
+)
+
+// walled says whether what there are rows of is a wall, at being one of them.
+func (p *simPage) walled(each string, rows int, at simulator.Spot) bool {
+	if rows > simWallFrom || at.Of == 0 || rows <= simStackFrom {
+		return rows > simWallFrom
+	}
+	n := 0
+	for i := range p.data.Controls {
+		if c := &p.data.Controls[i]; c.Each == each && c.Row == 1 {
+			n++
+		}
+	}
+	return n > 1
+}
+
+// shows says whether a setting is on the page: of a wall, only the chosen one's are.
+func (p *simPage) shows(c *simulator.PageControl) bool {
+	if !p.walled(c.Each, c.Rows, c.Spot) {
+		return true
+	}
+	w := p.walls[c.Group+"/"+c.Each]
+	return w != nil && min(w.Selected, c.Rows-1)+1 == c.Row
+}
+
+// simWall is all there is of each of the many of a group — the ports of a switch —
+// as numbered squares, and the settings of the one that is chosen.
+func (u *ui) simWall(m *simulator.ModelInfo, group, each string) layout.Widget {
+	p := u.sim.page
+	th := u.th
+	c := th.C
+	chosen := made(p.walls, group+"/"+each)
+	var cells []kit.WallCell
+	var spots []simulator.Spot
+	tone := func(row int, t string) {
+		if row > 0 && row <= len(cells) {
+			cells[row-1].Tone, cells[row-1].Hollow = toneState(t), t == simulator.ToneOff
+		}
+	}
+	for i := range p.data.Controls {
+		if x := &p.data.Controls[i]; x.Group == group && x.Each == each {
+			if x.Row > len(cells) {
+				number := spotNumber(x.Spot)
+				cells = append(cells, kit.WallCell{Text: number[strings.LastIndex(number, "/")+1:], Tone: kit.StateValue})
+				spots = append(spots, x.Spot)
+			}
+			if k := stateAt(x.States, p.at(x)); k >= 0 {
+				tone(x.Row, x.States[k].Tone)
+			}
+		}
+	}
+	// What is worked out of each says more than what it is set to: a port that is up,
+	// of a member that is not there.
+	for _, x := range p.data.Computed {
+		if x.Group == group && x.Each == each && x.State != nil {
+			tone(x.Row, x.State.Tone)
+		}
+	}
+	row := min(chosen.Selected, len(cells)-1) + 1
+	var levels, states, said []layout.Widget
+	for i := range p.data.Controls {
+		if x := &p.data.Controls[i]; x.Group == group && x.Each == each && x.Row == row {
+			if x.Level != nil {
+				levels = append(levels, u.simLevel(m, x))
+			} else {
+				states = append(states, u.simState(m, x))
+			}
+		}
+	}
+	for _, x := range p.data.Computed {
+		if x.Group == group && x.Each == each && x.Row == row {
+			said = append(said, u.simComputed(m, x))
+		}
+	}
+	return func(gtx C) D {
+		var parts []layout.Widget
+		for from := 0; from < len(cells); {
+			to := from + 1
+			for to < len(cells) && spots[to].Of == spots[from].Of {
+				to++
+			}
+			line := th.Wall(chosen, from, cells[from:to])
+			of := spots[from].Of
+			member, _, _ := strings.Cut(spotNumber(spots[from]), "/")
+			parts = append(parts, func(gtx C) D {
+				if of == 0 {
+					return line.Layout(gtx)
+				}
+				return layout.Flex{}.Layout(gtx,
+					layout.Rigid(u.fixed(22, func(gtx C) D {
+						return layout.Inset{Top: 4}.Layout(gtx, th.Code(12, c.Muted, member).Layout)
+					})),
+					layout.Flexed(1, line.Layout),
+				)
+			})
+			from = to
+		}
+		if len(said) > 0 {
+			parts = append(parts, func(gtx C) D {
+				flow := make([]func(C) D, len(said))
+				for i, w := range said {
+					flow[i] = w
+				}
+				return kit.Flow(gtx, 14, flow...)
+			})
+		}
+		parts = append(parts, levels...)
+		if len(states) > 0 {
+			parts = append(parts, func(gtx C) D { return u.filled(gtx, 136, 10, states...) })
+		}
+		return u.column(gtx, 8, parts...)
+	}
 }
 
 // filled lays cells out side by side, as many to a row as there is room for at
@@ -442,7 +565,7 @@ func (u *ui) simLevel(m *simulator.ModelInfo, c *simulator.PageControl) layout.W
 			limit = u.tr.T(x.key, "value", levelSays(*x.at, c.Level.Unit, c.Level.Step))
 		}
 	}
-	return u.sliderRow(u.simText(m, c.Name, c.Row), 130, 64, style.Layout, levelSays(v, c.Level.Unit, c.Level.Step), func(gtx C) D {
+	return u.sliderRow(u.simText(m, c.Name, c.Spot), 130, 64, style.Layout, levelSays(v, c.Level.Unit, c.Level.Step), func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(layout.Spacer{Width: 10}.Layout),
 			layout.Rigid(u.fixed(92, th.Label(12, th.C.Muted, limit).Layout)),
@@ -456,7 +579,7 @@ func (u *ui) simState(m *simulator.ModelInfo, c *simulator.PageControl) layout.W
 	th := u.th
 	names := make([]string, len(c.States))
 	for i, s := range c.States {
-		names[i] = u.simText(m, s.Name, 0)
+		names[i] = u.simText(m, s.Name, simulator.Spot{})
 	}
 	col := th.C.Muted
 	if i := stateAt(c.States, p.at(c)); i >= 0 {
@@ -468,7 +591,7 @@ func (u *ui) simState(m *simulator.ModelInfo, c *simulator.PageControl) layout.W
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(func(gtx C) D { return th.Mark(gtx, col, 8) }),
 					layout.Rigid(layout.Spacer{Width: 6}.Layout),
-					layout.Flexed(1, th.Label(12, th.C.TextLight, u.simText(m, c.Name, c.Row)).Layout),
+					layout.Flexed(1, th.Label(12, th.C.TextLight, u.simText(m, c.Name, c.Spot)).Layout),
 				)
 			},
 			func(gtx C) D {
@@ -493,12 +616,12 @@ func (u *ui) simBreakdowns(gtx C, dev app.SimulatedDevice, m *simulator.ModelInf
 		parts = append(parts, func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, func(gtx C) D {
-					return u.column(gtx, 1, th.Label(13, c.Text, u.simText(m, b.Name, 0)).Medium().Wrapped(2).Layout,
+					return u.column(gtx, 1, th.Label(13, c.Text, u.simText(m, b.Name, simulator.Spot{})).Medium().Wrapped(2).Layout,
 						func(gtx C) D {
 							if b.Note == "" {
 								return D{}
 							}
-							return th.Label(12, c.Muted, u.simText(m, b.Note, 0)).Wrapped(3).Layout(gtx)
+							return th.Label(12, c.Muted, u.simText(m, b.Note, simulator.Spot{})).Wrapped(3).Layout(gtx)
 						})
 				}),
 				layout.Rigid(layout.Spacer{Width: 8}.Layout),
@@ -508,7 +631,7 @@ func (u *ui) simBreakdowns(gtx C, dev app.SimulatedDevice, m *simulator.ModelInf
 					}
 					rows := make([]string, b.Rows)
 					for j := range rows {
-						rows[j] = tr.T("native.simpage.nth", "n", j+1)
+						rows[j] = tr.T("native.simpage.nth", "n", spotNumber(b.Spot(j+1)))
 					}
 					return layout.Inset{Right: 6}.Layout(gtx, th.Select(&r.which, rows...).Wide(80).Layout)
 				}),
@@ -591,21 +714,34 @@ func (u *ui) simChange(dev app.SimulatedDevice, m *simulator.ModelInfo, x simula
 		} else if !dev.Running {
 			said = ""
 		}
-		return tr.T("native.simpage.notification"), c.OID, th.Code(12, c.Text, x.Name).Layout, said
-	case simulator.ChangeBreakdown, simulator.ChangeMended:
-		what := u.simText(m, x.Name, x.Row)
-		if x.Row > 0 && !strings.Contains(x.Name, "{#}") {
-			what = tr.T("native.simpage.numbered", "name", what, "n", x.Row)
+		name := x.Name
+		if x.Others > 0 {
+			name = tr.T("native.simpage.others", "name", name, "count", x.Others)
 		}
+		return tr.T("native.simpage.notification"), c.OID, th.Code(12, c.Text, name).Layout, said
+	case simulator.ChangeBreakdown, simulator.ChangeMended:
+		what := u.simNamed(m, x.Name, x.Spot)
 		kind, col = tr.T("native.simpage.breakdown"), c.Warn
 		if x.Kind == simulator.ChangeMended {
 			kind, col = tr.T("native.simpage.over"), c.Good
 		}
 		return kind, col, th.Label(12, c.Text, what).Layout, ""
 	}
+	if x.Kind == simulator.ChangeRefused {
+		return tr.T("native.simpage.refused"), c.Bad, th.Label(12, c.Text, x.Name).Wrapped(2).Layout, ""
+	}
 	object := x.Object
 	if object == "" {
 		object = x.OID
+	}
+	if x.Others > 0 {
+		object = tr.T("native.simpage.others", "name", object, "count", x.Others)
+	}
+	switch x.Kind {
+	case simulator.ChangeGone:
+		return tr.T("native.simpage.gone"), c.Warn, th.Code(12, c.Text, object).Layout, x.From
+	case simulator.ChangeBack:
+		return tr.T("native.simpage.back"), c.Good, th.Code(12, c.Text, object).Layout, x.To
 	}
 	said = x.From + " → " + x.To
 	if x.Over > 0 {

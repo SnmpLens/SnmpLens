@@ -72,13 +72,13 @@ func buildSynologyNAS(id Identity) []Object {
 		memoryKiB: mem,
 		users:     [2]float64{0, 1},
 		storage: []storageArea{
-			{1, hrStorageRam, "Physical memory", 1024, mem, 0.4, 0.6, 4 * time.Minute},
-			{3, hrStorageVirtualMemory, "Virtual memory", 1024, mem + swap, 0.3, 0.45, 5 * time.Minute},
-			{6, hrStorageOther, "Memory buffers", 1024, mem, 0.03, 0.04, 30 * time.Minute},
-			{7, hrStorageOther, "Cached memory", 1024, mem, 0.3, 0.38, 25 * time.Minute},
-			{10, hrStorageVirtualMemory, "Swap space", 1024, swap, 0.01, 0.03, time.Hour},
-			{31, hrStorageFixedDisk, "/", 4096, 614400, 0.55, 0.56, 6 * time.Hour},
-			{51, hrStorageFixedDisk, "/volume1", 65536, int(332640000 * scale), 0.37, 0.38, 12 * time.Hour},
+			{index: 1, kind: hrStorageRam, descr: "Physical memory", unit: 1024, size: mem, lo: 0.4, hi: 0.6, period: 4 * time.Minute},
+			{index: 3, kind: hrStorageVirtualMemory, descr: "Virtual memory", unit: 1024, size: mem + swap, lo: 0.3, hi: 0.45, period: 5 * time.Minute},
+			{index: 6, kind: hrStorageOther, descr: "Memory buffers", unit: 1024, size: mem, lo: 0.03, hi: 0.04, period: 30 * time.Minute},
+			{index: 7, kind: hrStorageOther, descr: "Cached memory", unit: 1024, size: mem, lo: 0.3, hi: 0.38, period: 25 * time.Minute},
+			{index: 10, kind: hrStorageVirtualMemory, descr: "Swap space", unit: 1024, size: swap, lo: 0.01, hi: 0.03, period: time.Hour},
+			{index: 31, kind: hrStorageFixedDisk, descr: "/", unit: 4096, size: 614400, lo: 0.55, hi: 0.56, period: 6 * time.Hour},
+			{index: 51, kind: hrStorageFixedDisk, descr: "/volume1", unit: 65536, size: int(332640000 * scale), lo: 0.37, hi: 0.38, period: 12 * time.Hour},
 		},
 		processors: []int{196608, 196609, 196610, 196611},
 		cpuLo:      2,
@@ -98,8 +98,8 @@ func buildSynologyNAS(id Identity) []Object {
 		memKB: mem, swapKB: swap, memUsed: [2]float64{0.25, 0.4}, cpus: 4,
 		load: [2]float64{0.3, 1.8}, user: [2]float64{2, 22}, system: [2]float64{1, 8},
 		disks: []ucdDisk{
-			{"/", "/dev/md0", 2455568, [2]float64{0.55, 0.56}},
-			{"/volume1", "/dev/mapper/cachedev_0", 21288960000 * scale, [2]float64{0.37, 0.38}},
+			{path: "/", device: "/dev/md0", totalKB: 2455568, used: [2]float64{0.55, 0.56}},
+			{path: "/volume1", device: "/dev/mapper/cachedev_0", totalKB: 21288960000 * scale, used: [2]float64{0.37, 0.38}},
 		},
 	})
 

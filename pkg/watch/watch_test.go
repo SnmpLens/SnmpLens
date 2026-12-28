@@ -65,6 +65,10 @@ func TestAValueIsFiledByWhatItIsMadeOf(t *testing.T) {
 		{"1.3.6.1.4.1.674.10892.5.4.700.20.1.6.1.2 / 10", "°C", Place{Sensor, "t1.2", Temperature}},
 		{"1.3.6.1.4.1.674.10892.5.4.700.12.1.5.1.2", "", Place{Sensor, "f1.2", State}},
 		{"1.3.6.1.2.1.15.3.1.2.10.0.0.1", "", Place{Routing, "b10.0.0.1", State}},
+		{"1.3.6.1.4.1.9.9.402.1.2.1.9.1.7 / 1000", "W", Place{Power, "p1.7", ""}}, // beside the state of the same port
+		{"1.3.6.1.2.1.105.1.1.1.6.1.7", "", Place{Power, "p1.7", State}},
+		{"1.3.6.1.4.1.6876.4.20.3.1.3.12", "", Place{Sensor, "h12", State}},
+		{"1.3.6.1.4.1.12325.1.200.1.3.1.0 / 1.3.6.1.4.1.12325.1.200.1.5.1.0 * 100", "%", Place{System, "", ""}},
 		{"1.3.6.1.4.1.99999.1.0", "", Place{Family: Other}},
 		{"1.3.6.1.2.1.2.2.10.1", "", Place{Family: Other}}, // begins as a column does, and is none
 	} {

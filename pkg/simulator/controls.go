@@ -41,6 +41,8 @@ const (
 	ToneGood = "good"
 	ToneWarn = "warn"
 	ToneBad  = "bad"
+	// ToneOff is neither good nor wrong: a port nothing is plugged into.
+	ToneOff = "off"
 )
 
 var (
@@ -80,6 +82,11 @@ type customParameter struct {
 	Min     int    `json:"min"`
 	Max     int    `json:"max"`
 	Default int    `json:"default"`
+	// Count is one nobody is asked, in the place of the three.
+	Count *int `json:"count"`
+	// Per is another parameter there are as many of for each of: the ports of
+	// each member of a stack.
+	Per string `json:"per"`
 }
 
 type customControl struct {
@@ -92,6 +99,7 @@ type customControl struct {
 	Start  oneOrMany[string] `json:"start"`
 	Warn   []string          `json:"warn"`
 	Bad    []string          `json:"bad"`
+	Off    []string          `json:"off"`
 	Notify map[string]string `json:"notify"`
 }
 
@@ -117,6 +125,7 @@ type customComputed struct {
 	States  orderedStates     `json:"states"`
 	Warn    []string          `json:"warn"`
 	Bad     []string          `json:"bad"`
+	Off     []string          `json:"off"`
 	Notify  map[string]string `json:"notify"`
 }
 
@@ -230,13 +239,8 @@ type breakStep struct {
 	notify      string
 }
 
-// The rows a setting is of, when it does not say which. One that does may name
-// a row a device has not: nothing is set there.
-const (
-	rowChosen = 0
-	rowAll    = -1
-)
-
+// setting is what a step sets. The row is 0 when it does not say which (meant); one
+// it names a device may not have: nothing is set there.
 type setting struct {
 	control, row int
 	to           float64
@@ -244,7 +248,15 @@ type setting struct {
 
 // liveModel is what a model file declares beside its objects.
 type liveModel struct {
-	params     []ModelParam
+	// format is the version of the file's.
+	format int
+	params []ModelParam
+	// rows are what each parameter comes to: how many a device has at least and
+	// at most, and the parameter it goes by, or -1.
+	rows []paramRows
+	// called is what the rows of a parameter are called: the first control there is
+	// one of for each, whose name says which.
+	called     map[int]string
 	controls   []control
 	computed   []computed
 	breakdowns []breakdown
@@ -254,6 +266,65 @@ type liveModel struct {
 	catalogue []Notification
 	// work is what its formulas take (maxFormulaWork).
 	work int
+	// draws is how many numbers its formulas draw.
+	draws int
+	// box is what the file says of the interfaces and of what goes with them.
+	box *box
+	// present are the formulas that say whether rows are there.
+	present []*formula
+}
+
+// presence is a formula that says whether the rows of each are there, kept once
+// however many objects a row has.
+func (m *liveModel) presence(src string, each int) (*formula, error) {
+	for _, f := range m.present {
+		if f.src == src && f.each == each {
+			return f, nil
+		}
+	}
+	f, err := m.parseFormula(src, each)
+	if err != nil {
+		return nil, fmt.Errorf("\"while\": %w", err)
+	}
+	m.present = append(m.present, f)
+	return f, nil
+}
+
+// there is which of the rows that come and go are there, one after another: the
+// device's tables are made again when it changes.
+func (m *liveModel) there(v *liveView) []bool {
+	var out []bool
+	for _, f := range m.present {
+		for row := 1; row <= v.st.of.rows(f.each); row++ {
+			out = append(out, f.at(v, row) != 0)
+		}
+	}
+	return out
+}
+
+type paramRows struct{ per, fewest, most int }
+
+// asked are the parameters a person chooses, those that can be only one number
+// left out.
+func (m *liveModel) asked() []ModelParam {
+	return slices.DeleteFunc(slices.Clone(m.params), func(p ModelParam) bool { return p.Min == p.Max })
+}
+
+// spot is which row of each a row is, group being how many there are in a group.
+func (m *liveModel) spot(each, row, group int) Spot {
+	if each < 0 || m.rows[each].per < 0 {
+		group = 0
+	}
+	return spotIn(row, group)
+}
+
+// spotIn is a row of those that go by groups of so many, 0 for none.
+func spotIn(row, group int) Spot {
+	at := Spot{Row: row}
+	if group > 0 {
+		at.Of, at.Place = (row-1)/group+1, (row-1)%group+1
+	}
+	return at
 }
 
 func label(what, s string, needed bool) (string, error) {
@@ -290,8 +361,8 @@ func (m *liveModel) eachOf(at, id string) (int, error) {
 	return 0, fmt.Errorf("%s: %q is no parameter of the model", at, id)
 }
 
-func compileParameters(in []customParameter) (*liveModel, error) {
-	m := &liveModel{symbols: map[string]symbol{}}
+func compileParameters(format int, in []customParameter) (*liveModel, error) {
+	m := &liveModel{format: format, symbols: map[string]symbol{}, called: map[int]string{}}
 	if len(in) > maxParameters {
 		return nil, fmt.Errorf("a model has at most %d parameters", maxParameters)
 	}
@@ -304,16 +375,34 @@ func compileParameters(in []customParameter) (*liveModel, error) {
 		if err != nil {
 			return nil, err
 		}
+		if p.Count != nil {
+			if p.Min != 0 || p.Max != 0 || p.Default != 0 {
+				return nil, fmt.Errorf("%s: \"count\" is the number, in the place of \"min\", \"max\" and \"default\"", at)
+			}
+			p.Min, p.Max, p.Default = *p.Count, *p.Count, *p.Count
+		}
 		if p.Min < 0 || p.Max < p.Min || p.Max > MaxCustomInstances || p.Default < p.Min || p.Default > p.Max {
 			return nil, fmt.Errorf("%s: \"min\", \"default\" and \"max\" are in that order, from 0 to %d", at, MaxCustomInstances)
 		}
+		rows := paramRows{per: -1, fewest: p.Min, most: p.Max}
+		if p.Per != "" {
+			s, ok := m.symbols[p.Per]
+			if !ok || s.index == i || m.rows[s.index].per >= 0 {
+				return nil, fmt.Errorf("%s: \"per\" is a parameter before this one that has no \"per\" itself, not %q", at, p.Per)
+			}
+			rows = paramRows{per: s.index, fewest: p.Min * m.rows[s.index].fewest, most: p.Max * m.rows[s.index].most}
+			if rows.most > MaxCustomInstances {
+				return nil, fmt.Errorf("%s: a device has at most %d of anything, and this may be %d", at, MaxCustomInstances, rows.most)
+			}
+		}
+		m.rows = append(m.rows, rows)
 		m.params = append(m.params, ModelParam{Name: p.ID, Label: name, Min: p.Min, Max: p.Max, Default: p.Default})
 	}
 	return m, nil
 }
 
 // checkStates gives states their tones, once they are ones a formula can name.
-func checkStates(at string, states orderedStates, warn, bad []string) ([]State, error) {
+func checkStates(at string, states orderedStates, warn, bad, off []string) ([]State, error) {
 	if len(states) > maxStates {
 		return nil, fmt.Errorf("%s: at most %d states", at, maxStates)
 	}
@@ -326,7 +415,7 @@ func checkStates(at string, states orderedStates, warn, bad []string) ([]State, 
 			return nil, fmt.Errorf("%s: the state %q, or its number, is given twice", at, s.Name)
 		}
 	}
-	for tone, names := range map[string][]string{ToneWarn: warn, ToneBad: bad} {
+	for tone, names := range map[string][]string{ToneWarn: warn, ToneBad: bad, ToneOff: off} {
 		for _, name := range names {
 			i := slices.IndexFunc(out, func(s State) bool { return s.Name == name })
 			if i < 0 {
@@ -368,7 +457,7 @@ func (m *liveModel) sends(at, name string, each int) error {
 }
 
 func rowsNamed(name string, each int) string {
-	if each >= 0 && !strings.Contains(name, instancePlaceholder) {
+	if each >= 0 && !Numbered(name) {
 		return name + " " + instancePlaceholder
 	}
 	return name
@@ -401,14 +490,14 @@ func (m *liveModel) compileControls(in []customControl) error {
 		case (c.Level == nil) == (len(c.States) == 0):
 			return fmt.Errorf("%s: a control is a \"level\" or has \"states\"", at)
 		case c.Level != nil:
-			if len(c.Start)+len(c.Warn)+len(c.Bad)+len(c.Notify) > 0 {
-				return fmt.Errorf("%s: \"start\" goes in the level, and \"warn\", \"bad\" and \"notify\" are for states: compute one from the level", at)
+			if len(c.Start)+len(c.Warn)+len(c.Bad)+len(c.Off)+len(c.Notify) > 0 {
+				return fmt.Errorf("%s: \"start\" goes in the level, and \"warn\", \"bad\", \"off\" and \"notify\" are for states: compute one from the level", at)
 			}
 			if err := out.setLevel(*c.Level); err != nil {
 				return fmt.Errorf("%s: %w", at, err)
 			}
 		default:
-			if out.states, err = checkStates(at, c.States, c.Warn, c.Bad); err != nil {
+			if out.states, err = checkStates(at, c.States, c.Warn, c.Bad, c.Off); err != nil {
 				return err
 			}
 			if out.notify, err = m.checkNotify(at, out.states, each, c.Notify); err != nil {
@@ -429,6 +518,9 @@ func (m *liveModel) compileControls(in []customControl) error {
 			return fmt.Errorf("the controls make more than %d to set", maxControlRows)
 		}
 		m.controls = append(m.controls, out)
+		if m.called[out.each] == "" && Numbered(out.name) {
+			m.called[out.each] = out.name
+		}
 	}
 	return nil
 }
@@ -438,7 +530,17 @@ func (m *liveModel) most(each int) int {
 	if each < 0 {
 		return 1
 	}
-	return m.params[each].Max
+	return m.rows[each].most
+}
+
+// ends are the first and the last row of each there can be, which is what a
+// template is tried on.
+func (m *liveModel) ends(each int) []spot {
+	most, group := max(m.rows[each].most, 1), 0
+	if m.rows[each].per >= 0 {
+		group = max(m.params[each].Max, 1)
+	}
+	return []spot{rowSpot(m.spot(each, 1, group)), rowSpot(m.spot(each, most, group))}
 }
 
 func (c *control) setLevel(l customLevel) error {
@@ -498,7 +600,7 @@ func (m *liveModel) compileComputed(in []customComputed) error {
 		if out.unit, err = label(at+": \"unit\"", c.Unit, false); err != nil {
 			return err
 		}
-		if out.states, err = checkStates(at, c.States, c.Warn, c.Bad); err != nil {
+		if out.states, err = checkStates(at, c.States, c.Warn, c.Bad, c.Off); err != nil {
 			return err
 		}
 		if out.notify, err = m.checkNotify(at, out.states, each, c.Notify); err != nil {
@@ -617,18 +719,13 @@ func (m *liveModel) compileStep(s customStep, choose int) (breakStep, error) {
 			return out, fmt.Errorf("\"set\" names %q, which is no control", id)
 		}
 		c := &m.controls[sym.index]
-		set := setting{control: sym.index, row: 1}
-		switch {
-		case fixed:
+		set := setting{control: sym.index}
+		if fixed {
 			k, err := strconv.Atoi(at)
-			if err != nil || k < 1 || sym.each < 0 || k > m.params[sym.each].Max {
+			if err != nil || k < 1 || sym.each < 0 || k > m.rows[sym.each].most {
 				return out, fmt.Errorf("\"set\" names %q, which no device of the model has", key)
 			}
 			set.row = k
-		case sym.each >= 0 && sym.each == choose:
-			set.row = rowChosen
-		case sym.each >= 0:
-			set.row = rowAll
 		}
 		var name string
 		if c.level != nil {

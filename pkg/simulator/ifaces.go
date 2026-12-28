@@ -43,6 +43,55 @@ type iface struct {
 	// is of, by ifIndex.
 	under []int
 	into  int
+	// held is one whose file says when it is up: a cable plugged into it changes
+	// nothing to that. plugged is one that has something in it, up or not.
+	held, plugged bool
+	// by are formulas its traffic follows, beside its rates: in, out and in error.
+	// of is the device they are read from.
+	by [3][]formulaAt
+	of *liveShape
+	// admin is the control that shuts it down (2) or opens it again (1), when its
+	// file has one.
+	admin func(motions [][]motion, to int) (key [2]int, v float64, ok bool)
+}
+
+// What an interface counts.
+const (
+	countIn = iota
+	countOut
+	countErrors
+)
+
+// counter is a count of the interface's traffic: share of what goes in or out of
+// it, or of its errors, a second. One that is down adds nothing to it.
+func (f iface) counter(what int, share float64, start uint64, s Swing, wide bool) Reading {
+	up := f.up && !f.adminDown
+	if up && len(f.by[what]) > 0 {
+		return newRate(rateReading{of: f.of, sum: f.by[what], scale: share, fixed: f.rate(what), start: start, swing: s, wide: wide})
+	}
+	rate := 0.0
+	if up {
+		rate = f.rate(what) * share
+	}
+	if wide {
+		return Counter64(rate, start, s)
+	}
+	return Counter(rate, start, s)
+}
+
+func (f iface) rate(what int) float64 { return [...]float64{f.inRate, f.outRate, f.errorRate}[what] }
+
+// silent says that nothing is heard on it: its file has it down.
+func (f iface) silent() bool { return f.held && (!f.up || f.adminDown) }
+
+// counts says that something of the kind is counted on it.
+func (f iface) counts(what int) bool { return f.rate(what) > 0 || len(f.by[what]) > 0 }
+
+// adminStatus is ifAdminStatus of an interface whose file says how it is shut
+// down: written to, it is (set.go).
+type adminStatus struct {
+	constant
+	admin func(motions [][]motion, to int) (key [2]int, v float64, ok bool)
 }
 
 // ifName is the interface's short name: its description when it has none of
@@ -81,29 +130,30 @@ func addInterfaces(o *objects, seed uint64, ifs []iface) {
 		if f.adminDown {
 			admin = 2
 		}
-		in, out, errs := 0.0, 0.0, 0.0
 		if f.up && !f.adminDown {
-			oper, in, out, errs = 1, f.inRate, f.outRate, f.errorRate
+			oper = 1
 		}
-		inPkts, outPkts := in/900, out/700
-		type counts func() (float64, uint64, Swing)
-		inOctets := counts(func() (float64, uint64, Swing) {
-			return in, start(n, 3.0e9, 1.0e9), swing(n, 0.6, 5*time.Minute)
-		})
-		outOctets := counts(func() (float64, uint64, Swing) {
-			return out, start(n+1, 1.0e9, 2.0e9), swing(n+1, 0.5, 7*time.Minute)
-		})
-		packets := func(rate float64, k uint64, base, spread float64, towards uint64, depth float64, period time.Duration) counts {
-			return func() (float64, uint64, Swing) {
-				return rate, start(n+k, base, spread), swing(n+towards, depth, period)
-			}
+		// What is counted of the octets that go in or out, or of the errors: the same
+		// arguments make a counter and its 64-bit twin.
+		type counts struct {
+			what  int
+			share float64
+			start uint64
+			swing Swing
 		}
-		inUcast := packets(inPkts, 2, 1e6, 1e7, 0, 0.6, 5*time.Minute)
-		outUcast := packets(outPkts, 4, 1e6, 1e7, 1, 0.5, 7*time.Minute)
-		inMcast := packets(inPkts*0.02, 5, 1e4, 1e5, 0, 0.6, 5*time.Minute)
-		inBcast := packets(inPkts*0.01, 6, 1e4, 1e5, 0, 0.6, 5*time.Minute)
-		outMcast := packets(outPkts*0.005, 7, 1e4, 1e5, 1, 0.5, 7*time.Minute)
-		outBcast := packets(outPkts*0.002, 8, 1e4, 1e5, 1, 0.5, 7*time.Minute)
+		narrow := func(c counts) Reading { return f.counter(c.what, c.share, c.start, c.swing, false) }
+		wide := func(c counts) Reading { return f.counter(c.what, c.share, c.start, c.swing, true) }
+		inwards, outwards := swing(n, 0.6, 5*time.Minute), swing(n+1, 0.5, 7*time.Minute)
+		wrong := swing(n+3, 0.9, 11*time.Minute)
+		const inPkts, outPkts = 1.0 / 900, 1.0 / 700
+		inOctets := counts{countIn, 1, start(n, 3.0e9, 1.0e9), inwards}
+		outOctets := counts{countOut, 1, start(n+1, 1.0e9, 2.0e9), outwards}
+		inUcast := counts{countIn, inPkts, start(n+2, 1e6, 1e7), inwards}
+		outUcast := counts{countOut, outPkts, start(n+4, 1e6, 1e7), outwards}
+		inMcast := counts{countIn, inPkts * 0.02, start(n+5, 1e4, 1e5), inwards}
+		inBcast := counts{countIn, inPkts * 0.01, start(n+6, 1e4, 1e5), inwards}
+		outMcast := counts{countOut, outPkts * 0.005, start(n+7, 1e4, 1e5), outwards}
+		outBcast := counts{countOut, outPkts * 0.002, start(n+8, 1e4, 1e5), outwards}
 		physical := f.ifType == ifTypeEthernet || f.ifType == ifTypeIEEE80211
 
 		o.add(col(1), gosnmp.Integer, Const(f.index))
@@ -113,18 +163,22 @@ func addInterfaces(o *objects, seed uint64, ifs []iface) {
 		// ifSpeed stops at 2^32 - 1, which is why ifHighSpeed exists.
 		o.add(col(5), gosnmp.Gauge32, Const(uint32(min(f.speed, math.MaxUint32))))
 		o.add(col(6), gosnmp.OctetString, Const([]byte(f.mac)))
-		o.add(col(7), gosnmp.Integer, Const(admin))
+		if f.admin != nil {
+			o.add(col(7), gosnmp.Integer, adminStatus{constant{admin}, f.admin})
+		} else {
+			o.add(col(7), gosnmp.Integer, Const(admin))
+		}
 		o.add(col(8), gosnmp.Integer, Const(oper))
 		o.add(col(9), gosnmp.TimeTicks, zero)
-		o.add(col(10), gosnmp.Counter32, Counter(inOctets()))
-		o.add(col(11), gosnmp.Counter32, Counter(inUcast()))
-		o.add(col(12), gosnmp.Counter32, Counter(inPkts*0.03, start(n+9, 2e4, 2e5), swing(n, 0.6, 5*time.Minute)))
+		o.add(col(10), gosnmp.Counter32, narrow(inOctets))
+		o.add(col(11), gosnmp.Counter32, narrow(inUcast))
+		o.add(col(12), gosnmp.Counter32, narrow(counts{countIn, inPkts * 0.03, start(n+9, 2e4, 2e5), inwards}))
 		o.add(col(13), gosnmp.Counter32, zero)
-		o.add(col(14), gosnmp.Counter32, Counter(errs, start(n+3, 0, 40), swing(n+3, 0.9, 11*time.Minute)))
-		o.add(col(15), gosnmp.Counter32, Counter(inPkts*5e-4, start(n+10, 0, 1000), swing(n+3, 0.9, 11*time.Minute)))
-		o.add(col(16), gosnmp.Counter32, Counter(outOctets()))
-		o.add(col(17), gosnmp.Counter32, Counter(outUcast()))
-		o.add(col(18), gosnmp.Counter32, Counter(outPkts*0.007, start(n+11, 2e4, 2e5), swing(n+1, 0.5, 7*time.Minute)))
+		o.add(col(14), gosnmp.Counter32, narrow(counts{countErrors, 1, start(n+3, 0, 40), wrong}))
+		o.add(col(15), gosnmp.Counter32, narrow(counts{countIn, inPkts * 5e-4, start(n+10, 0, 1000), wrong}))
+		o.add(col(16), gosnmp.Counter32, narrow(outOctets))
+		o.add(col(17), gosnmp.Counter32, narrow(outUcast))
+		o.add(col(18), gosnmp.Counter32, narrow(counts{countOut, outPkts * 0.007, start(n+11, 2e4, 2e5), outwards}))
 		o.add(col(19), gosnmp.Counter32, zero)
 		o.add(col(20), gosnmp.Counter32, zero)
 		o.add(col(21), gosnmp.Gauge32, zero)
@@ -135,18 +189,18 @@ func addInterfaces(o *objects, seed uint64, ifs []iface) {
 			connector = 1
 		}
 		o.add(ext(1), gosnmp.OctetString, Const(f.ifName()))
-		o.add(ext(2), gosnmp.Counter32, Counter(inMcast()))
-		o.add(ext(3), gosnmp.Counter32, Counter(inBcast()))
-		o.add(ext(4), gosnmp.Counter32, Counter(outMcast()))
-		o.add(ext(5), gosnmp.Counter32, Counter(outBcast()))
-		o.add(ext(6), gosnmp.Counter64, Counter64(inOctets()))
-		o.add(ext(7), gosnmp.Counter64, Counter64(inUcast()))
-		o.add(ext(8), gosnmp.Counter64, Counter64(inMcast()))
-		o.add(ext(9), gosnmp.Counter64, Counter64(inBcast()))
-		o.add(ext(10), gosnmp.Counter64, Counter64(outOctets()))
-		o.add(ext(11), gosnmp.Counter64, Counter64(outUcast()))
-		o.add(ext(12), gosnmp.Counter64, Counter64(outMcast()))
-		o.add(ext(13), gosnmp.Counter64, Counter64(outBcast()))
+		o.add(ext(2), gosnmp.Counter32, narrow(inMcast))
+		o.add(ext(3), gosnmp.Counter32, narrow(inBcast))
+		o.add(ext(4), gosnmp.Counter32, narrow(outMcast))
+		o.add(ext(5), gosnmp.Counter32, narrow(outBcast))
+		o.add(ext(6), gosnmp.Counter64, wide(inOctets))
+		o.add(ext(7), gosnmp.Counter64, wide(inUcast))
+		o.add(ext(8), gosnmp.Counter64, wide(inMcast))
+		o.add(ext(9), gosnmp.Counter64, wide(inBcast))
+		o.add(ext(10), gosnmp.Counter64, wide(outOctets))
+		o.add(ext(11), gosnmp.Counter64, wide(outUcast))
+		o.add(ext(12), gosnmp.Counter64, wide(outMcast))
+		o.add(ext(13), gosnmp.Counter64, wide(outBcast))
 		o.add(ext(14), gosnmp.Integer, Const(1)) // linkUp and linkDown enabled
 		o.add(ext(15), gosnmp.Gauge32, Const(uint32(min(f.speed/1_000_000, math.MaxUint32))))
 		o.add(ext(16), gosnmp.Integer, Const(2)) // not promiscuous

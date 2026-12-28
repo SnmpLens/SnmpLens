@@ -236,6 +236,63 @@ try {
       </figure>
     </section>
 
+    <section id="incidents" data-next hidden data-for="events/incidents" data-toc="Incidents" data-find="ticket case group alerts together assign owner who is working on it resolve close reopen history note comment report persistent">
+      <h2>Incidents</h2>
+      <p>
+        An event says what happened once. An <strong>incident</strong> puts a few of them together and keeps what people did about
+        it: who is on it, what was tried, how it ended. You open it and you end it: SnmpLens never does either by itself, and
+        acknowledging, retention and notifications work as before.
+      </p>
+      <p>
+        Tick events in the journal, then <strong data-ui="native.incidents.newFrom">Open an incident…</strong>; or
+        <strong data-ui="native.incidents.new">New incident</strong> for something the network did not say.
+        The open ones are over the journal, the worst first, and one you press opens beside it.
+      </p>
+      <h3 id="incident-events">What comes into it</h3>
+      <ul>
+        <li>
+          While it is open, <strong>the next events of the same kind are added by themselves</strong>: the same trap of the same
+          device, the same port of a <code>linkDown</code> and its <code>linkUp</code>, the same reading. Untick the box to
+          choose them all yourself.
+        </li>
+        <li>
+          Events you tick go into an open one with <strong data-ui="native.incidents.addToOne">Add to an incident</strong>. An
+          event is in one incident at most: put in another, it leaves the first, and both say so.
+        </li>
+        <li>
+          They change neither its status nor its severity. When all it is about is back to normal, it says so and stays open
+          until somebody resolves it. One where nothing has happened for a week is pointed out.
+        </li>
+        <li>
+          It keeps its own copy of what its events said, so it can still be read once the journal has dropped them. Of a device
+          that repeats itself for days, the first 100 and the last 400 are kept, and all are counted.
+        </li>
+      </ul>
+      <h3 id="incident-end">Until it is over</h3>
+      <p>
+        Beside the journal, an incident shows its whole story, with an event and its end on one line. Write what you try and what
+        you find, then <strong data-ui="native.incidents.note">Add the note</strong>: a note cannot be changed afterwards.
+        <strong data-ui="native.incidents.resolve">Resolve</strong> asks how, and can acknowledge its events at the same time;
+        <strong data-ui="native.incidents.status.closed">Closed</strong> is for one that needs nothing. Either can be opened again.
+      </p>
+      <p>
+        If the same thing happens after that, it is a new incident: when you open it, SnmpLens tells you which one was before and
+        links the two. All of them, with their search and export, are under
+        <span data-go="events/incidents">All incidents</span>. The copy button of one gives a report as text, ready to be sent.
+      </p>
+      <h3 id="incident-team">With several people</h3>
+      <p>
+        On a <a href="team-server.html">server</a>, an incident can be given to somebody, who is told in their window. Each change
+        is written down with who made it, and if two people change the same thing at once, the second is told. A reader
+        sees them, an operator opens and changes them, an administrator deletes them; somebody limited to some groups of targets
+        sees the incidents of those alone.
+      </p>
+      <p>
+        Alone, they are in the database of the <a href="settings-and-files.html">history</a>, and as such in no backup of the
+        settings; a server's backup has them. The classic window does not show them.
+      </p>
+    </section>
+
     <section id="routes" data-find="routing filter which alert goes where quiet hours night">
       <h2>Rules</h2>
       <p>
@@ -506,7 +563,7 @@ try {
         the text a receiver wrote: RFC 5321 makes an SMTP 4yz transient and a 5yz permanent,
         and an HTTP 408, 425 or 429 asks to be tried again while other 4xx codes will never
         be accepted. An error carrying no code is retried, because six attempts cost half an
-        hour of backoff while discarding one loses the incident.
+        hour of backoff while discarding one loses the alert.
       </p>
       <p>
         A delivery finally given up on becomes a <strong>dead letter</strong>. It is kept, not

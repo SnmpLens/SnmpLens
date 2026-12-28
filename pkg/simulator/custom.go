@@ -54,6 +54,8 @@ const (
 	MaxCustomInstances     = 1024
 	MaxCustomInterfaces    = 256
 	MaxCustomNotifications = 32
+	// maxNoteText is how long a text of a notification's own is.
+	maxNoteText            = 255
 	maxNotificationObjects = 16
 	maxCustomDescription   = 600
 	// maxCustomValue bounds one OCTET STRING, which travels in every response
@@ -185,10 +187,32 @@ type customCounter struct {
 }
 
 type customNotification struct {
-	Name    string   `json:"name"`
-	OID     string   `json:"oid"`
-	Objects []string `json:"objects"`
-	Each    string   `json:"each"`
+	Name    string       `json:"name"`
+	OID     string       `json:"oid"`
+	Objects []noteObject `json:"objects"`
+	Each    string       `json:"each"`
+}
+
+// noteObject is what a notification carries: the OID of an object of the device, or one
+// with the text this notification has there. A device that says every event through one
+// object says another thing in it each time.
+type noteObject struct {
+	OID  string `json:"oid"`
+	Text string `json:"text"`
+}
+
+func (o *noteObject) UnmarshalJSON(b []byte) error {
+	if json.Unmarshal(b, &o.OID) == nil {
+		return nil
+	}
+	type plain noteObject
+	if err := decodeStrict(b, (*plain)(o)); err != nil {
+		return fmt.Errorf("%s is neither an OID nor an \"oid\" with its \"text\": %w", clipped(b), err)
+	}
+	if o.Text == "" || len(o.Text) > maxNoteText {
+		return fmt.Errorf("%s: \"text\" is 1 to %d octets", clipped(b), maxNoteText)
+	}
+	return nil
 }
 
 // instance is one instance a templated object is made for, written as a string
@@ -410,6 +434,11 @@ func (f customFile) newer(parts packageParts) string {
 		if slices.ContainsFunc(src.list, func(n customNotification) bool { return n.Each != "" }) {
 			return "each"
 		}
+		for _, n := range src.list {
+			if slices.ContainsFunc(n.Objects, func(o noteObject) bool { return o.Text != "" }) {
+				return "a text in a notification"
+			}
+		}
 	}
 	return ""
 }
@@ -526,9 +555,10 @@ func (f customFile) compile(parts packageParts) (CustomModel, error) {
 				rows = live.shape(id).counts[n.per-1]
 			}
 			for row := 1; row <= rows; row++ {
-				for _, name := range n.about(rowSpot(live.shape(id).spot(n.per-1, row))).Objects {
+				at := n.about(rowSpot(live.shape(id).spot(n.per-1, row)))
+				for k, name := range at.Objects {
 					o, err := parseOID(name)
-					if err != nil || tr.notification(o) == nil {
+					if err != nil || at.text(k) == "" && tr.notification(o) == nil {
 						return CustomModel{}, fmt.Errorf("notification %q carries %s, which the model does not answer", n.Name, name)
 					}
 				}
@@ -1050,7 +1080,7 @@ func (m *liveModel) counterOf(c customCounter, t gosnmp.Asn1BER, each int) (func
 		return nil, fmt.Errorf("a counter is a Counter32 or a Counter64, not a %v", t)
 	}
 	if c.Formula != "" {
-		f, err := m.parseFormula(c.Formula, each)
+		f, err := m.rateFormula(c.Formula, each)
 		if err != nil {
 			return nil, err
 		}
@@ -1114,8 +1144,13 @@ func (m *liveModel) checkNotifications(sources []notificationSource) ([]Notifica
 		if each >= 0 {
 			first = m.ends(each)[0]
 		}
-		for _, name := range n.Objects {
+		for _, c := range n.Objects {
+			name := c.OID
 			t, err := m.readTemplate(name, each)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", at, err)
+			}
+			text, err := m.readTemplate(c.Text, each)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", at, err)
 			}
@@ -1123,11 +1158,11 @@ func (m *liveModel) checkNotifications(sources []notificationSource) ([]Notifica
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", at, err)
 			}
-			if t.varies() && each < 0 {
+			if (t.varies() || text.varies()) && each < 0 {
 				return nil, fmt.Errorf("%s: %s has {#}, and \"each\" does not say of what", at, name)
 			}
-			note.Objects = append(note.Objects, o.String())
-			note.of = append(note.of, t)
+			note.Objects, note.texts = append(note.Objects, o.String()), append(note.texts, text.fill(first))
+			note.of, note.says = append(note.of, t), append(note.says, text)
 		}
 		out = append(out, note)
 	}

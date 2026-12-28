@@ -6422,7 +6422,10 @@
       "hardwareHpe": "Hardware (HPE iLO)",
       "poe": "Stromversorgung der Ports (PoE)",
       "virtualHost": "Virtualisierungshost (VMware ESXi)",
-      "firewallPf": "Firewall (pfSense, pf)"
+      "firewallPf": "Firewall (pfSense, pf)",
+      "firewallPaloAlto": "Firewall (Palo Alto)",
+      "wirelessControllerCisco": "WLAN-Controller (Cisco)",
+      "nasQnap": "NAS (QNAP)"
     },
     "word": {
       "availability": "Verfügbarkeit",
@@ -6596,7 +6599,18 @@
         "voltage": "Spannung",
         "filtering": "filtert",
         "switchedOff": "ausgeschaltet",
-        "systemBattery": "Systembatterie"
+        "systemBattery": "Systembatterie",
+        "disabled": "deaktiviert",
+        "enabled": "aktiviert",
+        "joined": "verbunden",
+        "leaving": "verlässt",
+        "downloading": "lädt herunter",
+        "notReady": "nicht bereit",
+        "noDisk": "keine Platte",
+        "readOrWriteError": "Lese- oder Schreibfehler",
+        "good": "gut",
+        "abnormal": "anormal",
+        "asleep": "im Ruhezustand"
       },
       "storage": "Speicher",
       "place": "Ort",
@@ -6617,7 +6631,24 @@
       "packetFilter": "Paketfilter",
       "statesInUse": "Belegte Zustände",
       "states": "Zustände",
-      "packetsBlocked": "Blockierte Pakete"
+      "packetsBlocked": "Blockierte Pakete",
+      "managementProcessor": "Verwaltungsprozessor",
+      "dataProcessor": "Datenprozessor",
+      "sessionsInUse": "Belegte Sitzungen",
+      "newSessions": "Neue Sitzungen",
+      "vpnUsers": "VPN-Benutzer",
+      "vpnUsersAllowed": "Erlaubte VPN-Benutzer",
+      "memoryAndDisks": "Speicher und Platten",
+      "fansAndPowerSupplies": "Lüfter und Netzteile",
+      "accessPointsJoined": "Verbundene Access Points",
+      "clientsOfEachNetwork": "Clients je Netzwerk",
+      "radiusUnanswered": "Unbeantwortete RADIUS-Anfragen",
+      "accessPoints": "Access Points",
+      "channelUse5": "Kanalbelegung, 5 GHz",
+      "channelUse24": "Kanalbelegung, 2,4 GHz",
+      "clientsOfEachAccessPoint": "Clients je Access Point",
+      "storagePools": "Speicherpools",
+      "smart": "S.M.A.R.T."
     },
     "models": {
       "title": "Modelle",

@@ -123,6 +123,7 @@ var objects = []object{
 	{oid: private + "2021.13.16.4.1", family: Sensor, table: true, row: "p"},
 
 	{oid: "1.3.6.1.2.1.99.1.1.1", family: Sensor, table: true, row: "e", quantities: map[string]Quantity{"5": State}},
+	{oid: "1.3.6.1.2.1.131.1.1.1", family: Sensor, table: true, row: "e", quantities: map[string]Quantity{"3": State}}, // ENTITY-STATE-MIB
 	{oid: private + "9.9.91", family: Sensor}, // CISCO-ENTITY-SENSOR-MIB
 	{oid: private + "9.9.13.1.3.1", family: Sensor, table: true, row: "t", quantities: map[string]Quantity{"3": Temperature, "6": State}},
 	{oid: private + "9.9.13.1.4.1", family: Sensor, table: true, row: "f", quantities: map[string]Quantity{"3": State}},
@@ -153,6 +154,8 @@ var objects = []object{
 	{oid: private + "2636.3.4.2", family: System, quantities: map[string]Quantity{"2.1.0": State, "3.1.0": State}}, // its alarms
 	{oid: private + "9.9.500.1.1", family: System, quantities: map[string]Quantity{"3.0": State}},                  // a stack of Catalysts
 	{oid: private + "9.9.500.1.2.1.1", family: System, table: true, row: "m", quantities: map[string]Quantity{"6": State}},
+	{oid: private + "2011.5.25.31.1.1.10.1", family: Sensor, table: true, row: "f", quantities: map[string]Quantity{"7": State}},
+	{oid: private + "2011.5.25.31.1.1.18.1", family: Sensor, table: true, row: "p", quantities: map[string]Quantity{"6": State}},
 	{oid: private + "2011.5.25.31.1.1.1.1", family: Sensor, table: true, quantities: map[string]Quantity{"5": Load, "7": Used, "11": Temperature}, // Huawei
 		families: map[string]Family{"5": Processor, "7": Memory}},
 	{oid: private + "25506.2.6.1.1.1.1", family: Sensor, table: true, quantities: map[string]Quantity{"6": Load, "8": Used, "12": Temperature}, // H3C
@@ -171,6 +174,8 @@ var objects = []object{
 	{oid: private + "12356.101.4.4", family: Processor},
 	{oid: private + "12356.101.12", family: Routing}, // its tunnels
 	{oid: private + "12356.101.12.2.2.1", family: Routing, table: true, row: "t", quantities: map[string]Quantity{"20": State}},
+	{oid: private + "25461.2.1.2", family: System},                                                    // Palo Alto
+	{oid: private + "25461.2.1.2.5", family: Routing},                                                 // those who come in by its VPN
 	{oid: private + "9.9.171", family: Routing},                                                       // Cisco's
 	{oid: private + "12325.1.200.1", family: System, quantities: map[string]Quantity{"1.1.0": State}}, // pf, FreeBSD's filter
 	{oid: private + "12325.1.200.1.8.2.1", family: Port, table: true, row: "f"},
@@ -180,6 +185,7 @@ var objects = []object{
 	{oid: private + "14988.1.1.1", family: Wireless},
 
 	{oid: "1.3.6.1.2.1.33", family: Power, quantities: map[string]Quantity{"1.2.1.0": State, "1.2.3.0": Runtime, "1.2.4.0": Charge, "1.2.7.0": Temperature, "1.4.1.0": State}},
+	{oid: private + "534.1.6", family: Sensor, quantities: map[string]Quantity{"1.0": Temperature, "5.0": Temperature}},
 	{oid: "1.3.6.1.2.1.33.1.4.4.1", family: Power, table: true, row: "o", quantities: map[string]Quantity{"5": Load}},
 	{oid: private + "318.1.1", family: Power, quantities: map[string]Quantity{
 		"1.2.1.1.0": State, "1.2.2.1.0": Charge, "1.2.2.2.0": Temperature, "1.2.2.3.0": Runtime, "1.4.1.1.0": State, "1.4.2.3.0": Load}},
@@ -193,7 +199,15 @@ var objects = []object{
 	{oid: private + "41112.1.6", family: Wireless}, // UniFi
 	{oid: private + "41112.1.6.1.1.1", family: Wireless, table: true, row: "r"},
 	{oid: private + "41112.1.6.1.2.1", family: Wireless, table: true, row: "v"},
-	{oid: private + "14179", family: Wireless},   // Cisco's controllers
+	{oid: private + "14179", family: Wireless}, // Cisco's controllers
+	{oid: private + "14179.1.1.5", family: Memory},
+	{oid: private + "14179.1.1.5.1", family: Processor, quantities: map[string]Quantity{"0": Load}},
+	{oid: private + "14179.2.3.1", family: Sensor, quantities: map[string]Quantity{"13.0": Temperature}},
+	{oid: private + "14179.2.5", family: System}, // the RADIUS servers it asks
+	{oid: private + "14179.2.1.1.1", family: Wireless, table: true, row: "w"},
+	{oid: private + "14179.2.2.1.1", family: Wireless, table: true, row: "a", quantities: map[string]Quantity{"6": State}},
+	{oid: private + "14179.2.2.13.1", family: Wireless, table: true, row: "l"},
+	{oid: private + "9.9.618", family: Wireless},
 	{oid: private + "9.9.273", family: Wireless}, // Cisco's access points
 	{oid: private + "14823", family: Wireless},   // Aruba
 	{oid: "1.2.840.10036", family: Wireless},     // IEEE802dot11-MIB
@@ -215,6 +229,19 @@ var objects = []object{
 	{oid: private + "6574.1", family: System, quantities: map[string]Quantity{"2.0": Temperature}},
 	{oid: private + "6574.2.1.1", family: Disk, table: true, row: "y", quantities: map[string]Quantity{"5": State, "6": Temperature}},
 	{oid: private + "6574.3.1.1", family: Disk, table: true, row: "v", quantities: map[string]Quantity{"3": State}},
+	// QNAP's: the system, its disks and volumes, then what its storage manager says.
+	{oid: private + "24681.1", family: System},
+	{oid: private + "24681.1.3.1", family: Processor, quantities: map[string]Quantity{"0": Load}},
+	{oid: private + "24681.1.3.2", family: Memory},
+	{oid: private + "24681.1.3.3", family: Memory},
+	{oid: private + "24681.1.3.5", family: Sensor, quantities: map[string]Quantity{"0": Temperature}},
+	{oid: private + "24681.1.3.6", family: Sensor, quantities: map[string]Quantity{"0": Temperature}},
+	{oid: private + "24681.1.3.11.1", family: Disk, table: true, row: "y", quantities: map[string]Quantity{"3": Temperature, "4": State}},
+	{oid: private + "24681.1.3.17.1", family: Disk, table: true, row: "v"},
+	{oid: private + "24681.1.4.1.1.1.1.2.2.1", family: Sensor, table: true, row: "f", quantities: map[string]Quantity{"4": State}},
+	{oid: private + "24681.1.4.1.1.1.1.3.2.1", family: Sensor, table: true, row: "p", quantities: map[string]Quantity{"4": State}},
+	{oid: private + "24681.1.4.1.1.1.1.5.2.1", family: Disk, table: true, row: "y", quantities: map[string]Quantity{"5": State, "6": Temperature}},
+	{oid: private + "24681.1.4.1.1.1.2.2.2.1", family: Disk, table: true, row: "o", quantities: map[string]Quantity{"5": State}},
 }
 
 // columnsOf the formulas are recognised by.

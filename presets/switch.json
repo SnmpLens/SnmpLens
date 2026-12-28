@@ -1045,6 +1045,37 @@
     },
     {
       "kind": "grid",
+      "title": "Fans",
+      "oids": [
+        "1.3.6.1.4.1.2011.5.25.31.1.1.10.1.7.{#}"
+      ],
+      "labels": {
+        "1": "normal",
+        "2": "abnormal"
+      },
+      "states": {
+        "1": "good",
+        "2": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.2011.5.25.31.1.1.10.1.7",
+        "max": 32,
+        "named": "instance"
+      },
+      "threshold": {
+        "is": [
+          "2"
+        ]
+      },
+      "layout": {
+        "x": 4,
+        "y": 5,
+        "w": 4
+      },
+      "variant": "fans"
+    },
+    {
+      "kind": "grid",
       "title": "Sensors",
       "oids": [
         "1.3.6.1.4.1.11.2.14.11.1.2.6.1.4.{#}"
@@ -1170,6 +1201,41 @@
         "y": 5,
         "w": 4
       }
+    },
+    {
+      "kind": "grid",
+      "title": "Power supplies",
+      "oids": [
+        "1.3.6.1.4.1.2011.5.25.31.1.1.18.1.6.{#}"
+      ],
+      "labels": {
+        "1": "normal",
+        "2": "failed",
+        "3": "asleep",
+        "4": "unknown"
+      },
+      "states": {
+        "1": "good",
+        "2": "bad",
+        "3": "none",
+        "4": "none"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.2011.5.25.31.1.1.18.1.6",
+        "max": 32,
+        "named": "instance"
+      },
+      "threshold": {
+        "is": [
+          "2"
+        ]
+      },
+      "layout": {
+        "x": 8,
+        "y": 5,
+        "w": 4
+      },
+      "variant": "supplies"
     },
     {
       "kind": "grid",

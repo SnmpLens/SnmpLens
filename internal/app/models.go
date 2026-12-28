@@ -119,12 +119,8 @@ func (a *App) recognise(ctx context.Context, req snmp.SnmpRequest, models []pres
 	objectID := text(sysObjectID)
 	out.Vendor, out.Name, out.Describe = enterprise.Vendor(objectID), text(sysName), text(sysDescr)
 	services, _ := strconv.Atoi(text(sysServices))
-	if out.Kind = topology.ServesAs(services); out.Kind == "" {
-		// Many switches say nothing of the layers they serve, and all of them bridge.
-		if ports, _ := strconv.Atoi(text(bridgePorts)); ports > 0 {
-			out.Kind = preset.DeviceSwitch
-		}
-	}
+	bridged, _ := strconv.Atoi(text(bridgePorts))
+	out.Kind = topology.ServesAs(services, bridged)
 
 	// What follows an object, or a column, says whether the device has it.
 	after := make([]string, len(ask))

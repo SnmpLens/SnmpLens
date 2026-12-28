@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/app"
+	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/simulator"
 	"SnmpLens/pkg/testport"
 )
@@ -434,4 +435,29 @@ func TestThePortsOfAStackAreAWall(t *testing.T) {
 	}
 	// What just changed names the port as the switch does.
 	s.settle("what changed", func() bool { return len(p.data.Changes) > 0 })
+}
+
+// A square says what is wrong with what it is about, whatever else is well with it: an
+// access point that is lost, the radio of which is not said to be down.
+func TestASquareSaysWhatIsWrong(t *testing.T) {
+	s, p := simulated(t, 1400, simulator.Device{ID: "wlc", Name: "wlc-01", Model: "cisco-wlc-5520"})
+	tones := func() (bad []int) {
+		cells, _ := p.squares("Access points", "aps")
+		if len(cells) == 0 {
+			t.Fatal("no wall of access points")
+		}
+		for i, c := range cells {
+			if c.Tone != kit.StateGood {
+				bad = append(bad, i+1)
+			}
+		}
+		return bad
+	}
+	if got := tones(); len(got) != 0 {
+		t.Fatalf("access points %v are not well at first", got)
+	}
+	if err := s.app.simFleet.BreakDown("wlc", "ap-lost", 3); err != nil {
+		t.Fatal(err)
+	}
+	s.settle("the third access point is said to be lost", func() bool { return slices.Equal(tones(), []int{3}) })
 }

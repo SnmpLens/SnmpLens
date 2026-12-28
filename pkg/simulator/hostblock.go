@@ -117,7 +117,7 @@ type follow struct {
 
 func (m *liveModel) followOf(at string, a amount, each int, most float64) (follow, error) {
 	if a.formula != "" {
-		f, err := m.parseFormula(a.formula, each)
+		f, err := m.rateFormula(a.formula, each) // the time a processor took is counted by it
 		if err != nil {
 			return follow{}, fmt.Errorf("%s: %w", at, err)
 		}

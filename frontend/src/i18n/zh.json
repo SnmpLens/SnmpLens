@@ -6422,7 +6422,10 @@
       "hardwareHpe": "硬件 (HPE iLO)",
       "poe": "端口供电 (PoE)",
       "virtualHost": "虚拟化主机 (VMware ESXi)",
-      "firewallPf": "防火墙 (pfSense, pf)"
+      "firewallPf": "防火墙 (pfSense, pf)",
+      "firewallPaloAlto": "防火墙（Palo Alto）",
+      "wirelessControllerCisco": "无线控制器（Cisco）",
+      "nasQnap": "NAS（QNAP）"
     },
     "word": {
       "availability": "可用性",
@@ -6596,7 +6599,18 @@
         "voltage": "电压",
         "filtering": "过滤中",
         "switchedOff": "已关闭",
-        "systemBattery": "系统电池"
+        "systemBattery": "系统电池",
+        "disabled": "已停用",
+        "enabled": "已启用",
+        "joined": "已加入",
+        "leaving": "正在离开",
+        "downloading": "正在下载",
+        "notReady": "未就绪",
+        "noDisk": "无硬盘",
+        "readOrWriteError": "读写错误",
+        "good": "良好",
+        "abnormal": "异常",
+        "asleep": "休眠"
       },
       "storage": "存储",
       "place": "位置",
@@ -6617,7 +6631,24 @@
       "packetFilter": "包过滤",
       "statesInUse": "已用状态",
       "states": "状态数",
-      "packetsBlocked": "拦截的数据包"
+      "packetsBlocked": "拦截的数据包",
+      "managementProcessor": "管理处理器",
+      "dataProcessor": "数据处理器",
+      "sessionsInUse": "会话占用率",
+      "newSessions": "新建会话",
+      "vpnUsers": "VPN 用户",
+      "vpnUsersAllowed": "VPN 用户占比",
+      "memoryAndDisks": "内存和磁盘",
+      "fansAndPowerSupplies": "风扇和电源",
+      "accessPointsJoined": "已加入的接入点",
+      "clientsOfEachNetwork": "各网络的客户端",
+      "radiusUnanswered": "未应答的 RADIUS 请求",
+      "accessPoints": "接入点",
+      "channelUse5": "信道占用率，5 GHz",
+      "channelUse24": "信道占用率，2.4 GHz",
+      "clientsOfEachAccessPoint": "各接入点的客户端",
+      "storagePools": "存储池",
+      "smart": "S.M.A.R.T."
     },
     "models": {
       "title": "模型",

@@ -87,6 +87,18 @@ type Notification struct {
 	// the device.
 	per int
 	of  []template
+	// texts are what it says itself in some of its objects, "" for one the device
+	// answers, and says those as they are written.
+	texts []string
+	says  []template
+}
+
+// text is what the notification says itself in its object k, "" when the device does.
+func (n Notification) text(k int) string {
+	if k >= len(n.texts) {
+		return ""
+	}
+	return n.texts[k]
 }
 
 // about is n for one row of what it is about.
@@ -97,6 +109,10 @@ func (n Notification) about(at spot) Notification {
 	n.Objects = make([]string, len(n.of))
 	for i, t := range n.of {
 		n.Objects[i] = t.fill(at)
+	}
+	n.texts = make([]string, len(n.says))
+	for i, t := range n.says {
+		n.texts[i] = t.fill(at)
 	}
 	return n
 }
@@ -662,9 +678,13 @@ func (a *Agent) varbinds(n Notification, c clock) []gosnmp.SnmpPDU {
 // included; one the device does not have is left out.
 func (a *Agent) objectsOf(n Notification, c clock) []gosnmp.SnmpPDU {
 	var out []gosnmp.SnmpPDU
-	for _, name := range n.Objects {
+	for k, name := range n.Objects {
 		id, err := parseOID(name)
 		if err != nil {
+			continue
+		}
+		if s := n.text(k); s != "" {
+			out = append(out, gosnmp.SnmpPDU{Name: id.String(), Type: gosnmp.OctetString, Value: s})
 			continue
 		}
 		if e := a.tree.Load().notification(id); e != nil {

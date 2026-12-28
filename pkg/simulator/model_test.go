@@ -27,6 +27,11 @@ var modelPresets = map[string][]string{
 	"cisco-catalyst-9200-stack": {"interfaces.json", "port-traffic.json", "switch-ports.json", "port-detail.json", "poe.json", "cisco-generic.json"},
 	"vmware-esxi":               {"interfaces.json", "port-traffic.json", "host-resources.json", "disk-space.json"},
 	"pfsense-firewall":          {"interfaces.json", "port-traffic.json", "host-resources.json", "disk-space.json"},
+	"paloalto-pa3410":           {"interfaces.json", "port-traffic.json", "disk-space.json", "sensors.json"},
+	"cisco-wlc-5520":            {"interfaces.json", "port-traffic.json"},
+	"huawei-s5720":              {"interfaces.json", "port-traffic.json", "switch-ports.json", "port-detail.json"},
+	"eaton-9px":                 {"ups.json", "interfaces.json", "port-traffic.json"},
+	"qnap-ts873":                {"interfaces.json", "port-traffic.json", "host-resources.json", "disk-space.json"},
 	"synology-nas":              {"interfaces.json", "port-traffic.json", "host-resources.json", "disk-space.json"},
 	"apc-smart-ups":             {"ups.json", "ups-apc.json", "interfaces.json", "port-traffic.json"},
 	"hp-laserjet":               {"interfaces.json", "port-traffic.json"},
@@ -150,6 +155,11 @@ var ownModel = map[string]struct{ file, shows string }{
 	"vmware-esxi":               {"virtual-host.json", "Availability 1, Processor 1, Memory 1, Datastores 4, Hardware 11, Storage adapters 3, Uplinks 4, Inbound use 4, Outbound use 4, Events 0"},
 	"unifi-u6-pro":              {"access-point-unifi.json", "Availability 1, Processor 1, Memory 1, Channel use 2, Stations 3"},
 	"ip-phone":                  {"availability.json", "Availability 1"},
+	"paloalto-pa3410":           {"firewall-paloalto.json", "Availability 1, Management processor 1, Data processor 1, Sessions in use 1, Sessions 1, New sessions 1, VPN users 1, VPN users allowed 1, Interfaces 16, Inbound use 16, Outbound use 16, Inbound errors 16, Memory and disks 5, Fans and power supplies 6, Temperature 3, Events 0"},
+	"cisco-wlc-5520":            {"wireless-controller-cisco.json", "Availability 1, Processor 1, Memory 1, Access points joined 1, Clients of each network 3, RADIUS requests unanswered 2, Access points 24, Channel use, 5 GHz 24, Channel use, 2.4 GHz 24, Clients of each access point 24, Temperature 1, Interfaces 3, Events 0"},
+	"huawei-s5720":              {"switch.json", "Availability 1, Processor 1, Memory 1, Ports 53, Inbound use 53, Outbound use 53, Inbound errors 53, Temperature 1, Fans 1, Power supplies 2"},
+	"eaton-9px":                 {"ups.json", "Battery 1, Running on 1, Time on battery 1, Load 1, Charge remaining 1, Time remaining 1, Temperature 1, Availability 1, Battery trend 1, Load over a day 1"},
+	"qnap-ts873":                {"nas-qnap.json", "Availability 1, Processor 1, Memory 1, Temperature 1, Storage pools 1, Volumes 2, Disk state 8, S.M.A.R.T. 8, Disk temperature 8, Fans 3, Power supplies 2, Interfaces 4"},
 	"synology-nas":              {"nas-synology.json", "Availability 1, Processor 1, Memory 1, System 1, Power supply 1, System fan 1, Processor fan 1, Temperature 1, Volumes 1, Space 2, Disk state 4, Disk temperature 4"},
 	"apc-smart-ups":             {"ups-apc.json", "Battery 1, Running on 1, Battery to replace 1, Load 1, Charge remaining 1, Time remaining 1, Temperature 1, Availability 1, Battery trend 1, Load over a day 1"},
 	"apc-rack-pdu":              {"pdu-apc.json", "Availability 1, Power 1, Load 1, Phases 1"},
@@ -168,7 +178,11 @@ func TestEverySimulatedDeviceHasItsModel(t *testing.T) {
 			t.Fatalf("%s: %v", m.ID, err)
 		}
 		services, _ := tr.get(oid{1, 3, 6, 1, 2, 1, 1, 7, 0}).val.read(clock{}).(int)
-		device := preset.Device{SysObjectID: sysObjectIDOf(t, tr), Kind: topology.ServesAs(services), Answers: func(s string) bool {
+		bridged := 0
+		if e := tr.get(oid{1, 3, 6, 1, 2, 1, 17, 1, 2, 0}); e != nil {
+			bridged, _ = e.val.read(clock{}).(int)
+		}
+		device := preset.Device{SysObjectID: sysObjectIDOf(t, tr), Kind: topology.ServesAs(services, bridged), Answers: func(s string) bool {
 			id, err := parseOID(s)
 			if err != nil {
 				t.Fatal(err)

@@ -1,0 +1,367 @@
+{
+  "formatVersion": 3,
+  "name": "NAS (QNAP)",
+  "author": "SnmpLens",
+  "description": "The disks, the pools and the volumes of a QNAP, with their state, their temperature and how full they are; its processor, its memory, its power supplies and its fans. The disks are discovered when you bind it. It watches a pool that is degraded, a disk that fails, is pulled out or whose S.M.A.R.T. warns, a disk above 60 °C, and a volume more than 90 % full.",
+  "match": {
+    "vendor": "QNAP",
+    "sysObjectIdPrefix": [
+      "1.3.6.1.4.1.24681"
+    ],
+    "answers": [
+      "1.3.6.1.4.1.24681.1.3.1.0",
+      "1.3.6.1.4.1.24681.1.3.11.1.4",
+      "1.3.6.1.4.1.24681.1.3.17.1.6"
+    ]
+  },
+  "intervalSec": 120,
+  "widgets": [
+    {
+      "kind": "availability",
+      "title": "Availability",
+      "oids": [
+        "1.3.6.1.2.1.1.3.0"
+      ],
+      "view": {
+        "periodSec": 86400
+      },
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Processor",
+      "oids": [
+        "1.3.6.1.4.1.24681.1.3.1.0"
+      ],
+      "unit": "%",
+      "threshold": {
+        "max": 90,
+        "warnMax": 75,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 3,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Memory",
+      "calcs": [
+        {
+          "formula": "(1.3.6.1.4.1.24681.1.3.2.0 - 1.3.6.1.4.1.24681.1.3.3.0) / 1.3.6.1.4.1.24681.1.3.2.0 * 100"
+        }
+      ],
+      "unit": "%",
+      "threshold": {
+        "max": 95,
+        "warnMax": 85,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 6,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "value",
+      "title": "Temperature",
+      "oids": [
+        "1.3.6.1.4.1.24681.1.3.6.0"
+      ],
+      "unit": "°C",
+      "threshold": {
+        "max": 65,
+        "warnMax": 55,
+        "forSeconds": 900
+      },
+      "layout": {
+        "x": 9,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Storage pools",
+      "oids": [
+        "1.3.6.1.4.1.24681.1.4.1.1.1.2.2.2.1.5.{#}"
+      ],
+      "labels": {
+        "0": "ready",
+        "-1": "degraded",
+        "-2": "not ready",
+        "-3": "failed"
+      },
+      "states": {
+        "0": "good",
+        "-1": "warn",
+        "-2": "bad",
+        "-3": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.24681.1.4.1.1.1.2.2.2.1.5",
+        "named": "instance"
+      },
+      "threshold": {
+        "is": [
+          "-3",
+          "-2",
+          "-1"
+        ]
+      },
+      "layout": {
+        "x": 0,
+        "y": 1,
+        "w": 4
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Volumes",
+      "calcs": [
+        {
+          "formula": "(1.3.6.1.4.1.24681.1.3.17.1.4.{#} - 1.3.6.1.4.1.24681.1.3.17.1.5.{#}) / 1.3.6.1.4.1.24681.1.3.17.1.4.{#} * 100"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.4.1.24681.1.3.17.1.2"
+      },
+      "threshold": {
+        "max": 90,
+        "warnMax": 80,
+        "forSeconds": 900
+      },
+      "view": {
+        "sort": "highest",
+        "decimals": 0
+      },
+      "layout": {
+        "x": 4,
+        "y": 1,
+        "w": 8
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Disk state",
+      "oids": [
+        "1.3.6.1.4.1.24681.1.3.11.1.4.{#}"
+      ],
+      "labels": {
+        "0": "ready",
+        "-4": "unknown",
+        "-5": "no disk",
+        "-6": "invalid",
+        "-9": "read or write error"
+      },
+      "states": {
+        "0": "good",
+        "-4": "warn",
+        "-5": "bad",
+        "-6": "bad",
+        "-9": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.24681.1.3.11.1.2",
+        "where": {
+          "column": "1.3.6.1.4.1.24681.1.3.11.1.4",
+          "not": [
+            "-5"
+          ]
+        }
+      },
+      "threshold": {
+        "is": [
+          "-9",
+          "-6",
+          "-5"
+        ]
+      },
+      "layout": {
+        "x": 0,
+        "y": 2,
+        "w": 4
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "S.M.A.R.T.",
+      "oids": [
+        "1.3.6.1.4.1.24681.1.4.1.1.1.1.5.2.1.5.{#}"
+      ],
+      "labels": {
+        "0": "good",
+        "1": "warning",
+        "2": "abnormal",
+        "-1": "no disk"
+      },
+      "states": {
+        "0": "good",
+        "1": "warn",
+        "2": "bad",
+        "-1": "none"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.24681.1.4.1.1.1.1.5.2.1.5",
+        "named": "instance"
+      },
+      "threshold": {
+        "is": [
+          "1",
+          "2"
+        ]
+      },
+      "layout": {
+        "x": 4,
+        "y": 2,
+        "w": 4
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Disk temperature",
+      "oids": [
+        "1.3.6.1.4.1.24681.1.3.11.1.3.{#}"
+      ],
+      "unit": "°C",
+      "discover": {
+        "walk": "1.3.6.1.4.1.24681.1.3.11.1.2",
+        "where": {
+          "column": "1.3.6.1.4.1.24681.1.3.11.1.4",
+          "not": [
+            "-5"
+          ]
+        }
+      },
+      "threshold": {
+        "max": 60,
+        "warnMax": 52,
+        "forSeconds": 900
+      },
+      "view": {
+        "sort": "highest",
+        "decimals": 0
+      },
+      "layout": {
+        "x": 8,
+        "y": 2,
+        "w": 4
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Fans",
+      "oids": [
+        "1.3.6.1.4.1.24681.1.4.1.1.1.1.2.2.1.4.{#}"
+      ],
+      "labels": {
+        "0": "normal",
+        "-1": "failed"
+      },
+      "states": {
+        "0": "good",
+        "-1": "bad"
+      },
+      "threshold": {
+        "is": [
+          "-1"
+        ]
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.24681.1.4.1.1.1.1.2.2.1.4",
+        "named": "instance"
+      },
+      "layout": {
+        "x": 0,
+        "y": 3,
+        "w": 4
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Power supplies",
+      "oids": [
+        "1.3.6.1.4.1.24681.1.4.1.1.1.1.3.2.1.4.{#}"
+      ],
+      "labels": {
+        "0": "normal",
+        "-1": "failed"
+      },
+      "states": {
+        "0": "good",
+        "-1": "bad"
+      },
+      "threshold": {
+        "is": [
+          "-1"
+        ]
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.24681.1.4.1.1.1.1.3.2.1.4",
+        "named": "instance"
+      },
+      "layout": {
+        "x": 4,
+        "y": 3,
+        "w": 4
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Interfaces",
+      "oids": [
+        "1.3.6.1.2.1.2.2.1.8.{#}"
+      ],
+      "labels": {
+        "1": "up",
+        "2": "down",
+        "3": "testing",
+        "4": "unknown",
+        "5": "dormant",
+        "6": "absent",
+        "7": "lower layer down"
+      },
+      "states": {
+        "1": "good",
+        "2": "none",
+        "3": "warn",
+        "5": "warn",
+        "6": "none",
+        "7": "warn"
+      },
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 256,
+        "where": {
+          "column": "1.3.6.1.2.1.2.2.1.3",
+          "is": [
+            "6",
+            "161"
+          ]
+        }
+      },
+      "view": {
+        "size": "small"
+      },
+      "layout": {
+        "x": 8,
+        "y": 3,
+        "w": 4
+      }
+    }
+  ]
+}

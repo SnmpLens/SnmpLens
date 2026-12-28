@@ -194,7 +194,7 @@ try {
       <p>
         The <strong data-ui="app.status.simulator">Simulator</strong> in the header runs SNMP agents on your own machine:
         devices answering v1, v2c and v3 — the whole USM, discovery, reports and time windows
-        included — from a catalogue of <span data-old>seventeen</span><span data-next hidden>twenty-two</span> models or from models of your own. Each answers a
+        included — from a catalogue of <span data-old>seventeen</span><span data-next hidden>twenty-seven</span> models or from models of your own. Each answers a
         whole agent's walk — IF-MIB, IP, TCP, UDP, ENTITY, BRIDGE, LLDP, HOST-RESOURCES, UCD and
         the vendor's own MIBs — built from one description of the device, so that they agree with
         each other the way a real agent's do, with counters that move and wrap.
@@ -271,9 +271,11 @@ try {
         A manager that writes <code>ifAdminStatus</code> shuts the port down too, and the page shows it.
       </p>
       <p data-next hidden>
-        So far five models are made this way: the <strong>HPE ProLiant DL380 Gen10</strong>, as its iLO 5 answers, a
+        So far ten models are made this way: the <strong>HPE ProLiant DL380 Gen10</strong>, as its iLO 5 answers, a
         <strong>Juniper EX4300</strong> Virtual Chassis and a stack of <strong>Cisco Catalyst 9200L</strong> that power their ports, both of
-        one to four members, a <strong>VMware ESXi 8</strong> host with its virtual machines, and a <strong>pfSense</strong> firewall. The page of
+        one to four members, a <strong>VMware ESXi 8</strong> host with its virtual machines, a <strong>pfSense</strong> and a
+        <strong>Palo Alto PA-3410</strong> firewall, a <strong>Cisco 5520</strong> wireless controller with its access points, a
+        <strong>Huawei S5720</strong> switch, a <strong>QNAP TS-873</strong> NAS and an <strong>Eaton 9PX</strong> UPS. The page of
         the others has <a href="#simulator-faults">how they answer</a>, and nothing else to set.
       </p>
       <p data-next hidden>
@@ -561,6 +563,7 @@ try {
             <tr><td><code>objects</code></td><td><code>formula</code> in the place of <code>value</code>, with <code>decimals</code>, or <code>values</code> to say a text for a number; a <code>counter</code> takes a <code>formula</code> for how much it grows a second. <code>name</code> is what its MIB calls it, which the page says when it changes</td></tr>
             <tr><td><code>breakdowns</code></td><td><code>steps</code>, each setting controls or sending a notification: at once, <code>after</code> a time, or <code>over</code> a time for a level. It lasts until it is ended, or <code>for</code> a time, and may come back <code>every</code> so often. <code>choose</code> is what it is about one of</td></tr>
             <tr><td><code>notify</code></td><td>On a control or a computed value: the notification sent on coming into a state, whatever brought it there</td></tr>
+            <tr><td><code>notifications</code></td><td><code>each</code>, for one about a row. An object of theirs may be <code>{ "oid": …, "text": "Disk {#} failed" }</code>: what this one says there, for a device that says every event through one object</td></tr>
             <tr><td><code>network</code></td><td>Which interface has the device's address: IP-MIB, TCP, UDP and the others then answer, and the device can be cabled to others</td></tr>
             <tr><td><code>parts</code></td><td>Subtrees with a name, which a fault can be kept to</td></tr>
             <tr><td><code>translations</code></td><td>The names of the file in other languages, by two letters and by the name itself</td></tr>
@@ -577,7 +580,8 @@ try {
       <p>
         A formula is numbers, <code>+ - * /</code>, brackets, the names above, and <code>max</code>, <code>min</code>,
         <code>sum</code>, <code>mean</code>, <code>over(a, b)</code>, <code>under(a, b)</code>, <code>is(pump, failed)</code>,
-        <code>if(a, b, c)</code>, <code>round</code> and <code>draw(a, b)</code>, a number between the two that each row keeps. Inside the first four, a control there are several of stands for all of them;
+        <code>if(a, b, c)</code>, <code>round</code>, <code>draw(a, b)</code>, a number between the two that each row keeps, and
+        <code>since(mains, lost)</code>, for how many seconds a control has been in a state, 0 when it is not. Inside the first four, a control there are several of stands for all of them;
         elsewhere, for the row's own. There is nothing else in a file: no script, no path, no address to call.
       </p>
       <p>

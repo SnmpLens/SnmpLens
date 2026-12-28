@@ -12,7 +12,7 @@ import (
 
 // A formula works a value out from what a device is set to: "2 + over(cpu1,
 // 70)", "max(fan)". A stranger may have written it, so it is numbers, the four
-// signs, brackets, names of the same file and ten functions: no loop, no text,
+// signs, brackets, names of the same file and eleven functions: no loop, no text,
 // nothing that does not end.
 //
 // A control there are several of, one a fan, stands for the row's own; inside
@@ -31,7 +31,7 @@ const (
 
 // formulaFunctions are the functions, with how many operands each takes; -1 is
 // one or more.
-var formulaFunctions = map[string]int{"max": -1, "min": -1, "sum": -1, "mean": -1, "over": 2, "under": 2, "is": 2, "if": 3, "round": 1, "draw": 2}
+var formulaFunctions = map[string]int{"max": -1, "min": -1, "sum": -1, "mean": -1, "over": 2, "under": 2, "is": 2, "since": 2, "if": 3, "round": 1, "draw": 2}
 
 type symbolKind int
 
@@ -75,6 +75,8 @@ type formula struct {
 	// measures says that it follows a level closely, where another only says
 	// which side of a limit it is on.
 	measures bool
+	// ticks says that it reads the time, since a control came into a state.
+	ticks bool
 }
 
 func (f *formula) at(v *liveView, row int) float64 {
@@ -141,21 +143,45 @@ func (f *formula) setting(row int) (at [2]int, ok bool) {
 	return [2]int{ref.sym.index, row}, true
 }
 
-func (n refNode) eval(v *liveView, row int) float64 {
+// row is which row of what it names it stands for.
+func (n refNode) row(v *liveView, row int) int {
 	switch {
-	case n.sym.kind == symParameter:
-		return float64(v.st.of.counts[n.sym.index])
 	case n.sym.each < 0:
-		row = 1
+		return 1
 	case n.at > 0:
-		row = n.at
+		return n.at
 	case n.up > 0:
-		row = v.st.of.spot(n.up-1, row).Of
+		return v.st.of.spot(n.up-1, row).Of
 	}
-	if n.sym.kind == symControl {
-		return v.control(n.sym.index, row)
+	return row
+}
+
+func (n refNode) eval(v *liveView, row int) float64 {
+	switch n.sym.kind {
+	case symParameter:
+		return float64(v.st.of.counts[n.sym.index])
+	case symControl:
+		return v.control(n.sym.index, n.row(v, row))
 	}
-	return v.computed(n.sym.index, row)
+	return v.computed(n.sym.index, n.row(v, row))
+}
+
+// sinceNode is for how many seconds a control has been in a state, 0 while it is not.
+type sinceNode struct {
+	of    refNode
+	state float64
+}
+
+func (n sinceNode) eval(v *liveView, row int) float64 {
+	m := v.st.motions[n.of.sym.index][n.of.row(v, row)-1]
+	if m.to != n.state {
+		return 0
+	}
+	from := v.st.started
+	if m.start.After(from) {
+		from = m.start
+	}
+	return max(v.now.Sub(from).Seconds(), 0)
 }
 
 type signNode struct {
@@ -270,7 +296,7 @@ func (m *liveModel) parseFormula(src string, each int) (*formula, error) {
 	if m.work += p.work * max(m.most(each), 1); m.work > maxFormulaWork {
 		return nil, errors.New("the model's formulas go over too many rows to be worked out at each request")
 	}
-	return &formula{src: src, each: each, root: root, controls: p.controls, measures: p.measures > 0}, nil
+	return &formula{src: src, each: each, root: root, controls: p.controls, measures: p.measures > 0, ticks: p.ticks}, nil
 }
 
 type formulaToken struct {
@@ -314,6 +340,16 @@ func lexFormula(src string) ([]formulaToken, error) {
 	return out, nil
 }
 
+// rateFormula reads what a counter counts by: a rate is worked out when something is
+// set, and one that changed with the time alone would not be what was counted.
+func (m *liveModel) rateFormula(src string, each int) (*formula, error) {
+	f, err := m.parseFormula(src, each)
+	if err == nil && f.ticks {
+		return nil, errors.New("what a counter counts by does not follow the time: no since")
+	}
+	return f, err
+}
+
 type formulaParser struct {
 	m    *liveModel
 	toks []formulaToken
@@ -331,6 +367,7 @@ type formulaParser struct {
 	// measures counts the levels read other than against a limit; compared is
 	// how many functions that only compare are around.
 	measures, compared int
+	ticks              bool
 	work               int
 }
 
@@ -475,6 +512,7 @@ func (p *formulaParser) name(t formulaToken) (expr, error) {
 		if f.measures && p.compared == 0 {
 			p.measures++
 		}
+		p.ticks = p.ticks || f.ticks
 	}
 	return n, nil
 }
@@ -493,8 +531,8 @@ func (p *formulaParser) call(name formulaToken) (expr, error) {
 	if want < 0 {
 		return p.callSeveral(name.text)
 	}
-	if name.text == "is" {
-		return p.callIs()
+	if name.text == "is" || name.text == "since" {
+		return p.callState(name.text)
 	}
 	n := callNode{name: name.text}
 	for i := range want {
@@ -552,8 +590,8 @@ func (p *formulaParser) callSeveral(name string) (expr, error) {
 	return n, p.take(")")
 }
 
-// callIs reads is(control, state).
-func (p *formulaParser) callIs() (expr, error) {
+// callState reads is(control, state) and since(control, state).
+func (p *formulaParser) callState(name string) (expr, error) {
 	t := p.next()
 	if t.text == "" || !isNameByte(t.text[0]) {
 		return nil, t.unexpected()
@@ -580,5 +618,15 @@ func (p *formulaParser) callIs() (expr, error) {
 	if i < 0 {
 		return nil, fmt.Errorf("%q is no state of %s", want.text, t.text)
 	}
-	return callNode{name: "is", args: []expr{a, numberNode(states[i].Value)}}, p.take(")")
+	if name == "is" {
+		return callNode{name: name, args: []expr{a, numberNode(states[i].Value)}}, p.take(")")
+	}
+	if ref.sym.kind != symControl {
+		return nil, fmt.Errorf("since is about a control, and %s is worked out", t.text)
+	}
+	p.ticks = true
+	if p.compared == 0 {
+		p.measures++
+	}
+	return sinceNode{of: ref, state: float64(states[i].Value)}, p.take(")")
 }

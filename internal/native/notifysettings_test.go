@@ -17,7 +17,9 @@ import (
 // fakeNotify is the application's destinations, rules and deliveries, and
 // what the Notifications section asked of them, behind its own lock.
 type fakeNotify struct {
-	ntMu     sync.Mutex
+	ntMu sync.Mutex
+	// ntHold has the list of every delivery wait, while it is there.
+	ntHold   chan struct{}
 	ntAsked  []string
 	ntSinks  []notify.SinkConfig
 	ntRoutes []notify.Route
@@ -115,6 +117,12 @@ func (f *fakeNotify) NotifyDeleteRoute(id string) error { f.noteNt("delete route
 
 func (f *fakeNotify) NotifyListDeliveries(state string, limit int) ([]storage.Delivery, error) {
 	f.noteNt("deliveries " + state)
+	f.ntMu.Lock()
+	hold := f.ntHold
+	f.ntMu.Unlock()
+	if hold != nil && state == "" {
+		<-hold
+	}
 	all := []storage.Delivery{
 		{ID: 7, SinkID: "hook", Subject: "linkDown", Attempts: 6, State: "dead", LastError: "503", CreatedAt: "2026-12-15T10:00:00Z"},
 		{ID: 8, SinkID: "gone", Subject: "coldStart", Attempts: 1, State: "sent", CreatedAt: "2026-12-15T10:01:00Z"},
@@ -261,5 +269,32 @@ func TestTheNotificationSectionChangesWhereAlertsGo(t *testing.T) {
 	s.settle("retried", func() bool { return slices.Contains(s.app.ntCalls(), "retry 7") })
 	if calls := strings.Join(s.app.ntCalls(), "|"); !strings.Contains(calls, "test NOC") {
 		t.Errorf("asked %s", calls)
+	}
+}
+
+// The section is read again once a rule is saved, and somebody may have asked for the
+// dead letters by the time the whole list comes: it stays the dead letters.
+func TestALateReadLeavesTheFilterChosenSince(t *testing.T) {
+	s := newShell(t, 1400)
+	s.app.ntSinks = []notify.SinkConfig{{ID: "hook", Name: "Slack", Kind: "webhook", Enabled: true}}
+	s.press(",", key.ModShortcut)
+	st := &s.u.settings
+	st.nav.Selected = slices.IndexFunc(settingsSections, func(x struct{ id, key, icon string }) bool { return x.id == "notify" })
+	s.frame()
+	f := &st.notify
+	s.settle("the section", func() bool { return len(f.sinks) == 1 && len(f.deliveries) == 2 })
+
+	hold := make(chan struct{})
+	s.app.ntMu.Lock()
+	s.app.ntHold = hold
+	s.app.ntSinks = append(s.app.ntSinks, notify.SinkConfig{ID: "noc", Name: "NOC", Kind: "syslog", Enabled: true})
+	s.app.ntMu.Unlock()
+	s.u.readNotify()
+	s.push(&f.filters[slices.IndexFunc(deliveryStates, func(x struct{ state, key string }) bool { return x.state == "dead" })])
+	s.settle("the dead letters", func() bool { return len(f.deliveries) == 1 })
+	close(hold)
+	s.settle("what was read before", func() bool { return len(f.sinks) == 2 })
+	if f.filter != "dead" || len(f.deliveries) != 1 {
+		t.Errorf("under %q there are %d deliveries", f.filter, len(f.deliveries))
 	}
 }

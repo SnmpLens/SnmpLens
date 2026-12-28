@@ -748,9 +748,10 @@ func (p *planner) address() {
 	for _, id := range p.members {
 		b, v := p.desc[id], p.home[id]
 		in := subnet{b.site, v}
-		// A device routing the bench's subnets keeps its own address in them.
+		// A device routing the bench's subnets keeps its own address in them. That of
+		// any other is drawn, and one that happens to be there is somebody else's.
 		for _, a := range b.addrs {
-			if benchPrefix(b.site, v).Contains(a) {
+			if b.router && benchPrefix(b.site, v).Contains(a) {
 				p.ip[id] = a
 				p.ip6[id] = host6In(benchPrefix6(b.site, v), int(a.As4()[3]))
 			}

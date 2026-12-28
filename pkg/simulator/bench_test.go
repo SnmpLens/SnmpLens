@@ -421,3 +421,29 @@ func TestTheInventedCoreIsOneDevice(t *testing.T) {
 		t.Errorf("the invented core's chassis: %v", chassis)
 	}
 }
+
+// The network of a device is drawn from its ID, and one in fifty thousand is a subnet of
+// the bench. Kept, its address was also that of whichever device the bench had given it
+// to, and the core, which had it twice in its ARP cache, did not start.
+func TestADrawnAddressIsNotKeptOnTheBench(t *testing.T) {
+	b := newTestBench(t)
+	core, err := describe(b.core)
+	if err != nil {
+		t.Fatal(err)
+	}
+	users := benchPrefix(0, core.byName["Gi1/0/5"].pvid)
+	id := ""
+	for i := 0; id == "" && i < 1<<22; i++ {
+		if try := fmt.Sprintf("%016x", i); lanPrefix(deviceSeed(try)) == users {
+			id = try
+		}
+	}
+	srv := newBenchDevice(t, id, "srv-db", "linux-server", "127.0.0.7")
+	if d, err := describe(srv); err != nil || len(d.addrs) != 1 || !users.Contains(d.addrs[0]) {
+		t.Fatalf("%+v, %v: its own address is not in %s", d, err, users)
+	}
+	w := PlanBench([]Device{b.core, srv}, []Link{{ID: "l1", A: LinkEnd{srv.ID, "eth0"}, B: LinkEnd{b.core.ID, "Gi1/0/5"}}})
+	if got, want := w[srv.ID].Mgmt.Addr(), hostIn(users, 2); got != want {
+		t.Errorf("the server is at %s, want the first address the bench gives, %s", got, want)
+	}
+}

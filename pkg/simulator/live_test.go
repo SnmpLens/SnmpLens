@@ -599,3 +599,144 @@ func FuzzModelFile(f *testing.F) {
 		l.page(now)
 	})
 }
+
+// How long something has lasted is counted from when it began, by whatever began it, and
+// what follows from it is noticed with nothing set meanwhile.
+func TestSinceCountsHowLongAStateHasLasted(t *testing.T) {
+	const model = `{
+	  "kind": "snmplens-simulator-model", "formatVersion": 2, "id": "machine", "name": "UPS", "category": "power",
+	  "system": { "descr": "ups", "objectId": "1.3.6.1.4.1.32473.1.4" },
+	  "controls": [ { "id": "mains", "name": "Mains", "states": { "present": 1, "lost": 2 } } ],
+	  "computed": [ { "id": "battery", "name": "Battery", "formula": "if(over(since(mains, lost), 60), 2, 1)", "states": { "normal": 1, "low": 2 }, "notify": { "low": "batteryLow" } } ],
+	  "breakdowns": [ { "id": "cut", "name": "Power cut", "steps": [ { "set": { "mains": "lost" } } ], "for": "2m" } ],
+	  "objects": [
+	    { "oid": "1.3.6.1.4.1.32473.9.1.0", "name": "secondsOnBattery.0", "type": "Integer32", "formula": "since(mains, lost)" },
+	    { "oid": "1.3.6.1.4.1.32473.9.2.0", "name": "batteryState.0", "type": "Integer32", "formula": "battery" },
+	    { "oid": "1.3.6.1.4.1.32473.9.3.0", "name": "secondsOnMains.0", "type": "Integer32", "formula": "since(mains, present)" }
+	  ],
+	  "notifications": [ { "name": "batteryLow", "oid": "1.3.6.1.4.1.32473.0.2", "objects": ["1.3.6.1.4.1.32473.9.2.0"] } ]
+	}`
+	d := useMachine(t, model)
+	t0 := time.Now()
+	l, tr := benchLive(t, d, t0)
+	at := func(s float64) time.Time { return t0.Add(time.Duration(s * float64(time.Second))) }
+	want := func(s float64, onBattery, state, onMains int) {
+		t.Helper()
+		l.advance(at(s))
+		for oid, x := range map[string]int{"1.0": onBattery, "2.0": state, "3.0": onMains} {
+			if got := l.read(tr, oid, t0, at(s)); got != x {
+				t.Errorf("at %v s, %s is %v, not %d", s, oid, got, x)
+			}
+		}
+	}
+	do := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	want(5, 0, 1, 5)
+	do(l.set("mains", 2, at(10)))
+	want(30, 20, 1, 0)
+	do(l.set("mains", 2, at(40))) // as it is: it began before
+	want(70, 60, 1, 0)
+	if _, waits := l.due(at(70)); !waits {
+		t.Error("nothing is looked at again, and the battery will be low in a second")
+	}
+	if n := len(l.page(at(70)).Changes); n == 0 {
+		t.Error("what was set was not said")
+	}
+	want(72, 62, 2, 0)
+	said := l.page(at(72)).Changes
+	if !slices.ContainsFunc(said, func(c Change) bool { return c.Kind == ChangeNotification && c.Name == "batteryLow" }) {
+		t.Errorf("the battery is low, and only this was said: %+v", said)
+	}
+	do(l.set("mains", 1, at(80)))
+	want(90, 0, 1, 10)
+	do(l.start("cut", 0, at(100)))
+	want(130, 30, 1, 0)
+	want(170, 70, 2, 0)
+	want(220, 0, 1, 140) // the person's setting is the one there was
+
+	for from, c := range map[string]struct{ to, want string }{
+		`"formula": "battery"`:                                    {`"formula": "since(battery, low)"`, "worked out"},
+		`"formula": "since(mains, lost)"`:                         {`"formula": "since(mains, off)"`, `"off" is no state`},
+		`"type": "Integer32", "formula": "since(mains, present)"`: {`"type": "Counter32", "counter": { "formula": "over(since(mains, lost), 5)" }`, "does not follow the time"},
+	} {
+		if _, err := ParseCustomModel([]byte(strings.Replace(model, from, c.to, 1))); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", c.to, err)
+		}
+	}
+}
+
+// A notification may say something of its own in an object: what every event of some
+// devices goes through, and what no request reads there.
+func TestANotificationSaysItsOwnText(t *testing.T) {
+	const model = `{
+	  "kind": "snmplens-simulator-model", "formatVersion": 2, "id": "machine", "name": "Storage", "category": "storage",
+	  "system": { "descr": "nas", "objectId": "1.3.6.1.4.1.32473.1.5" },
+	  "parameters": [ { "id": "disks", "name": "Disks", "count": 3 } ],
+	  "controls": [
+	    { "id": "disk", "name": "Disk {#}", "each": "disks", "states": { "good": 1, "failed": 2 }, "notify": { "failed": "diskFailed" } },
+	    { "id": "fan", "name": "Fan", "states": { "ok": 1, "failed": 2 }, "notify": { "failed": "fanFailed" } }
+	  ],
+	  "objects": [ { "oid": "1.3.6.1.4.1.32473.9.1.{#}", "name": "disk.{#}", "each": "disks", "type": "Integer32", "formula": "disk" } ],
+	  "notifications": [
+	    { "name": "diskFailed", "oid": "1.3.6.1.4.1.32473.0.1", "each": "disks", "objects": ["1.3.6.1.4.1.32473.9.1.{#}", { "oid": "1.3.6.1.4.1.32473.9.2.0", "text": "Disk {#} failed." }] },
+	    { "name": "fanFailed", "oid": "1.3.6.1.4.1.32473.0.2", "objects": [{ "oid": "1.3.6.1.4.1.32473.9.2.0", "text": "The fan stopped." }] }
+	  ]
+	}`
+	useMachine(t, model)
+	rec := listenForTraps(t)
+	d := Device{ID: "nas-1", Name: "nas", Model: "custom:machine", Address: "127.0.0.1", Versions: []string{"v2c"}, Community: "public",
+		EngineID: mustDeviceEngine(t, "custom:machine"),
+		Traps:    Traps{Destinations: []Destination{{ID: "a", Host: "127.0.0.1", Port: rec.port(), Version: "v2c", Community: "public"}}}}
+	f := NewFleet()
+	t.Cleanup(f.StopAll)
+	d = startOnFreePort(t, f, d)
+	said := func(k int) string {
+		t.Helper()
+		raw, _ := rec.next(t)
+		v := decodeTrap(t, raw, gosnmp.Version2c).Variables[k]
+		if v.Name != ".1.3.6.1.4.1.32473.9.2.0" {
+			t.Fatalf("the notification carries %s = %v", v.Name, v.Value)
+		}
+		return string(v.Value.([]byte))
+	}
+	if err := f.SetControl(d.ID, "disk.2", 2); err != nil {
+		t.Fatal(err)
+	}
+	if s := said(3); s != "Disk 2 failed." {
+		t.Errorf("the disk says %q", s)
+	}
+	if err := f.SetControl(d.ID, "fan", 2); err != nil {
+		t.Fatal(err)
+	}
+	if s := said(2); s != "The fan stopped." {
+		t.Errorf("the fan says %q", s)
+	}
+	for from, c := range map[string]struct{ to, want string }{
+		`"text": "The fan stopped."`:                                                    {`"text": ""`, "1 to 255 octets"},
+		`"text": "The fan stopped." }`:                                                  {`"txt": "The fan stopped." }`, "neither an OID nor"},
+		`{ "oid": "1.3.6.1.4.1.32473.9.2.0", "text": "The`:                              {`{ "oid": "1.3.6.1.4.1.32473.9.2.0", "text": "Fan {#}: the`, "does not say of what"},
+		`"objects": [{ "oid": "1.3.6.1.4.1.32473.9.2.0", "text": "The fan stopped." }]`: {`"objects": ["1.3.6.1.4.1.32473.9.2.0"]`, "does not answer"},
+	} {
+		if !strings.Contains(model, from) {
+			t.Fatalf("the model has no %s", from)
+		}
+		if _, err := ParseCustomModel([]byte(strings.Replace(model, from, c.to, 1))); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", c.to, err)
+		}
+	}
+}
+
+// Octets that are no text are said in hex, as they are in the device's data: a bit
+// string would be a character, or nothing.
+func TestOctetsThatChangeAreSaidInHex(t *testing.T) {
+	r := &formulaReading{typ: gosnmp.OctetString, words: map[int]string{0: "\x10", 1: "\x00", 2: "ok"}}
+	for x, want := range map[float64]string{0: "10", 1: "00", 2: "ok"} {
+		if got := r.written(x); got != want {
+			t.Errorf("%v is said %q, not %q", x, got, want)
+		}
+	}
+}

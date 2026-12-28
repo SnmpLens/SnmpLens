@@ -293,7 +293,7 @@ func (m *liveModel) interfaceOf(i int, c customInterface) (boxInterface, error) 
 	out.f.speed = uint64(math.Round(speed * 1e6))
 	for k, r := range []amount{c.InOctetsPerSec, c.OutOctetsPerSec, c.ErrorsPerSec} {
 		if r.formula != "" {
-			if out.rates[k], err = m.parseFormula(r.formula, out.each); err != nil {
+			if out.rates[k], err = m.rateFormula(r.formula, out.each); err != nil {
 				return out, err
 			}
 			continue

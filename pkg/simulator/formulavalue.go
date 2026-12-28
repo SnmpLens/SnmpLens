@@ -67,7 +67,7 @@ func (r *formulaReading) written(x float64) string {
 			return fmt.Sprintf("%s(%d)", s.Name, s.Value)
 		}
 	}
-	return fmt.Sprint(r.value(x))
+	return shown(r.typ, r.value(x))
 }
 
 func (r *formulaReading) text(v *liveView) string { return r.written(r.f.at(v, r.row)) }

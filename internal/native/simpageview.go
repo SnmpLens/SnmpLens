@@ -419,29 +419,32 @@ func (p *simPage) shows(c *simulator.PageControl) bool {
 	return w != nil && min(w.Selected, c.Rows-1)+1 == c.Row
 }
 
-// simWall is all there is of each of the many of a group — the ports of a switch —
-// as numbered squares, and the settings of the one that is chosen.
-func (u *ui) simWall(m *simulator.ModelInfo, group, each string) layout.Widget {
-	p := u.sim.page
-	th := u.th
-	c := th.C
-	chosen := made(p.walls, group+"/"+each)
-	var cells []kit.WallCell
-	var spots []simulator.Spot
+// squares are those of a wall, one for each there is of what the group has many of,
+// coloured by what state it is in.
+func (p *simPage) squares(group, each string) (cells []kit.WallCell, spots []simulator.Spot) {
 	tone := func(row int, t string) {
 		if row > 0 && row <= len(cells) {
 			cells[row-1].Tone, cells[row-1].Hollow = toneState(t), t == simulator.ToneOff
 		}
 	}
+	// Of the several states of one, what is wrong with it is said first, then the
+	// first its file gives it: an access point that is lost, its radio being up.
+	worse := map[string]int{simulator.ToneBad: 3, simulator.ToneWarn: 2}
+	said := map[int]int{}
 	for i := range p.data.Controls {
-		if x := &p.data.Controls[i]; x.Group == group && x.Each == each {
-			if x.Row > len(cells) {
-				number := spotNumber(x.Spot)
-				cells = append(cells, kit.WallCell{Text: number[strings.LastIndex(number, "/")+1:], Tone: kit.StateValue})
-				spots = append(spots, x.Spot)
-			}
-			if k := stateAt(x.States, p.at(x)); k >= 0 {
-				tone(x.Row, x.States[k].Tone)
+		x := &p.data.Controls[i]
+		if x.Group != group || x.Each != each {
+			continue
+		}
+		if x.Row > len(cells) {
+			number := spotNumber(x.Spot)
+			cells = append(cells, kit.WallCell{Text: number[strings.LastIndex(number, "/")+1:], Tone: kit.StateValue})
+			spots = append(spots, x.Spot)
+		}
+		if k := stateAt(x.States, p.at(x)); k >= 0 {
+			if t := x.States[k].Tone; max(worse[t], 1) > said[x.Row] {
+				said[x.Row] = max(worse[t], 1)
+				tone(x.Row, t)
 			}
 		}
 	}
@@ -452,6 +455,17 @@ func (u *ui) simWall(m *simulator.ModelInfo, group, each string) layout.Widget {
 			tone(x.Row, x.State.Tone)
 		}
 	}
+	return cells, spots
+}
+
+// simWall is all there is of each of the many of a group — the ports of a switch —
+// as numbered squares, and the settings of the one that is chosen.
+func (u *ui) simWall(m *simulator.ModelInfo, group, each string) layout.Widget {
+	p := u.sim.page
+	th := u.th
+	c := th.C
+	chosen := made(p.walls, group+"/"+each)
+	cells, spots := p.squares(group, each)
 	row := min(chosen.Selected, len(cells)-1) + 1
 	var levels, states, said []layout.Widget
 	for i := range p.data.Controls {

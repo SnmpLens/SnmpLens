@@ -82,7 +82,7 @@ func went(from, to *tree, c clock) (out []rowChange) {
 	for i := range from.entries {
 		e := &from.entries[i]
 		if _, gone := to.notifyOnly[e.name]; gone {
-			out = append(out, rowChange{oid: e.name, name: e.called, says: fmt.Sprint(e.val.read(c))})
+			out = append(out, rowChange{oid: e.name, name: e.called, says: shown(e.typ, e.val.read(c))})
 		}
 	}
 	// One a person can read stands for them all.

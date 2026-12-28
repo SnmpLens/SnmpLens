@@ -6422,7 +6422,10 @@
       "hardwareHpe": "Hardware (HPE iLO)",
       "poe": "Power of the ports (PoE)",
       "virtualHost": "Virtualisation host (VMware ESXi)",
-      "firewallPf": "Firewall (pfSense, pf)"
+      "firewallPf": "Firewall (pfSense, pf)",
+      "firewallPaloAlto": "Firewall (Palo Alto)",
+      "wirelessControllerCisco": "Wireless controller (Cisco)",
+      "nasQnap": "NAS (QNAP)"
     },
     "word": {
       "availability": "Availability",
@@ -6596,7 +6599,18 @@
         "voltage": "voltage",
         "filtering": "filtering",
         "switchedOff": "switched off",
-        "systemBattery": "system battery"
+        "systemBattery": "system battery",
+        "disabled": "disabled",
+        "enabled": "enabled",
+        "joined": "joined",
+        "leaving": "leaving",
+        "downloading": "downloading",
+        "notReady": "not ready",
+        "noDisk": "no disk",
+        "readOrWriteError": "read or write error",
+        "good": "good",
+        "abnormal": "abnormal",
+        "asleep": "asleep"
       },
       "storage": "Storage",
       "place": "Place",
@@ -6617,7 +6631,24 @@
       "packetFilter": "Packet filter",
       "statesInUse": "States in use",
       "states": "States",
-      "packetsBlocked": "Packets blocked"
+      "packetsBlocked": "Packets blocked",
+      "managementProcessor": "Management processor",
+      "dataProcessor": "Data processor",
+      "sessionsInUse": "Sessions in use",
+      "newSessions": "New sessions",
+      "vpnUsers": "VPN users",
+      "vpnUsersAllowed": "VPN users allowed",
+      "memoryAndDisks": "Memory and disks",
+      "fansAndPowerSupplies": "Fans and power supplies",
+      "accessPointsJoined": "Access points joined",
+      "clientsOfEachNetwork": "Clients of each network",
+      "radiusUnanswered": "RADIUS requests unanswered",
+      "accessPoints": "Access points",
+      "channelUse5": "Channel use, 5 GHz",
+      "channelUse24": "Channel use, 2.4 GHz",
+      "clientsOfEachAccessPoint": "Clients of each access point",
+      "storagePools": "Storage pools",
+      "smart": "S.M.A.R.T."
     },
     "models": {
       "title": "Models",

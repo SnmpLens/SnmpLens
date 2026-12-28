@@ -6422,7 +6422,10 @@
       "hardwareHpe": "Matériel (HPE iLO)",
       "poe": "Alimentation des ports (PoE)",
       "virtualHost": "Hôte de virtualisation (VMware ESXi)",
-      "firewallPf": "Pare-feu (pfSense, pf)"
+      "firewallPf": "Pare-feu (pfSense, pf)",
+      "firewallPaloAlto": "Pare-feu (Palo Alto)",
+      "wirelessControllerCisco": "Contrôleur Wi-Fi (Cisco)",
+      "nasQnap": "NAS (QNAP)"
     },
     "word": {
       "availability": "Disponibilité",
@@ -6596,7 +6599,18 @@
         "voltage": "tension",
         "filtering": "filtre",
         "switchedOff": "désactivé",
-        "systemBattery": "pile du système"
+        "systemBattery": "pile du système",
+        "disabled": "désactivé",
+        "enabled": "activé",
+        "joined": "présent",
+        "leaving": "sur le départ",
+        "downloading": "en téléchargement",
+        "notReady": "pas prêt",
+        "noDisk": "pas de disque",
+        "readOrWriteError": "erreur de lecture ou d’écriture",
+        "good": "bon",
+        "abnormal": "anormal",
+        "asleep": "en veille"
       },
       "storage": "Stockage",
       "place": "Emplacement",
@@ -6617,7 +6631,24 @@
       "packetFilter": "Filtre de paquets",
       "statesInUse": "États utilisés",
       "states": "États",
-      "packetsBlocked": "Paquets bloqués"
+      "packetsBlocked": "Paquets bloqués",
+      "managementProcessor": "Processeur de gestion",
+      "dataProcessor": "Processeur de données",
+      "sessionsInUse": "Sessions occupées",
+      "newSessions": "Nouvelles sessions",
+      "vpnUsers": "Utilisateurs du VPN",
+      "vpnUsersAllowed": "Utilisateurs du VPN permis",
+      "memoryAndDisks": "Mémoire et disques",
+      "fansAndPowerSupplies": "Ventilateurs et alimentations",
+      "accessPointsJoined": "Points d’accès présents",
+      "clientsOfEachNetwork": "Clients de chaque réseau",
+      "radiusUnanswered": "Requêtes RADIUS sans réponse",
+      "accessPoints": "Points d’accès",
+      "channelUse5": "Canaux occupés, 5 GHz",
+      "channelUse24": "Canaux occupés, 2,4 GHz",
+      "clientsOfEachAccessPoint": "Clients de chaque point d’accès",
+      "storagePools": "Pools de stockage",
+      "smart": "S.M.A.R.T."
     },
     "models": {
       "title": "Modèles",

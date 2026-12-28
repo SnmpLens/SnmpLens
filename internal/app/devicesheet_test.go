@@ -34,6 +34,8 @@ func TestEverySimulatedDeviceHasASheet(t *testing.T) {
 		"hp-laserjet":               memory | disks,
 		"vmware-esxi":               cpu | memory | disks | processes | software,
 		"pfsense-firewall":          cpu | memory | disks | processes | software,
+		"paloalto-pa3410":           cpu | memory | disks,
+		"qnap-ts873":                cpu | memory | disks | processes,
 	}
 	l := newLiveApp(t)
 	life := &Lifecycle{a: l.App}
@@ -67,7 +69,7 @@ func TestEverySimulatedDeviceHasASheet(t *testing.T) {
 		if f.ListsProcesses != s.Has(devicesheet.Processes) || f.ListsSoftware != s.Has(devicesheet.Software) {
 			t.Errorf("%s: lists processes %v, software %v", m.ID, f.ListsProcesses, f.ListsSoftware)
 		}
-		if bridges := strings.HasPrefix(m.ID, "cisco-catalyst") || m.ID == "aruba-2930f-24" || m.ID == "juniper-ex4300"; f.Bridges != bridges {
+		if bridges := strings.HasPrefix(m.ID, "cisco-catalyst") || m.ID == "aruba-2930f-24" || m.ID == "juniper-ex4300" || m.ID == "huawei-s5720"; f.Bridges != bridges {
 			t.Errorf("%s bridges: %v", m.ID, f.Bridges)
 		}
 		addressed := 0

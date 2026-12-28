@@ -20,7 +20,8 @@ that a version of SnmpLens that does not know it refuses it with a sentence rath
 - `breakdowns`: several controls changed together, at once, later (`after`) or little by little (`over`), for a time
   (`for`) or until stopped, and again every so often (`every`).
 - `notify`, on a control or a computed value: the notification sent on coming into a state, whatever brought it there.
-  A step of a breakdown may send one too, for what is no state.
+  A step of a breakdown may send one too, for what is no state. An object of a notification may have a text of its own
+  there (`{ "oid", "text" }`): several makes say every event through one object, which no request reads.
 - `network`: which interface has the address. The standard tables (IP, TCP, UDP) are then made as they are for any model,
   and the device can be cabled.
 - `interfaces`, `switching`, `neighbours`, `hardware`: the blocks. What no list of objects can say of a device that has
@@ -33,8 +34,8 @@ that a version of SnmpLens that does not know it refuses it with a sentence rath
 - `translations`: the texts above in other languages, by the text itself. An `en` block says better what a MIB writes as
   one word (`predictiveFailure`).
 
-A formula is numbers, `+ - * /`, brackets, names, `max min sum mean`, `over under is if round`. It has no loop, no text
-and no way out, and everything is bounded: a stranger wrote it. Inside `max`, `min`, `sum` and `mean` a control there are
+A formula is numbers, `+ - * /`, brackets, names, `max min sum mean`, `over under is if round`, `draw`, and `since`, for how long
+a control has been in a state. It has no loop, no text and no way out, and everything is bounded: a stranger wrote it. Inside `max`, `min`, `sum` and `mean` a control there are
 several of stands for all of them; elsewhere for the row's own. A division by zero is 0, since a device answers something.
 
 A parameter may be counted for each of another (`per`: 48 ports a member). Its rows are numbered one after the other, and a
@@ -49,10 +50,11 @@ ping, being this computer.
 
 What a device is set to is one immutable state, replaced whole (`live.go`), as its tree is: a request reads one state from
 its first varbind to its last. A value is worked out from the state and the time and nothing ticks, but for a device whose
-state may change by itself (a level on its way, or one that swings across a limit), looked at once a second.
+state may change by itself (a level on its way, one that swings across a limit, a time that passes one), looked at once a
+second.
 
 A counter follows a formula by its integral, settled at each change: whatever is done to its rate, it never goes back,
-which a manager reads as a wrap.
+which a manager reads as a wrap. It does not follow `since`: a rate that changes with the time alone is settled by nothing.
 
 A port that goes down takes its rows with it: what was learnt behind it, its neighbour, the routes through it. A
 line that is there `while` something holds goes the same way. Those tables

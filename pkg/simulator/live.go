@@ -513,10 +513,11 @@ func (l *live) watches(objs []Object, v *liveView) {
 	}
 }
 
-// follows says that f depends on a level, and that the device is to be looked at
-// all the while when one of them swings.
+// follows says that f may change by itself, reading a level or the time, and that the
+// device is to be looked at all the while when it reads the time or one that swings.
 func (l *live) follows(f *formula) bool {
-	any := false
+	any := f.ticks
+	l.restless = l.restless || f.ticks
 	for i := range f.controls {
 		any = any || l.shape.m.controls[i].level != nil
 		l.restless = l.restless || l.shape.m.controls[i].swing > 0
@@ -862,7 +863,9 @@ func (l *live) set(key string, v float64, now time.Time) error {
 }
 
 func (l *live) setLocked(at [2]int, v float64, now time.Time) {
-	l.base[at[0]][at[1]-1] = motion{from: v, to: v, start: now}
+	if was := l.base[at[0]][at[1]-1]; was.to != v || was.end().After(now) {
+		l.base[at[0]][at[1]-1] = motion{from: v, to: v, start: now} // it has been there since then
+	}
 	for _, r := range slices.Clone(l.runs) {
 		if _, ok := r.holds[at]; !ok {
 			continue

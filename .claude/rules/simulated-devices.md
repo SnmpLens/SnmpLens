@@ -21,7 +21,8 @@ Its texts are in the file, `translations` included, and `modelName` and its neig
 **What it is set to is one immutable state, replaced whole** (`live.go`), as its tree is. A request reads one from its first
 varbind to its last, so an overall state and the fan it follows from agree. A value is a function of the state and the time
 (`formula.go`), and nothing ticks unless a state may change by itself. A counter that follows a formula is an integral,
-settled at each change: it never goes back, which a manager reads as a wrap.
+settled at each change: it never goes back, which a manager reads as a wrap. So `since`, which changes with the time alone,
+is refused in what a counter counts by (`rateFormula`), and allowed anywhere else.
 
 - **Computed states are never set by hand**, or the device would contradict itself.
 - **A notification follows a STATE** (`notify` on a control or a computed value), whatever brought it there: a slider, a

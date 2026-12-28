@@ -57,28 +57,22 @@ type Listener struct {
 	own   *tls.Certificate
 }
 
-// Listen opens a port, 0 for any that is free.
+// Listen opens a port, over UDP and TCP.
 func Listen(port int) (*Listener, error) {
-	// A port that is free for one may be taken for the other, which only matters when it was
-	// not chosen. TCP's first: Windows keeps ranges of them for itself, a hundred in a row.
-	for try := 0; ; try++ {
-		tcp, err := net.Listen("tcp", net.JoinHostPort("", strconv.Itoa(port)))
-		if err != nil {
-			return nil, err
-		}
-		udp, err := net.ListenPacket("udp", net.JoinHostPort("", strconv.Itoa(tcp.Addr().(*net.TCPAddr).Port)))
-		if err != nil {
-			tcp.Close()
-			if port == 0 && try < 10 {
-				continue
-			}
-			return nil, err
-		}
-		if c, ok := udp.(*net.UDPConn); ok {
-			_ = c.SetReadBuffer(ownBuffer) // as much as the system gives: a storm is what one listens for
-		}
-		return &Listener{udp: udp, tcp: tcp, conns: map[net.Conn]bool{}}, nil
+	at := net.JoinHostPort("", strconv.Itoa(port))
+	tcp, err := net.Listen("tcp", at)
+	if err != nil {
+		return nil, err
 	}
+	udp, err := net.ListenPacket("udp", at)
+	if err != nil {
+		tcp.Close()
+		return nil, err
+	}
+	if c, ok := udp.(*net.UDPConn); ok {
+		_ = c.SetReadBuffer(ownBuffer) // as much as the system gives: a storm is what one listens for
+	}
+	return &Listener{udp: udp, tcp: tcp, conns: map[net.Conn]bool{}}, nil
 }
 
 // Port is the one it is on.

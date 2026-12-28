@@ -1,8 +1,8 @@
 # Simulated devices are files, and each has a page
 
-A simulated device used to be Go code. Seventeen of them are, and the file format a person may write (format 1) can only
-say what a device answers: no parameter, no state to change, no breakdown. This makes the file able to say all of it, and
-draws a page from it. Nothing of a device's behaviour belongs in the program any more: a new device is a file, shipped in
+A simulated device used to be Go code, seventeen of them, and the file format a person could write (format 1) could only
+say what a device answers: no parameter, no state to change, no breakdown. The file says all of it now, and a page is drawn
+from it. Nothing of a device's behaviour is in the program any more: a device is a file, shipped in
 `pkg/simulator/devices/` or imported, read by the same code either way.
 
 ## The file: format 2
@@ -23,10 +23,14 @@ that a version of SnmpLens that does not know it refuses it with a sentence rath
   A step of a breakdown may send one too, for what is no state. An object of a notification may have a text of its own
   there (`{ "oid", "text" }`): several makes say every event through one object, which no request reads.
 - `network`: which interface has the address. The standard tables (IP, TCP, UDP) are then made as they are for any model,
-  and the device can be cabled.
+  and the device can be cabled. Its address is drawn for each device (`host` says which machine of its network it is), or is
+  the way out of a VLAN of the bench (`vlan`), or one every such device has (`address`). It may have others, one of them its
+  `provider`'s, and a `router` has routes. A port listened on and a connection may be there `while` something holds.
+- `bgp`, `tunnels`: whom a router speaks with, and what goes over that. A session that falls takes the routes it brought,
+  and a line that is cut takes the tunnels over it, in every table that says any of it.
 - `interfaces`, `switching`, `neighbours`, `hardware`: the blocks. What no list of objects can say of a device that has
   ports (which bridge, in which VLANs, who is heard on them, what they are screwed into) is written once, and answered in
-  every standard MIB that says any of it, by the code the seventeen are made with. They take rows and formulas.
+  every standard MIB that says any of it. They take rows and formulas.
 - `host`, `ucd`: a machine, said once and answered by HOST-RESOURCES-MIB and by net-snmp's own. A printer among its
   devices has what it is doing and what is wrong with it, by name: `"errors": { "noPaper": "under(paper, 1)" }`.
 - `while`, on an object or a line of a machine: it is answered only while the formula is not 0. A service that stops is not
@@ -38,6 +42,13 @@ that a version of SnmpLens that does not know it refuses it with a sentence rath
 A formula is numbers, `+ - * /`, brackets, names, `max min sum mean`, `over under is if round`, `draw`, and `since`, for how long
 a control has been in a state. It has no loop, no text and no way out, and everything is bounded: a stranger wrote it. Inside `max`, `min`, `sum` and `mean` a control there are
 several of stands for all of them; elsewhere for the row's own. A division by zero is 0, since a device answers something.
+
+A text may hold what is the device's own: `{name}`, `{address}`, its line's two ends (`{line}`, `{provider}`), and
+`{serial 5A9999E?}`, drawn for it, the same wherever the device says that pattern. `macOf` is the address of one of its
+interfaces, or of a neighbour. Without them two devices of a model had one serial number, and a table that names the device
+named the model.
+
+A size goes by the parameters and by nothing that changes: a manager reads a disk's size once.
 
 A parameter may be counted for each of another (`per`: 48 ports a member). Its rows are numbered one after the other, and a
 name or an OID says where one is: `{#}` within its member, `{##}` its member, `{#members}` by name, `{100*#+10}` with the
@@ -85,4 +96,5 @@ person's own copy of it, which their device then uses and which can be exported.
 2. Ready-made blocks for what a table alone cannot say (ports, VLANs, neighbours), so that a file's device can be cabled;
    with a Juniper EX and a stack of PoE switches.
 3. VMware ESXi, pfSense, then the rest of the list.
-4. The seventeen moved into files, each held to what its Go code answers.
+4. The seventeen moved into files, each held to what its Go code answered: what it had is there, object by object, but for
+   what is drawn for each device. Each gained its page and its breakdowns.

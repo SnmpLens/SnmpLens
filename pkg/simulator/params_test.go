@@ -27,7 +27,7 @@ func notificationGaps(t *testing.T, m model, id Identity) map[string]bool {
 // objects make a tree — and whose notifications carry nothing it lacks that
 // the model as catalogued has.
 func TestEveryModelParameterBuildsAtItsBounds(t *testing.T) {
-	for _, m := range models {
+	for _, m := range shipped() {
 		for _, p := range m.Params {
 			if p.Default < p.Min || p.Default > p.Max {
 				t.Errorf("%s: %s defaults to %d, outside %d to %d", m.ID, p.Name, p.Default, p.Min, p.Max)

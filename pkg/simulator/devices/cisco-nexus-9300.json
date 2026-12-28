@@ -207,6 +207,7 @@
       "secondaryActingPrimary": "secondary, acting as primary"
     },
     "fr": {
+      "Cisco Nexus 9300 (datacentre)": "Cisco Nexus 9300 (centre de données)",
       "A datacentre switch that works in a pair with another: its servers are joined to both by vPC, two cables join it to its peer and two to the spines. The peer, the optical levels, the temperatures, the power supplies and the fans.": "Un commutateur de centre de données qui travaille en paire avec un autre : ses serveurs sont reliés aux deux par vPC, deux câbles le relient à son pair et deux aux spines. Le pair, les niveaux optiques, les températures, les alimentations et les ventilateurs.",
       "Server ports": "Ports de serveurs",
       "Spines": "Spines",
@@ -288,6 +289,7 @@
       "MAC addresses": "Adresses MAC"
     },
     "de": {
+      "Cisco Nexus 9300 (datacentre)": "Cisco Nexus 9300 (Rechenzentrum)",
       "A datacentre switch that works in a pair with another: its servers are joined to both by vPC, two cables join it to its peer and two to the spines. The peer, the optical levels, the temperatures, the power supplies and the fans.": "Ein Rechenzentrums-Switch, der mit einem zweiten ein Paar bildet: Seine Server sind per vPC mit beiden verbunden, zwei Kabel führen zum Partner und zwei zu den Spines. Der Partner, die optischen Pegel, die Temperaturen, die Netzteile und die Lüfter.",
       "Server ports": "Serverports",
       "Spines": "Spines",
@@ -369,6 +371,7 @@
       "MAC addresses": "MAC-Adressen"
     },
     "es": {
+      "Cisco Nexus 9300 (datacentre)": "Cisco Nexus 9300 (centro de datos)",
       "A datacentre switch that works in a pair with another: its servers are joined to both by vPC, two cables join it to its peer and two to the spines. The peer, the optical levels, the temperatures, the power supplies and the fans.": "Un conmutador de centro de datos que trabaja en pareja con otro: sus servidores están unidos a los dos por vPC, dos cables lo unen a su par y dos a los spines. El par, los niveles ópticos, las temperaturas, las fuentes de alimentación y los ventiladores.",
       "Server ports": "Puertos de servidores",
       "Spines": "Spines",
@@ -450,6 +453,7 @@
       "MAC addresses": "Direcciones MAC"
     },
     "zh": {
+      "Cisco Nexus 9300 (datacentre)": "Cisco Nexus 9300（数据中心）",
       "A datacentre switch that works in a pair with another: its servers are joined to both by vPC, two cables join it to its peer and two to the spines. The peer, the optical levels, the temperatures, the power supplies and the fans.": "与另一台成对工作的数据中心交换机：服务器通过 vPC 同时连接两台，两根线缆连接对端，两根连接 spine。对端、光功率、温度、电源和风扇。",
       "Server ports": "服务器端口",
       "Spines": "Spine",

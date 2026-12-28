@@ -177,6 +177,7 @@
       "denied": "power refused"
     },
     "fr": {
+      "Aruba CX 6300M (24 PoE ports)": "Aruba CX 6300M (24 ports PoE)",
       "A 24-port campus switch under AOS-CX that powers what is plugged into it: the watts it draws from the mains and those it gives, port by port, its four 50 Gbit/s uplinks, its temperatures, its power supplies and its fans.": "Un commutateur d’accès de 24 ports sous AOS-CX qui alimente ce qui y est branché : les watts qu’il tire du secteur et ceux qu’il donne, port par port, ses quatre liaisons montantes à 50 Gbit/s, ses températures, ses alimentations et ses ventilateurs.",
       "Ports": "Ports",
       "Uplinks": "Liaisons montantes",
@@ -240,6 +241,7 @@
       "MAC addresses": "Adresses MAC"
     },
     "de": {
+      "Aruba CX 6300M (24 PoE ports)": "Aruba CX 6300M (24 PoE-Ports)",
       "A 24-port campus switch under AOS-CX that powers what is plugged into it: the watts it draws from the mains and those it gives, port by port, its four 50 Gbit/s uplinks, its temperatures, its power supplies and its fans.": "Ein Campus-Switch mit 24 Ports unter AOS-CX, der versorgt, was daran hängt: die Watt aus dem Netz und die abgegebenen, Port für Port, vier Uplinks mit 50 Gbit/s, Temperaturen, Netzteile und Lüfter.",
       "Ports": "Ports",
       "Uplinks": "Uplinks",
@@ -303,6 +305,7 @@
       "MAC addresses": "MAC-Adressen"
     },
     "es": {
+      "Aruba CX 6300M (24 PoE ports)": "Aruba CX 6300M (24 puertos PoE)",
       "A 24-port campus switch under AOS-CX that powers what is plugged into it: the watts it draws from the mains and those it gives, port by port, its four 50 Gbit/s uplinks, its temperatures, its power supplies and its fans.": "Un conmutador de campus de 24 puertos con AOS-CX que alimenta lo que se conecta: los vatios que toma de la red y los que da, puerto a puerto, sus cuatro enlaces ascendentes de 50 Gbit/s, sus temperaturas, sus fuentes y sus ventiladores.",
       "Ports": "Puertos",
       "Uplinks": "Enlaces ascendentes",
@@ -366,6 +369,7 @@
       "MAC addresses": "Direcciones MAC"
     },
     "zh": {
+      "Aruba CX 6300M (24 PoE ports)": "Aruba CX 6300M（24 个 PoE 端口）",
       "A 24-port campus switch under AOS-CX that powers what is plugged into it: the watts it draws from the mains and those it gives, port by port, its four 50 Gbit/s uplinks, its temperatures, its power supplies and its fans.": "运行 AOS-CX 的 24 端口园区交换机，为接入设备供电：从市电取用的瓦数和逐端口供出的瓦数、四条 50 Gbit/s 上行链路、温度、电源和风扇。",
       "Ports": "端口",
       "Uplinks": "上行链路",

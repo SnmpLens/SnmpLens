@@ -224,6 +224,7 @@
       "tooHot": "too hot"
     },
     "fr": {
+      "Eaton 9PX 3000 UPS": "Onduleur Eaton 9PX 3000",
       "A single-phase Eaton UPS with its network card: the mains, the battery and how long it lasts, the load, the two groups of outlets, and the temperature and humidity its probe reads in the room.": "Un onduleur Eaton monophasé et sa carte réseau : le secteur, la batterie et son autonomie, la charge, les deux groupes de prises, et la température et l’humidité que sa sonde lit dans la salle.",
       "Groups of outlets": "Groupes de prises",
       "Power": "Énergie",
@@ -289,6 +290,7 @@
       "XUPS-MIB, Eaton’s own": "XUPS-MIB, celle d’Eaton"
     },
     "de": {
+      "Eaton 9PX 3000 UPS": "USV Eaton 9PX 3000",
       "A single-phase Eaton UPS with its network card: the mains, the battery and how long it lasts, the load, the two groups of outlets, and the temperature and humidity its probe reads in the room.": "Eine einphasige USV von Eaton mit Netzwerkkarte: Netz, Batterie und ihre Laufzeit, Last, die beiden Steckdosengruppen sowie Temperatur und Feuchte, die ihr Fühler im Raum misst.",
       "Groups of outlets": "Steckdosengruppen",
       "Power": "Strom",
@@ -354,6 +356,7 @@
       "XUPS-MIB, Eaton’s own": "XUPS-MIB, die von Eaton"
     },
     "es": {
+      "Eaton 9PX 3000 UPS": "SAI Eaton 9PX 3000",
       "A single-phase Eaton UPS with its network card: the mains, the battery and how long it lasts, the load, the two groups of outlets, and the temperature and humidity its probe reads in the room.": "Un SAI monofásico de Eaton con su tarjeta de red: la red eléctrica, la batería y su autonomía, la carga, los dos grupos de tomas y la temperatura y humedad que su sonda lee en la sala.",
       "Groups of outlets": "Grupos de tomas",
       "Power": "Energía",
@@ -419,6 +422,7 @@
       "XUPS-MIB, Eaton’s own": "XUPS-MIB, la de Eaton"
     },
     "zh": {
+      "Eaton 9PX 3000 UPS": "Eaton 9PX 3000 UPS",
       "A single-phase Eaton UPS with its network card: the mains, the battery and how long it lasts, the load, the two groups of outlets, and the temperature and humidity its probe reads in the room.": "一台带网络卡的伊顿单相 UPS：市电、电池及其续航时间、负载、两组插座，以及探头测得的机房温度和湿度。",
       "Groups of outlets": "插座组",
       "Power": "电力",

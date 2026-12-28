@@ -90,11 +90,12 @@ const (
 	protoBGP    = 14
 )
 
-// session is a TCP connection established to the device's first address, on
-// its port local, from peer.
+// session is a TCP connection established to the device's first address, or to
+// another it says, on its port local, from peer.
 type session struct {
 	local uint16
 	peer  netip.AddrPort
+	to    netip.Addr
 }
 
 // sysOR is a MIB module the agent says it implements: a row of sysORTable.
@@ -727,7 +728,11 @@ func addTCP(o *objects, s stack) {
 		conn(2, any, port, any, 0) // listen
 	}
 	for _, ses := range s.sessions {
-		conn(5, s.primary(), ses.local, ses.peer.Addr(), ses.peer.Port()) // established
+		to := ses.to
+		if !to.IsValid() {
+			to = s.primary()
+		}
+		conn(5, to, ses.local, ses.peer.Addr(), ses.peer.Port()) // established
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"net/netip"
 	"reflect"
 	"slices"
 	"strconv"
@@ -52,7 +53,15 @@ type liveShape struct {
 	// for each of what it goes by.
 	counts, group []int
 	seed          uint64
-	rates         []*rateReading
+	name          string
+	// address is the one it has on its network, and macs those of its interfaces, by
+	// ifIndex, once they are made.
+	address string
+	macs    map[string][]byte
+	// provider is the other end of its line to the Internet, when it has one, and line
+	// its own.
+	provider, line netip.Addr
+	rates          []*rateReading
 	// moved are the controls that start elsewhere than the model says, by control
 	// and row: a port that has a cable in it starts up.
 	moved map[[2]int]float64
@@ -65,7 +74,7 @@ type liveShape struct {
 }
 
 func (m *liveModel) shape(id Identity) *liveShape {
-	was := &liveShape{m: m, seed: id.Seed, counts: make([]int, len(m.params)), group: make([]int, len(m.params))}
+	was := &liveShape{m: m, seed: id.Seed, name: id.Name, counts: make([]int, len(m.params)), group: make([]int, len(m.params))}
 	for i, p := range m.params {
 		was.counts[i] = id.count(p.Name, p.Default)
 		if per := m.rows[i].per; per >= 0 {
@@ -73,12 +82,15 @@ func (m *liveModel) shape(id Identity) *liveShape {
 			was.counts[i] *= was.counts[per]
 		}
 	}
+	if m.box != nil {
+		was.provider, was.line = m.box.network.providerOf(id), m.box.network.wan(id).Addr()
+	}
 	return was.again(id.Wiring)
 }
 
 // again is a shape for the same device's tables made anew, cabled as w says.
 func (s *liveShape) again(w *Wiring) *liveShape {
-	out := &liveShape{m: s.m, seed: s.seed, counts: s.counts, group: s.group}
+	out := &liveShape{m: s.m, seed: s.seed, name: s.name, counts: s.counts, group: s.group, provider: s.provider, line: s.line}
 	if w != nil && s.m.box != nil {
 		out.plug(s.m.box, w)
 	}

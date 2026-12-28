@@ -2154,12 +2154,6 @@
       "data": "Datos",
       "faults": "Fallos"
     },
-    "param": {
-      "ports": "Puertos de acceso",
-      "disks": "Discos",
-      "outlets": "Tomas",
-      "cpus": "Procesadores"
-    },
     "data": {
       "params": "Tamaño del modelo",
       "range": "De {min} a {max} — {default} si se deja vacío",
@@ -2249,76 +2243,6 @@
       "wireless": "Inalámbrico",
       "other": "Otros",
       "telephony": "Telefonía"
-    },
-    "model": {
-      "windows-server": {
-        "name": "Servidor Windows",
-        "description": "Un host Windows Server 2022 con su servicio SNMP: adaptadores y pseudointerfaces de Windows, direcciones, rutas y sockets (RDP, SMB, IIS), unidades por letra, procesos y programas instalados. Encaja con los presets «Interfaces (IF-MIB)» y «Server (HOST-RESOURCES-MIB)»."
-      },
-      "cisco-catalyst-24": {
-        "name": "Cisco Catalyst 2960, 24 puertos",
-        "description": "Un switch de acceso: 24 puertos Fast Ethernet, dos enlaces ascendentes gigabit y la VLAN 1, con su tabla de direcciones MAC, su spanning tree, sus VLAN (Q-BRIDGE y VTP), sus vecinos LLDP y CDP, su hardware en la ENTITY-MIB y la CPU, la memoria y el entorno de Cisco. Se reconoce como Cisco, así que el preset «Cisco (IF-MIB)» aparece primero; también encaja con «Switch ports» y «Switch drawing (24 ports)». Su tabla de direcciones MAC se da VLAN por VLAN, como la da IOS (public@10), y en el puerto 3 hay un teléfono."
-      },
-      "cisco-catalyst-48": {
-        "name": "Cisco Catalyst 2960, 48 puertos",
-        "description": "El mismo switch de acceso con 48 puertos, y todo lo que conlleva. Se reconoce como Cisco, así que el preset «Cisco (IF-MIB)» aparece primero; también encaja con «Switch ports». Su tabla de direcciones MAC se da VLAN por VLAN, como la da IOS (public@10), y en el puerto 3 hay un teléfono."
-      },
-      "cisco-isr-4331": {
-        "name": "Router Cisco ISR 4331",
-        "description": "Un router de sucursal: puertos WAN, LAN y de gestión, dos sesiones eBGP —una establecida y otra no— y las rutas que trajo la primera, túneles IPsec con dos extremos, su caché ARP y sus sockets, su hardware en la ENTITY-MIB y la CPU, la memoria y el entorno de Cisco. Envía las notificaciones BGP y los cambios de configuración."
-      },
-      "synology-nas": {
-        "name": "NAS Synology",
-        "description": "Un DS920+ con DSM: las tablas de sistema, discos y RAID de Synology, las interfaces, los sockets de un servidor de archivos (SMB, AFP, NFS), los recursos del host con procesos y paquetes, y la UCD-SNMP-MIB. Encaja con los presets «Interfaces (IF-MIB)» y «Server (HOST-RESOURCES-MIB)»."
-      },
-      "apc-smart-ups": {
-        "name": "SAI APC Smart-UPS, trifásico",
-        "description": "Un SAI de 10 kVA en su tarjeta de red, que responde a la UPS-MIB estándar —batería, entrada y salida por fase— y a la PowerNet-MIB de APC, a partir de las mismas medidas. Encaja con el preset «UPS (RFC 1628)» y envía upsTrapOnBattery."
-      },
-      "hp-laserjet": {
-        "name": "Impresora HP LaserJet",
-        "description": "Una impresora láser de red que responde a la Printer MIB: bandejas, bandeja de salida, cubierta, contadores de páginas, un cartucho negro casi vacío y su alerta, los lenguajes que lee y su panel, con la impresora en los recursos del host. Envía printerV2Alert."
-      },
-      "environment-probe": {
-        "name": "Sonda ambiental",
-        "description": "Una sonda de temperatura y humedad que responde a la ENTITY-SENSOR-MIB estándar, como en el pasillo frío de una sala de servidores, con su hardware en la ENTITY-MIB."
-      },
-      "linux-server": {
-        "name": "Servidor Linux",
-        "description": "Un host Ubuntu 24.04 con net-snmp, tal como lo muestra un walk: interfaces, direcciones, rutas y sockets; dispositivos, sistemas de archivos, procesos y paquetes; memoria, carga y discos de la UCD-SNMP-MIB. Encaja con los presets «Interfaces (IF-MIB)» y «Server (HOST-RESOURCES-MIB)»."
-      },
-      "dell-idrac9": {
-        "name": "Dell iDRAC9 (PowerEdge R750)",
-        "description": "El controlador fuera de banda de un PowerEdge R750 (IDRAC-MIB): estado global, del almacenamiento y de la alimentación, BIOS, procesadores, módulos de memoria, fuentes, temperaturas, ventiladores, consumo y la controladora RAID con sus discos físicos y virtuales. Envía alertTemperatureProbeWarning."
-      },
-      "mikrotik-rb4011": {
-        "name": "Router MikroTik RB4011",
-        "description": "Un router RouterOS para una oficina pequeña: diez puertos gigabit y una ranura SFP+ vacía, un bridge LAN en 192.168.88.0/24, sus rutas y servicios, la salud de la placa (MIKROTIK-MIB), los vecinos que encontraron MNDP y LLDP, y los recursos del host. Encaja con los presets «Interfaces (IF-MIB)» y «Server (HOST-RESOURCES-MIB)»."
-      },
-      "fortigate-60f": {
-        "name": "Fortinet FortiGate 60F",
-        "description": "Un cortafuegos de sucursal con FortiOS 7.2: dos puertos WAN —el de respaldo caído—, DMZ, LAN y el túnel VPN SSL, sus rutas, y la CPU, la memoria, el disco, las sesiones, el VDOM, el modo HA, los contadores de políticas y los túneles IPsec de FortiGate. Envía las notificaciones de umbral de CPU y memoria."
-      },
-      "unifi-u6-pro": {
-        "name": "Punto de acceso UniFi U6 Pro",
-        "description": "Un punto de acceso Wi-Fi 6: dos radios con la ocupación de su canal, tres SSID con sus clientes, su tráfico, sus errores y reintentos (UBNT-UniFi-MIB), su vecino LLDP, los recursos del host y la UCD-SNMP-MIB."
-      },
-      "apc-rack-pdu": {
-        "name": "PDU de rack conmutable APC",
-        "description": "Una AP7921B: ocho tomas, una de ellas apagada, la carga de la fase en amperios y la potencia consumida (PowerNet-MIB), además de la dirección y los servicios de la tarjeta. Envía rPDUOutletOff y rPDUNearOverload."
-      },
-      "cisco-catalyst-9300": {
-        "name": "Cisco Catalyst 9300-24T (núcleo)",
-        "description": "Un switch de núcleo de capa 3: 24 puertos gigabit, cuatro enlaces ascendentes de 10 G e interfaces VLAN que enrutan las subredes del banco en IPv4 e IPv6, de modo que su caché ARP — en las dos tablas de IP-MIB — contiene cada estación de los switches cableados a él. Su tabla de direcciones MAC se da VLAN por VLAN, como la da IOS; LLDP, CDP, VTP y ENTITY-MIB; sus puertos no empiezan en el ifIndex 1. Encaja con los presets «Cisco (IF-MIB)», «Interfaces (IF-MIB)» y «Switch ports»."
-      },
-      "aruba-2930f-24": {
-        "name": "Aruba 2930F-24G-4SFP+",
-        "description": "Un switch de acceso que no es un Cisco: 24 puertos nombrados por su número, cuatro trunks SFP+, una VLAN de usuarios y una VLAN de voz con un teléfono conectado. Q-BRIDGE-MIB da la VLAN de cada estación; LLDP y sin CDP. Encaja con los presets «Interfaces (IF-MIB)» y «Switch ports»."
-      },
-      "ip-phone": {
-        "name": "Teléfono IP de escritorio",
-        "description": "Un teléfono SIP de escritorio con un ordenador detrás de su puerto PC. LLDP-MED dice que es un teléfono, así que el puerto del switch donde está conectado no es ni un enlace ascendente ni un switch. Un agente net-snmp genérico; encaja con el preset «Interfaces (IF-MIB)»."
-      }
     },
     "userN": "Usuario {n}",
     "addUser": "Añadir un usuario",

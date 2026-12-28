@@ -271,7 +271,7 @@ func TestAMachineIsRefusedForWhatIsWrong(t *testing.T) {
 	for from, c := range map[string]struct{ to, want string }{
 		`"formatVersion": 2`: {`"formatVersion": 1`, `"formatVersion": 2`},
 		`"kind": "ram"`:      {`"kind": "rom"`, `not "rom"`},
-		`"size": 1000000`:    {`"size": 0`, `"size" is how many times`},
+		`"size": 1000000`:    {`"size": 0`, `"size" is 1 to`},
 		`"used": 40`:         {`"used": 140`, "0 to 100"},
 		`"while": "is(san, up)" }
     ],`: {`"while": "is(lan, up)" }
@@ -282,7 +282,7 @@ func TestAMachineIsRefusedForWhatIsWrong(t *testing.T) {
 		`"installed": "2024-02-01"`:       {`"installed": "February"`, "a day"},
 		`"load": ["cpu / 50", "cpu / 60"`: {`"load": ["cpu / 50"`, "the three over"},
 		`"sizeKB": 4000000, "used"`:       {`"used"`, `"sizeKB"`},
-		`"processors": 2, "user"`:         {`"processors": 0, "user"`, `"processors" 1 to 1024`},
+		`"processors": 2, "user"`:         {`"processors": 0, "user"`, `"processors" is 1 to 1024`},
 		`"index": "{#+20}"`:               {`"index": 21`, "twice"},
 	} {
 		if strings.Count(hostModel, from) == 0 {

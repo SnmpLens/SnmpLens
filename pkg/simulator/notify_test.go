@@ -30,8 +30,8 @@ func notifyingAgent(t *testing.T, listen string, traps Traps) *Agent {
 		Versions:      []string{"v1", "v2c", "v3"},
 		Community:     "public",
 		Users:         []User{notifyUser},
-		Objects:       linuxServer.build(Identity{Name: "srv-01", Seed: 1}),
-		Notifications: linuxServer.catalogue(),
+		Objects:       modelOf(t, linuxServer).build(Identity{Name: "srv-01", Seed: 1}),
+		Notifications: modelOf(t, linuxServer).catalogue(),
 		Traps:         traps,
 	})
 }
@@ -211,7 +211,7 @@ func TestADeviceSendsANotificationInEachVersion(t *testing.T) {
 // the zero before it, where there is one.
 func TestANotificationTranslatesToSNMPv1(t *testing.T) {
 	a := newAgent(t, Config{Versions: []string{"v1"}, Community: "public",
-		Objects: linuxServer.build(Identity{Name: "srv-01", Seed: 1})})
+		Objects: modelOf(t, linuxServer).build(Identity{Name: "srv-01", Seed: 1})})
 	c := clock{started: time.Now(), now: time.Now()}
 	for _, tc := range []struct {
 		n                 Notification
@@ -246,7 +246,7 @@ func TestANotificationTranslatesToSNMPv1(t *testing.T) {
 // Every notification a model lists can be sent: its OID parses, the device has
 // every object it carries, and it has an SNMPv1 form.
 func TestEveryNotificationOfAModelIsWhole(t *testing.T) {
-	for _, m := range models {
+	for _, m := range shipped() {
 		a := newAgent(t, Config{Versions: []string{"v1"}, Community: "public", Objects: m.build(Identity{Name: "x", Seed: 1})})
 		c := clock{started: time.Now(), now: time.Now()}
 		seen := map[string]bool{}

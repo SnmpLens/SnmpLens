@@ -112,7 +112,7 @@ func sysObjectIDOf(t *testing.T, tr *tree) string {
 // files themselves, so a preset that grows a widget a model cannot feed fails
 // here rather than as an empty chart.
 func TestEveryModelFeedsItsPresets(t *testing.T) {
-	for _, m := range builtin() {
+	for _, m := range shipped() {
 		files, ok := modelPresets[m.ID]
 		if !ok {
 			t.Errorf("%s: say in modelPresets which bundled presets it feeds", m.ID)
@@ -152,7 +152,7 @@ var ownModel = map[string]struct{ file, shows string }{
 	"hpe-ilo5":                  {"hardware-hpe.json", "Availability 1, Overall health 1, Storage 1, Temperature 4, Fans 6, Power supplies 2, Disks 4, Volumes 1, Memory 4"},
 	"cisco-catalyst-24":         {"switch.json", "Availability 1, Processor 1, Memory 1, Ports 26, Inbound use 26, Outbound use 26, Inbound errors 26, Temperature 1, Fans 1, Power supplies 1"},
 	"cisco-catalyst-48":         {"switch.json", "Availability 1, Processor 1, Memory 1, Ports 50, Inbound use 50, Outbound use 50, Inbound errors 50, Temperature 1, Fans 1, Power supplies 1"},
-	"cisco-catalyst-9300":       {"switch.json", "Availability 1, Processor 1, Memory 1, Ports 29, Inbound use 29, Outbound use 29, Inbound errors 29, Temperature 1, Fans 1, Power supplies 1"},
+	"cisco-catalyst-9300":       {"switch.json", "Availability 1, Processor 1, Memory 1, Ports 29, Inbound use 29, Outbound use 29, Inbound errors 29, Temperature 1, Fans 3, Power supplies 2"},
 	"aruba-2930f-24":            {"switch.json", "Availability 1, Processor 1, Memory 1, Ports 28, Inbound use 28, Outbound use 28, Inbound errors 28, Sensors 4"},
 	"juniper-ex4300":            {"switch.json", "Availability 1, Processor 1, Memory 1, Ports 105, Inbound use 105, Outbound use 105, Inbound errors 105, Temperature 4, Fans 4, Power supplies 4, Stack members 2, Red alarms 1, Yellow alarms 1"},
 	"cisco-catalyst-9200-stack": {"switch.json", "Availability 1, Processor 1, Memory 1, Ports 57, Inbound use 57, Outbound use 57, Inbound errors 57, Temperature 2, Fans 4, Power supplies 4, Stack members 2, Stack ring 1"},
@@ -188,7 +188,7 @@ func TestEverySimulatedDeviceHasItsModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, m := range builtin() {
+	for _, m := range shipped() {
 		tr, err := newTree(m.build(Identity{Name: "dev-01", Seed: 42}))
 		if err != nil {
 			t.Fatalf("%s: %v", m.ID, err)
@@ -251,7 +251,7 @@ func TestTheCiscoPresetClaimsTheSimulatedCiscos(t *testing.T) {
 	if len(prefixes) == 0 {
 		t.Fatal("cisco-generic.json claims nothing; the test reads the wrong shape")
 	}
-	for _, m := range builtin() {
+	for _, m := range shipped() {
 		tr, err := newTree(m.build(Identity{Name: "dev-01", Seed: 1}))
 		if err != nil {
 			t.Fatalf("%s: %v", m.ID, err)
@@ -268,7 +268,7 @@ func TestTheCiscoPresetClaimsTheSimulatedCiscos(t *testing.T) {
 // visits every object a request may read. A value gosnmp cannot encode would
 // otherwise fail the one response that carries it, as a timeout.
 func TestEveryModelServesAWalk(t *testing.T) {
-	for _, m := range builtin() {
+	for _, m := range shipped() {
 		t.Run(m.ID, func(t *testing.T) {
 			objects := m.build(Identity{Name: "dev-01", Seed: 7})
 			a := startAgent(t, Config{Versions: []string{"v2c"}, Community: "public", Objects: objects})
@@ -319,10 +319,20 @@ func TestEveryModelMakesADevice(t *testing.T) {
 	}
 }
 
+// modelOf is the model whose ID is id.
+func modelOf(t testing.TB, id string) model {
+	t.Helper()
+	m, ok := findModel(id)
+	if !ok {
+		t.Fatalf("%q is no model", id)
+	}
+	return m
+}
+
 // Two devices of one model are two different machines.
 func TestTwoDevicesOfOneModelDiffer(t *testing.T) {
-	one := linuxServer.build(Identity{Name: "a", Seed: 1})
-	two := linuxServer.build(Identity{Name: "b", Seed: 2})
+	one := modelOf(t, linuxServer).build(Identity{Name: "a", Seed: 1})
+	two := modelOf(t, linuxServer).build(Identity{Name: "b", Seed: 2})
 	mac := func(objects []Object) string {
 		for _, o := range objects {
 			if o.OID == "1.3.6.1.2.1.2.2.1.6.2" {

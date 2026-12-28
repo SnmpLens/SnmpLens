@@ -1,6 +1,7 @@
 package simulator
 
 import (
+	"cmp"
 	"embed"
 	"fmt"
 	"slices"
@@ -37,11 +38,30 @@ var shipped = sync.OnceValue(func() []model {
 		m.ID, m.Custom = c.Slug(), false
 		out = append(out, m)
 	}
+	// By category, as they are offered. A new device is made from the first.
+	place := func(m model) int { return slices.Index(customCategories, m.Category) }
+	slices.SortStableFunc(out, func(a, b model) int {
+		return cmp.Or(cmp.Compare(place(a), place(b)), cmp.Compare(rank(a.ID), rank(b.ID)), strings.Compare(a.Name, b.Name))
+	})
 	return out
 })
 
-// builtin are every model that comes with SnmpLens.
-func builtin() []model { return slices.Concat(models, shipped()) }
+func rank(id string) int {
+	if id == firstModel {
+		return 0
+	}
+	return 1
+}
+
+// The models something else of the package speaks of.
+const (
+	firstModel    = linuxServer
+	linuxServer   = "linux-server"
+	windowsServer = "windows-server"
+	synologyNAS   = "synology-nas"
+	ciscoRouter   = "cisco-isr-4331"
+	arubaSwitch   = "aruba-2930f-24"
+)
 
 // ShippedModel is the file a model that comes with SnmpLens is made of, and
 // false for one that is none.

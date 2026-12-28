@@ -220,6 +220,7 @@
       "tooHot": "too hot"
     },
     "fr": {
+      "Huawei S5720-56C-PWR switch": "Commutateur Huawei S5720-56C-PWR",
       "A Huawei access switch that powers what is plugged into it: its ports and what each of them gives in PoE, its processor and memory, its temperature, its power supplies and its fan.": "Un commutateur d’accès Huawei qui alimente ce qui y est branché : ses ports et ce que chacun fournit en PoE, son processeur et sa mémoire, sa température, ses alimentations et son ventilateur.",
       "Ports": "Ports",
       "Uplinks": "Liens montants",
@@ -276,6 +277,7 @@
       "To 94 % in three minutes": "À 94 % en trois minutes"
     },
     "de": {
+      "Huawei S5720-56C-PWR switch": "Switch Huawei S5720-56C-PWR",
       "A Huawei access switch that powers what is plugged into it: its ports and what each of them gives in PoE, its processor and memory, its temperature, its power supplies and its fan.": "Ein Access-Switch von Huawei, der versorgt, was angeschlossen ist: seine Ports und was jeder per PoE liefert, Prozessor und Speicher, Temperatur, Netzteile und Lüfter.",
       "Ports": "Ports",
       "Uplinks": "Uplinks",
@@ -332,6 +334,7 @@
       "To 94 % in three minutes": "Auf 94 % in drei Minuten"
     },
     "es": {
+      "Huawei S5720-56C-PWR switch": "Conmutador Huawei S5720-56C-PWR",
       "A Huawei access switch that powers what is plugged into it: its ports and what each of them gives in PoE, its processor and memory, its temperature, its power supplies and its fan.": "Un switch de acceso Huawei que alimenta lo que se le conecta: sus puertos y lo que cada uno entrega por PoE, su procesador y memoria, su temperatura, sus fuentes de alimentación y su ventilador.",
       "Ports": "Puertos",
       "Uplinks": "Enlaces ascendentes",
@@ -388,6 +391,7 @@
       "To 94 % in three minutes": "Al 94 % en tres minutos"
     },
     "zh": {
+      "Huawei S5720-56C-PWR switch": "Huawei S5720-56C-PWR 交换机",
       "A Huawei access switch that powers what is plugged into it: its ports and what each of them gives in PoE, its processor and memory, its temperature, its power supplies and its fan.": "一台为所接设备供电的华为接入交换机：端口及其 PoE 输出、处理器和内存、温度、电源和风扇。",
       "Ports": "端口",
       "Uplinks": "上行链路",

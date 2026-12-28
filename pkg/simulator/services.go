@@ -72,9 +72,9 @@ func (p *planner) services(devices []Device) map[string]*BenchServices {
 		n.of = append(n.of, d)
 		if p.ip[d.ID].IsValid() {
 			switch {
-			case d.Model == linuxServer.ID && n.watch == "":
+			case d.Model == linuxServer && n.watch == "":
 				n.watch = d.ID
-			case d.Model == windowsServer.ID && n.rule == "":
+			case d.Model == windowsServer && n.rule == "":
 				n.rule = d.ID
 			}
 		}
@@ -106,7 +106,7 @@ func (p *planner) services(devices []Device) map[string]*BenchServices {
 			switch {
 			case p.desc[d.ID].cdp:
 				s.In = InCisco
-			case d.Model == aruba2930F.ID:
+			case d.Model == arubaSwitch:
 				s.In = InRadius
 			}
 			if d.Old {
@@ -117,14 +117,14 @@ func (p *planner) services(devices []Device) map[string]*BenchServices {
 			if !p.ip[d.ID].IsValid() {
 				continue
 			}
-			server := d.Model == linuxServer.ID || d.Model == windowsServer.ID
+			server := d.Model == linuxServer || d.Model == windowsServer
 			if server {
 				s.TCP = append(s.TCP, zabbixAgentPort)
 				if d.ID != n.watch {
 					join(n.watch, zabbixAgentPort, d.ID)
 				}
 			}
-			if (server || d.Model == synologyNAS.ID) && d.ID != n.rule {
+			if (server || d.Model == synologyNAS) && d.ID != n.rule {
 				join(d.ID, ldapPort, n.rule)
 			}
 		}
@@ -148,7 +148,7 @@ func (s stack) serving(v *BenchServices) stack {
 	}
 	s.listen, s.udp = add(s.listen, v.TCP), add(s.udp, v.UDP)
 	for _, c := range v.Sessions {
-		s.sessions = append(slices.Clip(s.sessions), session{c.Local, c.Peer})
+		s.sessions = append(slices.Clip(s.sessions), session{local: c.Local, peer: c.Peer})
 	}
 	return s
 }

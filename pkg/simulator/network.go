@@ -395,7 +395,7 @@ func downlinkOf(model string) string {
 // the voice ports where there are some, a printer on those of its VLAN.
 func (g *generator) accessPort(id, on, model string) LinkEnd {
 	if on == "aruba-2930f-24" {
-		users, voice := numbered("", 1, arubaVoice-1), numbered("", arubaVoice, 24)
+		users, voice := numbered("", 1, 16), numbered("", 17, 24)
 		if model == "ip-phone" {
 			return g.free(id, slices.Concat(voice, users)...)
 		}

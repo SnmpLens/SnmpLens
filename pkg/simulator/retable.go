@@ -73,11 +73,21 @@ type retreed struct {
 
 type rowChange struct{ oid, name, says string }
 
-// went are the objects of from that only a notification reads in to: those of rows
-// that are not there any more.
+// tcpConnState is the column of tcpConnTable that says a connection is there, as
+// tcpStates names what it says.
+var (
+	tcpConnState = mustOID("1.3.6.1.2.1.6.13.1.1")
+	tcpStates    = map[int]string{2: "listen(2)", 5: "established(5)"}
+)
+
+// went are the objects of from that only a notification reads in to, those of rows
+// that are not there any more, and the connections there are no more.
 func went(from, to *tree, c clock) (out []rowChange) {
-	if len(to.notifyOnly) == 0 {
-		return nil
+	for i, _ := from.find(tcpConnState); i < len(from.entries) && from.entries[i].oid.hasPrefix(tcpConnState); i++ {
+		if e := &from.entries[i]; to.get(e.oid) == nil {
+			state, _ := e.val.read(c).(int)
+			out = append(out, rowChange{oid: e.name, name: "tcpConnState" + e.oid[len(tcpConnState):].String(), says: tcpStates[state]})
+		}
 	}
 	for i := range from.entries {
 		e := &from.entries[i]

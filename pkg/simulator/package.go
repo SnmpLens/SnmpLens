@@ -322,7 +322,7 @@ func (s *customSystem) set(n uint32, e walkEntry) {
 // model.json's "system" gives in its place.
 func (f customFile) systemOf(p packageParts) (systemGroup, error) {
 	if p.walks == 0 {
-		return f.System.check()
+		return f.System.check(f.FormatVersion)
 	}
 	s := p.system
 	if g := f.System; g != nil {
@@ -340,7 +340,7 @@ func (f customFile) systemOf(p packageParts) (systemGroup, error) {
 	case s.ObjectID == "":
 		return systemGroup{}, errors.New("no sysObjectID: the walks record none, and model.json's \"system\" gives no \"objectId\"")
 	}
-	return s.check()
+	return s.check(f.FormatVersion)
 }
 
 // unwritten is what the walks recorded that nothing written replaces: every OID

@@ -9,14 +9,15 @@ paths:
 
 # Simulated devices as files, and the page of each
 
-`design/simulated-devices.md` says why and what is next. The format is `custom.go` (what a file may hold) and `controls.go`
+`design/simulated-devices.md` says why. The format is `custom.go` (what a file may hold) and `controls.go`
 (what is new in format 2); `docs/snmp-simulator.html#simulator-live` is what a person reads of it, and its example is a test's.
 
-**A device's behaviour is in its file.** A shipped one (`devices/*.json`, embedded, `shipped.go`) is read by the code an
+**A device's behaviour is in its file, and no model is in Go.** A shipped one (`devices/*.json`, embedded, `shipped.go`) is read by the code an
 imported one is, and has no privilege over it. What a file cannot say yet is added to the format, for everybody, and never
 to Go for one device. A v1 file that uses something of format 2 is refused, so that a version that does not know it says so.
 Its texts are in the file, `translations` included, and `modelName` and its neighbours read them in both windows: no key of
-`en.json`. `TestTheShippedFilesReadAndAreTranslated` wants every text in the four other languages.
+`en.json`. `TestTheShippedFilesReadAndAreTranslated` wants every text in the four other languages, and its name in all of
+them or in none. The classic window's demo and captures read the same files (`frontend/screenshots/models.js`).
 
 **What it is set to is one immutable state, replaced whole** (`live.go`), as its tree is. A request reads one from its first
 varbind to its last, so an overall state and the fan it follows from agree. A value is a function of the state and the time
@@ -32,8 +33,9 @@ is refused in what a counter counts by (`rateFormula`), and allowed anywhere els
 - **A formula is a stranger's** and bounded: its length, its brackets, and what it costs over the rows it reads.
 - What needs a restart (address, identifiers, parameters) is the editor's, and nothing of the page restarts the device.
 
-**The blocks** (`blocks.go`, `hostblock.go`, `ports.go`, `template.go`, `retable.go`) give a file ports, VLANs, neighbours, hardware and a
-machine's own (disks, processes), answered by `stack.go`, `hostres.go` and `ucd.go` as the Go models are. A row of a parameter `per` another is a `Spot`, its place and its member's, and a text
+**The blocks** (`blocks.go`, `netblock.go`, `bgpblock.go`, `ipsec.go`, `hostblock.go`, `ports.go`, `template.go`,
+`retable.go`) give a file ports, VLANs, neighbours, hardware, addresses and routes, BGP, tunnels and a machine's own (disks,
+processes), answered by `stack.go`, `hostres.go` and `ucd.go`. A row of a parameter `per` another is a `Spot`, its place and its member's, and a text
 naming one goes through it (`NameAt`), never through the row's number alone. A step that names no row is about what goes
 with the chosen one (`meant`).
 
@@ -44,6 +46,12 @@ with the chosen one (`meant`).
 - A device whose ports follow a control tells its bench (`Fleet.LinksChanged`), planned again a tenth of a second later.
 - A SET of what a control says moves the control (`set.go`); one it cannot mean is refused, and the page says so.
 - ENTITY-MIB's own indexes go above every interface's: a stack numbers its ports by the thousand.
+- What is a device's own is in its texts by `{name}`, `{address}`, `{line}`, `{provider}` and `{serial …}`
+  (`template.go`), never written: two devices of a file are two devices. A bound on a text counts the longest it may be.
+- A neighbour named `core-sw-01` is the invented core, one chassis whichever file names it.
+- A router of a generated network keeps its provider's session alone and has the bench's tunnels in the place of its file's.
+- `linkDown` and `linkUp` are about the first port whose state follows something and starts so (`linkNotes`): one about
+  a port that was up said the contrary of what a GET says.
 
 **A shipped model is never changed** (`modeledit.go`): a breakdown made in the window goes into the person's own copy,
 `custom:<slug>`, found again when it is a copy of the same device, and the device passes to it without a restart.

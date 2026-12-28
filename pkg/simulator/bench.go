@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/netip"
 	"slices"
@@ -230,12 +231,13 @@ type SiteSubnet struct {
 // SiteSubnets are the IPv4 subnets of a site, one a VLAN of its core switch.
 func SiteSubnets(site int) []SiteSubnet {
 	var out []SiteSubnet
-	for _, v := range c9300VLANs {
-		out = append(out, SiteSubnet{Prefix: benchPrefix(site, v.id), Use: siteUses[v.id]})
+	for _, vlan := range slices.Sorted(maps.Keys(siteUses)) {
+		out = append(out, SiteSubnet{Prefix: benchPrefix(site, vlan), Use: siteUses[vlan]})
 	}
 	return out
 }
 
+// siteUses are the VLANs of a site's core switch, and what each is for.
 var siteUses = map[int]string{1: "devices", 10: "users", 20: "printers", 30: "voice", 40: "servers"}
 
 func host6In(p netip.Prefix, n int) netip.Addr {
@@ -459,11 +461,9 @@ func describe(d Device) (*benchDevice, error) {
 	for i := range b.ports {
 		b.byName[b.ports[i].name] = &b.ports[i]
 	}
-	if m.live != nil {
-		for name := range m.live.box.cages(m.live.shape(id)) {
-			if p := b.byName[name]; p != nil {
-				p.cage = true
-			}
+	for name := range m.live.box.cages(m.live.shape(id)) {
+		if p := b.byName[name]; p != nil {
+			p.cage = true
 		}
 	}
 	if len(b.chassis) != 6 {
@@ -472,7 +472,7 @@ func describe(d Device) (*benchDevice, error) {
 	if b.caps == 0 {
 		b.caps = capsFor(b.router, b.bridge)
 	}
-	b.vrrp = m.ID == isr4331.ID
+	b.vrrp = m.ID == ciscoRouter
 	// What CDP calls it, which only a device running CDP is called.
 	for i, class := range classes {
 		if b.cdp && class == 3 && modelNames[i] != "" { // its chassis
@@ -508,7 +508,7 @@ func describe(d Device) (*benchDevice, error) {
 // those of cabled.
 func (d Device) portsDown(cabled map[string]LinkEnd) map[string]bool {
 	m, ok := findModel(d.Model)
-	if !ok || m.live == nil {
+	if !ok {
 		return nil
 	}
 	id := d.identity()
@@ -527,7 +527,7 @@ func (d Device) portsDown(cabled map[string]LinkEnd) map[string]bool {
 // PortsFollow says that a port of d may be put up or down by what d is set to.
 func (d Device) PortsFollow() bool {
 	m, ok := findModel(d.Model)
-	return ok && m.live != nil && slices.ContainsFunc(m.live.box.ifs, func(c boxInterface) bool { return c.follows() })
+	return ok && slices.ContainsFunc(m.live.box.ifs, func(c boxInterface) bool { return c.follows() })
 }
 
 func cmpOr(a, b int) int {

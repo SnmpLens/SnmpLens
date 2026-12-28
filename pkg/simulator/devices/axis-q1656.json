@@ -121,6 +121,7 @@
       "outOfBounds": "out of bounds"
     },
     "fr": {
+      "Axis Q1656 camera": "Caméra Axis Q1656",
       "A surveillance camera on the network: its picture and its sound, its temperatures and its fan, the two memory cards it records on, its housing, its processor, and the alarms it sends when one of them goes wrong.": "Une caméra de surveillance sur le réseau : son image et son son, ses températures et son ventilateur, les deux cartes mémoire sur lesquelles elle enregistre, son boîtier, son processeur, et les alarmes qu’elle envoie quand quelque chose va mal.",
       "Temperature sensors": "Sondes de température",
       "Memory cards": "Cartes mémoire",
@@ -164,6 +165,7 @@
       "Interfaces": "Interfaces"
     },
     "de": {
+      "Axis Q1656 camera": "Kamera Axis Q1656",
       "A surveillance camera on the network: its picture and its sound, its temperatures and its fan, the two memory cards it records on, its housing, its processor, and the alarms it sends when one of them goes wrong.": "Eine Überwachungskamera im Netz: Bild und Ton, Temperaturen und Lüfter, die zwei Speicherkarten für die Aufzeichnung, das Gehäuse, der Prozessor und die Alarme, die sie bei Problemen sendet.",
       "Temperature sensors": "Temperatursensoren",
       "Memory cards": "Speicherkarten",
@@ -207,6 +209,7 @@
       "Interfaces": "Schnittstellen"
     },
     "es": {
+      "Axis Q1656 camera": "Cámara Axis Q1656",
       "A surveillance camera on the network: its picture and its sound, its temperatures and its fan, the two memory cards it records on, its housing, its processor, and the alarms it sends when one of them goes wrong.": "Una cámara de vigilancia en la red: su imagen y su sonido, sus temperaturas y su ventilador, las dos tarjetas de memoria en las que graba, su carcasa, su procesador y las alarmas que envía cuando algo va mal.",
       "Temperature sensors": "Sondas de temperatura",
       "Memory cards": "Tarjetas de memoria",
@@ -250,6 +253,7 @@
       "Interfaces": "Interfaces"
     },
     "zh": {
+      "Axis Q1656 camera": "Axis Q1656 摄像机",
       "A surveillance camera on the network: its picture and its sound, its temperatures and its fan, the two memory cards it records on, its housing, its processor, and the alarms it sends when one of them goes wrong.": "网络监控摄像机：画面与声音、温度与风扇、用于录像的两张存储卡、外壳、处理器，以及出现问题时发送的告警。",
       "Temperature sensors": "温度传感器",
       "Memory cards": "存储卡",

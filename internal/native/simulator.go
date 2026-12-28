@@ -215,27 +215,20 @@ func (u *ui) modelOf(id string) *simulator.ModelInfo {
 	return &u.sim.models[i]
 }
 
-// modelName is a model's name: in the window's language for one coded in the
-// program, and in its file's words for one that is a file, in that language when
-// the file has it.
+// modelName is a model's name in its file's words, in the window's language when the
+// file has it.
 func (u *ui) modelName(m *simulator.ModelInfo, id string) string {
-	switch {
-	case m == nil:
+	if m == nil {
 		return strings.TrimPrefix(id, "custom:")
-	case m.Name != "":
-		return u.simText(m, m.Name, simulator.Spot{})
 	}
-	return u.tr.T(simModelKey(m.ID, "name"))
+	return u.simText(m, m.Name, simulator.Spot{})
 }
 
 func (u *ui) modelDescription(m *simulator.ModelInfo) string {
-	switch {
-	case m == nil:
+	if m == nil {
 		return ""
-	case m.Name != "":
-		return u.simText(m, m.Description, simulator.Spot{})
 	}
-	return u.tr.T(simModelKey(m.ID, "description"))
+	return u.simText(m, m.Description, simulator.Spot{})
 }
 
 // simCategoryIcons are CATEGORY_ICONS.
@@ -432,27 +425,19 @@ func (u *ui) simAct(id string, act func() error, failed func(error) message, don
 	}()
 }
 
-// The keys built from what Go serves — a category, a model, a parameter, a
-// warning — which the key test cannot read, since it reads literals:
+// The keys built from what Go serves, a category or a warning, which the key test
+// cannot read, since it reads literals:
 // TestEverySimulatorKeyBuiltIsTranslated holds them to en.json instead.
 const (
 	simCategoryKey = "simulator.category."
-	simModelKeys   = "simulator.model."
-	simParamKey    = "simulator.param."
 	simWarningKey  = "simulator."
 )
 
-func simModelKey(id, part string) string { return simModelKeys + id + "." + part }
-
 func (u *ui) categoryName(c string) string { return u.tr.T(simCategoryKey + c) }
 
-// paramName is what a model calls one of its numbers: its file's word for it, or the
-// window's.
+// paramName is what a model calls one of its numbers.
 func (u *ui) paramName(m *simulator.ModelInfo, p simulator.ModelParam) string {
-	if p.Label != "" {
-		return u.simText(m, p.Label, simulator.Spot{})
-	}
-	return u.tr.T(simParamKey + p.Name)
+	return u.simText(m, p.Label, simulator.Spot{})
 }
 
 func plainError(err error) message { return message{text: err.Error()} }

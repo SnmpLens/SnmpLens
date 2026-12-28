@@ -222,6 +222,7 @@
       "tooHot": "too hot"
     },
     "fr": {
+      "Cisco 5520 wireless controller": "Contrôleur Wi-Fi Cisco 5520",
       "A Cisco wireless controller and its access points: which have joined it, how many clients each has, how busy its channels are, its networks, the access points it does not know, and its RADIUS servers.": "Un contrôleur Wi-Fi Cisco et ses bornes : lesquelles l’ont rejoint, combien de clients a chacune, l’occupation de ses canaux, ses réseaux, les bornes qu’il ne connaît pas et ses serveurs RADIUS.",
       "Access points": "Bornes Wi-Fi",
       "Unknown access points": "Bornes inconnues",
@@ -288,6 +289,7 @@
       "Processor and memory": "Processeur et mémoire"
     },
     "de": {
+      "Cisco 5520 wireless controller": "WLAN-Controller Cisco 5520",
       "A Cisco wireless controller and its access points: which have joined it, how many clients each has, how busy its channels are, its networks, the access points it does not know, and its RADIUS servers.": "Ein WLAN-Controller von Cisco und seine Access Points: welche verbunden sind, wie viele Clients jeder hat, wie belegt seine Kanäle sind, seine Netze, unbekannte Access Points und seine RADIUS-Server.",
       "Access points": "Access Points",
       "Unknown access points": "Unbekannte Access Points",
@@ -354,6 +356,7 @@
       "Processor and memory": "Prozessor und Speicher"
     },
     "es": {
+      "Cisco 5520 wireless controller": "Controlador inalámbrico Cisco 5520",
       "A Cisco wireless controller and its access points: which have joined it, how many clients each has, how busy its channels are, its networks, the access points it does not know, and its RADIUS servers.": "Un controlador Wi-Fi de Cisco y sus puntos de acceso: cuáles se han unido, cuántos clientes tiene cada uno, la ocupación de sus canales, sus redes, los puntos de acceso que no conoce y sus servidores RADIUS.",
       "Access points": "Puntos de acceso",
       "Unknown access points": "Puntos de acceso desconocidos",
@@ -420,6 +423,7 @@
       "Processor and memory": "Procesador y memoria"
     },
     "zh": {
+      "Cisco 5520 wireless controller": "Cisco 5520 无线控制器",
       "A Cisco wireless controller and its access points: which have joined it, how many clients each has, how busy its channels are, its networks, the access points it does not know, and its RADIUS servers.": "一台思科无线控制器及其接入点：哪些已加入、各有多少客户端、信道占用情况、无线网络、未知接入点以及 RADIUS 服务器。",
       "Access points": "接入点",
       "Unknown access points": "未知接入点",

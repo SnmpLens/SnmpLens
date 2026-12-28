@@ -339,8 +339,8 @@ func TestAModelOfAFileIsSaidInItsWords(t *testing.T) {
 	s.settle("two devices", func() bool { return len(s.u.sim.devices) == 2 })
 	s.push(&s.u.sim.row("sw").page)
 	s.settle("its page", func() bool { return s.u.sim.page.read })
-	if p := s.u.sim.page; p.failed != "" || len(p.data.Controls) != 0 {
-		t.Errorf("a model coded in the program: %q, %d controls", p.failed, len(p.data.Controls))
+	if p := s.u.sim.page; p.failed != "" || len(p.data.Controls) < 50 {
+		t.Errorf("the page of another device: %q, %d controls", p.failed, len(p.data.Controls))
 	}
 }
 

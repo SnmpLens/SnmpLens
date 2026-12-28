@@ -17,7 +17,7 @@ import (
 // The blocks of a model file: what no list of objects could say of a device
 // that has ports — which of them bridge, in which VLANs, who is heard on them,
 // what they are screwed into — written once and answered in every standard MIB
-// that says any of it, as it is for a model of this package (stack.go).
+// that says any of it (stack.go).
 
 // amount is a number, or the formula it follows.
 type amount struct {
@@ -74,6 +74,11 @@ type customInterface struct {
 	// Cage is a port a module goes into, and Fibre one that has fibre in it.
 	Cage  bool `json:"cage"`
 	Fibre bool `json:"fibre"`
+	// Combo is a cage beside a copper port, one of the two being used at a time.
+	Combo bool `json:"combo"`
+	// Behind is how many machines it bridges for, as a phone does for the computer
+	// plugged into it: the switch it is cabled to learns them with it.
+	Behind int `json:"behind"`
 }
 
 // newer is the first thing of the interface that the first version of the format
@@ -84,8 +89,8 @@ func (c customInterface) newer() string {
 		return "each"
 	case c.Up.formula+c.AdminDown.formula+c.InOctetsPerSec.formula+c.OutOctetsPerSec.formula+c.ErrorsPerSec.formula != "":
 		return "a formula of an interface"
-	case len(c.VLAN) > 0 || c.Trunk || c.Routed || c.Cage || c.Fibre:
-		return "vlan, trunk, routed, cage and fibre"
+	case len(c.VLAN) > 0 || c.Trunk || c.Routed || c.Cage || c.Fibre || c.Combo || c.Behind != 0:
+		return "vlan, trunk, routed, cage, fibre, combo and behind"
 	}
 	return ""
 }
@@ -103,6 +108,8 @@ type customSwitching struct {
 	Priority       int `json:"priority"`
 	// MIB is how it answers what it has learnt.
 	MIB string `json:"mib"`
+	// Domain is a Cisco's VTP domain.
+	Domain string `json:"domain"`
 }
 
 type customVLAN struct {
@@ -126,6 +133,11 @@ type customNeighbour struct {
 	PortDescr string            `json:"portDescr"`
 	Platform  string            `json:"platform"`
 	Kind      oneOrMany[string] `json:"kind"`
+	// Address is what it says it is managed at: a machine of the device's network.
+	Address machine `json:"address"`
+	// Behind is how many machines it bridges for, learnt on the port with it: the
+	// computer plugged into a desk phone.
+	Behind int `json:"behind"`
 }
 
 var neighbourKinds = map[string]byte{"switch": capBridge, "router": capRouter, "accessPoint": capWLAN, "phone": capTelephone, "host": capStation}
@@ -166,6 +178,8 @@ type box struct {
 	parts      []boxPart
 	host       *host
 	ucd        *ucd
+	bgp        *bgp
+	tunnels    *tunnels
 }
 
 // boxInterface is one interface, or one for every row of a parameter.
@@ -178,6 +192,7 @@ type boxInterface struct {
 	rates         [3]*formula // in, out and in error
 	vlans         []int
 	trunk, routed bool
+	behind        int
 }
 
 type boxNeighbour struct {
@@ -228,6 +243,9 @@ func (m *liveModel) compileBox(f customFile, sys systemGroup) (*box, error) {
 				return nil, fmt.Errorf("%s: a text is at most 255 octets", at)
 			}
 		}
+		if n.Behind < 0 || n.Behind > maxCustomPorts {
+			return nil, fmt.Errorf("%s: \"behind\" is 0 to %d", at, maxCustomPorts)
+		}
 		if n.Name == "" || n.Port == "" || len(n.Kind) == 0 {
 			return nil, fmt.Errorf("%s: a neighbour has a \"name\", a \"port\" and a \"kind\"", at)
 		}
@@ -241,6 +259,12 @@ func (m *liveModel) compileBox(f customFile, sys systemGroup) (*box, error) {
 			out.caps |= c
 		}
 		b.neighbours = append(b.neighbours, out)
+	}
+	if b.bgp, err = m.compileBGP(f.BGP, f.Network); err != nil {
+		return nil, err
+	}
+	if b.tunnels, err = m.compileTunnels(f.Tunnels, f.Network); err != nil {
+		return nil, err
 	}
 	return b, m.compileParts(b, f.Hardware)
 }
@@ -267,16 +291,19 @@ func (m *liveModel) interfaceOf(i int, c customInterface) (boxInterface, error) 
 	for _, t := range []struct {
 		to *template
 		s  string
-	}{{&out.index, index}, {&out.descr, descr}, {&out.name, cmp.Or(name, descr)}, {&out.alias, c.Alias}} {
+	}{{&out.index, index}, {&out.descr, descr}, {&out.name, cmp.Or(name, descr)}} {
 		if *t.to, err = m.readTemplate(t.s, out.each); err != nil {
 			return out, err
 		}
+	}
+	if out.alias, err = m.readText(c.Alias, out.each); err != nil {
+		return out, err
 	}
 	if out.each >= 0 && !(out.index.varies() && out.name.varies()) {
 		return fail("the \"index\" and the \"name\" of each say which row it is, by {#}")
 	}
 	out.f = iface{ifType: cmp.Or(c.Type, ifTypeEthernet), mtu: cmp.Or(c.MTU, 1500), up: c.Up.is, adminDown: c.AdminDown.is,
-		cage: c.Cage, fibre: c.Fibre}
+		cage: c.Cage || c.Combo, fibre: c.Fibre, either: c.Combo}
 	if out.f.ifType < 1 || out.f.ifType > math.MaxInt32 {
 		return fail("\"type\" is an IANAifType number")
 	}
@@ -322,7 +349,10 @@ func (m *liveModel) interfaceOf(i int, c customInterface) (boxInterface, error) 
 	if c.Trunk && len(c.VLAN) > 0 {
 		return fail("a \"trunk\" carries every VLAN, and \"vlan\" is the one of a port that carries one")
 	}
-	out.vlans, out.trunk, out.routed = c.VLAN, c.Trunk, c.Routed
+	if c.Behind < 0 || c.Behind > maxCustomPorts {
+		return fail("\"behind\" is 0 to %d", maxCustomPorts)
+	}
+	out.vlans, out.trunk, out.routed, out.behind = c.VLAN, c.Trunk, c.Routed, c.Behind
 	return out, nil
 }
 
@@ -391,6 +421,23 @@ func (b *box) hasPort(m *liveModel, name string) bool {
 	})
 }
 
+// macs are what has a MAC address a file may name: the interfaces every device of the
+// model has, by index, and the neighbours.
+func (b *box) macs(m *liveModel) map[string]bool {
+	out := map[string]bool{}
+	for _, c := range b.ifs {
+		if !slices.Contains(unaddressed, c.f.ifType) {
+			for _, at := range m.all(c.each) {
+				out[c.index.fill(at)] = true
+			}
+		}
+	}
+	for _, n := range b.neighbours {
+		out[n.Name] = true
+	}
+	return out
+}
+
 func (b *box) checkSwitching(m *liveModel) error {
 	s := b.switching
 	if s == nil {
@@ -422,6 +469,9 @@ func (b *box) checkSwitching(m *liveModel) error {
 	}
 	if s.Stations < 0 || s.Stations > 64 || s.UplinkStations < 0 || s.UplinkStations > 1000 {
 		return errors.New("switching: \"stations\" is 0 to 64, and \"uplinkStations\" 0 to 1000")
+	}
+	if len(s.Domain) > 32 || s.Domain != "" && s.MIB != learntCisco {
+		return fmt.Errorf("switching: \"domain\" is the VTP domain of a \"mib\": %q, 32 octets at most", learntCisco)
 	}
 	if s.Priority < 0 || s.Priority > 61440 || s.Priority%4096 != 0 {
 		return errors.New("switching: \"priority\" is a multiple of 4096, 61440 at most")
@@ -455,7 +505,7 @@ func (m *liveModel) compileParts(b *box, in []customPart) error {
 			if len(t.s) > 255 {
 				return fmt.Errorf("%s: a text is at most 255 octets", at)
 			}
-			if *t.to, err = m.readTemplate(t.s, out.each); err != nil {
+			if *t.to, err = m.readText(t.s, out.each); err != nil {
 				return fmt.Errorf("%s: %w", at, err)
 			}
 		}
@@ -487,12 +537,30 @@ func (b *box) rows(of *liveShape, do func(c *boxInterface, row int, at spot)) {
 	for i := range b.ifs {
 		c := &b.ifs[i]
 		if c.each < 0 {
-			do(c, 1, spot{})
+			do(c, 1, of.at(-1, 0))
 			continue
 		}
 		for row := 1; row <= of.counts[c.each]; row++ {
-			do(c, row, rowSpot(of.spot(c.each, row)))
+			do(c, row, of.at(c.each, row))
 		}
+	}
+}
+
+// attached are the machines the device bridges for besides itself, by the port they
+// are behind.
+func (b *box) attached(m *liveModel) func(Identity) map[string][]net.HardwareAddr {
+	if !slices.ContainsFunc(b.ifs, func(c boxInterface) bool { return c.behind > 0 }) {
+		return nil
+	}
+	return func(id Identity) map[string][]net.HardwareAddr {
+		out, n := map[string][]net.HardwareAddr{}, uint64(910)
+		b.rows(m.shape(id), func(c *boxInterface, _ int, at spot) {
+			for range c.behind {
+				out[c.name.fill(at)] = append(out[c.name.fill(at)], stationMAC(id.Seed, n))
+				n++
+			}
+		})
+		return out
 	}
 }
 
@@ -637,6 +705,7 @@ func (b *box) add(o *objects, id Identity, of *liveShape, at *liveView) {
 		sw = b.bridge()
 	}
 	index := map[string]int{} // by name
+	vlanIf := map[int]int{}   // the interface routing each VLAN
 	starts := of.starts(nil)
 	rest := of.first(starts, time.Time{}).view(time.Time{})
 	b.rows(of, func(c *boxInterface, row int, s spot) {
@@ -650,7 +719,7 @@ func (b *box) add(o *objects, id Identity, of *liveShape, at *liveView) {
 				f.admin = func(motions [][]motion, to int) ([2]int, float64, bool) { return of.admin(c, row, motions, to) }
 			}
 		}
-		if f.ifType != ifTypeSoftwareLoopback {
+		if !slices.Contains(unaddressed, f.ifType) {
 			f.mac = deviceMAC(id.Seed, uint64(f.index))
 		}
 		f.of = of
@@ -661,6 +730,9 @@ func (b *box) add(o *objects, id Identity, of *liveShape, at *liveView) {
 		}
 		ifs = append(ifs, f)
 		index[f.name] = f.index
+		if c.routed && f.ifType == ifTypePropVirtual && len(c.vlans) > 0 {
+			vlanIf[c.vlans[(row-1)%len(c.vlans)]] = f.index
+		}
 		if sw == nil || c.routed || f.ifType != ifTypeEthernet {
 			return
 		}
@@ -685,25 +757,24 @@ func (b *box) add(o *objects, id Identity, of *liveShape, at *liveView) {
 		addInterfaces(o, id.Seed, ifs)
 		return
 	}
-	lan := lanPrefix(id.Seed)
-	s := stack{seed: id.Seed, ifs: ifs, gateway: hostIn(lan, 1), pps: cmp.Or(b.network.PacketsPerSec, 20),
-		addrs:  []ifAddr{{ifIndex: b.network.Interface, prefix: addrIn(lan, 20+int(id.Seed%200)), neighbours: 2}},
-		listen: b.network.TCP, udp: b.network.UDP, entity: b.hardware(of), bridge: sw}
+	ifs = append(ifs, b.tunnels.interfaces(id, ifs, at)...)
+	s, lan := b.network.stack(id, ifs, at)
+	b.bgp.join(&s, id, at)
+	s.entity, s.bridge = b.hardware(of), sw
+	if b.host != nil {
+		s.modules = append(s.modules, moduleHostResources)
+	}
 	heard := b.heard(id, index, lan)
 	if sw != nil {
 		sw.fixed = map[int][]net.HardwareAddr{}
 		for _, n := range heard {
 			if p := slices.Index(sw.ports, n.ifIndex) + 1; p > 0 {
-				sw.fixed[p] = append(sw.fixed[p], n.chassis)
+				sw.fixed[p] = slices.Concat(sw.fixed[p], []net.HardwareAddr{n.chassis}, n.behind)
 			}
 		}
 	}
 	if sw != nil || len(heard) > 0 {
-		caps := byte(capStation)
-		if sw != nil {
-			caps = capBridge
-		}
-		s.lldp = &lldpInfo{name: id.Name, descr: b.sys.descr, caps: caps}
+		s.lldp = &lldpInfo{name: id.Name, descr: b.sys.descr.fill(of.at(-1, 0)), caps: b.network.caps(sw != nil)}
 		for _, n := range heard {
 			s.lldp.neighbours = append(s.lldp.neighbours, n.neighbour)
 		}
@@ -722,10 +793,12 @@ func (b *box) add(o *objects, id Identity, of *liveShape, at *liveView) {
 	if sw != nil && sw.perVLAN {
 		vlans := make([]vtpVLAN, len(sw.vlans))
 		for i, v := range sw.vlans {
-			vlans[i] = vtpVLAN{id: v.id, name: v.name}
+			vlans[i] = vtpVLAN{id: v.id, name: v.name, ifIndex: vlanIf[v.id]}
 		}
-		addVTP(o, "OFFICE", vlans)
+		addVTP(o, cmp.Or(b.switching.Domain, "OFFICE"), vlans)
 	}
+	b.bgp.add(o, id, at, s)
+	b.tunnels.add(o, id, s.addrs[0].prefix.Masked(), at)
 }
 
 func (b *box) bridge() *bridgeInfo {
@@ -743,11 +816,13 @@ func (b *box) bridge() *bridgeInfo {
 type heardDevice struct {
 	neighbour
 	platform string
+	behind   []net.HardwareAddr
 }
 
 // heard are the devices the model hears where nothing of the bench is cabled: those
 // its file says and, on the uplink of a switch that says none there, the core
-// every simulated access switch hangs from.
+// every simulated access switch hangs from. That core is one device whichever says it,
+// by its name.
 func (b *box) heard(id Identity, index map[string]int, lan netip.Prefix) []heardDevice {
 	var out []heardDevice
 	for i, n := range b.neighbours {
@@ -756,7 +831,16 @@ func (b *box) heard(id Identity, index map[string]int, lan netip.Prefix) []heard
 			continue
 		}
 		out = append(out, heardDevice{neighbour{ifIndex: at, name: n.Name, descr: n.Descr, port: n.Port, portDescr: n.PortDescr,
-			chassis: peerMAC(id.Seed, 900+uint64(i)), caps: n.caps}, n.Platform})
+			chassis: peerMAC(id.Seed, 900+uint64(i)), caps: n.caps}, n.Platform, nil})
+		if n.Name == fictionalCoreName {
+			out[len(out)-1].chassis = fictionalCoreChassis
+		}
+		if n.Address != (machine{}) {
+			out[len(out)-1].addr = n.Address.in(lan)
+		}
+		for k := range n.Behind {
+			out[len(out)-1].behind = append(out[len(out)-1].behind, stationMAC(id.Seed, 920+uint64(i*maxCustomPorts+k)))
+		}
 	}
 	if b.switching == nil {
 		return out
@@ -765,7 +849,7 @@ func (b *box) heard(id Identity, index map[string]int, lan netip.Prefix) []heard
 	if ok && !slices.ContainsFunc(out, func(n heardDevice) bool { return n.ifIndex == up }) {
 		out = append(out, heardDevice{neighbour{ifIndex: up, name: fictionalCoreName, descr: coreDescr, port: "Te1/1/3",
 			portDescr: "TenGigabitEthernet1/1/3", chassis: fictionalCoreChassis, caps: capBridge | capRouter, addr: hostIn(lan, 1)},
-			"cisco C9300-24T"})
+			"cisco C9300-24T", nil})
 	}
 	return out
 }
@@ -781,34 +865,52 @@ func (b *box) hardware(of *liveShape) []physical {
 				swRev: c.sw, mfg: c.maker, vendorType: c.vendorType, fru: c.fru, ifIndex: number(c.port)})
 		}
 		if c.each < 0 {
-			add(spot{})
+			add(of.at(-1, 0))
 			continue
 		}
 		for row := 1; row <= of.counts[c.each]; row++ {
-			add(rowSpot(of.spot(c.each, row)))
+			add(of.at(c.each, row))
 		}
 	}
 	return out
 }
 
+// unaddressed are the types of an interface that has no address of its own.
+var unaddressed = []int{ifTypeOther, ifTypeSoftwareLoopback, ifTypePPP, ifTypeTunnel}
+
 // linkNotes are the linkDown and linkUp a device of the file sends by itself, when
-// an interface of its may go down: about the first of them, until one does.
-func (b *box) linkNotes() []Notification {
-	i := slices.IndexFunc(b.ifs, func(c boxInterface) bool { return c.follows() })
-	if i < 0 && b.switching != nil {
-		i = slices.IndexFunc(b.ifs, func(c boxInterface) bool { return c.f.ifType == ifTypeEthernet })
+// an interface of its may go down: about the first of them that starts as each says,
+// or the first of all, until one does.
+func (b *box) linkNotes(m *liveModel) []Notification {
+	may := func(c boxInterface) bool { return c.follows() }
+	if !slices.ContainsFunc(b.ifs, may) {
+		may = func(c boxInterface) bool { return b.switching != nil && c.f.ifType == ifTypeEthernet }
 	}
-	if i < 0 {
+	first := slices.IndexFunc(b.ifs, may)
+	if first < 0 {
 		return nil
 	}
-	c := &b.ifs[i]
+	of := m.shape(Identity{})
+	starts := of.first(of.starts(nil), time.Time{}).view(time.Time{})
 	var out []Notification
 	for _, up := range []bool{false, true} {
+		c, row := &b.ifs[first], Spot{}
+		for i := range b.ifs {
+			rows := m.always(b.ifs[i].each)
+			k := slices.IndexFunc(rows, func(at spot) bool {
+				is, _ := b.ifs[i].link(starts, max(at.Row, 1))
+				return is == up
+			})
+			if k >= 0 && may(b.ifs[i]) {
+				c, row = &b.ifs[i], rows[k].Spot
+				break
+			}
+		}
 		n := linkNotification(up, 1)
-		n.per = c.each + 1
+		n.per, n.row = c.each+1, row
 		for k, o := range n.Objects {
 			t := template{parts: slices.Concat([]templatePart{{text: strings.TrimSuffix(o, "1")}}, c.index.parts)}
-			n.of, n.Objects[k] = append(n.of, t), t.fill(firstSpot)
+			n.of, n.Objects[k] = append(n.of, t), t.fill(n.spot())
 		}
 		out = append(out, n)
 	}

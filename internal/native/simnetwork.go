@@ -257,9 +257,9 @@ func (u *ui) netFormBody(gtx C) D {
 	})
 }
 
-// networkMemory is about how many megabytes that many devices take: a switch a
+// networkMemory is about how many megabytes that many devices take: a switch more than a
 // megabyte, a telephone a tenth of one.
-func networkMemory(devices int) int { return (devices*2/5 + 5) / 10 * 10 }
+func networkMemory(devices int) int { return (devices*13/20 + 5) / 10 * 10 }
 
 func (u *ui) netFormActions(gtx C) D {
 	f := u.sim.network

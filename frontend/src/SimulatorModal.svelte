@@ -184,7 +184,7 @@
   let defaultName = '';
 
   function nameFor(id, devices) {
-    return `${modelName(modelOf($simulatorStore.models, id), $_, id)} ${devices.length + 1}`;
+    return `${modelName(modelOf($simulatorStore.models, id), id, $locale)} ${devices.length + 1}`;
   }
 
   async function newDevice(models, devices) {
@@ -269,7 +269,7 @@
   }
 
   async function exportModel(id) {
-    const name = modelName(modelOf($simulatorStore.models, id), $_, id);
+    const name = modelName(modelOf($simulatorStore.models, id), id, $locale);
     try {
       const path = await simulatorStore.exportModel(id);
       if (path) notificationStore.add($_('simulator.models.exported', { values: { name, path } }), 'success');
@@ -279,7 +279,7 @@
   }
 
   async function deleteModel(id) {
-    const name = modelName(modelOf($simulatorStore.models, id), $_, id);
+    const name = modelName(modelOf($simulatorStore.models, id), id, $locale);
     try {
       await simulatorStore.removeModel(id);
       await simulatorStore.refreshModels();
@@ -557,8 +557,8 @@
           <div class="model-card">
             <ModelIcon category={model?.category || 'other'} icon={$simulatorStore.icons[editing.model] || ''} size={44} />
             <div class="model-card-text">
-              <span class="model-card-name">{modelName(model, $_, editing.model)}</span>
-              <span class="model-card-description">{modelDescription(model, $_, $locale)}</span>
+              <span class="model-card-name">{modelName(model, editing.model, $locale)}</span>
+              <span class="model-card-description">{modelDescription(model, $locale)}</span>
             </div>
           </div>
         {:else}
@@ -777,7 +777,7 @@
           <div class="grid params">
             {#each editedModel.params as p (p.name)}
               <div class="form-group">
-                <label for="sim-param-{p.name}">{paramLabel(editedModel, p, $_, $locale)}</label>
+                <label for="sim-param-{p.name}">{paramLabel(editedModel, p, $locale)}</label>
                 <input id="sim-param-{p.name}" type="number" min={p.min} max={p.max} placeholder={String(p.default)}
                   bind:value={editing.params[p.name]} />
                 <span class="field-hint">{$_('simulator.data.range', { values: { min: p.min, max: p.max, default: p.default } })}</span>
@@ -925,7 +925,7 @@
                 <div class="identity">
                   <span class="name">{d.name}</span>
                   <span class="meta">
-                    {modelName(model, $_, d.model)} · <code>{d.address}:{d.port}</code>
+                    {modelName(model, d.model, $locale)} · <code>{d.address}:{d.port}</code>
                   </span>
                   <span class="meta">
                     {#each d.versions as version (version)}<span class="chip">{version}</span>{/each}

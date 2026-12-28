@@ -49,7 +49,7 @@ it. Opened again, it is the same map, as it was arranged.
 
 ## What it costs
 
-Measured on Linux: 500 devices on 8 sites are made, started and among the targets in about four seconds, take 200 MB,
+Measured on Linux: 500 devices on 8 sites are made, started and among the targets in about four seconds, take 320 MB,
 and are read whole, neighbours and MAC tables, in two. The form says the memory before anything is made. Everything
 that was done a device at a time is done once for all of them: the credentials are written once, the bench is planned
 once, and the devices start side by side. A browser has one thread for the devices and the window, and is offered 100

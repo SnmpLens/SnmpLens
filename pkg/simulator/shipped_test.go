@@ -50,7 +50,10 @@ func TestTheShippedFilesReadAndAreTranslated(t *testing.T) {
 				said[p.Name] = true
 			}
 			delete(said, "")
-			for _, lang := range []string{"fr", "de", "es", "zh"} {
+			languages := []string{"fr", "de", "es", "zh"}
+			// Its name is said in all of them or in none: many are a product's alone.
+			said[f.Name] = slices.ContainsFunc(languages, func(l string) bool { return f.Translations[l][f.Name] != "" })
+			for _, lang := range languages {
 				for _, text := range slices.Sorted(maps.Keys(said)) {
 					if said[text] && f.Translations[lang][text] == "" {
 						t.Errorf("%s does not say %q", lang, text)

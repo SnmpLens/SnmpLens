@@ -350,6 +350,7 @@ func (u *ui) simGroups(dev app.SimulatedDevice, m *simulator.ModelInfo) []layout
 	for _, g := range names {
 		out = append(out, func(gtx C) D {
 			var levels, states []layout.Widget
+			var called []string
 			walls := map[string]bool{}
 			for i := range p.data.Controls {
 				if c := &p.data.Controls[i]; c.Group != g {
@@ -362,11 +363,11 @@ func (u *ui) simGroups(dev app.SimulatedDevice, m *simulator.ModelInfo) []layout
 				} else if c.Level != nil {
 					levels = append(levels, u.simLevel(m, c))
 				} else {
-					states = append(states, u.simState(m, c))
+					states, called = append(states, u.simState(m, c)), append(called, u.simText(m, c.Name, c.Spot))
 				}
 			}
 			if len(states) > 0 {
-				levels = append(levels, func(gtx C) D { return u.filled(gtx, 136, 10, states...) })
+				levels = append(levels, func(gtx C) D { return u.filled(gtx, max(136, u.widest(gtx, called)+simMarkRoom), 10, states...) })
 			}
 			title := u.simText(m, g, simulator.Spot{})
 			if g == "" {
@@ -520,6 +521,22 @@ func (u *ui) simWall(m *simulator.ModelInfo, group, each string) layout.Widget {
 		}
 		return u.column(gtx, 8, parts...)
 	}
+}
+
+// simMarkRoom is what the mark before a state's name takes, and a little more.
+const simMarkRoom = 16
+
+// widest is the room the longest of names takes, no more than there is: a name cut
+// short says no more which setting it is.
+func (u *ui) widest(gtx C, names []string) unit.Dp {
+	gtx.Constraints.Min = image.Point{}
+	most := 0
+	for _, n := range names {
+		drawn := op.Record(gtx.Ops)
+		most = max(most, u.th.Label(12, u.th.C.TextLight, n).Layout(gtx).Size.X)
+		drawn.Stop()
+	}
+	return gtx.Metric.PxToDp(most)
 }
 
 // filled lays cells out side by side, as many to a row as there is room for at

@@ -122,7 +122,7 @@ func TestANetworkIsMadeAndDrivenFromItsCard(t *testing.T) {
 	if f == nil {
 		t.Fatal("the form did not open")
 	}
-	s.wants(s.u.tr.T("native.simnet.formTitle"), s.u.tr.T("native.simnet.memory", "size", 40))
+	s.wants(s.u.tr.T("native.simnet.formTitle"), s.u.tr.T("native.simnet.memory", "size", 70))
 	if !f.targets.Value || f.traps.Value || f.vpn.Value || f.outages.Value {
 		t.Errorf("what a new network asks for: %+v", f.spec())
 	}

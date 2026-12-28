@@ -264,6 +264,7 @@
       "wasteFull": "waste bottle full"
     },
     "fr": {
+      "Ricoh IM C3000 colour copier": "Copieur couleur Ricoh IM C3000",
       "A colour printer and copier for an office floor: its four toners and its waste bottle, four paper trays and the bypass, its covers, the pages it has printed, what its panel says, and the alert it sends when it runs out or jams.": "Une imprimante-photocopieuse couleur pour un étage de bureaux : ses quatre toners et son bac de récupération, quatre magasins de papier et le bypass, ses capots, les pages imprimées, ce que dit son écran, et l’alerte qu’elle envoie quand il manque quelque chose ou qu’elle bourre.",
       "Paper trays": "Magasins de papier",
       "Printer": "Imprimante",
@@ -314,6 +315,7 @@
       "Interfaces": "Interfaces"
     },
     "de": {
+      "Ricoh IM C3000 colour copier": "Farbkopierer Ricoh IM C3000",
       "A colour printer and copier for an office floor: its four toners and its waste bottle, four paper trays and the bypass, its covers, the pages it has printed, what its panel says, and the alert it sends when it runs out or jams.": "Ein Farbdrucker und -kopierer für eine Büroetage: vier Toner und der Resttonerbehälter, vier Papierfächer und der Bypass, die Abdeckungen, die gedruckten Seiten, die Anzeige und der Alarm, wenn etwas fehlt oder das Papier staut.",
       "Paper trays": "Papierfächer",
       "Printer": "Drucker",
@@ -364,6 +366,7 @@
       "Interfaces": "Schnittstellen"
     },
     "es": {
+      "Ricoh IM C3000 colour copier": "Copiadora en color Ricoh IM C3000",
       "A colour printer and copier for an office floor: its four toners and its waste bottle, four paper trays and the bypass, its covers, the pages it has printed, what its panel says, and the alert it sends when it runs out or jams.": "Una impresora y copiadora en color para una planta de oficinas: sus cuatro tóneres y el depósito de residuos, cuatro bandejas de papel y la manual, sus tapas, las páginas impresas, lo que dice su panel y la alerta que envía cuando falta algo o se atasca.",
       "Paper trays": "Bandejas de papel",
       "Printer": "Impresora",
@@ -414,6 +417,7 @@
       "Interfaces": "Interfaces"
     },
     "zh": {
+      "Ricoh IM C3000 colour copier": "Ricoh IM C3000 彩色复印机",
       "A colour printer and copier for an office floor: its four toners and its waste bottle, four paper trays and the bypass, its covers, the pages it has printed, what its panel says, and the alert it sends when it runs out or jams.": "供办公楼层使用的彩色打印复印机：四种墨粉与废粉瓶、四个纸盒与手送纸盘、机盖、已打印页数、面板显示的内容，以及缺料或卡纸时发送的告警。",
       "Paper trays": "纸盒",
       "Printer": "打印机",

@@ -2519,6 +2519,9 @@
     "oneSided": "informado por un solo extremo"
   },
   "native": {
+    "mib": {
+      "byModule": "Dividir por módulo MIB"
+    },
     "otherWindow": "SnmpLens ya está abierto en otra ventana: ciérrela primero.",
     "retention": {
       "alone": "Las lecturas más antiguas solo se eliminan con «Limpiar ahora». 0 lo conserva todo.",

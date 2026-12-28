@@ -39,8 +39,8 @@ func (u *ui) filterChips(gtx C) D {
 	)
 }
 
-// treeActions are Expand all, Collapse all, the compact view, the MIB finder
-// and the keyboard's help.
+// treeActions are Expand all, Collapse all, the compact view, the tree
+// divided by module, the MIB finder and the keyboard's help.
 func (u *ui) treeActions(gtx C) D {
 	t := &u.mib
 	compact := "chevrons-up-down"
@@ -50,9 +50,12 @@ func (u *ui) treeActions(gtx C) D {
 	return kit.Flow(gtx, 4,
 		u.th.Button(&t.expandAll, kit.Tertiary, u.tr.T("mib.expandAll")).Smaller().Layout,
 		u.th.Button(&t.collapseAll, kit.Tertiary, u.tr.T("mib.collapseAll")).Smaller().Layout,
-		u.th.IconButton(&t.compactBtn, compact).On(t.compact).Layout,
-		u.th.IconButton(&t.finder, "package").Layout,
-		u.th.IconButton(&t.helpBtn, "keyboard").On(t.help).Layout,
+		u.th.IconButton(&t.compactBtn, compact).Smaller().On(t.compact).Layout,
+		func(gtx C) D {
+			return u.th.Tip(&t.modulesTip, u.tr.T("native.mib.byModule")).Layout(gtx, u.th.IconButton(&t.modulesBtn, "layers").Smaller().On(t.byModule).Layout)
+		},
+		u.th.IconButton(&t.finder, "package").Smaller().Layout,
+		u.th.IconButton(&t.helpBtn, "keyboard").Smaller().On(t.help).Layout,
 	)
 }
 
@@ -244,12 +247,13 @@ type detailRow struct {
 // leaves empty left out, and two it does not list: the modules that define the
 // node, and whether a column is in its row's INDEX.
 func (u *ui) detailRows(n *mib.Node) []detailRow {
-	rows := []detailRow{{label: "nodeDetails.name", value: n.Name}, {label: "nodeDetails.oid", value: n.Oid, oid: true}}
+	rows := []detailRow{{label: "nodeDetails.name", value: n.Name}}
 	add := func(r detailRow) {
 		if r.value != "" {
 			rows = append(rows, r)
 		}
 	}
+	add(detailRow{label: "nodeDetails.oid", value: n.Oid, oid: true})
 	kind, access := u.kindColour(n.MibType), u.accessColour(n.Access)
 	add(detailRow{label: "nodeDetails.type", value: n.MibType, tag: &kind})
 	add(detailRow{label: "nodeDetails.syntax", value: n.Syntax})

@@ -394,6 +394,13 @@ is `utils/mibNode.js`'s lists, held to them by `mibnode_test.go`. The favourites
 here: the tree reads the arrows once a row has given it the focus, so an open context menu reads them BEFORE the
 tree does (`Menu.Update` early in the panel's frame), or Up and Enter move the tree under the menu.
 
+**The tree can be divided by module** (`mibmodules.go`), this window's own and off until asked for, by a button beside
+the compact view's, kept in the layout document: under each module what it defines and the path down to it, a node
+several modules define under each (`Node.Modules`, the definition in use first). Its nodes are copies, made only once
+asked for. `byOID` stays the tree the load returned, so a node looked up there reaches the tree through `choose` or
+`inModule`, which give its copy, and what is unfolded is kept per module (`openKey`). In both trees a column of its
+row's INDEX is drawn with a key.
+
 **The Targets window is this window's own** (`internal/native/targets.go` for its state and what is done,
 `targetsview.go`, `targetdetail.go`, `targetbulk.go`, `targetadd.go`; `design/targets-window.md`), over
 `app.TargetBook`: what there is on the left, the table, and on the right the target open, those ticked or those being

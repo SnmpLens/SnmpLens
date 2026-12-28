@@ -235,7 +235,7 @@ func (o *operations) fill(k int, v string) {
 // or a column is read at once.
 func (u *ui) follow(n *mib.Node) {
 	o := &u.ops
-	if n == nil || n == o.node {
+	if n == nil || n == o.node || n.MibType == moduleKind {
 		return
 	}
 	o.node = n
@@ -271,6 +271,9 @@ func (u *ui) follow(n *mib.Node) {
 // operate is a node's menu asking for operation k on it: the node chosen,
 // the Operations tab open on k with the node's OID.
 func (u *ui) operate(n *mib.Node, k int) {
+	// The node the tree chooses is the one followed, or the next frame would
+	// find another and fill the fields again.
+	n = u.mib.inView(n)
 	u.mib.choose(n, false)
 	u.tab.Selected = indexOf(tabOperations)
 	u.follow(n)

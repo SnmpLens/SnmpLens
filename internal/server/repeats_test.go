@@ -42,10 +42,14 @@ func TestTheServerRepeatsADiscovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	var now app.Repeats
-	eventually(t, "the other administrator sees what it found", func() bool {
+	// Not at the first device it has: how it ended is kept, and said in the journal, after that.
+	eventually(t, "the other administrator sees what it found, once it has ended", func() bool {
 		now, err = bob.Repeats(t.Context(), 0)
-		return err == nil && len(now.Found) == 1
+		return err == nil && now.Going == nil && len(now.Plans[0].Runs) == 1
 	})
+	if len(now.Found) != 1 {
+		t.Fatalf("found: %+v, by %+v", now.Found, now.Plans[0])
+	}
 	if f := now.Found[0]; f.Address != "127.0.0.1" || f.Name != "sim-new" || f.Plan != kept.ID || now.Plans[0].Runs[0].How != scanplan.Done || now.Zone == "" {
 		t.Errorf("%+v of %+v", f, now.Plans[0])
 	}

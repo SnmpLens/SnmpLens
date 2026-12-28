@@ -6,6 +6,7 @@ package tlscheck
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -366,16 +367,36 @@ func (c *check) connect(ctx context.Context, alpn []string, first bool) error {
 			client.Required = false
 		}
 	})
-	if state.NegotiatedProtocol == "http/1.1" || len(alpn) > 0 && slices.Contains(webPorts, c.port) {
-		c.page(secure, client)
-	} else if client != nil && state.Version == tls13 {
-		// In TLS 1.3 a client learns that a certificate was required after the handshake.
+	var said []byte
+	if client != nil && state.Version == tls13 {
+		// In TLS 1.3 a client learns that a certificate was required after the handshake. It
+		// is waited for before anything is asked: a server that hangs up over a question it
+		// has not read may take its refusal with it, as it does on Windows.
+		said = make([]byte, 1)
 		_ = secure.SetReadDeadline(time.Now().Add(min(c.timeout, time.Second)))
-		if _, err := secure.Read(make([]byte, 1)); remote(err) {
-			c.tell(true, func(r *Report) { r.Client = &Client{true, client.Authorities} })
+		n, err := secure.Read(said)
+		if said = said[:n]; c.wantsOne(client, err) {
+			return nil
 		}
+		_ = secure.SetDeadline(time.Now().Add(c.timeout))
+	} else {
+		client = nil // it has said already what it had to say of that
+	}
+	if state.NegotiatedProtocol == "http/1.1" || len(alpn) > 0 && slices.Contains(webPorts, c.port) {
+		c.page(secure, said, client)
 	}
 	return nil
+}
+
+// wantsOne says that a server which asked for a certificate hung up for want of one: it
+// says so, or it cuts the connection without a word. One that ends it properly, or that
+// waits, does not.
+func (c *check) wantsOne(client *Client, err error) bool {
+	if client == nil || err == nil || timedOut(err) || errors.Is(err, io.EOF) {
+		return false
+	}
+	c.tell(true, func(r *Report) { r.Client = &Client{true, client.Authorities} })
+	return true
 }
 
 // remote says that the other end refused, in the words of TLS.
@@ -384,8 +405,9 @@ func remote(err error) bool {
 	return errors.As(err, &op) && op.Op == "remote error"
 }
 
-// page asks a web server for its first page and reads what comes before it.
-func (c *check) page(conn net.Conn, client *Client) {
+// page asks a web server for its first page and reads what comes before it; said is what
+// was read of it already.
+func (c *check) page(conn net.Conn, said []byte, client *Client) {
 	host := c.name
 	if strings.Contains(host, ":") {
 		host = "[" + host + "]"
@@ -394,12 +416,13 @@ func (c *check) page(conn net.Conn, client *Client) {
 		host += ":" + strconv.Itoa(c.port)
 	}
 	if _, err := io.WriteString(conn, "GET / HTTP/1.1\r\nHost: "+host+"\r\nUser-Agent: Mozilla/5.0 (compatible)\r\nAccept: */*\r\nConnection: close\r\n\r\n"); err != nil {
+		c.wantsOne(client, err)
 		return
 	}
-	in := bufio.NewReader(io.LimitReader(conn, 32<<10))
+	in := bufio.NewReader(io.LimitReader(io.MultiReader(bytes.NewReader(said), conn), 32<<10))
 	first, err := in.ReadString('\n')
-	if remote(err) && client != nil {
-		c.tell(true, func(r *Report) { r.Client = &Client{true, client.Authorities} })
+	if first == "" {
+		c.wantsOne(client, err)
 	}
 	if err != nil || !strings.HasPrefix(first, "HTTP/") {
 		return

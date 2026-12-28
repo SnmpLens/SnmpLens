@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -323,6 +324,9 @@ func TestACertificateIsAskedOfTheClient(t *testing.T) {
 				}
 				if r.Refusal != "" || r.Certificate == nil || r.Certificate.Refused != "" {
 					t.Errorf("refused: %q, certificate %+v", r.Refusal, r.Certificate)
+				}
+				if got := r.Web != nil && r.Web.Status == 200; got != (spoken && !c.required) {
+					t.Errorf("its page: %+v", r.Web)
 				}
 			})
 		}
@@ -748,5 +752,88 @@ func TestAStapleIsRead(t *testing.T) {
 		if s := readStaple(one.raw, []*x509.Certificate{leaf, root.cert}); s == nil || s.Status != one.want {
 			t.Errorf("%s: %+v", name, s)
 		}
+	}
+}
+
+// overtaken is a server's connection where what was written and not read yet is lost when
+// it is closed over something that was sent meanwhile, as Windows has it.
+type overtaken struct {
+	net.Conn
+	mu    sync.Mutex
+	came  []byte
+	first bool
+	held  []byte
+}
+
+func (o *overtaken) Read(b []byte) (int, error) {
+	time.Sleep(50 * time.Millisecond) // for whoever does not wait to have written
+	n, err := o.Conn.Read(b)
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.came = append(o.came, b[:n]...)
+	return n, err
+}
+
+// Write lets the server's side of the handshake through, and holds what follows.
+func (o *overtaken) Write(b []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if !o.first {
+		o.first = true
+		return o.Conn.Write(b)
+	}
+	o.held = append(o.held, b...)
+	return len(b), nil
+}
+
+func (o *overtaken) Close() error {
+	_ = o.SetReadDeadline(time.Now().Add(50 * time.Millisecond))
+	rest, _ := io.ReadAll(o.Conn)
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	// The records of the client that say something encrypted: its certificate and the end
+	// of the handshake, and nothing else when it waited.
+	said := 0
+	for in := append(o.came, rest...); len(in) > 5; {
+		if in[0] == 23 {
+			said++
+		}
+		in = in[min(len(in), 5+int(in[3])<<8+int(in[4])):]
+	}
+	if said > 2 {
+		_ = o.Conn.(*net.TCPConn).SetLinger(0)
+		return o.Conn.Close()
+	}
+	_, _ = o.Conn.Write(o.held)
+	return o.Conn.Close()
+}
+
+// A server that wants a certificate says so after the handshake, and hangs up: whoever has
+// asked for a page meanwhile may never read it.
+func TestARefusalIsWaitedForBeforeAPageIsAsked(t *testing.T) {
+	a := newAuthority(t)
+	config := &tls.Config{Certificates: []tls.Certificate{a.server(t, newKey(t))}, ClientAuth: tls.RequireAnyClientCert, NextProtos: []string{"http/1.1"}}
+	port := listen(t, func(conn net.Conn) {
+		s := tls.Server(&overtaken{Conn: conn}, config)
+		_ = s.Handshake()
+		_ = s.Close()
+	})
+	if r := look(t, Request{Port: port, CA: a.pem()}); r.Client == nil || !r.Client.Required {
+		t.Errorf("%+v", r.Client)
+	}
+}
+
+// One that hangs up on the first word without an answer says it as well.
+func TestAServerThatHangsUpWantsACertificate(t *testing.T) {
+	a := newAuthority(t)
+	config := &tls.Config{Certificates: []tls.Certificate{a.server(t, newKey(t))}, ClientAuth: tls.RequestClientCert, NextProtos: []string{"http/1.1"}}
+	port := listen(t, func(conn net.Conn) {
+		s := tls.Server(conn, config)
+		_, _ = s.Read(make([]byte, 1))
+		_ = conn.(*net.TCPConn).SetLinger(0)
+		_ = conn.Close()
+	})
+	if r := look(t, Request{Port: port, CA: a.pem()}); r.Client == nil || !r.Client.Required {
+		t.Errorf("%+v", r.Client)
 	}
 }

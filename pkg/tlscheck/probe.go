@@ -204,8 +204,10 @@ var errOther = errors.New("the server answers in another version")
 // ask sends a hello and gives the answer when the server takes it, an alert or errOther when
 // it refuses, and another error when nobody knows.
 func (c *check) ask(ctx context.Context, h hello) (*answer, error) {
-	hung := 0
-	for tries := range 4 {
+	// lost is how many times what it takes was not taken either, which alone says that it has
+	// had enough: while it goes on answering, what it dropped is asked again.
+	hung, lost := 0, 0
+	for tries := 0; tries < 12 && lost < 4; tries++ {
 		a, err := c.once(ctx, h)
 		if err == nil || errors.As(err, new(alert)) || errors.Is(err, errOther) {
 			return a, err
@@ -232,6 +234,7 @@ func (c *check) ask(ctx context.Context, h hello) (*answer, error) {
 			}
 			continue
 		}
+		lost++
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()

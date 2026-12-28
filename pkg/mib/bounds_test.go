@@ -74,30 +74,35 @@ func TestWhatIsWrittenLikeAMibIsRead(t *testing.T) {
 
 // What is repaired costs what the file is long, a file of one line included: the place of each
 // repair was counted again from the first character, and their order put right one by one. One
-// four times as long takes four times as long, or sixteen when it is counted again: compared with
-// each other, since no number of seconds is right for every machine.
+// long file takes as long as sixteen of a sixteenth, or a dozen times as long when it is counted
+// again: they are the same work, so what slows the machine down slows both.
 func TestRepairsCostWhatTheFileIsLong(t *testing.T) {
 	head := "SLOW-MIB DEFINITIONS ::= BEGIN "
 	for what, one := range map[string]string{
 		"dates": `REVISION"111111"`, "quotes": `"\"" `, "names": `a FROM RFC1213 `,
 	} {
-		var text string
+		file := func(long int) string {
+			return head + "IMPORTS " + strings.Repeat(one, long/len(one)) + "; END"
+		}
+		const whole, parts = 1 << 18, 16
+		text, part := file(whole), file(whole/parts)
 		var r repaired
-		repair := func(long int) time.Duration {
-			text = head + "IMPORTS " + strings.Repeat(one, long/len(one)) + "; END"
+		took := func(text string, times int) time.Duration {
 			at := time.Now()
-			r = repairSource(text)
+			for range times {
+				r = repairSource(text)
+			}
 			return time.Since(at)
 		}
 		// The shortest of each: a machine that stops for a moment makes one longer, never shorter.
-		short, long := repair(1<<17), repair(1<<19)
-		for tries := 1; tries < 3 && long > 9*short; tries++ {
-			short, long = min(short, repair(1<<17)), min(long, repair(1<<19))
+		short, long := took(part, parts), took(text, 1)
+		for tries := 1; tries < 5 && long > 5*short; tries++ {
+			short, long = min(short, took(part, parts)), min(long, took(text, 1))
 		}
-		if long > 9*short {
-			t.Errorf("%s: %v, and %v for four times as many", what, short, long)
+		if long > 5*short {
+			t.Errorf("%s: %v, and %v in one file", what, short, long)
 		}
-		if len(r.Fixes) < 30_000 {
+		if len(r.Fixes) < 15_000 {
 			t.Fatalf("%s: %d repairs", what, len(r.Fixes))
 		}
 		// A column of what is read is brought back to the one in the file.

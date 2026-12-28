@@ -42,8 +42,9 @@ type repeatsPage struct {
 	failed string
 	// earlier says that the server is of a version that repeats nothing.
 	earlier bool
-	asking  bool
-	at      time.Time
+	// asking is the question under way, nil when there is none.
+	asking *repeatsQuestion
+	at     time.Time
 
 	create widget.Clickable
 	list   widget.List
@@ -138,7 +139,7 @@ func (u *ui) repeatsHere() bool { return u.may(accounts.Admin) }
 // repeatsUpdate reads what was pressed, and asks where they stand.
 func (u *ui) repeatsUpdate(gtx C) {
 	p := &u.network.repeats
-	if of := u.team.now.Address; p.rows == nil || p.of != of || p.known && !u.repeatsHere() {
+	if of := u.team.now.Address; p.rows == nil || p.of != of || !u.repeatsHere() && (p.known || p.asking != nil) {
 		*p = repeatsPage{of: of, rows: map[string]*repeatRow{}, found: map[scanplan.Key]*foundRow{}}
 		p.list.Axis = layout.Vertical
 	}
@@ -172,7 +173,7 @@ func (u *ui) repeatsUpdate(gtx C) {
 		often = time.Second
 	}
 	switch due := p.at.Add(often); {
-	case p.asking || u.away():
+	case p.asking != nil || u.away():
 	case gtx.Now.Before(due):
 		gtx.Execute(op.InvalidateCmd{At: due})
 	default:
@@ -180,18 +181,22 @@ func (u *ui) repeatsUpdate(gtx C) {
 	}
 }
 
+// repeatsQuestion is a question where they stand, and the revision that was known.
+type repeatsQuestion struct{ seen uint64 }
+
 // askRepeats asks where they stand: all of it when something changed since.
 func (u *ui) askRepeats(now time.Time) {
 	p := &u.network.repeats
-	p.asking, p.at = true, now
-	src, of, seen := repeatSource(u.app), p.of, p.now.Rev
+	ask := &repeatsQuestion{seen: p.now.Rev}
+	p.asking, p.at = ask, now
+	src := repeatSource(u.app)
 	go func() {
-		is, err := src.Repeats(context.Background(), seen)
+		is, err := src.Repeats(context.Background(), ask.seen)
 		u.m.post(func() {
-			if p.of != of {
-				return
+			if p.asking != ask {
+				return // asked at another server, or in the name of somebody who no longer may
 			}
-			p.asking = false
+			p.asking = nil
 			if p.earlier = errors.Is(err, team.Earlier); p.earlier {
 				return
 			}
@@ -199,7 +204,7 @@ func (u *ui) askRepeats(now time.Time) {
 				p.failed = u.reason(err)
 				return
 			}
-			if p.known && is.Rev == seen {
+			if p.known && is.Rev == ask.seen {
 				is.Plans, is.Found = p.now.Plans, p.now.Found
 			}
 			p.now, p.known, p.failed = is, true, ""

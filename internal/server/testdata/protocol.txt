@@ -100,6 +100,7 @@ call TeamChangeMibs([library.Change]) [library.Outcome]
 call TeamChangeOverride(string, [team.Edit])
 call TeamChangePictures([library.Change]) [library.Outcome]
 call TeamChangePresets([library.Change]) [library.Outcome]
+call TeamChangeRepeat(string, [team.Edit]) scanplan.Plan
 call TeamChangeRoute(string, [team.Edit]) notify.Route
 call TeamChangeSink(string, [team.Edit], string) notify.SinkConfig
 call TeamCheckDNS(dnscheck.Request) each dnscheck.Report, dnscheck.Report
@@ -112,6 +113,7 @@ call TeamFileContents([string]) [library.Content]
 call TeamFiles(int) library.List
 call TeamFind([string], [string]) each snmp.DiscoveryResult
 call TeamFindDHCP(dhcp.Find) each dhcp.Report, dhcp.Report
+call TeamIgnoreFound([scanplan.Key], bool)
 call TeamKeyStatus() app.SettingsKeyState
 call TeamLargest(string) each network.PathLargest, network.PathLargest
 call TeamListen() snmp.TrapListenerInfo
@@ -127,8 +129,12 @@ call TeamNames([string]) each {[string]}
 call TeamPath(network.PathRequest) each network.PathNews
 call TeamPing(network.PingOptions) each network.PingReply
 call TeamReadings(int, [string]) each team.SessionCurves
+call TeamRemoveRepeat(string)
+call TeamRepeats(int) app.Repeats
+call TeamRunRepeat(string)
 call TeamSaveAsProfile(string, app.CredentialProfile, app.TargetOverride) app.SnmpSaved
 call TeamScan(app.IPScanRequest) each team.ScanNews, ipscan.Report
+call TeamStopRepeat(string)
 call TeamTest(app.TestedIdentifiers) team.DeviceAnswer
 call TeamTools() app.ToolsComputer
 call TeamTrace(string) each network.TracerouteHop
@@ -262,6 +268,31 @@ field app.MapSeen.networks [string]
 field app.MapSeen.objectId string
 field app.MapSeen.routes bool
 field app.MapSeen.stations int
+field app.RepeatGoing.done int
+field app.RepeatGoing.plan string
+field app.RepeatGoing.since time.Time
+field app.RepeatGoing.total int
+field app.RepeatPlan.add bool
+field app.RepeatPlan.cidr string
+field app.RepeatPlan.gone string
+field app.RepeatPlan.group string
+field app.RepeatPlan.id string
+field app.RepeatPlan.invalid string
+field app.RepeatPlan.name string
+field app.RepeatPlan.names {string}
+field app.RepeatPlan.next time.Time
+field app.RepeatPlan.on bool
+field app.RepeatPlan.profiles [string]
+field app.RepeatPlan.runs [scanplan.Run]
+field app.RepeatPlan.timeout int
+field app.RepeatPlan.when scanplan.When
+field app.Repeats.found [scanplan.Found]
+field app.Repeats.going app.RepeatGoing
+field app.Repeats.now time.Time
+field app.Repeats.plans [app.RepeatPlan]
+field app.Repeats.queued [string]
+field app.Repeats.rev int
+field app.Repeats.zone string
 field app.SNMPDiagnosis.community string
 field app.SNMPDiagnosis.profile string
 field app.SNMPDiagnosis.target string
@@ -1213,6 +1244,46 @@ field radius.Shown.refused [string]
 field radius.Shown.version string
 field radius.Shown.weakKey int
 field radius.Shown.weakSignature string
+field scanplan.Found.address string
+field scanplan.Found.credential string
+field scanplan.Found.description string
+field scanplan.Found.first time.Time
+field scanplan.Found.ignored bool
+field scanplan.Found.last time.Time
+field scanplan.Found.name string
+field scanplan.Found.objectId string
+field scanplan.Found.plan string
+field scanplan.Found.same string
+field scanplan.Found.vendor string
+field scanplan.Found.why string
+field scanplan.Key.address string
+field scanplan.Key.plan string
+field scanplan.Plan.add bool
+field scanplan.Plan.cidr string
+field scanplan.Plan.group string
+field scanplan.Plan.id string
+field scanplan.Plan.name string
+field scanplan.Plan.names {string}
+field scanplan.Plan.on bool
+field scanplan.Plan.profiles [string]
+field scanplan.Plan.timeout int
+field scanplan.Plan.when scanplan.When
+field scanplan.Run.added int
+field scanplan.Run.addresses int
+field scanplan.Run.answered int
+field scanplan.Run.asked bool
+field scanplan.Run.at time.Time
+field scanplan.Run.how string
+field scanplan.Run.known int
+field scanplan.Run.new int
+field scanplan.Run.refused int
+field scanplan.Run.times int
+field scanplan.Run.took int
+field scanplan.Run.why string
+field scanplan.When.at int
+field scanplan.When.day int
+field scanplan.When.every int
+field snmp.DiscoveryResult.Started is not sent
 field snmp.DiscoveryResult.answersV3 bool
 field snmp.DiscoveryResult.credential string
 field snmp.DiscoveryResult.error string

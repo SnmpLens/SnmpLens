@@ -74,6 +74,9 @@ type DebugEntry struct {
 
 // Client handles SNMP operations.
 type Client struct {
+	// scans are the sockets the scans under way share.
+	scans sockets
+
 	// trapMu guards trapListener, which is written by StartTrapListener on the
 	// caller's goroutine, set to nil by the listener goroutine when Listen
 	// returns, and read by StopTrapListener. Nothing guarded the three and they

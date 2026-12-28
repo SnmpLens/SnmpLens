@@ -2,6 +2,7 @@ package native
 
 import (
 	"net"
+	"net/netip"
 	"regexp"
 	"strconv"
 	"strings"
@@ -332,6 +333,22 @@ func (a *anonymizer) param(key, s string) string {
 			names[i] = a.shownAt(names[i])
 		}
 		return strings.Join(names, ", ")
+	case "devices":
+		// Each is an address, with the name it gives itself in brackets.
+		list := strings.Split(s, ", ")
+		for i, d := range list {
+			addr, name, named := strings.Cut(d, " (")
+			if _, err := netip.ParseAddr(addr); err != nil {
+				if d != "…" {
+					list[i] = a.host(d) // a piece of a name with a comma in it
+				}
+				continue
+			}
+			if list[i] = a.ip(addr); named {
+				list[i] += " (" + a.host(strings.TrimSuffix(name, ")")) + ")"
+			}
+		}
+		return strings.Join(list, ", ")
 	}
 	return a.text(s)
 }

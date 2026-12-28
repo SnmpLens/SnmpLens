@@ -77,8 +77,8 @@ them every few minutes; nothing is sent until then. What the supervision found i
   nothing to know of them.
 - The clock is never changed. Servers with a key and NTS are the analyser's.
 
-`internal/engine/recurring.go` is what does something again and again, and sees that the computer slept: a scheduled
-discovery (#384) is to use it.
+`pkg/again` is what does something again and again, and sees that the computer slept: a discovery
+that is repeated (`design/repeat-discovery.md`) goes by it too.
 
 ## Later
 

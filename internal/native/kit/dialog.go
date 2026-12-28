@@ -92,16 +92,11 @@ func (s DialogStyle) Layout(gtx C, body, actions layout.Widget) D {
 	}
 	g := gtx
 	g.Constraints = layout.Exact(size)
-	middle := layout.Flexed(1, func(gtx C) D {
-		gtx.Constraints.Min = gtx.Constraints.Max
-		return body(gtx)
-	})
 	if s.Fit {
 		g.Constraints.Min.Y = 0
-		middle = layout.Rigid(body)
 	}
 	rec := op.Record(gtx.Ops)
-	size.Y = s.card(g, middle, actions).Size.Y
+	size.Y = s.card(g, body, actions).Size.Y
 	call := rec.Stop()
 
 	defer op.Offset(image.Pt((win.X-size.X)/2, (win.Y-size.Y)/2)).Push(gtx.Ops).Pop()
@@ -141,9 +136,25 @@ func (s DialogStyle) title() layout.FlexChild {
 }
 
 // card is the dialog's header, body and actions, one above the other.
-func (s DialogStyle) card(gtx C, middle layout.FlexChild, actions layout.Widget) D {
+func (s DialogStyle) card(gtx C, body, actions layout.Widget) D {
 	c := s.th.C
 	line := gtx.Dp(1)
+	foot := func(gtx C) D { return s.foot(gtx, actions) }
+	middle := layout.Flexed(1, func(gtx C) D {
+		gtx.Constraints.Min = gtx.Constraints.Max
+		return body(gtx)
+	})
+	if s.Fit {
+		// The actions take their room before a body that scrolls takes all there is.
+		m := op.Record(gtx.Ops)
+		dims := foot(gtx)
+		call := m.Stop()
+		foot = func(gtx C) D { call.Add(gtx.Ops); return dims }
+		middle = layout.Rigid(func(gtx C) D {
+			gtx.Constraints.Max.Y = max(0, gtx.Constraints.Max.Y-dims.Size.Y)
+			return body(gtx)
+		})
+	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx C) D {
 			dims := layout.Inset{Left: 20, Right: 12, Top: 12, Bottom: 12}.Layout(gtx, func(gtx C) D {
@@ -163,26 +174,29 @@ func (s DialogStyle) card(gtx C, middle layout.FlexChild, actions layout.Widget)
 			return dims
 		}),
 		middle,
-		layout.Rigid(func(gtx C) D {
-			if actions == nil {
-				return D{}
-			}
-			m := op.Record(gtx.Ops)
-			dims := layout.Inset{Left: 20, Right: 20, Top: 12, Bottom: 12}.Layout(gtx, func(gtx C) D {
-				gtx.Constraints.Min.X = gtx.Constraints.Max.X
-				return actions(gtx)
-			})
-			call := m.Stop()
-			foot, radius := image.Rectangle{Max: dims.Size}, gtx.Dp(dialogRound)
-			cut := clip.Rect(foot).Push(gtx.Ops)
-			foot.Min.Y -= radius
-			Fill(gtx, c.Cell, foot, radius)
-			cut.Pop()
-			paint.FillShape(gtx.Ops, c.Border, clip.Rect{Max: image.Pt(dims.Size.X, line)}.Op())
-			call.Add(gtx.Ops)
-			return dims
-		}),
+		layout.Rigid(foot),
 	)
+}
+
+// foot is the row of actions.
+func (s DialogStyle) foot(gtx C, actions layout.Widget) D {
+	if actions == nil {
+		return D{}
+	}
+	m := op.Record(gtx.Ops)
+	dims := layout.Inset{Left: 20, Right: 20, Top: 12, Bottom: 12}.Layout(gtx, func(gtx C) D {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		return actions(gtx)
+	})
+	call := m.Stop()
+	foot, radius := image.Rectangle{Max: dims.Size}, gtx.Dp(dialogRound)
+	cut := clip.Rect(foot).Push(gtx.Ops)
+	foot.Min.Y -= radius
+	Fill(gtx, s.th.C.Cell, foot, radius)
+	cut.Pop()
+	paint.FillShape(gtx.Ops, s.th.C.Border, clip.Rect{Max: image.Pt(dims.Size.X, gtx.Dp(1))}.Op())
+	call.Add(gtx.Ops)
+	return dims
 }
 
 // NavItem is one entry of a NavStyle.

@@ -33,6 +33,7 @@ type networkSource interface {
 	ReadRoutes(ctx context.Context, device string, said func(read int)) (*routes.Table, error)
 	ReadVPN(ctx context.Context, device string, said func(read int)) (*vpn.Table, error)
 	ReadClock(ctx context.Context, device string) (*clocks.Clock, error)
+	repeatSource
 }
 
 // The Network tab's tools, as netViews has them.
@@ -96,6 +97,9 @@ type networkPage struct {
 	sheets  map[string]*widget.Clickable
 	table   kit.Table
 	version int
+	// closed takes what a scan found away, and repeats are the scans done again and again.
+	closed  widget.Clickable
+	repeats repeatsPage
 
 	ports portsPage
 	topo  topoPage
@@ -189,6 +193,10 @@ func (u *ui) networkUpdate(gtx C) {
 
 func (u *ui) discoveryUpdate(gtx C) {
 	p := &u.network
+	u.repeatsUpdate(gtx)
+	if p.closed.Clicked(gtx) {
+		p.results, p.scanned = nil, false
+	}
 	submitted := false
 	for {
 		e, ok := p.cidr.Update(gtx)

@@ -549,12 +549,31 @@ func (u *ui) watchLink(l topology.Link) {
 	p := &u.network.topo
 	device, port, from, ok := p.watchable(l)
 	if !ok {
+		u.watchUnread(l)
 		return
 	}
+	u.watchPort(l, device, port, from, u.aside.drawing)
+}
+
+// offersWatch says that a link can be watched, and is not yet.
+func (u *ui) offersWatch(l topology.Link) bool {
+	if !u.may(accounts.Operator) || u.portsWatched(l) != [2]*watchedPart{} {
+		return false
+	}
+	_, _, _, known := u.network.topo.watchable(l)
+	if !known {
+		_, _, _, known = u.linkEnd(l)
+	}
+	return known
+}
+
+// watchPort asks what of the port of a link is to be watched.
+func (u *ui) watchPort(l topology.Link, device string, port traffic.Port, from, aside bool) {
+	p := &u.network.topo
 	t := &u.network.traffic
 	t.ensure()
 	t.watch = newWatch(device, cmp.Or(p.labels[device], device), []traffic.Port{port})
-	t.watch.aside = u.aside.drawing
+	t.watch.aside = aside
 	if s, given := p.realSpeed(l); given {
 		if !from {
 			s[0], s[1] = s[1], s[0]
@@ -604,17 +623,18 @@ func (u *ui) linkDetails(l topology.Link) []layout.Widget {
 	rows = append(rows, u.cableDetails(l)...)
 	rows = append(rows, u.vlanDetails(l)...)
 	rows = append(rows, u.treeDetails(l)...)
-	_, _, _, watchable := p.watchable(l)
+	watched := u.watchedOfLink(l)
 	add(10, func(gtx C) D {
 		parts := []func(C) D{
 			th.Button(&t.goTo, kit.Tertiary, tr.T("native.map.centre")).WithIcon("target").Smaller().Layout,
 			th.Button(&t.alone, kit.Tertiary, tr.T("native.map.isolate")).WithIcon("eye").Smaller().Layout,
 		}
-		if watchable && u.may(accounts.Operator) {
-			parts = append(parts, th.Button(&t.watch, kit.Tertiary, tr.T("native.traffic.watch")).WithIcon("activity").Smaller().Layout)
+		if u.offersWatch(l) {
+			parts = append(parts, th.Button(&t.watch, kit.Tertiary, tr.T("native.traffic.watch")).WithIcon("activity").Off(p.watch.asking != "").Smaller().Layout)
 		}
 		return kit.Flow(gtx, 8, append(parts, u.askChip()...)...)
 	})
+	rows = append(rows, watched...)
 	add(10, func(gtx C) D { return th.Rule(gtx) })
 	names := [2]string{p.label(l.A, &u.anon), p.label(l.B, &u.anon)}
 	way := func(i int) layout.Widget {

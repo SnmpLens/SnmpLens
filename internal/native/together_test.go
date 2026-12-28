@@ -9,6 +9,7 @@ import (
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/storage"
 )
@@ -21,7 +22,8 @@ func (s shelf) MonitorLoadSessions() ([]storage.Session, error) {
 	defer s.dashMu.Unlock()
 	return slices.Clone(s.bound), nil
 }
-func (shelf) MonitorRunning() []string { return nil }
+func (shelf) MonitorRunning() []string              { return nil }
+func (shelf) Standing() ([]monitor.Standing, error) { return nil, nil }
 func (shelf) Readings(context.Context, int, []string, func(team.SessionCurves)) error {
 	return nil
 }

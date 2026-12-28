@@ -138,7 +138,7 @@ func checkColumns(at string, w Widget) []Error {
 		if c.Decimals != nil && (*c.Decimals < 0 || *c.Decimals > MaxDecimals) {
 			errs = append(errs, errf(field+".decimals", "outOfRange", map[string]string{"min": "0", "max": fmt.Sprint(MaxDecimals)}))
 		}
-		errs = append(errs, checkThreshold(field+".threshold", "", c.Threshold)...)
+		errs = append(errs, checkThreshold(field+".threshold", "", c.Threshold, c.Labels)...)
 		errs = append(errs, checkLabelMap(field+".labels", c.Labels)...)
 		errs = append(errs, checkStateMap(field+".states", c.States)...)
 	}

@@ -1,0 +1,174 @@
+{
+  "formatVersion": 3,
+  "name": "Traffic of the ports, in detail",
+  "author": "SnmpLens",
+  "description": "What each port receives and sends in bits per second, and what it counts wrong or throws away. It goes beside the model of a switch or of a router, whose values are shares: for who bills traffic, or looks for a fault. The ports are discovered when you bind it.",
+  "match": {
+    "kinds": [
+      "switch",
+      "router"
+    ],
+    "answers": [
+      "1.3.6.1.2.1.31.1.1.1.6"
+    ],
+    "addition": true
+  },
+  "intervalSec": 60,
+  "widgets": [
+    {
+      "kind": "ranking",
+      "title": "Received",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.2.1.31.1.1.1.6.{#}) * 8"
+        }
+      ],
+      "unit": "bit/s",
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 440,
+        "where": {
+          "column": "1.3.6.1.2.1.2.2.1.3",
+          "not": [
+            "1",
+            "24"
+          ]
+        }
+      },
+      "view": {
+        "top": 8,
+        "decimals": 0
+      },
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 2
+      }
+    },
+    {
+      "kind": "ranking",
+      "title": "Sent",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.2.1.31.1.1.1.10.{#}) * 8"
+        }
+      ],
+      "unit": "bit/s",
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 440,
+        "where": {
+          "column": "1.3.6.1.2.1.2.2.1.3",
+          "not": [
+            "1",
+            "24"
+          ]
+        }
+      },
+      "view": {
+        "top": 8,
+        "decimals": 0
+      },
+      "layout": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 2
+      }
+    },
+    {
+      "kind": "ranking",
+      "title": "Errors",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.2.1.2.2.1.14.{#}) + rate(1.3.6.1.2.1.2.2.1.20.{#})"
+        }
+      ],
+      "unit": "/s",
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 440,
+        "where": {
+          "column": "1.3.6.1.2.1.2.2.1.3",
+          "not": [
+            "1",
+            "24"
+          ]
+        }
+      },
+      "view": {
+        "top": 8,
+        "decimals": 2
+      },
+      "layout": {
+        "x": 0,
+        "y": 2,
+        "w": 4,
+        "h": 2
+      }
+    },
+    {
+      "kind": "ranking",
+      "title": "Dropped on receipt",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.2.1.2.2.1.13.{#})"
+        }
+      ],
+      "unit": "/s",
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 440,
+        "where": {
+          "column": "1.3.6.1.2.1.2.2.1.3",
+          "not": [
+            "1",
+            "24"
+          ]
+        }
+      },
+      "view": {
+        "top": 8,
+        "decimals": 2
+      },
+      "layout": {
+        "x": 4,
+        "y": 2,
+        "w": 4,
+        "h": 2
+      }
+    },
+    {
+      "kind": "ranking",
+      "title": "Dropped on sending",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.2.1.2.2.1.19.{#})"
+        }
+      ],
+      "unit": "/s",
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 440,
+        "where": {
+          "column": "1.3.6.1.2.1.2.2.1.3",
+          "not": [
+            "1",
+            "24"
+          ]
+        }
+      },
+      "view": {
+        "top": 8,
+        "decimals": 2
+      },
+      "layout": {
+        "x": 8,
+        "y": 2,
+        "w": 4,
+        "h": 2
+      }
+    }
+  ]
+}

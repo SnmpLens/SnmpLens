@@ -230,6 +230,9 @@ func (u *ui) sessionsSaid(s *screenSaid, whole bool, at tabID) {
 			}
 		}
 	}
+	if at == tabMonitor {
+		u.watchedSaid(s, whole)
+	}
 	if !whole {
 		return
 	}
@@ -244,6 +247,28 @@ func (u *ui) sessionsSaid(s *screenSaid, whole bool, at tabID) {
 		}
 		return fmt.Sprintf("%s, id %s, %s: %s", cmpOr(x.Name, "no name"), x.ID, state, strings.Join(x.Targets, ", "))
 	})
+}
+
+// watchedSaid is where the person is on the page of the Monitor: the models, or a device.
+func (u *ui) watchedSaid(s *screenSaid, whole bool) {
+	p := &u.watching
+	if m := p.library; m != nil {
+		if whole {
+			s.say("the page of the models, a model being a preset: what is watched on a kind of device, and its limits")
+		}
+		if info := m.info(m.open); info != nil {
+			s.name(info.Name)
+			s.say("the model open: %s (%s)", info.Name, info.File)
+		}
+		return
+	}
+	if p.pane != nil {
+		s.name(u.deviceName(p.pane.address))
+		s.say("the device open: %s", p.pane.address)
+	}
+	if whole && p.searched != "" {
+		s.say("the devices listed are those found by: %s", p.searched)
+	}
 }
 
 func (u *ui) eventsSaid(s *screenSaid, whole bool) {

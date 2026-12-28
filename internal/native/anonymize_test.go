@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"gioui.org/io/key"
+
+	"SnmpLens/pkg/storage"
 )
 
 // The cases are frontend/tests/iptext.test.mjs's and anonymous.test.mjs's,
@@ -148,7 +150,10 @@ func TestNamesAreHiddenInWhatIsSaid(t *testing.T) {
 
 func TestAnonymousModeMasksWhatTheWindowDraws(t *testing.T) {
 	s := newShell(t, 1400)
-	s.press("4", key.ModShortcut) // the Monitor's form names the targets
+	s.press("4", key.ModShortcut)
+	s.frame()
+	showSessions(s, []storage.Session{{ID: "a", OID: loadOID, Targets: []string{"127.0.0.1"}, IntervalMs: 10000}}, map[string]bool{"a": true}, nil)
+	s.u.openWatched("127.0.0.1", nil)
 	s.frame()
 	if got := s.drawn(); !strings.Contains(got, "127.0.0.1") || strings.Contains(got, "ANON") {
 		t.Fatalf("before: the target is drawn and no badge is:\n%s", got)

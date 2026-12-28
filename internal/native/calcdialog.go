@@ -167,26 +167,6 @@ func (u *ui) calcProblem(err error) string {
 	return e.Error()
 }
 
-// pollCalc is a computed value of the form, with the band it is watched with.
-type pollCalc struct {
-	pollBand
-	draft        calcDraft
-	edit, remove widget.Clickable
-	editTip, del kit.Tip
-}
-
-func newPollCalc(d calcDraft) *pollCalc {
-	c := &pollCalc{draft: d}
-	c.pollBand.init()
-	return c
-}
-
-// value is what the session computes. An unnamed one is called by its formula:
-// an alert has to say what it is about.
-func (u *ui) calcValue(d calcDraft) calc.Value {
-	return calc.Value{Key: calc.Key(d.Formula, ""), Name: cmpOr(d.Name, u.formulaShown(d.Formula)), Formula: d.Formula, Unit: d.Unit}
-}
-
 // calcDialog is a computed value being written: changing says it is one there
 // already, and done takes it once it is.
 type calcDialog struct {
@@ -226,28 +206,6 @@ func (d *calcDialog) draft() calcDraft {
 		Name: strings.TrimSpace(d.name.Text()), Unit: strings.TrimSpace(d.unit.Text()), Formula: d.formula}
 }
 
-// calcUpdate reads the dialog and the form's rows of computed values.
-func (u *ui) calcUpdate(gtx C) {
-	p := &u.monitor
-	for i := 0; i < len(p.calcs); i++ {
-		c := p.calcs[i]
-		c.pollBand.update(gtx)
-		if c.edit.Clicked(gtx) {
-			p.calc = newCalcDialog(&c.draft, func(d calcDraft) { c.draft = d })
-		}
-		if c.remove.Clicked(gtx) {
-			p.calcs = append(p.calcs[:i:i], p.calcs[i+1:]...)
-			i--
-		}
-	}
-	if p.addCalc.Clicked(gtx) && len(p.calcs) < maxPollOIDs {
-		p.calc = newCalcDialog(nil, func(d calcDraft) { p.calcs = append(p.calcs, newPollCalc(d)) })
-	}
-	if p.calc != nil && u.calcDialogUpdate(gtx, p.calc) {
-		p.calc = nil
-	}
-}
-
 // calcDialogUpdate reads the dialog, and says whether it is over.
 func (u *ui) calcDialogUpdate(gtx C, d *calcDialog) bool {
 	entered := submitted(gtx, &d.a, &d.b, &d.name, &d.unit)
@@ -275,40 +233,6 @@ func (u *ui) calcDialogUpdate(gtx C, d *calcDialog) bool {
 		return true
 	}
 	return false
-}
-
-// calcRow is a computed value in the form: its name, its formula, its band,
-// and the buttons that change it and take it out.
-func (u *ui) calcRow(gtx C, c *pollCalc) D {
-	th, tr := u.th, u.tr
-	col := th.C
-	v := u.calcValue(c.draft)
-	shown := u.formulaShown(c.draft.Formula)
-	return layout.Inset{Bottom: 6}.Layout(gtx, func(gtx C) D {
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, func(gtx C) D {
-				gtx.Constraints.Min.X = gtx.Constraints.Max.X
-				parts := []func(C) D{th.Label(13, col.Text, v.Name).Bold().Layout}
-				if v.Name != shown {
-					parts = append(parts, th.Code(12, col.OID, shown).Layout)
-				}
-				if v.Unit != "" {
-					parts = append(parts, th.Label(12, col.Muted, v.Unit).Layout)
-				}
-				return kit.Flow(gtx, 8, parts...)
-			}),
-			layout.Rigid(layout.Spacer{Width: 6}.Layout),
-			layout.Rigid(func(gtx C) D { return u.bandButton(gtx, &c.pollBand) }),
-			layout.Rigid(layout.Spacer{Width: 4}.Layout),
-			layout.Rigid(func(gtx C) D {
-				return th.Tip(&c.editTip, tr.T("common.edit")).Layout(gtx, func(gtx C) D { return u.smallIcon(gtx, &c.edit, "pencil", col.Muted) })
-			}),
-			layout.Rigid(layout.Spacer{Width: 4}.Layout),
-			layout.Rigid(func(gtx C) D {
-				return th.Tip(&c.del, tr.T("common.remove")).Layout(gtx, func(gtx C) D { return u.smallIcon(gtx, &c.remove, "trash-2", col.Muted) })
-			}),
-		)
-	})
 }
 
 // calcView draws the dialog over the page.

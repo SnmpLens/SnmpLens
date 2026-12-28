@@ -311,12 +311,6 @@ func (l *Lifecycle) BindPreset(file, target string) (storage.Session, error) {
 // pollingStore does: a session per set of identifiers its targets use.
 func (l *Lifecycle) StartPolling(f PollForm) (Polling, error) { return l.a.startPolling(f) }
 
-// UsesOwnIdentifiers says whether any of addresses is polled with
-// identifiers other than the defaults: a profile or overrides of its own.
-func (l *Lifecycle) UsesOwnIdentifiers(addresses []string) bool {
-	return l.a.usesOwnIdentifiers(addresses)
-}
-
 // RecentHistory lists the newest n entries of the query history, all of them when n
 // is negative, from the supervision this window drives: nothing when there is none.
 // A long one comes without its results, which HistoryEntry reads.

@@ -286,3 +286,31 @@ func TestAnOmittedAlertFlagStillEvaluates(t *testing.T) {
 		}
 	}
 }
+
+func TestAStateIsWrongByItsName(t *testing.T) {
+	raid := func(is ...string) Preset {
+		return Preset{FormatVersion: 3, Name: "NAS", IntervalSec: 60, Widgets: []Widget{{Kind: KindGrid, Title: "Volumes", OIDs: []string{"1.3.6.1.4.1.6574.3.1.1.3.0"},
+			Labels: map[string]string{"1": "normal", "11": "degraded", "12": "crashed", "13": "scrubbing"}, Threshold: &Threshold{Is: is}}}}
+	}
+	p := raid("11", "12")
+	if errs := Validate(p); len(errs) > 0 {
+		t.Fatalf("refused: %v", errs)
+	}
+	got := ThresholdsFor(p)["1.3.6.1.4.1.6574.3.1.1.3.0"].States()
+	if len(got) != 2 || got["11"] != "degraded" || got["12"] != "crashed" {
+		t.Errorf("it watches for %v", got)
+	}
+	if c := Estimate(p); c.Alerting != 1 {
+		t.Errorf("it raises %d alerts", c.Alerting)
+	}
+	if errs := Validate(raid("11", "99")); !has(errs, "widgets[0].threshold.is[1]") {
+		t.Errorf("a state without a name is accepted: %s", fieldsOf(errs))
+	}
+	p.FormatVersion = 2
+	if errs := Validate(p); len(errs) != 1 || errs[0].Args["field"] != "is" {
+		t.Errorf("format 2 takes it: %v", errs)
+	}
+	if (Threshold{Is: []string{"1"}}).Equal(Threshold{Is: []string{"2"}}) {
+		t.Error("two states are one band")
+	}
+}

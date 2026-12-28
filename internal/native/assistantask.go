@@ -3,8 +3,6 @@ package native
 import (
 	"fmt"
 	"image/color"
-	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -15,7 +13,6 @@ import (
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/mib"
-	"SnmpLens/pkg/storage"
 )
 
 // "Ask the assistant" about what is on screen: a trap, an event, a result, a
@@ -186,53 +183,4 @@ func (u *ui) askAboutNode(n *mib.Node) {
 		}
 	}
 	u.askAbout(n.Name, lines)
-}
-
-// sessionReadings is how many readings of each series are attached, the
-// newest: the agent reads more of the session itself.
-const sessionReadings = 30
-
-func (u *ui) askAboutSession(s storage.Session, byOID map[string][]point) {
-	oids := s.Series()
-	names := make([]string, len(oids))
-	for i, o := range oids {
-		names[i] = u.shownIn(s, o).name
-	}
-	lines := []string{"monitoring session of SnmpLens, id " + s.ID, "devices: " + strings.Join(s.Targets, ", "), "polled every " + cadence(s.IntervalMs)}
-	if s.Name != "" {
-		lines = append(lines, "name: "+s.Name)
-	}
-	if len(s.Thresholds) > 0 {
-		lines = append(lines, "thresholds: "+u.describeThresholds(s))
-	}
-	num := func(v *float64) string {
-		if v == nil {
-			return "-"
-		}
-		return strconv.FormatFloat(*v, 'g', 8, 64)
-	}
-	for i, o := range oids {
-		byTarget := map[string][]point{}
-		var targets []string
-		for _, p := range byOID[o] {
-			if byTarget[p.target] == nil {
-				targets = append(targets, p.target)
-			}
-			byTarget[p.target] = append(byTarget[p.target], p)
-		}
-		slices.Sort(targets)
-		for _, t := range targets {
-			points := byTarget[t]
-			points = points[max(0, len(points)-sessionReadings):]
-			lines = append(lines, fmt.Sprintf("%s %s on %s, the newest %d readings (time, value, change, per second, ms to answer):", o, names[i], t, len(points)))
-			for _, p := range points {
-				line := fmt.Sprintf("%s %s %s %s %d", p.at.Format(time.RFC3339), num(p.value), num(p.delta), num(p.rate), p.latency)
-				if p.err != "" {
-					line += " error: " + p.err
-				}
-				lines = append(lines, line)
-			}
-		}
-	}
-	u.askAbout(cmpOr(s.Name, strings.Join(names, ", ")), lines)
 }

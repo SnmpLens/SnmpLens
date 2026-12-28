@@ -124,6 +124,7 @@ var rights = map[string]right{
 	"MonitorLoadBuckets":        {least: reader, agent: true},
 	"MonitorLoadSeries":         {least: reader, heavy: true},
 	"MonitorLoadStates":         {least: reader, heavy: true},
+	"MonitorStanding":           {least: reader},
 	"OpenAlerts":                {least: reader, agent: true},
 	"EventsQuery":               {least: reader, agent: true},
 	"EventsPayload":             {least: reader, agent: true},
@@ -193,6 +194,8 @@ var rights = map[string]right{
 	"MonitorStart":               {least: operator, did: "session.start", about: aboutSession},
 	"MonitorStop":                {least: operator, did: "session.stop", about: aboutSession},
 	"MonitorSetBoard":            {least: operator, did: "session.board", about: aboutSession},
+	"MonitorSetLimits":           {least: operator, did: "session.limits", about: aboutSession},
+	"MonitorForget":              {least: operator, did: "session.forget", about: aboutSession},
 	"MonitorAcceptSlow":          {least: operator, did: "session.slow", about: aboutSession},
 	"MonitorDeleteSession":       {least: operator, did: "session.delete", about: aboutSession}, // what they have just made
 	"TeamChange":                 {least: operator, did: "change", about: aboutChange, things: 1_000_000},

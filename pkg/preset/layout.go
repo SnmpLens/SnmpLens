@@ -134,6 +134,9 @@ func checkLayoutOverlaps(widgets []Widget) []Error {
 	for a := range boxes {
 		for b := a + 1; b < len(boxes); b++ {
 			p, q := boxes[a], boxes[b]
+			if v := widgets[p.i].Variant; v != "" && v == widgets[q.i].Variant {
+				continue // one of them is kept
+			}
 			if p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1 {
 				// Reported against the LATER widget: the earlier one is where
 				// the author started, and pointing at both says nothing about

@@ -41,6 +41,8 @@ type source interface {
 	MonitorLoadSessions() ([]storage.Session, error)
 	MonitorRunning() []string
 	Readings(ctx context.Context, most int, of []string, each func(team.SessionCurves)) error
+	// Standing is what is in alert now, and the devices that do not answer.
+	Standing() ([]monitor.Standing, error)
 }
 
 // model is what the window draws: the monitoring sessions, oldest first,
@@ -62,6 +64,8 @@ type model struct {
 	asked  []string
 	asking bool
 	reads  reloads
+	// watch is what each session read last, and what is in alert (watchmodel.go).
+	watch watchNews
 	// status says what the window is waiting for, or what went wrong.
 	status message
 	// theme is the settings' "system", "dark" or "light", and desktopDark
@@ -132,6 +136,7 @@ func newModel(invalidate func()) *model {
 		series:     map[string]map[string][]point{},
 		stored:     map[string]curves{},
 		overrun:    map[string]monitor.Overrun{},
+		watch:      watchNews{latest: map[string]*round{}, asked: map[string]bool{}},
 		status:     message{key: "native.status.starting"},
 		mibs:       -1,
 		head:       head{targets: -1, version: "v2c"},
@@ -489,6 +494,9 @@ func (m *model) onEvent(name string, data ...interface{}) {
 				}
 				m.mu.Unlock()
 				m.desk.offer(e)
+				if changesStanding(e) {
+					m.standSoon()
+				}
 			} else {
 				log.Printf("native: event:new: %v", err)
 			}
@@ -584,5 +592,6 @@ func (m *model) putSession(s storage.Session) {
 	if i := slices.IndexFunc(m.sessions, func(o storage.Session) bool { return o.ID == s.ID }); i >= 0 {
 		m.sessions = slices.Clone(m.sessions)
 		m.sessions[i] = s
+		m.watch.rev++
 	}
 }

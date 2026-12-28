@@ -49,6 +49,15 @@ func (s Session) OIDs() []string {
 	return out
 }
 
+// Drawn says that the session is a dashboard, and ByHand that what it reads was asked for
+// by somebody, a value at a time, and by no model.
+func (s Session) Drawn() bool  { return s.Preset != nil && !s.Preset.Hand }
+func (s Session) ByHand() bool { return s.Preset == nil || s.Preset.Hand }
+
+// Follows says that it was made from a file, which it is brought up to date with. A part of
+// a dashboard of several devices is that dashboard's.
+func (s Session) Follows() bool { return s.Drawn() && s.Preset.File != "" && s.Preset.Board == "" }
+
 // Series are what the session has readings of, target by target: its OIDs,
 // then the keys of its computed values.
 func (s Session) Series() []string {
@@ -100,8 +109,36 @@ type SessionPreset struct {
 	// somebody changes is still what is there, and By who did last, on a server.
 	Rev int    `json:"rev,omitempty"`
 	By  string `json:"by,omitempty"`
+	// Hand says that nobody drew it: its widgets are what somebody asked to be watched, a
+	// thing each, and say what it is called and what its states are. It is no dashboard.
+	Hand bool `json:"hand,omitempty"`
+	// Model is what is kept of the file it was made from, to follow it when that changes;
+	// nil for a session of before v1.18, or of no file.
+	Model *Followed `json:"model,omitempty"`
 	// Widgets is the layout, exactly as the file declared it.
 	Widgets []preset.Widget `json:"widgets"`
+}
+
+// Followed is a model as it was given to a device. See preset/follow.go.
+type Followed struct {
+	// Sum tells it from what the file holds today (preset.Sum), and Every is its cadence,
+	// in seconds: a session polled at another keeps its own.
+	Sum   string `json:"sum"`
+	Every int    `json:"every,omitempty"`
+	// Rev is the dashboard's (SessionPreset.Rev) as the model gave it.
+	Rev int `json:"rev,omitempty"`
+	// Has are the widgets it had (preset.Digests), and Lacks what the device answered in no
+	// way (preset.Lacking).
+	Has   []string          `json:"has,omitempty"`
+	Lacks map[string]string `json:"lacks,omitempty"`
+}
+
+// Arranged says that somebody saved the dashboard since its model gave it.
+func (p *SessionPreset) Arranged() bool {
+	if p.Model == nil {
+		return p.Rev > 0
+	}
+	return p.Rev > p.Model.Rev
 }
 
 // SessionConn holds the NON-SECRET SNMP connection parameters of a session.
@@ -131,11 +168,15 @@ type SessionConn struct {
 type Thresholds struct {
 	Min *float64 `json:"min,omitempty"`
 	Max *float64 `json:"max,omitempty"`
+	// Is are the states that are wrong, by the value read, and what each is called.
+	Is map[string]string `json:"is,omitempty"`
 	// ForSeconds requires the breach to persist this long before alerting.
 	// 0 alerts on the first sample outside the band. This is what separates a
 	// real incident from a single noisy poll.
 	ForSeconds   int  `json:"forSeconds,omitempty"`
 	AlertEnabled bool `json:"alertEnabled"`
+	// Own says that it was given to this device alone, in the place of its model's.
+	Own bool `json:"own,omitempty"`
 }
 
 // CreateSession inserts a new monitoring session and returns its UUID.

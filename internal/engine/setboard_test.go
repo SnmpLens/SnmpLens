@@ -125,10 +125,16 @@ func TestAWidgetIsSetWithoutARebind(t *testing.T) {
 		t.Errorf("the band the session judges by: %+v", b)
 	}
 
-	// A band taken off is taken off the session as well.
+	// A band taken off is taken off the session as well: the device has none, by somebody's
+	// word, and its model does not bring it back.
 	b.Widgets[0].Threshold = nil
-	if sess, err = saveBoard(eng, was.ID, &b); err != nil || len(sess.Thresholds) != 0 {
-		t.Errorf("a band taken off stays: %+v, %v", sess.Thresholds, err)
+	if sess, err = saveBoard(eng, was.ID, &b); err != nil {
+		t.Fatal(err)
+	}
+	for _, reading := range []string{load, key} {
+		if limit := sess.Thresholds[reading]; limit == nil || !limit.Own || limit.Max != nil || limit.AlertEnabled {
+			t.Errorf("a band taken off stays on %s: %+v", reading, limit)
+		}
 	}
 
 	for name, c := range map[string]struct {

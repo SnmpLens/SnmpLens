@@ -45,6 +45,9 @@ func levelOf(v *float64, band *storage.Thresholds, set *preset.Threshold) kit.St
 // bandOf is the band a reading is judged by: the widget's own while it is being
 // set, and the session's, which another widget may have given it.
 func (d drawing) bandOf(r reading) *storage.Thresholds {
+	if own := r.session.Thresholds[r.oid]; own != nil && own.Own && !d.trial {
+		return own
+	}
 	if t := d.w.Threshold; t != nil && t.Bounded() {
 		return &storage.Thresholds{Min: t.Min, Max: t.Max, ForSeconds: t.ForSeconds, AlertEnabled: t.Alerts()}
 	}
@@ -87,7 +90,7 @@ func (u *ui) formatOf(d drawing, r reading) func(float64) string {
 
 // deviceOf is what a reading's device is called.
 func (u *ui) deviceOf(r reading) string {
-	return u.anon.shownTarget(targetLabels(u.monitor.book), r.target)
+	return u.anon.shownTarget(targetLabels(u.known.book), r.target)
 }
 
 // nameOf is what a reading is called: its own name, after its device's when
@@ -532,7 +535,7 @@ var chartHeights = map[string]unit.Dp{preset.SizeSmall: 130, preset.SizeNormal: 
 // as its value, over the widget's period or the window zoomed into, with the
 // limits its readings are watched by.
 func (u *ui) dashChart(gtx C, d drawing) shownChart {
-	ch := shownChart{mode: modeNames[modeRaw], unit: d.w.Unit, spec: plotSpec{
+	ch := shownChart{mode: modeRaw, unit: d.w.Unit, spec: plotSpec{
 		window: d.period, scope: &d.card.scope, style: d.view.Style, stacked: d.view.Stacked,
 		log: d.view.Log, zero: *d.view.FromZero || d.view.Stacked, legend: *d.view.Legend}}
 	dark := u.m.dark()
@@ -552,7 +555,7 @@ func (u *ui) dashChart(gtx C, d drawing) shownChart {
 		}
 		spacing = max(spacing, step)
 		if d.isRate(r) {
-			ch.mode = modeNames[modeRate]
+			ch.mode = modeRate
 		}
 		ch.lines = append(ch.lines, line{label: u.nameOf(d, r), colour: seriesColour(place, dark),
 			format: u.formatOf(d, r), points: withGaps(d.samples(r), step)})

@@ -137,6 +137,7 @@ func (l *Lifecycle) Serve(say func(event string, data ...any)) (*TeamServer, err
 	}
 	a.followTime(true)
 	a.repeater.start()
+	a.next.start()
 	t.working.Go(t.cleanUp)
 	t.working.Go(t.keep)
 	return t, nil
@@ -155,6 +156,7 @@ func (a *App) serverConfig() service.Config {
 // Stop ends what it does by itself. The application is stopped as any other.
 func (t *TeamServer) Stop() {
 	t.a.repeater.close()
+	t.a.next.close()
 	close(t.stop)
 	t.working.Wait()
 	t.keepRounds()
@@ -172,6 +174,7 @@ func (t *TeamServer) keep() {
 		case <-t.relisted:
 			t.stopUnlisted()
 			t.a.followTime(false)
+			t.a.next.wake()
 		case <-often.C:
 			t.keepRounds()
 		}
@@ -549,8 +552,37 @@ func (x *Answerer) MonitorSetBoard(session string, b engine.Board) (storage.Sess
 	if err := x.theirs(session); err != nil {
 		return storage.Session{}, err
 	}
+	if err := x.wholeFrom(session, b.Format); err != nil {
+		return storage.Session{}, err
+	}
 	b.By = x.who().Name
 	s, err := x.Host.MonitorSetBoard(session, b)
+	return x.shown(s), err
+}
+
+// MonitorStanding leaves out what is not theirs: an alert goes by its session, as its
+// readings do.
+func (x *Answerer) MonitorStanding() ([]monitor.Standing, error) {
+	list, err := x.Host.MonitorStanding()
+	if err != nil || x.scope() == nil {
+		return list, err
+	}
+	return slices.DeleteFunc(list, func(o monitor.Standing) bool { return x.theirs(o.SessionID) != nil }), nil
+}
+
+func (x *Answerer) MonitorSetLimits(session string, limits map[string]*storage.Thresholds) (storage.Session, error) {
+	if err := x.theirs(session); err != nil {
+		return storage.Session{}, err
+	}
+	s, err := x.Host.MonitorSetLimits(session, limits)
+	return x.shown(s), err
+}
+
+func (x *Answerer) MonitorForget(session string, readings []string) (storage.Session, error) {
+	if err := x.theirs(session); err != nil {
+		return storage.Session{}, err
+	}
+	s, err := x.Host.MonitorForget(session, readings)
 	return x.shown(s), err
 }
 

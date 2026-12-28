@@ -166,6 +166,7 @@ func TestSomebodyHeldToAGroupSeesNothingElse(t *testing.T) {
 		"MonitorLoadBuckets": {made["paris"], "", "", 60}, "MonitorLoadSeries": {made["both"], []string{uptime}, "", "", 60},
 		"MonitorLoadStates": {made["paris"], []string{uptime}, "", "", 60, true}, "EventsPayload": {theirs},
 		"MonitorStart": {made["both"]}, "MonitorStop": {made["paris"]}, "MonitorSetBoard": {made["paris"], engine.Board{}},
+		"MonitorSetLimits": {made["paris"], map[string]*storage.Thresholds{uptime: {}}}, "MonitorForget": {made["both"], []string{uptime}},
 		"MonitorCreate":              {engine.SessionDraft{Name: "x", OIDs: []string{uptime}, Targets: []string{paris.Target()}, IntervalMs: 1000}},
 		"MonitorCreatePresetSession": {engine.SessionDraft{Name: "x", OIDs: []string{uptime}, Targets: []string{lyon.Target(), paris.Target()}, IntervalMs: 1000}},
 		"DeviceMany":                 {where, []string{name}}, "DeviceRecord": {where, []string{"1.3"}}, "DeviceSet": {where, write},

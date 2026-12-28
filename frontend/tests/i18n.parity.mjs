@@ -30,8 +30,11 @@ function flatten(value, prefix = '') {
 // {count, plural, one {# result} other {# results}} as the same placeholder.
 // They genuinely are: Chinese has no plural forms, so `{count} 个结果` is the
 // correct translation of the English plural form, not a missing one.
+//
+// What a form of the plural says is no placeholder, though a single word in braces
+// looks like one: `one {memory}` is the word, translated.
 function placeholders(str) {
-  return new Set([...String(str).matchAll(/\{\s*(\w+)\s*[,}]/g)].map((m) => m[1]));
+  return new Set([...String(str).matchAll(/(?<!(?:\b(?:zero|one|two|few|many|other)|=\d+)\s*)\{\s*(\w+)\s*[,}]/g)].map((m) => m[1]));
 }
 
 function valueAt(obj, dotted) {

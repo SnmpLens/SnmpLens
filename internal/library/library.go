@@ -255,16 +255,24 @@ func (l *Library) offer(tx *database.Tx, examples map[string][]byte) (done bool,
 	}
 	offered := strings.Fields(text)
 	for _, name := range slices.Sorted(maps.Keys(examples)) {
-		if slices.Contains(offered, name) {
-			continue
-		}
-		offered, done = append(offered, name), true
-		_, there, err := find(tx, Presets, name)
-		if err == nil && !there {
-			err = l.supplied(tx, Presets, name, examples[name])
-		}
+		is, there, err := find(tx, Presets, name)
 		if err != nil {
 			return false, err
+		}
+		if slices.Contains(offered, name) {
+			// Taken out, it stays out; changed by somebody, it is theirs. One nobody
+			// touched is brought up to date.
+			if !there || is.By != "" || is.Sum == Sum(examples[name]) {
+				continue
+			}
+		} else {
+			offered = append(offered, name)
+		}
+		done = true
+		if !there || is.By == "" && is.Sum != Sum(examples[name]) {
+			if err := l.supplied(tx, Presets, name, examples[name]); err != nil {
+				return false, err
+			}
 		}
 	}
 	if !done {

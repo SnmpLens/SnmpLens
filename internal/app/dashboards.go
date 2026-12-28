@@ -13,6 +13,7 @@ import (
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/imagegate"
 	"SnmpLens/pkg/mib"
+	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
@@ -27,7 +28,7 @@ func (l *Lifecycle) SetBoard(sessionID string, b engine.Board) (storage.Session,
 	if l.a.host == nil {
 		return storage.Session{}, errNoSupervision
 	}
-	return l.a.host.MonitorSetBoard(sessionID, b)
+	return l.a.keepBoard(sessionID, b)
 }
 
 var errNoSupervision = errors.New("nothing supervises this dashboard")
@@ -49,7 +50,53 @@ func (l *Lifecycle) CreateBoard(target string, b engine.Board) (storage.Session,
 		return storage.Session{}, err
 	}
 	d.Targets = []string{target}
-	return l.a.host.MonitorCreatePresetSession(d)
+	return l.a.startBoard(d)
+}
+
+// WatchMore has one more thing of a device watched, as a widget bound to it says what: with
+// what was asked for by hand already at the same cadence, or by itself. It is no dashboard.
+func (l *Lifecycle) WatchMore(target string, b engine.Board) (storage.Session, error) {
+	if l.a.host == nil {
+		return storage.Session{}, errNoSupervision
+	}
+	// What it reads that was asked for before is asked for as it is now.
+	var reads []string
+	for _, w := range b.Widgets {
+		reads = append(reads, preset.ReadBy(w)...)
+	}
+	again := func(reading string) bool { return slices.Contains(reads, reading) }
+	for try := 0; ; try++ {
+		sessions, err := l.a.host.MonitorLoadSessions()
+		if err != nil {
+			return storage.Session{}, err
+		}
+		i := slices.IndexFunc(sessions, func(s storage.Session) bool {
+			return s.Preset != nil && s.Preset.Hand && s.IntervalMs == b.IntervalMs && slices.Equal(s.Targets, []string{target}) &&
+				len(s.Preset.Widgets)+len(b.Widgets) <= preset.MaxWidgets
+		})
+		if i < 0 {
+			break
+		}
+		s := sessions[i]
+		with := engine.Board{Name: s.Name, IntervalMs: s.IntervalMs, Widgets: slices.Concat(preset.Without(s.Preset.Widgets, again), b.Widgets), Calcs: slices.Concat(s.Calcs, b.Calcs), Rev: s.Preset.Rev}
+		is, err := l.a.keepBoard(s.ID, with)
+		if errors.Is(err, engine.ErrOvertaken) && try < 3 {
+			continue // somebody added something meanwhile
+		}
+		if err == nil && !s.Active {
+			err = l.a.host.MonitorStart(s.ID)
+		}
+		return is, err
+	}
+	d, err := b.Draft()
+	if err != nil {
+		return storage.Session{}, err
+	}
+	if d.SnmpVersion, d.Conn, err = l.a.targetConnection(target); err != nil {
+		return storage.Session{}, err
+	}
+	d.Targets, d.Preset.Hand = []string{target}, true
+	return l.a.startBoard(d)
 }
 
 // DraftPreset is a preset as it would be bound to a device, with nothing
@@ -59,7 +106,7 @@ func (l *Lifecycle) DraftPreset(file, target string) (engine.Board, error) {
 	if err != nil {
 		return engine.Board{}, err
 	}
-	p, err := l.a.presetOn(file, target, version, conn)
+	p, err := l.a.presetOn(context.Background(), file, target, version, conn)
 	if err != nil {
 		return engine.Board{}, err
 	}
@@ -112,6 +159,9 @@ func (l *Lifecycle) ReadWidget(ctx context.Context, target string, w preset.Widg
 	var columns, fixed []string
 	if w.Discover != nil {
 		columns = append(columns, strings.TrimPrefix(w.Discover.Walk, "."))
+		if where := w.Discover.Where; where != nil {
+			columns = append(columns, strings.TrimPrefix(where.Column, "."))
+		}
 	}
 	for _, oid := range preset.PolledBy(w) {
 		oid = strings.TrimPrefix(oid, ".")
@@ -128,20 +178,15 @@ func (l *Lifecycle) ReadWidget(ctx context.Context, target string, w preset.Widg
 		if err != nil {
 			return out, fmt.Errorf("%s: %w", target, err)
 		}
-		// A row the naming column does not have is one a binding would not
-		// find.
-		var named []string
-		labels := map[string]string{}
 		for _, row := range rows {
 			for column, r := range row.Cells {
 				put(column+"."+row.Instance, r)
 			}
-			if r := row.Cells[columns[0]]; r != nil {
-				oid := columns[0] + "." + row.Instance
-				named, labels[oid] = append(named, oid), rowLabel(r)
-			}
 		}
-		out.Rows, out.More = preset.InstancesFrom(columns[0], named, func(oid string) string { return labels[oid] }), more
+		// A row the naming column does not have is one a binding would not
+		// find, and so is one the widget leaves out.
+		found := preset.Found(preset.Preset{Widgets: []preset.Widget{w}}, rowsFound(columns, rows))
+		out.Rows, out.More = found[0], more
 	}
 	if len(fixed) > 0 {
 		for _, m := range l.a.snmpClient.GetMany(ctx, req.Targets, fixed, req.Community, req.Version, req.Port, req.Timeout, req.Retries, req.V3) {
@@ -175,6 +220,31 @@ func (l *Lifecycle) LoadSeries(sessionID string, oids []string, from, to string,
 		return nil, nil
 	}
 	return l.a.host.MonitorLoadSeries(sessionID, oids, from, to, stepSec)
+}
+
+// Standing is what is in alert now, and the devices that do not answer.
+func (l *Lifecycle) Standing() ([]monitor.Standing, error) {
+	if l.a.host == nil {
+		return nil, nil
+	}
+	return l.a.host.MonitorStanding()
+}
+
+// SetLimits gives some readings of a session limits of their own, or, for nil, those of
+// its model again.
+func (l *Lifecycle) SetLimits(sessionID string, limits map[string]*storage.Thresholds) (storage.Session, error) {
+	if l.a.host == nil {
+		return storage.Session{}, errNoSupervision
+	}
+	return l.a.host.MonitorSetLimits(sessionID, limits)
+}
+
+// Forget has a session made by hand no longer read some of what it does.
+func (l *Lifecycle) Forget(sessionID string, readings []string) (storage.Session, error) {
+	if l.a.host == nil {
+		return storage.Session{}, errNoSupervision
+	}
+	return l.a.host.MonitorForget(sessionID, readings)
 }
 
 // LoadStates counts what some of a session's series were over a time, in steps

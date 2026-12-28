@@ -737,8 +737,7 @@ func (u *ui) statusParts() ([]func(C) D, func(C) D) {
 	n := u.countMap()
 	parts, rest := u.countParts(n, legend)
 	// What a layer found wrong opens the list of it.
-	wrong := func(id string, w func(C) D) {
-		click := clickOf(b.wrong, id)
+	opens := func(click *widget.Clickable, w func(C) D) {
 		parts = append(parts, func(gtx C) D {
 			return click.Layout(gtx, func(gtx C) D {
 				m := op.Record(gtx.Ops)
@@ -752,6 +751,7 @@ func (u *ui) statusParts() ([]func(C) D, func(C) D) {
 			})
 		})
 	}
+	wrong := func(id string, w func(C) D) { opens(clickOf(b.wrong, id), w) }
 	bad := func(glyph, text string, col color.NRGBA) func(C) D {
 		return legend(func(gtx C) D { return icon.Layout(gtx, glyph, 14, col) }, text)
 	}
@@ -779,6 +779,9 @@ func (u *ui) statusParts() ([]func(C) D, func(C) D) {
 		}
 	}
 	parts = append(parts, rest...)
+	if n := len(u.unwatched()); n > 0 {
+		opens(&p.watch.missing, bad("eye-off", tr.T("native.map.unwatched.count", "count", n), c.Muted))
+	}
 	if note, col := u.gatherNote(); note != "" {
 		parts = append(parts, th.Label(13, col, note).Layout)
 	}

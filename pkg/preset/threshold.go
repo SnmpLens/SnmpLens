@@ -2,6 +2,7 @@ package preset
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 )
@@ -66,6 +67,9 @@ type Threshold struct {
 	// crossing.
 	WarnMin *float64 `json:"warnMin,omitempty"`
 	WarnMax *float64 `json:"warnMax,omitempty"`
+	// Is are the states that are wrong, as the reading gives them: a volume that is
+	// degraded is one number among twenty, and no band has it alone.
+	Is []string `json:"is,omitempty"`
 	// ForSeconds is how long a reading must stay outside the band before it
 	// counts. 0 fires on the first sample, which is right for a state and wrong
 	// for anything that fluctuates.
@@ -76,6 +80,20 @@ type Threshold struct {
 	// band that is never compared to anything. Set to false explicitly, the
 	// band is a reference line on the chart and nothing more.
 	AlertEnabled *bool `json:"alertEnabled,omitempty"`
+
+	labels map[string]string
+}
+
+// States are those of Is, with what the widget calls them.
+func (t Threshold) States() map[string]string {
+	if len(t.Is) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(t.Is))
+	for _, v := range t.Is {
+		out[v] = t.labels[v]
+	}
+	return out
 }
 
 // Alerts reports whether this band is evaluated at all. See AlertEnabled.
@@ -83,7 +101,7 @@ func (t Threshold) Alerts() bool { return t.AlertEnabled == nil || *t.AlertEnabl
 
 // Bounded reports whether there is a band at all: a first level alone colours,
 // and is nothing for the session to watch.
-func (t Threshold) Bounded() bool { return t.Min != nil || t.Max != nil }
+func (t Threshold) Bounded() bool { return t.Min != nil || t.Max != nil || len(t.Is) > 0 }
 
 // Equal reports whether two bands say the same thing to the session, which
 // knows nothing of a first level: that is each widget's own drawing.
@@ -98,7 +116,7 @@ func (t Threshold) Equal(other Threshold) bool {
 		}
 		return *a == *b
 	}
-	return same(t.Min, other.Min) && same(t.Max, other.Max) &&
+	return same(t.Min, other.Min) && same(t.Max, other.Max) && slices.Equal(t.Is, other.Is) &&
 		t.ForSeconds == other.ForSeconds && t.Alerts() == other.Alerts()
 }
 
@@ -139,12 +157,13 @@ func (w Widget) bands() []watched {
 			if c.Threshold == nil || !c.Threshold.Bounded() {
 				continue
 			}
-			field := fmt.Sprintf(".columns[%d].threshold", i)
+			field, band := fmt.Sprintf(".columns[%d].threshold", i), *c.Threshold
+			band.labels = c.Labels
 			if len(w.Rows) == 0 {
-				out = append(out, watched{c.template(), field, *c.Threshold})
+				out = append(out, watched{c.template(), field, band})
 			}
 			for _, r := range w.Rows {
-				out = append(out, watched{c.Reading(r.Suffix), field, *c.Threshold})
+				out = append(out, watched{c.Reading(r.Suffix), field, band})
 			}
 		}
 		return out
@@ -152,21 +171,28 @@ func (w Widget) bands() []watched {
 	if w.Threshold == nil || !w.Threshold.Bounded() {
 		return nil
 	}
+	band := *w.Threshold
+	band.labels = w.Labels
 	for _, r := range w.readings() {
-		out = append(out, watched{r, ".threshold", *w.Threshold})
+		out = append(out, watched{r, ".threshold", band})
 	}
 	return out
 }
 
 // checkThreshold validates one band.
-func checkThreshold(at string, kind string, t *Threshold) []Error {
+func checkThreshold(at string, kind string, t *Threshold, labels map[string]string) []Error {
 	if t == nil {
 		return nil
 	}
 	var errs []Error
 
-	if t.Min == nil && t.Max == nil && t.WarnMin == nil && t.WarnMax == nil {
+	if !t.Bounded() && t.WarnMin == nil && t.WarnMax == nil {
 		errs = append(errs, errf(at, "thresholdWithoutBound", nil))
+	}
+	for i, v := range t.Is {
+		if _, ok := labels[v]; !ok {
+			errs = append(errs, errf(fmt.Sprintf("%s.is[%d]", at, i), "stateWithoutLabel", map[string]string{"value": clip(v)}))
+		}
 	}
 	// The first level is met before the band, or it is never seen.
 	if t.WarnMax != nil && t.Max != nil && *t.WarnMax > *t.Max {

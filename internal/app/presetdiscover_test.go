@@ -10,6 +10,7 @@ import (
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/simulator"
 	"SnmpLens/pkg/simulator/simtest"
+	"SnmpLens/pkg/snmp"
 )
 
 // A preset that discovers its ports, of the shape the shipped ones now have:
@@ -73,7 +74,7 @@ func TestAPresetWithoutDiscoveryIsNeverWalked(t *testing.T) {
 			Kind: "value", Title: "Uptime", OIDs: []string{"1.3.6.1.2.1.1.3.0"},
 		}},
 	}
-	out, err := a.discoverFor(p, "10.0.0.1", "v2c", engine.MonitorConnection{Port: 161})
+	out, err := a.discoverFor(t.Context(), p, snmp.SnmpRequest{Targets: []string{"10.0.0.1"}, Version: "v2c", Port: 161})
 	if err != nil {
 		t.Fatalf("discoverFor on a preset that discovers nothing: %v", err)
 	}

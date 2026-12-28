@@ -101,8 +101,8 @@ func addDrafting(s *mcp.Server, rs source, proposes bool) {
 		run:         tools.check,
 	})
 	add(s, rs, tool[none, presetFormatOut]{
-		name: "preset_format", title: "How a dashboard preset is written",
-		description: "The format of SnmpLens's dashboard presets, with an example. Read it before writing one.",
+		name: "preset_format", title: "How a model of a device is written",
+		description: "The format of SnmpLens's presets, which the person calls models: what to watch on a kind of device, its limits and its dashboard, with an example. Read it before writing one.",
 		run: func(tools, context.Context, none) (presetFormatOut, error) {
 			return presetFormatOut{Format: presetFormat, Example: examplePreset()}, nil
 		},
@@ -318,53 +318,94 @@ func presetProblem(e preset.Error) string {
 	return line
 }
 
-// try reads each object of a preset once, one that is found on the device by
-// the first instance found there.
+// firstRows are the rows looked at to find one that a widget takes, when it does not take
+// them all.
+const firstRows = 64
+
+// try reads each object of a preset once, one that is found on the device by the first
+// instance found there. Of the widgets that are several ways of showing one thing, one is
+// enough.
 func (d tools) try(ctx context.Context, target string, p preset.Preset) (missing []string, note string, err error) {
-	first := map[string]string{}
+	read := map[string][]preset.Instance{}
+	rows := func(column string, n int) ([]preset.Instance, error) {
+		column = dotless(column)
+		if got, done := read[column]; done && (len(got) >= n || len(got) != 1) {
+			return got, nil
+		}
+		found, _, err := d.r.Walk(ctx, target, column, "", n)
+		if err != nil {
+			return nil, err
+		}
+		list := []preset.Instance{}
+		for _, r := range found {
+			list = append(list, preset.Instance{Suffix: strings.TrimPrefix(strings.TrimPrefix(dotless(r.Oid), column), "."), Label: fmt.Sprint(r.Value)})
+		}
+		read[column] = list
+		return list, nil
+	}
 	var oids []string
-	of := map[string]string{} // the OID read, by the one the preset names
-	for _, w := range p.Widgets {
+	of := map[string][]int{} // the widgets an object read is of, by their place
+	names := map[string]string{}
+	nothing := map[int][]string{}
+	for i, w := range p.Widgets {
 		instance := ""
-		if w.Discover != nil {
-			column := w.Discover.Walk
-			if _, done := first[column]; !done {
-				rows, _, err := d.r.Walk(ctx, target, column, "", 1)
-				if err != nil {
-					return nil, "", err
-				}
-				first[column] = ""
-				if len(rows) > 0 {
-					first[column] = strings.TrimPrefix(strings.TrimPrefix(dotless(rows[0].Oid), dotless(column)), ".")
-				}
+		if on := w.Discover; on != nil {
+			n := 1
+			var other []preset.Instance
+			if on.Where != nil || len(on.Skip) > 0 {
+				n = firstRows
 			}
-			if instance = first[column]; instance == "" {
-				missing = append(missing, fmt.Sprintf("%q: nothing under %s, where its instances are looked for", w.Title, column))
+			found, err := rows(on.Walk, n)
+			if err == nil && on.Where != nil {
+				other, err = rows(on.Where.Column, n)
+			}
+			if err != nil {
+				return nil, "", err
+			}
+			if found = on.Rows(found, other); len(found) == 0 {
+				nothing[i] = append(nothing[i], fmt.Sprintf("%q: nothing under %s, where its instances are looked for", w.Title, on.Walk))
 				continue
 			}
+			instance = found[0].Suffix
 		}
 		for _, o := range preset.PolledBy(w) {
-			read := dotless(strings.ReplaceAll(o, preset.InstancePlaceholder, instance))
-			if of[read] == "" {
-				of[read] = fmt.Sprintf("%q: %s", w.Title, o)
-				oids = append(oids, read)
+			oid := dotless(strings.ReplaceAll(o, preset.InstancePlaceholder, instance))
+			if of[oid] == nil {
+				names[oid] = o
+				oids = append(oids, oid)
 			}
+			of[oid] = append(of[oid], i)
 		}
 	}
 	if len(oids) > triedObjects {
 		note = fmt.Sprintf("Only the first %d of its %d objects were tried.", triedObjects, len(oids))
 		oids = oids[:triedObjects]
 	}
-	if len(oids) == 0 {
-		return missing, note, nil
+	if len(oids) > 0 {
+		res, err := d.r.Get(ctx, target, oids)
+		if err != nil {
+			return nil, "", err
+		}
+		for _, v := range res.Results {
+			if oid := dotless(v.Oid); absent(v) {
+				for _, i := range of[oid] {
+					nothing[i] = append(nothing[i], fmt.Sprintf("%q: %s", p.Widgets[i].Title, names[oid]))
+				}
+			}
+		}
 	}
-	res, err := d.r.Get(ctx, target, oids)
-	if err != nil {
-		return nil, "", err
+	shown := map[string]bool{}
+	for i, w := range p.Widgets {
+		shown[w.Variant] = shown[w.Variant] || len(nothing[i]) == 0
 	}
-	for _, v := range res.Results {
-		if absent(v) {
-			missing = append(missing, of[dotless(v.Oid)])
+	told := map[string]bool{}
+	for i, w := range p.Widgets {
+		switch {
+		case w.Variant == "":
+			missing = append(missing, nothing[i]...)
+		case !shown[w.Variant] && !told[w.Variant]:
+			told[w.Variant] = true
+			missing = append(missing, fmt.Sprintf("%q: the device answers none of the ways it is given (variant %s)", w.Title, w.Variant))
 		}
 	}
 	return missing, note, nil
@@ -378,9 +419,9 @@ func absent(v *snmp.Result) bool {
 
 // presetFormat is what the agent is told of the format. The schema gives it
 // the fields; this is what they mean, and what is refused.
-const presetFormat = `A preset says what to poll on ONE device, how often, and how to draw it. The person binds it to a device; one session polls each device.
+const presetFormat = `A preset says what to poll on ONE device, how often, what is wrong with it, and how to draw it. SnmpLens shows it to the person as a model, so call it a model when you speak of it: they watch a device with it, one session polls each device, and what it holds a reading to raises the alerts.
 
-formatVersion is 2. name is short. intervalSec is between 5 and 86400: 60 suits most things, 300 what moves slowly (storage, temperature). match.sysObjectIdPrefix holds the start of the sysObjectID of the devices it is for, when it is for one vendor.
+formatVersion is 3. name is short. intervalSec is between 5 and 86400: 60 suits most things, 300 what moves slowly (storage, temperature). match says which devices it is for, and all that it says has to be true of one: sysObjectIdPrefix, the start of their sysObjectID, any of those listed, for one vendor; kinds, what a device says it is, one of switch, router and host; answers, objects it must have or columns with a row, 16 at most: the best way to know a kind of device whoever makes it. addition says that it goes beside a device's own model, as one of the VPN tunnels does. Without a match it is for whichever device the person gives it to.
 
 OIDs are numeric, never names, and are read by GET: a scalar ends with .0, a table's column with an instance. mib_describe gives an object's OID.
 
@@ -389,10 +430,10 @@ Widget kinds, and how many OIDs each takes:
 - rate: 1, a counter shown per second.
 - status: 1, a number shown as a word through labels ({"1":"up","2":"down"}).
 - chart: up to 8, curves over time; a counter is drawn as its rate.
-- grid: up to 96, one cell per OID, all sharing labels: the ports of a switch.
+- grid: up to 480, one cell per OID, all sharing labels: the ports of a switch.
 - map: up to 96, a drawing of rect, line, label and dot shapes placed in percent of its box, each shape bound to one of the widget's own OIDs.
 - gauge: up to 16, each figure on a scale: a percentage, a temperature, a load.
-- ranking: up to 128, the readings in order with a bar each: the ten busiest ports.
+- ranking: up to 480, the readings in order with a bar each: the ten busiest ports.
 - table: a line per instance and a column per object, through columns: {name, oid or formula, unit, decimals, labels, states, threshold, bar}, at most 8. Each oid and formula carries {#}; the lines come from discover, or from rows: [{"suffix":"3","label":"Gi0/3"}]. It takes no oids of its own. The best kind for the ports of a switch.
 - timeline: up to 64, the states of each reading over a day, through labels: when a port went down and for how long.
 - availability: up to 64, how much of the time each was up, in percent. With labels, a state that is bad is down; without, only a reading that got no answer is.
@@ -400,11 +441,13 @@ Widget kinds, and how many OIDs each takes:
 - text: no OID, a note in text, written in Markdown (headings, lists, bold, code). Without text, its title is a heading over the widgets under it: use one to part a long dashboard.
 Labels are for status, grid, map, timeline and availability, and a table's columns.
 
-calcs are values worked out at each reading, shown beside a widget's OIDs or instead of them: {name, formula}, on a value, a chart, a grid, a gauge or a ranking, counting as OIDs do. A formula is written with numeric OIDs, numbers, + - * / and brackets, and three functions: rate(OID), what a counter moves by in a second; delta(OID), since the last reading; max(a, b). A port's use in %: rate(1.3.6.1.2.1.31.1.1.1.6.{#}) * 8 / (1.3.6.1.2.1.31.1.1.1.15.{#} * 1000000) * 100. A disk's: 1.3.6.1.2.1.25.2.3.1.6.{#} / 1.3.6.1.2.1.25.2.3.1.5.{#} * 100. name tells the values of one widget apart; one alone goes by the title.
+calcs are values worked out at each reading, shown beside a widget's OIDs or instead of them: {name, formula}, on a value, a chart, a grid, a gauge or a ranking, counting as OIDs do. A formula is written with numeric OIDs, numbers, + - * / and brackets, and five functions: rate(OID), what a counter moves by in a second; delta(OID), since the last reading; max(a, b, ...) and mean(a, b, ...) of any number; pow10(a), ten to that power, for a sensor that gives its scale. A port's use in %: rate(1.3.6.1.2.1.31.1.1.1.6.{#}) * 8 / (1.3.6.1.2.1.31.1.1.1.15.{#} * 1000000) * 100. A disk's: 1.3.6.1.2.1.25.2.3.1.6.{#} / 1.3.6.1.2.1.25.2.3.1.5.{#} * 100. name tells the values of one widget apart; one alone goes by the title.
 
-To take the instances from the device instead of listing them, give discover.walk the numeric OID of a column to walk once when the preset is bound (its values name the instances, so ifDescr or ifName), and write {#} where the instance goes in the OIDs. discover.max bounds how many. A chart takes 8 curves, so in and out octets of 4 interfaces.
+To take the instances from the device instead of listing them, give discover.walk the numeric OID of a column to walk once when the preset is bound (its values name the instances, so ifDescr or ifName), and write {#} where the instance goes in the OIDs. discover.max bounds how many. A chart takes 8 curves, so in and out octets of 4 interfaces. where {column, is, not} keeps the rows by another column of theirs, by the numbers it holds: {"column":"1.3.6.1.2.1.2.2.1.3","is":["6"]} for the Ethernet ports. skip leaves out those called so, or whose name begins so with a star at its end: ["Null*","lo"]. together makes ONE value of all the rows, the formula saying how: mean(1.3.6.1.2.1.25.3.3.1.2.{#}) is the load of the processors together.
 
-threshold {min, max, forSeconds} raises an incident when the reading leaves the band. It compares the RAW reading: never put one on a counter, but on a calc of its rate. Give forSeconds to what fluctuates. Two widgets may not watch one OID with different bands. warnMin and warnMax, inside the band, are a first level that only changes the colour: a figure turns orange at 80 and red at 90.
+variant is for what every make keeps somewhere else. Of the widgets that carry one same variant, a name of your choice, the first the device answers is kept, and none when it answers none: write the processor of each make as a gauge with "variant":"processor", the same title and the same layout, the surest first. What a device may not have at all, a fan or a battery, is a widget with a variant of its own. Everything else must be answered.
+
+threshold {min, max, forSeconds} raises an incident when the reading leaves the band. It compares the RAW reading: never put one on a counter, but on a calc of its rate. For a state, is lists those that are wrong, as the device gives them, beside the labels that name them: {"is":["3","4"]} with {"2":"normal","3":"warning","4":"critical"}. alertEnabled false keeps the band as a line on the chart, and raises nothing. Hold a device to what is wrong for everybody, a power supply that failed or a volume that is degraded; a port that is down is not, most of a switch's are. Give forSeconds to what fluctuates. Two widgets may not watch one OID with different bands. warnMin and warnMax, inside the band, are a first level that only changes the colour: a figure turns orange at 80 and red at 90.
 
 states gives a state its colour when its word does not: {"7":"warn"} beside labels {"7":"lowerLayerDown"}. good, warn, bad or none. Words like up, ok, down or failed need none.
 
@@ -431,7 +474,7 @@ unit is written after the value: %, °C, bps. Titles are in the person's languag
 func examplePreset() preset.Preset {
 	warn, limit := 75.0, 90.0
 	return preset.Preset{
-		FormatVersion: 2, Name: "Interfaces and load", Description: "Uptime, the state of every interface, the use of the first four in percent of their speed and the processor.", IntervalSec: 60,
+		FormatVersion: 3, Name: "Interfaces and load", Description: "Uptime, the state of every interface, the use of the first four ports in percent of their speed and the processor.", IntervalSec: 60,
 		Widgets: []preset.Widget{
 			{Kind: preset.KindValue, Title: "Uptime", OIDs: []string{"1.3.6.1.2.1.1.3.0"}, Layout: &preset.Layout{X: 0, Y: 0, W: 3}},
 			{Kind: preset.KindGrid, Title: "Ports", OIDs: []string{"1.3.6.1.2.1.2.2.1.8.{#}"}, Labels: map[string]string{"1": "up", "2": "down"},
@@ -439,8 +482,9 @@ func examplePreset() preset.Preset {
 			{Kind: preset.KindChart, Title: "Use", Unit: "%", Calcs: []preset.Calc{
 				{Name: "in", Formula: "rate(1.3.6.1.2.1.31.1.1.1.6.{#}) * 8 / (1.3.6.1.2.1.31.1.1.1.15.{#} * 1000000) * 100"},
 				{Name: "out", Formula: "rate(1.3.6.1.2.1.31.1.1.1.10.{#}) * 8 / (1.3.6.1.2.1.31.1.1.1.15.{#} * 1000000) * 100"}},
-				Discover: &preset.Discover{Walk: "1.3.6.1.2.1.2.2.1.2", Max: 4}, Threshold: &preset.Threshold{Max: &limit, ForSeconds: 300},
-				Layout: &preset.Layout{X: 0, Y: 1, W: 6, H: 2}},
+				Discover:  &preset.Discover{Walk: "1.3.6.1.2.1.2.2.1.2", Max: 4, Where: &preset.Where{Column: "1.3.6.1.2.1.2.2.1.3", Is: []string{"6"}}},
+				Threshold: &preset.Threshold{Max: &limit, ForSeconds: 300},
+				Layout:    &preset.Layout{X: 0, Y: 1, W: 6, H: 2}},
 			{Kind: preset.KindChart, Title: "Processor", Unit: "%", OIDs: []string{"1.3.6.1.2.1.25.3.3.1.2.{#}"},
 				Discover:  &preset.Discover{Walk: "1.3.6.1.2.1.25.3.3.1.2", Max: 8},
 				Threshold: &preset.Threshold{WarnMax: &warn, Max: &limit, ForSeconds: 300}, View: &preset.View{PeriodSec: 21600},

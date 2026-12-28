@@ -143,10 +143,3 @@ func (a *App) startPolling(f PollForm) (Polling, error) {
 	}
 	return out, nil
 }
-
-// usesOwnIdentifiers is usesOwnIdentifiers: whether any of addresses
-// authenticates with something other than the default identifiers.
-func (a *App) usesOwnIdentifiers(addresses []string) bool {
-	idOf := identitiesOf(a.loadSettings())
-	return slices.ContainsFunc(addresses, func(t string) bool { return idOf(t).Ref != "default" })
-}

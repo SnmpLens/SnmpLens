@@ -1,0 +1,24 @@
+{
+  "formatVersion": 2,
+  "name": "Availability",
+  "author": "SnmpLens",
+  "description": "Whether the device answers, and since when it runs. It is what SnmpLens proposes for a device no other model knows.",
+  "intervalSec": 60,
+  "widgets": [
+    {
+      "kind": "availability",
+      "title": "Availability",
+      "oids": [
+        "1.3.6.1.2.1.1.3.0"
+      ],
+      "view": {
+        "periodSec": 86400
+      },
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 12
+      }
+    }
+  ]
+}

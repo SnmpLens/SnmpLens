@@ -258,3 +258,29 @@ func TestAnEndSaysWhenItBegan(t *testing.T) {
 		t.Errorf("%d incidents ended, want 2: %v", ends, h.kinds())
 	}
 }
+
+// A state that is wrong is one number among others, on neither side of anything, and its
+// alert says its name.
+func TestAWrongStateIsAnEpisode(t *testing.T) {
+	h := newHarness()
+	th := map[string]*Threshold{"oid1": {Is: map[string]string{"11": "degraded", "12": ""}, ForSeconds: 60, AlertEnabled: true}}
+	for i, v := range []float64{1, 13, 11, 11, 12, 1, 12.5} {
+		if err := h.Ingest("s1", "nas", sample(i*30, f(v)), th); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(h.recorded) != 2 || h.recorded[1].Kind != events.KindThresholdResolved {
+		t.Fatalf("recorded %v", h.kinds())
+	}
+	e := h.recorded[0]
+	if e.TitleKey != "events.kind.threshold.state" || e.Params["state"] != "12" || e.Params["kind"] != "is" || e.Summary != "oid1 on 10.0.0.1 is 12 (held 60s)" {
+		t.Errorf("it says %q, %v", e.Summary, e.Params)
+	}
+
+	h = newHarness()
+	th["oid1"].ForSeconds = 0
+	h.Ingest("s1", "nas", sample(0, f(11)), th)
+	if e := h.recorded[0]; e.Params["state"] != "degraded" || e.Summary != "oid1 on 10.0.0.1 is degraded (held 0s)" {
+		t.Errorf("it says %q, %v", e.Summary, e.Params)
+	}
+}

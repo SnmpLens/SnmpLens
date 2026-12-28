@@ -889,6 +889,8 @@ var doneWords = map[string]message{
 	"session.stop":        {key: "native.server.did.sessionStop"},
 	"session.board":       {key: "native.server.did.sessionBoard"},
 	"session.slow":        {key: "native.server.did.sessionSlow"},
+	"session.limits":      {key: "native.server.did.sessionLimits"},
+	"session.forget":      {key: "native.server.did.sessionForget"},
 	"session.delete":      {key: "native.server.did.sessionDelete"},
 	"change":              {key: "native.server.did.change"},
 	"device.set":          {key: "native.server.did.deviceSet"},

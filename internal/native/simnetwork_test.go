@@ -301,24 +301,27 @@ func TestChoosingAmongManyTargets(t *testing.T) {
 		book.Move(t, map[bool]string{true: "g", false: "h"}[i < 90])
 	}
 	s.app.book = book
-	s.press("4", key.ModShortcut) // the Monitor's form, where every target is chosen
+	s.u.tab.Selected = indexOf(tabNetwork)
+	s.u.network.view = netRoutes // the routes, whose devices are chosen among them
 	s.frame()
-	p := &s.u.monitor
+	s.frame()
+	p := &s.u.network.routes
+	selected := func() []string { return p.pick.list(p.targets) }
 	lab, office := "Lab · 90 of 90", "Office · 10 of 10"
 	s.wants(lab, office)
 	if strings.Contains(s.drawn(), "sw-001") {
 		t.Errorf("a target of a group chosen whole is listed:\n%s", s.drawn())
 	}
-	s.push(p.choose.groups["g"])
-	if got := p.selected(); !slices.Equal(got, of[90:]) {
+	s.push(p.pick.groups["g"])
+	if got := selected(); !slices.Equal(got, of[90:]) {
 		t.Errorf("a group left out: %q", got)
 	}
-	p.choose.find.SetText("sw-00")
+	p.pick.find.SetText("sw-00")
 	s.frame()
-	s.push(p.choose.chips[of[4]])
-	p.choose.find.SetText("")
+	s.push(p.pick.chips[of[4]])
+	p.pick.find.SetText("")
 	s.frame()
-	if got := p.selected(); len(got) != 11 || got[0] != of[4] {
+	if got := selected(); len(got) != 11 || got[0] != of[4] {
 		t.Errorf("and one of its targets chosen: %q", got)
 	}
 	// The one chosen by itself is listed, those of the group chosen whole are not.
@@ -326,15 +329,15 @@ func TestChoosingAmongManyTargets(t *testing.T) {
 	if strings.Contains(s.drawn(), "sw-095") {
 		t.Errorf("after a choice:\n%s", s.drawn())
 	}
-	p.choose.find.SetText("sw-")
+	p.pick.find.SetText("sw-")
 	s.frame()
 	s.wants(s.u.tr.T("native.pick.more", "count", 100-pickShown))
-	s.push(&p.choose.all)
-	if got := p.selected(); len(got) != 100 {
+	s.push(&p.pick.all)
+	if got := selected(); len(got) != 100 {
 		t.Errorf("all: %d", len(got))
 	}
-	s.push(&p.choose.all)
-	if got := p.selected(); len(got) != 0 {
+	s.push(&p.pick.all)
+	if got := selected(); len(got) != 0 {
 		t.Errorf("none: %q", got)
 	}
 }

@@ -151,6 +151,9 @@ type Welcome struct {
 	// Provider is what whoever signs people in by their browser is called, "" for nobody.
 	Provider string `json:"provider,omitempty"`
 	Person
+	// Format is that of the dashboards the server keeps whole (preset.FormatVersion): one
+	// from before did not say it.
+	Format int `json:"format,omitempty"`
 	// Token brings this window back without the password, until Until.
 	Token string    `json:"token,omitempty"`
 	Until time.Time `json:"until,omitzero"`
@@ -227,6 +230,7 @@ var (
 	NotYours  = &Refusal{"notYours", "your account may not do this"}
 	NotListed = &Refusal{"notListed", "this address is not one of the server's targets"}
 	NotHere   = &Refusal{"notHere", "this is not done through a server"}
+	Later     = &Refusal{"later", "this dashboard watches what this version of SnmpLens does not know, and would lose it: update this window to change it"}
 	Earlier   = &Refusal{remote.NoMethod, "the server does not know how to do this: it is of an earlier version than this window"}
 	NoPackage = &Refusal{"noPackage", "the server has no such package"}
 	HeldGroup = &Refusal{"heldGroup", "some accounts see this group alone: what is in it is an administrator's to change"}

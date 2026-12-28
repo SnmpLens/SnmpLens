@@ -137,6 +137,12 @@ func (u *ui) deviceMenu(n *topology.Node) {
 	m.add(sheetIcon, tr.T("native.sheet.open"), func(gtx C) { u.openSheet(address, "") })
 	m.add("activity", tr.T("native.map.ping"), func(gtx C) { u.pingDevice(address) })
 	m.add("bell", tr.T("native.map.events"), func(gtx C) { u.showEventsOf(address) })
+	if target, on := u.targetOf(id); on {
+		m.add("eye", tr.T("native.map.unwatched.see"), func(gtx C) { u.followWatched(); u.seeWatched(target, nil) })
+	}
+	if target, _ := u.targetOf(id); target != "" && u.may(accounts.Operator) {
+		m.add("activity", tr.T("native.watch.add"), func(gtx C) { u.watchDevices(id) })
+	}
 }
 
 func (u *ui) linkMenu(key string) {
@@ -166,8 +172,15 @@ func (u *ui) linkMenu(key string) {
 		return
 	}
 	m.add("settings", tr.T("native.map.linkMore"), func(gtx C) { p.choose(chosen{link: key}) })
-	if _, _, _, ok := p.watchable(l); ok && u.may(accounts.Operator) {
+	u.followWatched()
+	if u.offersWatch(l) {
 		m.add("activity", tr.T("native.traffic.watch"), func(gtx C) { u.watchLink(l) })
+	}
+	for _, part := range u.portsWatched(l) {
+		if part != nil {
+			m.add("activity", tr.T("native.map.unwatched.see"), func(gtx C) { u.seeWatched(part.head.target, part) })
+			break
+		}
 	}
 }
 
@@ -219,6 +232,9 @@ func (u *ui) groupMenu(key string) {
 			p.toName = true
 		})
 	}
+	if on := u.targetsAmong(p.groupAt[key].nodes); len(on) > 0 && u.may(accounts.Operator) {
+		m.add("activity", tr.T("native.watch.add"), func(gtx C) { u.watchDevices(on...) })
+	}
 	if scannable(key) && u.may(accounts.Admin) {
 		m.add("search", tr.T("native.map.netSearch"), func(gtx C) { u.discoverIn(key) })
 	}
@@ -243,6 +259,9 @@ func (u *ui) backgroundMenu() {
 	m.add("sliders-horizontal", tr.T("native.map.view.title"), func(gtx C) { p.openPanel(panelLook) })
 	m.add("triangle-alert", tr.T("native.map.problems"), func(gtx C) { p.openBoard(boardProblems) })
 	m.add("circle-alert", tr.T("native.map.weak"), func(gtx C) { p.openBoard(boardWeak) })
+	if n := len(u.unwatched()); n > 0 {
+		m.add("eye-off", tr.T("native.map.unwatched.count", "count", n), func(gtx C) { p.openBoard(boardUnwatched) })
+	}
 	m.add("layers", tr.T("native.map.layers"), func(gtx C) { p.openPanel(panelLayers) })
 	if p.shown().Traffic {
 		m.add("trending-up", tr.T("native.map.hot"), func(gtx C) { p.openBoard(boardLoad) })

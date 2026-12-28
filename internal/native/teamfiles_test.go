@@ -385,12 +385,13 @@ func TestWhoMayAddPresetsAndPictures(t *testing.T) {
 		f := &s.u.settings.presets
 		s.settle("the section", func() bool { return len(f.backgrounds) > 0 && f.rows["bg:rack.png"] != nil })
 		s.frame()
-		if got := s.shows(&f.add); got != c.presets {
-			t.Errorf("%s %v adds a preset: %v", c.role, c.groups, got)
-		}
 		if got := s.shows(&f.addBg); got != c.picture || s.shows(&f.rows["bg:rack.png"].remove) != got {
 			t.Errorf("%s %v adds or removes a picture: %v", c.role, c.groups, got)
 		}
-		s.wants(s.u.tr.T("native.files.presets"))
+		s.push(&f.models)
+		s.frame()
+		if got := s.shows(&s.u.watching.library.add); got != c.presets {
+			t.Errorf("%s %v adds a model: %v", c.role, c.groups, got)
+		}
 	}
 }

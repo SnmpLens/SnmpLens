@@ -432,6 +432,8 @@ func cutSettings(doc map[string]any, theirs map[string]bool, groups []string) {
 			return id == defaultGroup || slices.Contains(groups, id)
 		})
 	}
+	// What the devices added next are given is not theirs to see.
+	delete(doc, nextModelsField)
 	// The profiles their targets are given, and no other's name.
 	used := map[string]bool{}
 	if overrides, ok := doc["targetOverrides"].(map[string]any); ok {

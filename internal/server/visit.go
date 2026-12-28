@@ -12,6 +12,7 @@ import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/logs"
+	"SnmpLens/pkg/preset"
 )
 
 // visit is somebody's window, from when it was let in until it goes.
@@ -364,7 +365,7 @@ func (g *guest) OwnPassword(was, is string) (team.Welcome, error) {
 	v.mu.Lock()
 	v.at = s.presences.begins(next.ID, time.Now())
 	v.mu.Unlock()
-	return team.Welcome{Team: team.Number, ID: s.id, Server: s.team.Name(), Person: personOf(now), Token: secret, Until: next.Until}, nil
+	return team.Welcome{Team: team.Number, Format: preset.FormatVersion, ID: s.id, Server: s.team.Name(), Person: personOf(now), Token: secret, Until: next.Until}, nil
 }
 
 // Own is what is kept of whoever is here, by which they see where they are signed in.

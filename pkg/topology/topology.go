@@ -504,6 +504,10 @@ func kindOf(caps []byte, services int) string {
 	return ""
 }
 
+// ServesAs is what a device says it is by sysServices alone: "router", "switch", "host",
+// or "" when that says nothing.
+func ServesAs(services int) string { return kindOf(nil, services) }
+
 func chassisString(subtype int, v any) string {
 	b, ok := v.([]byte)
 	if !ok {

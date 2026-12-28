@@ -556,7 +556,7 @@ func TestAnObjectOfTheTreeGoesToTheDashboard(t *testing.T) {
 	}
 
 	s = openMonitor(t)
-	s.u.monitor.book = nil // the Monitor tab was never opened
+	s.u.known.book = nil // the Monitor tab was never opened
 	s.app.fakeDash.rowsOf = 2
 	s.u.addToBoard("1.3.6.1.2.1.2.2.1.8")
 	s.frame()

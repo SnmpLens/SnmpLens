@@ -81,7 +81,7 @@ var docsHereKinds = map[string]func(u *ui, h *docsHere, f head) []docsFact{
 		return out
 	},
 	"monitoring": func(u *ui, h *docsHere, f head) []docsFact {
-		return []docsFact{{ifGood(f.polling > 0), u.tr.T("native.docs.here.polling", "count", f.polling), "monitor"}}
+		return []docsFact{{ifGood(u.drawn.watched > 0), u.tr.T("native.status.watched", "count", u.drawn.watched), "monitor"}}
 	},
 	"alerts": func(u *ui, h *docsHere, f head) []docsFact {
 		state := kit.StateGood

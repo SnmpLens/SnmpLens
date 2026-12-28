@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"time"
+
+	"github.com/gosnmp/gosnmp"
 )
 
 // The Aruba 2930F-24G-4SFP+ (JL253A), an access switch that is not a Cisco: its
@@ -104,6 +107,28 @@ func buildAruba2930F(id Identity) []Object {
 				descr: f.descr, name: f.ifName(), ifIndex: f.index})
 		}
 	}
+
+	// HP-ICF-CHASSIS's sensors, and the processor and the memory in the MIBs ArubaOS
+	// switches still answer HP's under.
+	const hp = "1.3.6.1.4.1.11.2.14.11."
+	swing := func(n uint64, period time.Duration) Swing { return Swing{Period: period, Seed: id.Seed + 70000 + n} }
+	for i, name := range []string{"Fan Sensor", "Power Supply Sensor", "Redundant Power Supply Sensor", "Over-temperature Sensor"} {
+		status := 4 // good
+		if i == 2 {
+			status = 5 // not present
+		}
+		col := func(c int) string { return fmt.Sprintf(hp+"1.2.6.1.%d.%d", c, i+1) }
+		o.add(col(1), gosnmp.Integer, Const(i+1))
+		o.add(col(4), gosnmp.Integer, Const(status))
+		o.add(col(7), gosnmp.OctetString, Const(name))
+	}
+	const memory = 341_000_000
+	used := IntegerGauge(0.36*memory, 0.41*memory, swing(1, 45*time.Minute))
+	o.add(hp+"5.1.9.6.1.0", gosnmp.Integer, IntegerGauge(5, 22, swing(0, 7*time.Minute))) // hpSwitchCpuStat
+	o.add(hp+"5.1.1.2.1.1.1.1.1", gosnmp.Integer, Const(1))
+	o.add(hp+"5.1.1.2.1.1.1.5.1", gosnmp.Integer, Const(memory))
+	o.add(hp+"5.1.1.2.1.1.1.6.1", gosnmp.Integer, derived{typ: gosnmp.Integer, f: func(c clock) any { return int(memory - number(used, c)) }})
+	o.add(hp+"5.1.1.2.1.1.1.7.1", gosnmp.Integer, used)
 
 	addStack(&o, id, stack{
 		seed:     id.Seed,

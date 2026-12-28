@@ -97,7 +97,7 @@ func TestAFirstLevelIsNotWatched(t *testing.T) {
 		"a first level under the band": {WarnMin: f(5), Min: f(10)},
 		"first levels crossed":         {WarnMin: f(50), WarnMax: f(40)},
 	} {
-		if errs := checkThreshold("t", KindValue, &th); len(errs) != 1 {
+		if errs := checkThreshold("t", KindValue, &th, nil); len(errs) != 1 {
 			t.Errorf("%s: %v", name, errs)
 		}
 	}
@@ -130,7 +130,7 @@ func TestWhatIsAbsentIsFilledIn(t *testing.T) {
 // An option left out is not written: a preset saved from a dashboard nobody
 // set is the preset it came from.
 func TestNoOptionIsNoField(t *testing.T) {
-	for _, f := range []string{"ups.json", "switch-ports.json"} {
+	for _, f := range []string{"disk-space.json", "switch-ports.json"} {
 		raw, err := os.ReadFile(filepath.Join("..", "..", "presets", f))
 		if err != nil {
 			t.Fatal(err)

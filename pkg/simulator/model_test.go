@@ -1,14 +1,13 @@
 package simulator
 
 import (
-	"encoding/json"
-	"os"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/preset"
+	"SnmpLens/pkg/topology"
 
 	"github.com/gosnmp/gosnmp"
 )
@@ -18,14 +17,14 @@ import (
 var modelPresets = map[string][]string{
 	"linux-server":        {"interfaces.json", "port-traffic.json", "host-resources.json", "disk-space.json", "widget-tour.json"},
 	"windows-server":      {"interfaces.json", "port-traffic.json", "host-resources.json", "disk-space.json"},
-	"cisco-catalyst-24":   {"interfaces.json", "port-traffic.json", "switch-ports.json", "switch-drawing.json", "cisco-generic.json"},
+	"cisco-catalyst-24":   {"port-detail.json", "interfaces.json", "port-traffic.json", "switch-ports.json", "switch-drawing.json", "cisco-generic.json"},
 	"cisco-catalyst-48":   {"interfaces.json", "port-traffic.json", "switch-ports.json", "cisco-generic.json"},
 	"cisco-isr-4331":      {"interfaces.json", "port-traffic.json", "cisco-generic.json"},
 	"cisco-catalyst-9300": {"interfaces.json", "port-traffic.json", "switch-ports.json", "cisco-generic.json"},
 	"aruba-2930f-24":      {"interfaces.json", "port-traffic.json", "switch-ports.json"},
 	"ip-phone":            {"interfaces.json", "port-traffic.json"},
 	"synology-nas":        {"interfaces.json", "port-traffic.json", "host-resources.json", "disk-space.json"},
-	"apc-smart-ups":       {"ups.json", "interfaces.json", "port-traffic.json"},
+	"apc-smart-ups":       {"ups.json", "ups-apc.json", "interfaces.json", "port-traffic.json"},
 	"hp-laserjet":         {"interfaces.json", "port-traffic.json"},
 	"environment-probe":   {"interfaces.json", "port-traffic.json"},
 	"dell-idrac9":         {"interfaces.json", "port-traffic.json"},
@@ -35,36 +34,48 @@ var modelPresets = map[string][]string{
 	"apc-rack-pdu":        {"interfaces.json", "port-traffic.json"},
 }
 
-type presetFile struct {
-	Match struct {
-		SysObjectIDPrefix []string `json:"sysObjectIdPrefix"`
-	} `json:"match"`
-	Widgets []struct {
-		Title string   `json:"title"`
-		OIDs  []string `json:"oids"`
-		Calcs []struct {
-			Formula string `json:"formula"`
-		} `json:"calcs"`
-		Discover *struct {
-			Walk string `json:"walk"`
-		} `json:"discover"`
-	} `json:"widgets"`
-}
-
-func readPreset(t *testing.T, file string) presetFile {
+func readPreset(t *testing.T, file string) preset.Preset {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "presets", file))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var p presetFile
-	if err := json.Unmarshal(raw, &p); err != nil {
-		t.Fatalf("%s: %v", file, err)
-	}
-	if len(p.Widgets) == 0 {
-		t.Fatalf("%s has no widgets; the test reads the wrong shape", file)
+	p, errs, err := preset.LoadFile(filepath.Join("..", "..", "presets", file))
+	if err != nil || len(errs) > 0 {
+		t.Fatalf("%s: %v %v", file, err, errs)
 	}
 	return p
+}
+
+// boundOn is a preset as binding it to a device of the model makes it, and what the
+// device then answers.
+func boundOn(t *testing.T, tr *tree, p preset.Preset) (preset.Preset, func(oid string) bool) {
+	t.Helper()
+	text := func(v any) string {
+		if b, ok := v.([]byte); ok {
+			return string(b)
+		}
+		return fmt.Sprint(v)
+	}
+	columns := map[string][]preset.Instance{}
+	for _, walk := range preset.DiscoveryWalks(p) {
+		column, err := parseOID(walk)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for e := tr.next(column, nil); e != nil && e.oid.hasPrefix(column); e = tr.next(e.oid, nil) {
+			columns[walk] = append(columns[walk], preset.Instance{Suffix: strings.TrimPrefix(e.oid[len(column):].String(), "."), Label: text(e.val.read(clock{}))})
+		}
+	}
+	answers := func(oid string) bool {
+		id, err := parseOID(oid)
+		if err != nil {
+			return false
+		}
+		e := tr.get(id)
+		if e == nil {
+			return false
+		}
+		_, words := e.val.read(clock{}).([]byte)
+		return !words
+	}
+	return preset.Choose(preset.Expand(p, preset.Found(p, columns)), answers), answers
 }
 
 func sysObjectIDOf(t *testing.T, tr *tree) string {
@@ -94,39 +105,100 @@ func TestEveryModelFeedsItsPresets(t *testing.T) {
 			t.Fatalf("%s: %v", m.ID, err)
 		}
 		for _, file := range files {
-			for _, w := range readPreset(t, file).Widgets {
-				instances := []string{""}
-				if w.Discover != nil {
-					column, err := parseOID(w.Discover.Walk)
-					if err != nil {
-						t.Fatal(err)
-					}
-					instances = nil
-					for e := tr.next(column, nil); e != nil && e.oid.hasPrefix(column); e = tr.next(e.oid, nil) {
-						instances = append(instances, strings.TrimPrefix(e.oid[len(column):].String(), "."))
-					}
-					if len(instances) == 0 {
-						t.Errorf("%s, %s, %q: walking %s finds nothing", m.ID, file, w.Title, w.Discover.Walk)
-						continue
-					}
+			p, answers := boundOn(t, tr, readPreset(t, file))
+			if errs := preset.Validate(p); len(errs) > 0 {
+				t.Errorf("%s, %s: it cannot be bound: %v", m.ID, file, errs)
+			}
+			for _, w := range p.Widgets {
+				reads := preset.PolledBy(w)
+				if len(reads) == 0 && preset.TakesReadings(w.Kind) {
+					t.Errorf("%s, %s, %q: it reads nothing", m.ID, file, w.Title)
 				}
-				reads := w.OIDs
-				for _, c := range w.Calcs {
-					f, err := calc.ParseTemplate(c.Formula)
-					if err != nil {
-						t.Fatal(err)
-					}
-					reads = append(reads, f.OIDs()...)
-				}
-				for _, template := range reads {
-					for _, instance := range instances {
-						name := strings.ReplaceAll(template, "{#}", instance)
-						if id, err := parseOID(name); err != nil || tr.get(id) == nil {
-							t.Errorf("%s, %s, %q: %s is not answered", m.ID, file, w.Title, name)
-						}
+				for _, oid := range reads {
+					if !answers(oid) {
+						t.Errorf("%s, %s, %q: %s is not answered", m.ID, file, w.Title, oid)
 					}
 				}
 			}
+		}
+	}
+}
+
+// ownModel is what each simulated device is proposed, by what it says it is, and what
+// is left of it there: a preset has a widget for every make, and shows those the device
+// answers.
+var ownModel = map[string]struct{ file, shows string }{
+	"linux-server":        {"server.json", "Availability 1, Processor 1, Memory 1, Disks 3"},
+	"windows-server":      {"server.json", "Availability 1, Processor 1, Memory 1, Disks 2"},
+	"dell-idrac9":         {"hardware-dell.json", "Availability 1, Overall health 1, Temperature 4, Fans 6, Power supplies 2, Disks 4, Volumes 2"},
+	"cisco-catalyst-24":   {"switch.json", "Availability 1, Processor 1, Memory 1, Ports 26, Inbound use 26, Outbound use 26, Inbound errors 26, Temperature 1, Fans 1, Power supplies 1"},
+	"cisco-catalyst-48":   {"switch.json", "Availability 1, Processor 1, Memory 1, Ports 50, Inbound use 50, Outbound use 50, Inbound errors 50, Temperature 1, Fans 1, Power supplies 1"},
+	"cisco-catalyst-9300": {"switch.json", "Availability 1, Processor 1, Memory 1, Ports 29, Inbound use 29, Outbound use 29, Inbound errors 29, Temperature 1, Fans 1, Power supplies 1"},
+	"aruba-2930f-24":      {"switch.json", "Availability 1, Processor 1, Memory 1, Ports 28, Inbound use 28, Outbound use 28, Inbound errors 28, Sensors 4"},
+	"cisco-isr-4331":      {"router.json", "Availability 1, Processor 1, Memory 1, Interfaces 4, Inbound use 4, Outbound use 4, Inbound errors 4, BGP neighbours 2, Temperature 3, Fans 3, Power supplies 1"},
+	"mikrotik-rb4011":     {"router.json", "Availability 1, Processor 1, Memory 1, Interfaces 12, Inbound use 12, Outbound use 12, Inbound errors 12, Temperature 2"},
+	"fortigate-60f":       {"firewall-fortigate.json", "Availability 1, Processor 1, Memory 1, Sessions 1, VPN tunnels 3, Interfaces 6, Inbound use 6, Outbound use 6, Inbound errors 6"},
+	"unifi-u6-pro":        {"access-point-unifi.json", "Availability 1, Processor 1, Memory 1, Channel use 2, Stations 3"},
+	"ip-phone":            {"availability.json", "Availability 1"},
+	"synology-nas":        {"nas-synology.json", "Availability 1, Processor 1, Memory 1, System 1, Power supply 1, System fan 1, Processor fan 1, Temperature 1, Volumes 1, Space 2, Disk state 4, Disk temperature 4"},
+	"apc-smart-ups":       {"ups-apc.json", "Battery 1, Running on 1, Battery to replace 1, Load 1, Charge remaining 1, Time remaining 1, Temperature 1, Availability 1, Battery trend 1, Load over a day 1"},
+	"apc-rack-pdu":        {"pdu-apc.json", "Availability 1, Power 1, Load 1, Phases 1"},
+	"hp-laserjet":         {"printer.json", "Availability 1, Printer 1, Pages printed 1, Supplies 1, Paper 2"},
+	"environment-probe":   {"sensors.json", "Availability 1, Sensors 2, Temperature 1, Humidity 1"},
+}
+
+func TestEverySimulatedDeviceHasItsModel(t *testing.T) {
+	list, err := preset.List(filepath.Join("..", "..", "presets"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range models {
+		tr, err := newTree(m.build(Identity{Name: "dev-01", Seed: 42}))
+		if err != nil {
+			t.Fatalf("%s: %v", m.ID, err)
+		}
+		services, _ := tr.get(oid{1, 3, 6, 1, 2, 1, 1, 7, 0}).val.read(clock{}).(int)
+		device := preset.Device{SysObjectID: sysObjectIDOf(t, tr), Kind: topology.ServesAs(services), Answers: func(s string) bool {
+			id, err := parseOID(s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e := tr.next(id, nil)
+			return tr.get(id) != nil || e != nil && e.oid.hasPrefix(id)
+		}}
+		best, most := "availability.json", 0
+		var also []string
+		for _, in := range list {
+			points, fits := preset.Fit(in.Match, device)
+			switch {
+			case !fits:
+			case in.Match.Addition:
+				also = append(also, in.File)
+			case points == most:
+				t.Errorf("%s: %s and %s are as much its own", m.ID, best, in.File)
+			case points > most:
+				best, most = in.File, points
+			}
+		}
+		p, answers := boundOn(t, tr, readPreset(t, best))
+		if errs := preset.Validate(p); len(errs) > 0 {
+			t.Errorf("%s, %s: it cannot be bound: %v", m.ID, best, errs)
+		}
+		var shows []string
+		for _, w := range p.Widgets {
+			for _, oid := range preset.PolledBy(w) {
+				if !answers(oid) {
+					t.Errorf("%s, %s, %q: %s is not answered", m.ID, best, w.Title, oid)
+				}
+			}
+			n := len(w.OIDs) + len(w.Calcs)
+			if w.Kind == preset.KindTable {
+				n = len(w.Rows)
+			}
+			shows = append(shows, fmt.Sprintf("%s %d", w.Title, n))
+		}
+		if want := ownModel[m.ID]; best != want.file || strings.Join(shows, ", ") != want.shows {
+			t.Errorf("%q: {%q, %q}, // %d points, %v", m.ID, best, strings.Join(shows, ", "), most, also)
 		}
 	}
 }

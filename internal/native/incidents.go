@@ -375,7 +375,7 @@ func (u *ui) incidentDevice(address string) string {
 // lengthShort is how long something lasted in its two largest units.
 func lengthShort(d time.Duration) string {
 	if d < time.Minute {
-		return lengthText(max(d.Round(time.Second), time.Second))
+		return strconv.Itoa(max(int(d.Round(time.Second)/time.Second), 1)) + "s"
 	}
 	if d >= time.Hour {
 		d = d.Truncate(time.Minute)

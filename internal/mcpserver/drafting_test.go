@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"SnmpLens/internal/agent"
+	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/preset"
 )
 
@@ -118,6 +120,25 @@ func testAPresetIsCheckedOnADevice(t *testing.T, b *bench) {
 			}
 		}
 	}
+	for _, of := range []reflect.Type{reflect.TypeFor[preset.Match](), reflect.TypeFor[preset.Discover](), reflect.TypeFor[preset.Where](), reflect.TypeFor[preset.Threshold]()} {
+		for i := range of.NumField() {
+			if name, _, _ := strings.Cut(of.Field(i).Tag.Get("json"), ","); name != "vendor" && !strings.Contains(presetFormat, name) {
+				t.Errorf("the format does not say what %s of a %s is", name, of.Name())
+			}
+		}
+	}
+	_, err := calc.Parse("nothing(1.3.6.1)")
+	_, functions, _ := strings.Cut(err.Error(), ": ")
+	for _, f := range strings.Fields(strings.NewReplacer(",", "", " and ", " ").Replace(functions)) {
+		if !strings.Contains(presetFormat, f+"(") {
+			t.Errorf("the format does not name the function %s", f)
+		}
+	}
+	for _, k := range preset.WidgetKinds() {
+		if k.MaxOIDs > 8 && k.Kind != preset.KindTable && !strings.Contains(presetFormat, fmt.Sprintf("- %s: up to %d", k.Kind, k.MaxOIDs)) {
+			t.Errorf("the format does not say that a %s takes %d", k.Kind, k.MaxOIDs)
+		}
+	}
 	var f presetFormatOut
 	if err := b.call("preset_format", nil, &f); err != "" || len(f.Example.Widgets) == 0 {
 		t.Fatalf("the format: %s %+v", err, f)
@@ -140,6 +161,22 @@ func testAPresetIsCheckedOnADevice(t *testing.T, b *bench) {
 	if err := b.call("preset_check", map[string]any{"preset": asMap(p), "target": b.linux.Target()}, &c); err != "" || !slices.Equal(c.Missing, []string{`"Nothing": 1.3.6.1.2.1.1.99.0`}) {
 		t.Errorf("an object it has not: %s %+v", err, c)
 	}
+	// Of several ways of one thing, one is enough; and a filter that keeps no row leaves nothing.
+	p = examplePreset()
+	p.Widgets = []preset.Widget{
+		{Kind: preset.KindGauge, Title: "Load", Unit: "%", Variant: "load", OIDs: []string{"1.3.6.1.4.1.9.2.1.57.0"}},
+		{Kind: preset.KindGauge, Title: "Load", Unit: "%", Variant: "load", Calcs: []preset.Calc{{Formula: "mean(1.3.6.1.2.1.25.3.3.1.2.{#})"}},
+			Discover: &preset.Discover{Walk: "1.3.6.1.2.1.25.3.3.1.2", Together: true}},
+		{Kind: preset.KindValue, Title: "Battery", Variant: "battery", OIDs: []string{"1.3.6.1.2.1.33.1.2.4.0"}},
+		{Kind: preset.KindGrid, Title: "Tunnels", OIDs: []string{"1.3.6.1.2.1.2.2.1.8.{#}"}, Labels: map[string]string{"1": "up"},
+			Discover: &preset.Discover{Walk: "1.3.6.1.2.1.2.2.1.2", Where: &preset.Where{Column: "1.3.6.1.2.1.2.2.1.3", Is: []string{"131"}}}},
+	}
+	if err := b.call("preset_check", map[string]any{"preset": asMap(p), "target": b.linux.Target()}, &c); err != "" || len(c.Problems) > 0 || !slices.Equal(c.Missing, []string{
+		`"Battery": the device answers none of the ways it is given (variant battery)`,
+		`"Tunnels": nothing under 1.3.6.1.2.1.2.2.1.2, where its instances are looked for`}) {
+		t.Errorf("several ways: %s %+v", err, c)
+	}
+	p = examplePreset()
 	if err := b.call("preset_check", map[string]any{"preset": asMap(p), "target": b.other.Target()}, nil); !strings.Contains(err, "not one the person granted") {
 		t.Errorf("on a device not granted: %q", err)
 	}

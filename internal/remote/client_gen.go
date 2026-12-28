@@ -6,6 +6,7 @@ import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/incidents"
+	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
@@ -301,6 +302,24 @@ func (c *Client) MonitorLoadSeries(sessionID string, oids []string, from string,
 func (c *Client) MonitorLoadStates(sessionID string, oids []string, from string, to string, bucketSec int, states bool) ([]storage.StateBucket, error) {
 	var r0 []storage.StateBucket
 	err := c.call("MonitorLoadStates", []any{sessionID, oids, from, to, bucketSec, states}, &r0)
+	return r0, err
+}
+
+func (c *Client) MonitorStanding() ([]monitor.Standing, error) {
+	var r0 []monitor.Standing
+	err := c.call("MonitorStanding", []any{}, &r0)
+	return r0, err
+}
+
+func (c *Client) MonitorSetLimits(sessionID string, limits map[string]*storage.Thresholds) (storage.Session, error) {
+	var r0 storage.Session
+	err := c.call("MonitorSetLimits", []any{sessionID, limits}, &r0)
+	return r0, err
+}
+
+func (c *Client) MonitorForget(sessionID string, readings []string) (storage.Session, error) {
+	var r0 storage.Session
+	err := c.call("MonitorForget", []any{sessionID, readings}, &r0)
 	return r0, err
 }
 

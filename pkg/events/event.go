@@ -41,6 +41,8 @@ type Event struct {
 	AckedAt string `json:"ackedAt,omitempty"`
 	TakenBy string `json:"takenBy,omitempty"`
 	TakenAt string `json:"takenAt,omitempty"`
+	// Incident is the number of the incident it is in (pkg/incidents), 0 for none.
+	Incident int64 `json:"incident,omitempty"`
 	// Test is an event nobody journals: it was made to try a rule or a
 	// destination, and whatever is sent of it says so.
 	Test bool `json:"test,omitempty"`
@@ -61,6 +63,8 @@ type Filter struct {
 	// TakenBy are those somebody sees to, and Untaken those nobody does.
 	TakenBy string `json:"takenBy,omitempty"`
 	Untaken bool   `json:"untaken,omitempty"`
+	// Incident keeps the events of one, by its number.
+	Incident int64 `json:"incident,omitempty"`
 	// IDs are certain events, and no other.
 	IDs []string `json:"ids,omitempty"`
 	// Sources and TrapSources narrow it to what concerns certain devices, by

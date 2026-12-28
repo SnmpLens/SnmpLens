@@ -271,6 +271,10 @@ func (s *Storage) eventWhere(f events.Filter) (string, []any) {
 	if f.Untaken {
 		clauses = append(clauses, "taken_by IS NULL")
 	}
+	if f.Incident > 0 {
+		clauses = append(clauses, "incident = ?")
+		args = append(args, f.Incident)
+	}
 	if len(f.IDs) > 0 {
 		clauses = append(clauses, "id IN ("+placeholders(len(f.IDs))+")")
 		for _, id := range f.IDs {
@@ -350,7 +354,7 @@ func (s *Storage) QueryEvents(f events.Filter) (events.Page, error) {
 // eventColumns are those scanEvent reads.
 const eventColumns = `seq, id, ts, category, kind, severity, state, source, oid,
 	session_id, session_name, dedup_key, corr_id, title_key, params, summary, value, payload_size, acked,
-	acked_by, acked_at, taken_by, taken_at`
+	acked_by, acked_at, taken_by, taken_at, incident`
 
 type rowScanner interface {
 	Scan(dest ...interface{}) error
@@ -361,17 +365,19 @@ func scanEvent(rows rowScanner) (events.Event, error) {
 	var sev, acked int
 	var source, oid, sessionID, sessionName, dedupKey, corrID sql.NullString
 	var ackedBy, ackedAt, takenBy, takenAt sql.NullString
+	var incident sql.NullInt64
 	var params string
 
 	if err := rows.Scan(&e.Seq, &e.ID, &e.Ts, &e.Category, &e.Kind, &sev, &e.State,
 		&source, &oid, &sessionID, &sessionName, &dedupKey, &corrID, &e.TitleKey,
-		&params, &e.Summary, &e.Value, &e.PayloadSize, &acked, &ackedBy, &ackedAt, &takenBy, &takenAt); err != nil {
+		&params, &e.Summary, &e.Value, &e.PayloadSize, &acked, &ackedBy, &ackedAt, &takenBy, &takenAt, &incident); err != nil {
 		return e, err
 	}
 
 	e.Severity = events.Severity(sev).String()
 	e.Acked = acked == 1
 	e.AckedBy, e.AckedAt, e.TakenBy, e.TakenAt = ackedBy.String, ackedAt.String, takenBy.String, takenAt.String
+	e.Incident = incident.Int64
 	e.Source = source.String
 	e.OID = oid.String
 	e.SessionID = sessionID.String

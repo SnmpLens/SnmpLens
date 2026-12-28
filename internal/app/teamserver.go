@@ -48,6 +48,8 @@ type TeamServer struct {
 	working sync.WaitGroup
 	// Held gives the groups each account that is held to some is held to.
 	Held func() ([][]string, error)
+	// People gives those who may be given something to see to.
+	People func() ([]team.Person, error)
 
 	mu sync.Mutex
 	// library is the files the team shares, and revision the change to them that was told of
@@ -219,7 +221,7 @@ func ServerEvents(event string) bool {
 	case eventNewTrap, eventTrapError:
 		return true
 	}
-	return strings.HasPrefix(event, "monitor:") || strings.HasPrefix(event, "event:") || strings.HasPrefix(event, "team:")
+	return strings.HasPrefix(event, "monitor:") || strings.HasPrefix(event, "event:") || strings.HasPrefix(event, "incidents:") || strings.HasPrefix(event, "team:")
 }
 
 const (

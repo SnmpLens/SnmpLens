@@ -31,6 +31,16 @@ type watchNet struct {
 	// says is what a value reads, by the name of its part and its quantity.
 	says func(device string, v *watchedValue, part string) *float64
 	at   time.Time
+	// has is what the database keeps, by reading: it is asked from another goroutine than
+	// the window's, whose devices it must not look at.
+	has map[string][]stored
+}
+
+// stored is a reading of a device in the database: what it is around, and the shape of its
+// curve.
+type stored struct {
+	target      string
+	value, seed float64
 }
 
 func (n *watchNet) MonitorLoadSessions() ([]storage.Session, error) {
@@ -114,6 +124,7 @@ func (n *watchNet) show() {
 	}
 	n.s.app.monMu.Unlock()
 	n.s.u.tab.Selected = indexOf(tabMonitor)
+	n.store()
 	n.s.app.fakeDash.steps = n.steps
 	n.s.frame()
 	n.read()
@@ -160,28 +171,52 @@ func (n *watchNet) read() {
 	n.s.frame()
 }
 
-// steps is what the database has of a reading: a curve around what it reads now.
-func (n *watchNet) steps(oid, from, to string, stepSec int) (out []storage.Bucket) {
-	start, _ := time.Parse(time.RFC3339Nano, from)
-	end, _ := time.Parse(time.RFC3339Nano, to)
-	for i, d := range n.s.u.watching.book.devices {
-		if d.cond == watch.Silent {
+// store writes what every session has read into the database, before the window asks.
+func (n *watchNet) store() {
+	silent := map[string]bool{}
+	for _, o := range n.stand {
+		silent[o.Target] = silent[o.Target] || o.Kind == monitor.KindSilent
+	}
+	b := &watchBook{}
+	b.follow(frame{monitor: n.all, watch: watchNews{rev: 1}}, "", named(n.t))
+	has := map[string][]stored{}
+	for i, d := range b.devices {
+		if silent[d.address] {
 			continue
+		}
+		name := d.address
+		for _, t := range n.s.app.book.List {
+			if t.Address == d.address {
+				name = t.Label
+			}
 		}
 		for _, part := range d.parts {
 			for _, v := range part.values {
-				if v.reading != oid || v.last == nil || v.last.value == nil {
-					continue
-				}
-				seed, k := float64(i*7+len(part.key)+quantityAt(v)), 0
-				for at := start; at.Before(end); at = at.Add(time.Duration(stepSec) * time.Second) {
-					k++
-					x := float64(k) * 60 / math.Max(end.Sub(start).Seconds()/float64(stepSec), 1)
-					y := *v.last.value * (0.96 + 0.02*math.Sin(x/3+seed) + 0.02*math.Sin(x*1.3+seed*2) - 0.12*math.Max(0, 1-x/60))
-					ms := 5 + math.Abs(3*math.Sin(x+seed))
-					out = append(out, storage.Bucket{Target: d.address, OID: oid, Timestamp: at.UTC().Format(time.RFC3339Nano), AvgValue: &y, MinValue: &y, MaxValue: &y, AvgLatency: &ms, Count: 1})
+				if value := n.says(name, v, part.name); value != nil && !n.stopped[v.session.ID] {
+					has[v.reading] = append(has[v.reading], stored{d.address, *value, float64(i*7 + len(part.key) + quantityAt(v))})
 				}
 			}
+		}
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.has = has
+}
+
+// steps is what the database has of a reading: a curve around what it reads now.
+func (n *watchNet) steps(oid, from, to string, stepSec int) (out []storage.Bucket) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	start, _ := time.Parse(time.RFC3339Nano, from)
+	end, _ := time.Parse(time.RFC3339Nano, to)
+	for _, r := range n.has[oid] {
+		k := 0
+		for at := start; at.Before(end); at = at.Add(time.Duration(stepSec) * time.Second) {
+			k++
+			x := float64(k) * 60 / math.Max(end.Sub(start).Seconds()/float64(stepSec), 1)
+			y := r.value * (0.96 + 0.02*math.Sin(x/3+r.seed) + 0.02*math.Sin(x*1.3+r.seed*2) - 0.12*math.Max(0, 1-x/60))
+			ms := 5 + math.Abs(3*math.Sin(x+r.seed))
+			out = append(out, storage.Bucket{Target: r.target, OID: oid, Timestamp: at.UTC().Format(time.RFC3339Nano), AvgValue: &y, MinValue: &y, MaxValue: &y, AvgLatency: &ms, Count: 1})
 		}
 	}
 	return out

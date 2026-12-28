@@ -23,6 +23,7 @@ var carriedDocs = map[string]string{
 	"snmpMonitorView":               "object",
 	"snmplens_native_wol":           "array",
 	"snmplens_native_maps":          "object",
+	repeatsKey:                      "object",
 }
 
 // jsonKind is kindOf, null being an object as typeof says.

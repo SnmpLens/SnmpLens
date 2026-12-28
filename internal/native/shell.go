@@ -175,6 +175,10 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			}
 		case u.network.list.open && e.Name == key.NameEscape && !u.settings.open:
 			u.network.list.open = false
+		case u.network.repeats.modal() && u.network.view == netDiscovery && tabs[u.tab.Selected].id == tabNetwork:
+			if e.Name == key.NameEscape {
+				u.network.repeats.escape()
+			}
 		case u.watchHere():
 			if e.Name == key.NameEscape {
 				u.network.traffic.watch = nil

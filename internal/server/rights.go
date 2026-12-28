@@ -18,6 +18,7 @@ import (
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/ntp"
 	"SnmpLens/pkg/radius"
+	"SnmpLens/pkg/scanplan"
 	"SnmpLens/pkg/syslog"
 	"SnmpLens/pkg/tlscheck"
 )
@@ -247,6 +248,12 @@ var rights = map[string]right{
 	"TeamTest":                {least: admin, did: "device.test", about: aboutTest},
 	"TeamFind":                {least: admin, did: "device.find", about: list(0)},
 	"TeamDiscover":            {least: admin, did: "network.scan", about: given(0)},
+	"TeamRepeats":             {least: admin},
+	"TeamChangeRepeat":        {least: admin, did: "scan.save", about: orNew(aboutRepeat)},
+	"TeamRemoveRepeat":        {least: admin, did: "scan.delete", about: aboutRepeat},
+	"TeamRunRepeat":           {least: admin, did: "scan.start", about: aboutRepeat},
+	"TeamStopRepeat":          {least: admin, did: "scan.stop", about: aboutRepeat},
+	"TeamIgnoreFound":         {least: admin, did: "scan.ignore", about: aboutFound},
 
 	// Who comes in.
 	"Accounts":           {least: admin},
@@ -545,6 +552,18 @@ func aboutRouteID(s *Server, p []json.RawMessage) string {
 		}
 	}
 	return id
+}
+
+func aboutRepeat(s *Server, p []json.RawMessage) string {
+	return s.team.RepeatName(param[string](p, 0))
+}
+
+func aboutFound(_ *Server, p []json.RawMessage) string {
+	var out []string
+	for _, k := range param[[]scanplan.Key](p, 0) {
+		out = append(out, k.Address)
+	}
+	return some(out)
 }
 
 // orNew is about what has an ID, by it, or about one that is new, by the name it is

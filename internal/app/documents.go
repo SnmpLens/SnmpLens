@@ -78,9 +78,12 @@ func (a *App) documentKept(key string, err error) {
 		a.emit(documentFailed, key, err.Error())
 		return
 	}
-	if key == "settings" {
+	switch key {
+	case "settings":
 		a.dropGrants()
 		aside(func() { a.followTime(false) }) // it may be another process that is told
+	case repeatsKey:
+		a.repeater.wake() // a backup may have brought it back
 	}
 }
 

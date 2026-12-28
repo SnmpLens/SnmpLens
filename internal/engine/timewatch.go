@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"SnmpLens/pkg/again"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/ntp"
@@ -23,7 +24,7 @@ import (
 // that dates the events. Nothing puts it right.
 type timeWatch struct {
 	eng   *Engine
-	again *recurring
+	again *again.Loop
 	// ask asks one server.
 	ask func(ctx context.Context, server string) timewatch.Answer
 
@@ -50,7 +51,7 @@ const (
 
 func newTimeWatch(eng *Engine) *timeWatch {
 	w := &timeWatch{eng: eng, ask: askTime}
-	w.again = newRecurring(w.round, func() {
+	w.again = again.New(w.round, func() {
 		w.mu.Lock()
 		w.state.Doubt()
 		w.mu.Unlock()
@@ -282,7 +283,7 @@ func (eng *Engine) SetTimeWatch(c timewatch.Config) error {
 	changes := w.state.Watch(c)
 	w.mu.Unlock()
 	w.tell(changes)
-	w.again.now()
+	w.again.Now()
 	return nil
 }
 

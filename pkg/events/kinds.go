@@ -43,6 +43,11 @@ const (
 	KindSystemTimeBack = "system.time_back"
 	KindSystemClockOff = "system.clock_off"
 	KindSystemClockSet = "system.clock_set"
+	// A discovery done again by itself: devices nobody had seen, one that failed, and the
+	// times at which SnmpLens was not there to do it.
+	KindSystemScanFound  = "system.scan_found"
+	KindSystemScanFailed = "system.scan_failed"
+	KindSystemScanMissed = "system.scan_missed"
 	// KindSystemInfo carries operational notices that are not failures:
 	// sessions resumed at startup, background mode degraded to foreground.
 	KindSystemInfo = "system.info"

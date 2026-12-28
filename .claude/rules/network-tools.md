@@ -10,7 +10,10 @@ paths:
   - "pkg/{finding,moment,ntp,dnscheck,syslog,dhcp,tlscheck,certificate,radius,snmpdiag,network,ipscan}/**"
   - "internal/{app,engine}/timewatch.go"
   - "pkg/timewatch/**"
-  - "design/{advanced-tools,network-tools,network-list,ntp,clocks}.md"
+  - "internal/app/*repeats.go"
+  - "internal/native/repeats*.go"
+  - "pkg/{again,scanplan}/**"
+  - "design/{advanced-tools,network-tools,network-list,ntp,clocks,repeat-discovery}.md"
 ---
 
 # The tools of the Network tab
@@ -54,7 +57,13 @@ stranger. In a team they are the team's, an administrator's to change.
 (`internal/engine/timewatch.go`), `pkg/timewatch` decides who is wrong, and the journal has the alerts, each with its end.
 The settings say what is watched, and `App.followTime` tells whoever supervises, each time either changes: nothing else
 calls `SetTimeWatch`, which no window may on a server. Whatever else is to be done at a pace of its own with no window is
-an `engine.recurring`, which sees that the computer slept.
+a `pkg/again`, which sees that the computer slept.
+
+**A discovery may be repeated** (`design/repeat-discovery.md`): `pkg/scanplan` decides, pure, when one is due and what becomes
+of what it found; `internal/app/repeats.go` does it, in a window or on a team's server and never in the system service, which
+has neither the targets nor the profiles. One whose profile or group is gone is not done, and never with other identifiers. A
+target is never changed by a scan, and what may be one that is there already waits for somebody even where the others are
+added by themselves. What was done is a document of its own, which no backup carries.
 
 **Everything about one address** (`internal/native/alltool.go`) is a page that asks each tool with the least it needs
 (`app.AskAddress`, which the agent's `test_address` is too), a line each (`allParts`), and gives the report to its tool

@@ -27,7 +27,7 @@ func (d quietDesk) Emit(name string, data ...any) { d.m.onEvent(name, data...) }
 func newLive(t *testing.T, width int, devices ...simulator.Device) (*shell, []string) {
 	t.Helper()
 	home := t.TempDir()
-	for _, v := range []string{"HOME", "XDG_CONFIG_HOME", "AppData"} {
+	for _, v := range []string{"XDG_CONFIG_HOME", "AppData"} { // not HOME, where macOS has the Keychain: without one, it asks
 		t.Setenv(v, home)
 	}
 	files := os.DirFS("../..")

@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gosnmp/gosnmp"
+
 	"SnmpLens/internal/engine"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/monitor"
@@ -47,7 +49,12 @@ func pageControl(t *testing.T, p simulator.DevicePage, key string) simulator.Pag
 
 func simInt(t *testing.T, d SimulatedDevice, oid string) int {
 	t.Helper()
-	n, _ := simGet(t, d, "public", oid).Value.(int)
+	return simIntAs(t, d, "public", oid)
+}
+
+func simIntAs(t *testing.T, d SimulatedDevice, community, oid string) int {
+	t.Helper()
+	n, _ := simGet(t, d, community, oid).Value.(int)
 	return n
 }
 
@@ -331,4 +338,55 @@ func TestABreakdownBecomesAnAlert(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.awaitEvents(t, events.Filter{Categories: []string{events.CategoryTrap}, Source: address}, 30*time.Second, some(2))
+}
+
+// A port shut on one device takes the link away from the one at the other end of the
+// cable, whoever shut it: its page, or a manager that writes ifAdminStatus.
+func TestAPortThatGoesDownIsLostAtTheOtherEnd(t *testing.T) {
+	a := modelApp(t)
+	l := &Lifecycle{a: a}
+	ex := simDevice()
+	ex.Name, ex.Model, ex.Traps = "ex-01", "juniper-ex4300", simulator.Traps{}
+	near := startSimulated(t, a, ex)
+	sw := simDevice()
+	sw.Name, sw.Model, sw.Traps = "sw-01", "cisco-catalyst-24", simulator.Traps{}
+	far := startSimulated(t, a, sw)
+	const nearIndex, farIndex = "514", "3" // ge-0/0/4 and Fa0/3
+	if _, err := a.SimulatorConnect(simulator.Link{A: simulator.LinkEnd{Device: near.ID, Port: "ge-0/0/4"},
+		B: simulator.LinkEnd{Device: far.ID, Port: "Fa0/3"}}); err != nil {
+		t.Fatal(err)
+	}
+	const operStatus, adminStatus = ".1.3.6.1.2.1.2.2.1.8.", ".1.3.6.1.2.1.2.2.1.7."
+	becomes := func(when string, want int) {
+		t.Helper()
+		for until := time.Now().Add(30 * time.Second); simIntAs(t, far, sw.Community, operStatus+farIndex) != want; time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(until) {
+				t.Fatalf("%s, the port at the other end is never %d", when, want)
+			}
+		}
+	}
+	becomes("cabled", 1)
+	if err := l.SetSimulatedControl(near.ID, "port.5", 3, true); err != nil {
+		t.Fatal(err)
+	}
+	becomes("shut from its page", 2)
+	if err := l.RestoreSimulated(near.ID); err != nil {
+		t.Fatal(err)
+	}
+	becomes("put back", 1)
+
+	g := &gosnmp.GoSNMP{Target: near.Address, Port: uint16(near.Port), Community: ex.WriteCommunity,
+		Version: gosnmp.Version2c, Timeout: 2 * time.Second, Retries: 1}
+	if err := g.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	defer g.Conn.Close()
+	res, err := g.Set([]gosnmp.SnmpPDU{{Name: adminStatus + nearIndex, Type: gosnmp.Integer, Value: 2}})
+	if err != nil || res.Error != gosnmp.NoError {
+		t.Fatalf("the SET: %v, %+v", err, res)
+	}
+	becomes("shut by a manager", 2)
+	if c := pageControl(t, onPage(t, l, near.ID), "port.5"); c.Value != 3 {
+		t.Errorf("the page has the port at %v", c.Value)
+	}
 }

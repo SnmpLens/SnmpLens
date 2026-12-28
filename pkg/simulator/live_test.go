@@ -158,7 +158,7 @@ func TestFormulas(t *testing.T) {
 			t.Errorf("%q: %v, not %q", src, err, want)
 		}
 	}
-	wide := &liveModel{params: []ModelParam{{Name: "rows", Max: 1024}}, controls: []control{{level: &Level{}}},
+	wide := &liveModel{params: []ModelParam{{Name: "rows", Max: 1024}}, rows: []paramRows{{per: -1, most: 1024}}, controls: []control{{level: &Level{}}},
 		symbols: map[string]symbol{"x": {kind: symControl, each: 0}}}
 	if _, err := wide.parseFormula(strings.Repeat("sum(x) + ", 90)+"1", 0); err == nil {
 		t.Error("ninety sums over a thousand rows, for each of a thousand rows, were taken")
@@ -347,7 +347,7 @@ func TestWhatChangedIsSaid(t *testing.T) {
 	t0 := time.Now()
 	l, _ := benchLive(t, d, t0)
 	var sent []string
-	l.send = func(name string, row int) []string {
+	l.send = func(name string, _ Spot) []string {
 		sent = append(sent, name)
 		return []string{"127.0.0.1:162"}
 	}
@@ -550,7 +550,7 @@ func TestASecondVersionFileIsRefusedForWhatIsWrong(t *testing.T) {
 		{"a notification of what is not there", `"each": "fans", "objects": ["1.3.6.1.4.1.32473.9.2.{#}"] },
     { "name": "fanOk"`, `"each": "fans", "objects": ["1.3.6.1.4.1.32473.9.2.{#+1}"] },
     { "name": "fanOk"`, "does not answer"},
-		{"an address on no interface", `"interface": 4`, `"interface": 1`, "one of the interfaces, not 1"},
+		{"an address on no interface", `"interface": 4`, `"interface": 1`, "an interface every such device has, not 1"},
 		{"a port that is none", `"tcp": [22, 443]`, `"tcp": [0, 443]`, "a port is 1 to 65535"},
 		{"a port given twice", `"tcp": [22, 443]`, `"tcp": [443, 443]`, "given once"},
 		{"too many packets", `"packetsPerSec": 5`, `"packetsPerSec": 5e9`, "0 to 1000000"},
@@ -575,6 +575,8 @@ func FuzzModelFile(f *testing.F) {
 	}
 	f.Add(raw)
 	f.Add([]byte(benchModel))
+	f.Add([]byte(stackModel))
+	f.Add([]byte(hostModel))
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		c, err := ParseCustomModel(raw)
 		if err != nil {

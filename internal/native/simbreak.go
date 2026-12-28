@@ -3,6 +3,7 @@ package native
 import (
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -72,13 +73,18 @@ type breakTarget struct {
 	pick bool
 }
 
-func breakTargets(controls []simulator.PageControl) []breakTarget {
+// Of what there are many of, only those that are not as they start and those the
+// form already names are given: a list of every port of a stack is no list.
+func breakTargets(controls []simulator.PageControl, lines ...*breakLine) []breakTarget {
 	var out []breakTarget
 	for i := range controls {
 		c := &controls[i]
 		if c.Row == 1 {
 			id, _, _ := strings.Cut(c.Key, ".")
 			out = append(out, breakTarget{key: id, of: c, pick: true})
+		}
+		if c.Rows > simWallFrom && c.To == c.Start && !slices.ContainsFunc(lines, func(l *breakLine) bool { return l.key == c.Key }) {
+			continue
 		}
 		out = append(out, breakTarget{key: c.Key, of: c})
 	}
@@ -99,7 +105,7 @@ func newBreakForm(p *simPage) *breakForm {
 // addLine adds what a control is set to; with no key, the first the form does not
 // have, where it is now.
 func (f *breakForm) addLine(controls []simulator.PageControl, key string, to float64) {
-	list := breakTargets(controls)
+	list := breakTargets(controls, f.lines...)
 	if len(list) == 0 {
 		return
 	}
@@ -149,7 +155,7 @@ func minutesOf(ed *widget.Editor, unit time.Duration) (time.Duration, bool) {
 // draft is the breakdown the form describes, and what is wrong with it, as a key.
 func (f *breakForm) draft(controls []simulator.PageControl, notes []string) (simulator.BreakdownDraft, int, string) {
 	d := simulator.BreakdownDraft{Name: strings.TrimSpace(f.name.Text())}
-	list := breakTargets(controls)
+	list := breakTargets(controls, f.lines...)
 	most := 0
 	type moment struct{ after, over time.Duration }
 	var at []moment
@@ -232,7 +238,7 @@ func (f *breakForm) draft(controls []simulator.PageControl, notes []string) (sim
 
 // levels says whether a level changes, which takes time to come back.
 func (f *breakForm) levels(controls []simulator.PageControl) bool {
-	list := breakTargets(controls)
+	list := breakTargets(controls, f.lines...)
 	return slices.ContainsFunc(f.lines, func(l *breakLine) bool {
 		t, ok := targetOf(list, l.key)
 		return ok && t.of.Level != nil
@@ -250,6 +256,20 @@ func howMany(controls []simulator.PageControl, id string) int {
 	return n
 }
 
+// spot is which of what is chosen a row is.
+func (f *breakForm) spot(controls []simulator.PageControl, row int) simulator.Spot {
+	for _, t := range breakTargets(controls) {
+		if t.pick && slices.ContainsFunc(f.lines, func(l *breakLine) bool { return l.key == t.key }) {
+			for i := range controls {
+				if controls[i].Key == t.key+"."+strconv.Itoa(row) {
+					return controls[i].Spot
+				}
+			}
+		}
+	}
+	return simulator.Spot{Row: row}
+}
+
 func (u *ui) breakNotes(dev app.SimulatedDevice) []string {
 	var out []string
 	for _, n := range notificationsOf(u.sim.models, dev.Model) {
@@ -261,7 +281,7 @@ func (u *ui) breakNotes(dev app.SimulatedDevice) []string {
 func (u *ui) updateBreakForm(gtx C, p *simPage, dev app.SimulatedDevice) {
 	f := p.form
 	controls := p.data.Controls
-	list := breakTargets(controls)
+	list := breakTargets(controls, f.lines...)
 	notes := u.breakNotes(dev)
 	src, id := u.app, p.id
 	if f.cancel.Clicked(gtx) {
@@ -366,10 +386,10 @@ func (u *ui) breakFormBody(gtx C) D {
 	dev, _ := u.sim.device(p.id)
 	m := u.modelOf(dev.Model)
 	controls := p.data.Controls
-	list := breakTargets(controls)
+	list := breakTargets(controls, f.lines...)
 	names := make([]string, len(list))
 	for i, t := range list {
-		names[i] = u.simText(m, t.of.Name, t.of.Row)
+		names[i] = u.simText(m, t.of.Name, t.of.Spot)
 		if t.pick {
 			names[i] = tr.T("native.simbreak.chosen", "name", u.kindOf(m, t.of.Name))
 		}
@@ -418,7 +438,7 @@ func (u *ui) breakFormBody(gtx C) D {
 // kindOf is what a control is called when it is about none in particular: "Fan"
 // for "Fan {#}".
 func (u *ui) kindOf(m *simulator.ModelInfo, name string) string {
-	return strings.Join(strings.Fields(strings.ReplaceAll(u.simText(m, name, 0), "{#}", "")), " ")
+	return strings.Join(strings.Fields(simulator.NameAt(u.simText(m, name, simulator.Spot{}), simulator.Spot{Row: 1, Of: 1, Place: 1})), " ")
 }
 
 func anySet(controls []simulator.PageControl) bool {
@@ -442,7 +462,7 @@ func (u *ui) breakLineView(gtx C, m *simulator.ModelInfo, l *breakLine, list []b
 		}
 		states := make([]string, len(c.States))
 		for i, s := range c.States {
-			states[i] = u.simText(m, s.Name, 0)
+			states[i] = u.simText(m, s.Name, simulator.Spot{})
 		}
 		return th.Select(&l.state, states...).Layout(gtx)
 	}
@@ -528,7 +548,7 @@ func (u *ui) breakFormActions(gtx C) D {
 	if rows > 1 {
 		which := make([]string, rows)
 		for i := range which {
-			which[i] = tr.T("native.simpage.nth", "n", i+1)
+			which[i] = tr.T("native.simpage.nth", "n", spotNumber(f.spot(p.data.Controls, i+1)))
 		}
 		acts = append(acts, th.Select(&f.which, which...).Wide(80).Layout)
 	}

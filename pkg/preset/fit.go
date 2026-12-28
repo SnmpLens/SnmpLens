@@ -144,6 +144,12 @@ func Found(p Preset, columns map[string][]Instance) map[int][]Instance {
 			other = columns[normaliseOID(d.Where.Column)]
 		}
 		out[i] = d.Rows(columns[normaliseOID(d.Walk)], other)
+		if d.Named == NamedByInstance {
+			out[i] = slices.Clone(out[i])
+			for k := range out[i] {
+				out[i][k].Label = fit(strings.ReplaceAll(out[i][k].Suffix, ".", "/"))
+			}
+		}
 	}
 	return out
 }
@@ -222,6 +228,25 @@ func (w Widget) only(answered func(oid string) bool) Widget {
 	return w
 }
 
+// checkCount holds a preset to how many widgets are drawn at once.
+func checkCount(widgets []Widget) []Error {
+	drawn, variants := 0, map[string]bool{}
+	for _, w := range widgets {
+		if w.Variant == "" || !variants[w.Variant] {
+			drawn++
+		}
+		variants[w.Variant] = true
+	}
+	most := MaxWidgets
+	if drawn <= most {
+		drawn, most = len(widgets), maxWritten
+	}
+	if drawn <= most {
+		return nil
+	}
+	return []Error{errf("widgets", "tooMany", map[string]string{"found": fmt.Sprint(drawn), "max": fmt.Sprint(most)})}
+}
+
 // VariantReadings are what the device is asked for to settle them.
 func VariantReadings(p Preset) (oids []string) {
 	for _, w := range p.Widgets {
@@ -271,6 +296,8 @@ func (w Widget) newer() string {
 			return "skip"
 		case d.Together:
 			return "together"
+		case d.Named != "":
+			return "named"
 		}
 	}
 	formulas := make([]string, 0, len(w.Calcs)+len(w.Columns))
@@ -311,6 +338,9 @@ func checkFit(at string, w Widget) (errs []Error) {
 			errs = append(errs, errf(fmt.Sprintf("%s.discover.skip[%d]", at, i), "missing", nil))
 		}
 		errs = append(errs, checkText(fmt.Sprintf("%s.discover.skip[%d]", at, i), name)...)
+	}
+	if d.Named != "" && d.Named != NamedByInstance {
+		errs = append(errs, errf(at+".discover.named", "namedByWhat", map[string]string{"value": clip(d.Named), "instance": NamedByInstance}))
 	}
 	if d.Together {
 		if w.Kind == KindTable {

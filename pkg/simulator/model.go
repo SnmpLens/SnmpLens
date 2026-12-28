@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 
 	"github.com/gosnmp/gosnmp"
 )
@@ -55,8 +56,10 @@ type Identity struct {
 	Quiet bool
 	// Receivers are who the device sends its notifications to.
 	Receivers []netip.AddrPort
-	// live is what the device can be set to, for a model that says any of it.
+	// live is what the device can be set to, for a model that says any of it, and
+	// set what it is, nil for one as it starts.
 	live *liveShape
+	set  *liveView
 }
 
 type model struct {
@@ -135,6 +138,24 @@ type objects []Object
 
 func (o *objects) add(oid string, t gosnmp.Asn1BER, r Reading) {
 	*o = append(*o, Object{OID: oid, Type: t, Value: r})
+}
+
+// addNamed adds an object that is called column.instance where a change of it is
+// said, instance being the last arc of its OID.
+func (o *objects) addNamed(column, oid string, t gosnmp.Asn1BER, r Reading) {
+	name := column + oid[strings.LastIndexByte(oid, '.'):]
+	if f, ok := r.(*formulaReading); ok {
+		f.oid, f.name = oid, name
+	}
+	*o = append(*o, Object{OID: oid, Type: t, Value: r, name: name})
+}
+
+// leave has what was added from from on be there for a notification alone, when it
+// is gone: a row that is not there just now (tree.notification).
+func (o *objects) leave(from int, gone bool) {
+	for i := from; gone && i < len(*o); i++ {
+		(*o)[i].NotifyOnly = true
+	}
 }
 
 // addInVLAN adds an object of one VLAN's view (Object.VLAN).

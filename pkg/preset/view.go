@@ -383,11 +383,7 @@ func CheckDrawing(widgets []Widget) []Error {
 	if len(widgets) == 0 {
 		errs = append(errs, errf("widgets", "empty", nil))
 	}
-	if len(widgets) > MaxWidgets {
-		errs = append(errs, errf("widgets", "tooMany", map[string]string{
-			"found": fmt.Sprint(len(widgets)), "max": fmt.Sprint(MaxWidgets),
-		}))
-	}
+	errs = append(errs, checkCount(widgets)...)
 	for i, w := range widgets {
 		errs = append(errs, checkDrawn(fmt.Sprintf("widgets[%d]", i), w)...)
 	}

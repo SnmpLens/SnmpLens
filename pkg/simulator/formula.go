@@ -12,11 +12,13 @@ import (
 
 // A formula works a value out from what a device is set to: "2 + over(cpu1,
 // 70)", "max(fan)". A stranger may have written it, so it is numbers, the four
-// signs, brackets, names of the same file and eight functions: no loop, no text,
+// signs, brackets, names of the same file and ten functions: no loop, no text,
 // nothing that does not end.
 //
 // A control there are several of, one a fan, stands for the row's own; inside
-// max, min, sum and mean it stands for all of them.
+// max, min, sum and mean it stands for all of them. Where they go by something
+// else, as the ports of each member of a stack, a port's formula reads its
+// member's, and a member's sums its own ports.
 
 const (
 	maxFormula = 1000
@@ -29,7 +31,7 @@ const (
 
 // formulaFunctions are the functions, with how many operands each takes; -1 is
 // one or more.
-var formulaFunctions = map[string]int{"max": -1, "min": -1, "sum": -1, "mean": -1, "over": 2, "under": 2, "is": 2, "if": 3, "round": 1}
+var formulaFunctions = map[string]int{"max": -1, "min": -1, "sum": -1, "mean": -1, "over": 2, "under": 2, "is": 2, "if": 3, "round": 1, "draw": 2}
 
 type symbolKind int
 
@@ -66,6 +68,8 @@ type expr interface {
 type formula struct {
 	src  string
 	root expr
+	// each is the parameter it is worked out for every row of, or -1.
+	each int
 	// controls are those it depends on, through computed values included.
 	controls map[int]bool
 	// measures says that it follows a level closely, where another only says
@@ -89,10 +93,52 @@ type rowNode struct{}
 
 func (rowNode) eval(_ *liveView, row int) float64 { return float64(row) }
 
-// refNode is a name: at is the row it says (psu.2), or 0 for the row's own.
+// placeNode is where a row is among those of its group, or which group that is.
+type placeNode struct {
+	each  int
+	group bool
+}
+
+func (n placeNode) eval(v *liveView, row int) float64 {
+	at := v.st.of.spot(n.each, row)
+	if n.group {
+		return float64(at.Of)
+	}
+	return float64(at.Place)
+}
+
+// drawNode is a number between two, drawn once for a device and a row: what
+// makes two devices of a model two, and no port as busy as the next.
+type drawNode struct {
+	n      int // among the model's
+	lo, hi expr
+}
+
+func (n drawNode) eval(v *liveView, row int) float64 {
+	lo, hi := n.lo.eval(v, row), n.hi.eval(v, row)
+	return lo + (hi-lo)*unit(v.st.of.seed+1<<28+uint64(n.n)<<12+uint64(row))
+}
+
+// refNode is a name: at is the row it says (psu.2), or 0 for the row's own. up is
+// the parameter the row is of, plus one, for something there is one of for each
+// group of those.
 type refNode struct {
 	sym symbol
 	at  int
+	up  int
+}
+
+// setting is the control and the row of it that f is for a row, when it is nothing
+// but one.
+func (f *formula) setting(row int) (at [2]int, ok bool) {
+	ref, ok := f.root.(refNode)
+	if !ok || ref.sym.kind != symControl || ref.up > 0 {
+		return at, false
+	}
+	if ref.at > 0 {
+		row = ref.at
+	}
+	return [2]int{ref.sym.index, row}, true
 }
 
 func (n refNode) eval(v *liveView, row int) float64 {
@@ -103,6 +149,8 @@ func (n refNode) eval(v *liveView, row int) float64 {
 		row = 1
 	case n.at > 0:
 		row = n.at
+	case n.up > 0:
+		row = v.st.of.spot(n.up-1, row).Of
 	}
 	if n.sym.kind == symControl {
 		return v.control(n.sym.index, row)
@@ -155,11 +203,13 @@ func (n callNode) eval(v *liveView, row int) float64 {
 }
 
 // severalNode is max, min, sum or mean. loops holds, for each operand, the
-// parameter it is worked out for every row of, or -1.
+// parameter it is worked out for every row of, or -1; own says that those are
+// the ones of the row's group.
 type severalNode struct {
 	name  string
 	args  []expr
 	loops []int
+	own   []bool
 }
 
 func (n severalNode) eval(v *liveView, row int) float64 {
@@ -177,7 +227,11 @@ func (n severalNode) eval(v *liveView, row int) float64 {
 			take(a.eval(v, row))
 			continue
 		}
-		for r := 1; r <= v.st.of.counts[n.loops[i]]; r++ {
+		from, to := 1, v.st.of.counts[n.loops[i]]
+		if n.own[i] {
+			from, to = (row-1)*v.st.of.group[n.loops[i]]+1, row*v.st.of.group[n.loops[i]]
+		}
+		for r := from; r <= to; r++ {
 			take(a.eval(v, r))
 		}
 	}
@@ -216,7 +270,7 @@ func (m *liveModel) parseFormula(src string, each int) (*formula, error) {
 	if m.work += p.work * max(m.most(each), 1); m.work > maxFormulaWork {
 		return nil, errors.New("the model's formulas go over too many rows to be worked out at each request")
 	}
-	return &formula{src: src, root: root, controls: p.controls, measures: p.measures > 0}, nil
+	return &formula{src: src, each: each, root: root, controls: p.controls, measures: p.measures > 0}, nil
 }
 
 type formulaToken struct {
@@ -243,8 +297,10 @@ func lexFormula(src string) ([]formulaToken, error) {
 		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
 			i++
 			continue
-		case strings.HasPrefix(src[i:], instancePlaceholder):
-			end = i + len(instancePlaceholder)
+		case c == '{':
+			for end < len(src) && src[end-1] != '}' {
+				end++
+			}
 		case isNameByte(c) || c == '.':
 			for end < len(src) && (isNameByte(src[end]) || src[end] == '.') {
 				end++
@@ -336,11 +392,8 @@ func (p *formulaParser) factor() (expr, error) {
 			return nil, err
 		}
 		return n, p.take(")")
-	case t.text == instancePlaceholder:
-		if p.each < 0 && !p.several {
-			return nil, errors.New(`"{#}" is the row, and there is one value`)
-		}
-		return rowNode{}, nil
+	case t.text[0] == '{':
+		return p.braces(t)
 	case t.text[0] >= '0' && t.text[0] <= '9' || t.text[0] == '.':
 		v, err := strconv.ParseFloat(t.text, 64)
 		if err != nil || math.IsInf(v, 0) {
@@ -354,6 +407,27 @@ func (p *formulaParser) factor() (expr, error) {
 		return p.call(t)
 	}
 	return p.name(t)
+}
+
+// braces reads the row, its place in its group or its group.
+func (p *formulaParser) braces(t formulaToken) (expr, error) {
+	if t.text == instancePlaceholder {
+		if p.each < 0 && !p.several {
+			return nil, errors.New(`"{#}" is the row, and there is one value`)
+		}
+		return rowNode{}, nil
+	}
+	if p.each < 0 || p.several {
+		return nil, fmt.Errorf("%s: the formula is worked out for no row there", t.text)
+	}
+	sum, err := p.m.readBraces(t.text, p.each)
+	if err != nil {
+		return nil, err
+	}
+	if len(sum) != 1 || sum[0].times != 1 || sum[0].of != 'p' && sum[0].of != 'g' {
+		return nil, fmt.Errorf("%s: a formula adds and multiplies outside of the braces", t.text)
+	}
+	return placeNode{each: p.each, group: sum[0].of == 'g'}, nil
 }
 
 // name reads a control, a computed value or a parameter, and which row of it.
@@ -370,16 +444,20 @@ func (p *formulaParser) name(t formulaToken) (expr, error) {
 		if err != nil || k < 1 || sym.each < 0 {
 			return nil, fmt.Errorf("%q names no row", t.text)
 		}
-		if fewest := p.m.params[sym.each].Min; k > fewest {
+		if fewest := p.m.rows[sym.each].fewest; k > fewest {
 			return nil, fmt.Errorf("%q: a device may have as few as %d", t.text, fewest)
 		}
 		n.at = k
 	case sym.each < 0:
+	case p.several && p.loop >= 0 && p.m.rows[p.loop].per == sym.each:
+		n.up = p.loop + 1
 	case p.several:
 		if p.loop >= 0 && p.loop != sym.each {
 			return nil, fmt.Errorf("%q: there are not as many %s as %s", t.text, p.m.params[sym.each].Name, p.m.params[p.loop].Name)
 		}
 		p.loop = sym.each
+	case p.each >= 0 && p.m.rows[p.each].per == sym.each:
+		n.up = p.each + 1
 	case p.each != sym.each:
 		return nil, fmt.Errorf("there are several of %q: write max(%s), %s.1, or give this one \"each\": %q", id, id, id, p.m.params[sym.each].Name)
 	}
@@ -438,6 +516,10 @@ func (p *formulaParser) call(name formulaToken) (expr, error) {
 		}
 		n.args = append(n.args, a)
 	}
+	if name.text == "draw" {
+		p.m.draws++
+		return drawNode{n: p.m.draws, lo: n.args[0], hi: n.args[1]}, p.take(")")
+	}
 	return n, p.take(")")
 }
 
@@ -456,10 +538,11 @@ func (p *formulaParser) callSeveral(name string) (expr, error) {
 			return nil, fmt.Errorf("one %s over every row inside another: give the inner one a name in \"computed\"", name)
 		}
 		if p.loop >= 0 {
-			p.work = before + (p.work-before)*max(p.m.params[p.loop].Max, 1)
+			p.work = before + (p.work-before)*max(p.m.rows[p.loop].most, 1)
 		}
 		loops = loops || p.loop >= 0 || p.inner
 		n.args, n.loops = append(n.args, a), append(n.loops, p.loop)
+		n.own = append(n.own, p.loop >= 0 && p.each >= 0 && p.m.rows[p.loop].per == p.each)
 		if p.peek().text != "," {
 			break
 		}

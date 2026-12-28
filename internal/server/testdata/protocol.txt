@@ -1186,6 +1186,7 @@ field preset.Column.states {string}
 field preset.Column.threshold preset.Threshold
 field preset.Column.unit string
 field preset.Discover.max int
+field preset.Discover.named string
 field preset.Discover.skip [string]
 field preset.Discover.together bool
 field preset.Discover.walk string

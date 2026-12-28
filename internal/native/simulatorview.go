@@ -261,10 +261,7 @@ func (u *ui) simDeviceRow(gtx C, dev app.SimulatedDevice) D {
 		second = append(second, func(gtx C) D { return u.simChip(gtx, text, true) })
 	}
 	for _, b := range dev.Breakdowns {
-		text := u.simText(model, b.Name, b.Row)
-		if b.Row > 0 && !strings.Contains(b.Name, "{#}") {
-			text = tr.T("native.simpage.numbered", "name", text, "n", b.Row)
-		}
+		text := u.simNamed(model, b.Name, b.Spot)
 		second = append(second, func(gtx C) D { return u.simChip(gtx, text, true) })
 	}
 	if dev.Adjusted > 0 {

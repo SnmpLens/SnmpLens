@@ -207,8 +207,8 @@ func addBridge(o *objects, s stack, b bridgeInfo) {
 		in, out := zero, zero
 		if up {
 			n := uint64(port) * 8
-			in = Counter(f.inRate/700, uint64(1e5+1e6*unit(s.seed+7400+n)), Swing{Depth: 0.6, Period: 5 * 60e9, Seed: s.seed + 7400 + n})
-			out = Counter(f.outRate/700, uint64(1e5+1e6*unit(s.seed+7401+n)), Swing{Depth: 0.5, Period: 7 * 60e9, Seed: s.seed + 7401 + n})
+			in = f.counter(countIn, 1.0/700, uint64(1e5+1e6*unit(s.seed+7400+n)), Swing{Depth: 0.6, Period: 5 * 60e9, Seed: s.seed + 7400 + n}, false)
+			out = f.counter(countOut, 1.0/700, uint64(1e5+1e6*unit(s.seed+7401+n)), Swing{Depth: 0.5, Period: 7 * 60e9, Seed: s.seed + 7401 + n}, false)
 		}
 		tp := func(c int) string { return fmt.Sprintf(br+"4.4.1.%d.%d", c, port) }
 		o.add(tp(1), gosnmp.Integer, Const(port))
@@ -429,17 +429,20 @@ func addLLDP(o *objects, s stack, l lldpInfo) {
 func neighboursOf(s stack, l lldpInfo) []neighbour {
 	w := s.wiring
 	if w == nil {
-		return l.neighbours
+		w = &Wiring{}
 	}
 	byName := map[string]int{}
 	byIndex := map[int]string{}
 	for _, f := range s.ifs {
 		byName[f.ifName()] = f.index
-		byIndex[f.index] = f.ifName()
+		if !f.silent() {
+			byIndex[f.index] = f.ifName()
+		}
 	}
 	var out []neighbour
 	for _, n := range l.neighbours {
-		if _, cabled := w.Ports[byIndex[n.ifIndex]]; !cabled && !w.Only {
+		name, there := byIndex[n.ifIndex]
+		if _, cabled := w.Ports[name]; there && !cabled && !w.Only {
 			out = append(out, n)
 		}
 	}
@@ -449,7 +452,7 @@ func neighboursOf(s stack, l lldpInfo) []neighbour {
 			continue
 		}
 		p := w.Ports[name].Peer
-		if p.Quiet {
+		if p.Quiet || w.Ports[name].Dead {
 			continue
 		}
 		out = append(out, neighbour{ifIndex: ifIndex, name: p.Name, descr: p.Descr, port: p.Port,

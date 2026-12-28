@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"net"
+	"slices"
 )
 
 // What the cables of the bench come to, once both ends of each are known: the
@@ -54,6 +55,8 @@ type cable struct {
 	group [2]int
 	// blocked is the end the spanning tree keeps closed.
 	blocked LinkEnd
+	// dead is one with a port down at one of its ends.
+	dead bool
 }
 
 func (c *cable) end(e LinkEnd) int {
@@ -76,6 +79,7 @@ func (p *planner) negotiate(links []Link) {
 		pa, pb := a.byName[l.A.Port], b.byName[l.B.Port]
 		c := &cable{ends: [2]LinkEnd{l.A, l.B}, mbps: min(pa.speedMbps, pb.speedMbps), fibre: pa.cage && pb.cage}
 		c.with = []*cable{c}
+		c.dead = a.down[l.A.Port] || b.down[l.B.Port]
 		p.cables[l.A], p.cables[l.B] = c, c
 		switch l.Fault {
 		case CableSlow:
@@ -114,8 +118,10 @@ func (p *planner) negotiate(links []Link) {
 		}
 		count[k[0]]++
 		count[k[1]]++
-		for _, c := range bundles[k] {
-			c.with = bundles[k]
+		// An aggregate goes on with what is left of it.
+		alive := slices.DeleteFunc(slices.Clone(bundles[k]), func(c *cable) bool { return c.dead })
+		for _, c := range alive {
+			c.with = alive
 			c.group = [2]int{count[c.ends[0].Device], count[c.ends[1].Device]}
 		}
 	}
@@ -145,7 +151,7 @@ func (p *planner) spans() {
 		for _, port := range sortedKeys(p.adj[id]) {
 			c := p.cables[LinkEnd{id, port}]
 			here := c.end(LinkEnd{id, port})
-			if c.with[0] != c || !p.desc[c.ends[1-here].Device].bridge {
+			if c.dead || c.with[0] != c || !p.desc[c.ends[1-here].Device].bridge {
 				continue
 			}
 			mbps := uint64(0)

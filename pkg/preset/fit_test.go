@@ -237,9 +237,16 @@ func TestWhatAModelSaysIsChecked(t *testing.T) {
 	refused("everything left out", "widgets[1].discover.skip[1]", func(p *Preset) { p.Widgets[1].Discover.Skip = []string{"lo", "*"} })
 	refused("a row outside of max", "widgets[1].calcs[0].formula", func(p *Preset) { p.Widgets[1].Calcs[0].Formula = "max(" + ciscoCPU + ".{#}) + " + ciscoCPU + ".{#}" })
 	refused("a row's own object", "widgets[1].oids[0]", func(p *Preset) { p.Widgets[1].OIDs = []string{ciscoCPU + ".{#}"} })
+	refused("a row called by nothing there is", "widgets[1].discover.named", func(p *Preset) { p.Widgets[1].Discover.Named = "name" })
 	refused("a table in one value", "widgets[1].discover.together", func(p *Preset) {
 		p.Widgets[1].Kind, p.Widgets[1].Calcs, p.Widgets[1].Threshold = KindTable, nil, nil
 		p.Widgets[1].Columns = []Column{{Name: "a", OID: ciscoCPU + ".{#}"}}
+	})
+	refused("too many ways of one thing", "widgets", func(p *Preset) { p.Widgets = slices.Repeat([]Widget{p.Widgets[1]}, maxWritten+1) })
+	refused("too many widgets", "widgets", func(p *Preset) {
+		w := p.Widgets[1]
+		w.Variant, w.Layout = "", nil
+		p.Widgets = slices.Repeat([]Widget{w}, MaxWidgets+1)
 	})
 	refused("two widgets in one place", "widgets[2].layout", func(p *Preset) { p.Widgets[2].Variant = "other" })
 }

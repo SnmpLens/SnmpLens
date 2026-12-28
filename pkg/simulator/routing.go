@@ -65,7 +65,7 @@ func (p *planner) routes(pairs []joined) (out map[string][]BenchRoute, met map[s
 		}
 		for _, port := range sortedKeys(p.adj[id]) {
 			end := LinkEnd{id, port}
-			if a := p.lan[end]; a.IsValid() {
+			if a := p.lan[end]; a.IsValid() && (p.cables[end] == nil || !p.cables[end].dead) {
 				join(id, a, p.cables[end] != nil && p.cables[end].mtu)
 			}
 		}

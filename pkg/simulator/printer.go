@@ -58,8 +58,8 @@ func buildHPLaserJet(id Identity) []Object {
 	addHostResources(&o, id.Seed, hostResources{
 		memoryKiB: 524288, // 512 MiB
 		storage: []storageArea{
-			{1, hrStorageRam, "RAM", 1024, 524288, 0.38, 0.44, 30 * time.Minute},
-			{2, hrStorageFlashMemory, "Flash", 1024, 4194304, 0.21, 0.21, 24 * time.Hour},
+			{index: 1, kind: hrStorageRam, descr: "RAM", unit: 1024, size: 524288, lo: 0.38, hi: 0.44, period: 30 * time.Minute},
+			{index: 2, kind: hrStorageFlashMemory, descr: "Flash", unit: 1024, size: 4194304, lo: 0.21, hi: 0.21, period: 24 * time.Hour},
 		},
 		devices: []hrDevice{{index: 1, kind: hrDevicePrinter, descr: model}},
 		boot:    1,

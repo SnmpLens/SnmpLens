@@ -43,22 +43,95 @@ func (m motion) at(t time.Time) float64 {
 
 // liveShape is what of a device does not change while it runs: how many rows
 // each parameter gives it, and the counters whose rate is a formula.
+//
+// It is made again with the device's tables, when a port of it goes up or down
+// or a cable is plugged in.
 type liveShape struct {
-	m      *liveModel
-	counts []int
-	seed   uint64
-	rates  []*rateReading
-	// rest is the device as its model starts it, which is what a value is read
-	// from where no agent runs.
+	m *liveModel
+	// counts are the rows of each parameter, and group how many of them there are
+	// for each of what it goes by.
+	counts, group []int
+	seed          uint64
+	rates         []*rateReading
+	// moved are the controls that start elsewhere than the model says, by control
+	// and row: a port that has a cable in it starts up.
+	moved map[[2]int]float64
+	// rest is the device as it starts, which is what a value is read from where no
+	// agent runs.
 	rest *liveState
+	// latest is the last state made for the shape: what a counter of it reads for
+	// a request that met the device as its tables were being made again.
+	latest atomic.Pointer[liveState]
 }
 
 func (m *liveModel) shape(id Identity) *liveShape {
-	s := &liveShape{m: m, seed: id.Seed, counts: make([]int, len(m.params))}
+	was := &liveShape{m: m, seed: id.Seed, counts: make([]int, len(m.params)), group: make([]int, len(m.params))}
 	for i, p := range m.params {
-		s.counts[i] = id.count(p.Name, p.Default)
+		was.counts[i] = id.count(p.Name, p.Default)
+		if per := m.rows[i].per; per >= 0 {
+			was.group[i] = was.counts[i]
+			was.counts[i] *= was.counts[per]
+		}
 	}
-	return s
+	return was.again(id.Wiring)
+}
+
+// again is a shape for the same device's tables made anew, cabled as w says.
+func (s *liveShape) again(w *Wiring) *liveShape {
+	out := &liveShape{m: s.m, seed: s.seed, counts: s.counts, group: s.group}
+	if w != nil && s.m.box != nil {
+		out.plug(s.m.box, w)
+	}
+	return out
+}
+
+// spot is which row of each a row is.
+func (s *liveShape) spot(each, row int) Spot {
+	if each < 0 {
+		return Spot{}
+	}
+	return s.m.spot(each, row, s.group[each])
+}
+
+// called is the same with how the device numbers it.
+func (s *liveShape) called(each, row int) Spot {
+	at := s.spot(each, row)
+	at.Number = NumberAt(s.m.called[each], at)
+	return at
+}
+
+// meant are the rows of each that go with a row of choose, for a setting that says
+// none: that very row when both are the same; the member of the port that is chosen,
+// or every port of the member; what is of the same member; and all of them when the
+// two have nothing to do with each other.
+func (s *liveShape) meant(each, choose, row int) (from, to int) {
+	if each < 0 {
+		return 1, 1
+	}
+	if each == choose {
+		return row, row
+	}
+	if choose >= 0 {
+		of := row
+		if s.group[choose] > 0 {
+			of = (row-1)/s.group[choose] + 1
+		}
+		switch per, by := s.m.rows[each].per, s.m.rows[choose].per; {
+		case by == each:
+			return of, of
+		case per == choose || per >= 0 && per == by:
+			return (of-1)*s.group[each] + 1, of * s.group[each]
+		}
+	}
+	return 1, s.rows(each)
+}
+
+// start is where a control's row starts.
+func (s *liveShape) start(control, row int) float64 {
+	if v, ok := s.moved[[2]int{control, row}]; ok {
+		return v
+	}
+	return s.m.controls[control].start(row)
 }
 
 func (s *liveShape) rows(each int) int {
@@ -76,7 +149,7 @@ func (s *liveShape) starts(kept map[string]float64) [][]motion {
 		c := &s.m.controls[i]
 		out[i] = make([]motion, s.rows(c.each))
 		for row := range out[i] {
-			v := c.start(row + 1)
+			v := s.start(i, row+1)
 			if k, ok := kept[c.key(row+1)]; ok && c.takes(k) == nil {
 				v = k
 			}
@@ -162,6 +235,10 @@ func (st *liveState) next(now time.Time, motions [][]motion, speed float64) *liv
 		now = st.at
 	}
 	n := &liveState{of: st.of, started: st.started, at: now, counted: st.countedAt(now), speed: speed, motions: motions}
+	changed := make([]bool, len(motions))
+	for i := range motions {
+		changed[i] = !slices.Equal(motions[i], st.motions[i])
+	}
 	for _, rows := range motions {
 		for _, m := range rows {
 			if m.over > 0 && m.end().After(now) && m.end().After(n.moving) {
@@ -171,13 +248,24 @@ func (st *liveState) next(now time.Time, motions [][]motion, speed float64) *liv
 	}
 	n.tracks = make([]track, len(st.of.rates))
 	for i, r := range st.of.rates {
-		base := 0.0
-		if i < len(st.tracks) {
-			base = st.tracks[i].at(n.counted, r.swing)
+		switch {
+		case i >= len(st.tracks):
+			n.tracks[i] = n.track(r, 0)
+		case speed == st.speed && !r.follows(changed):
+			n.tracks[i] = st.tracks[i]
+		default:
+			n.tracks[i] = n.track(r, st.tracks[i].at(n.counted, r.swing))
 		}
-		n.tracks[i] = n.track(r, base)
 	}
+	st.of.latest.Store(n)
 	return n
+}
+
+// over is st for the tables of another shape of the device.
+func (st *liveState) over(s *liveShape, now time.Time) *liveState {
+	n := *st
+	n.of, n.tracks = s, nil
+	return n.next(now, st.motions, st.speed)
 }
 
 // track is what a counter whose rate is a formula counts from a state on: a
@@ -192,7 +280,7 @@ const trackSteps = 16
 
 func (st *liveState) track(r *rateReading, base float64) track {
 	var t track
-	rate := func(at time.Time) float64 { return min(max(r.f.at(st.steady(at), r.row), 0), maxCustomRate) }
+	rate := func(at time.Time) float64 { return r.rate(st.steady(at)) }
 	add := func(at time.Time, perSecond float64) {
 		from := st.countedAt(at)
 		if k := len(t.from) - 1; k >= 0 {
@@ -200,13 +288,11 @@ func (st *liveState) track(r *rateReading, base float64) track {
 		}
 		t.from, t.sum, t.rate = append(t.from, from), append(t.sum, base), append(t.rate, perSecond)
 	}
-	follows := false
-	for i := range r.f.controls {
-		for _, m := range st.motions[i] {
-			follows = follows || m.over > 0 && m.end().After(st.at)
-		}
+	moves := make([]bool, len(st.motions))
+	for i := range st.motions {
+		moves[i] = slices.ContainsFunc(st.motions[i], func(m motion) bool { return m.over > 0 && m.end().After(st.at) })
 	}
-	if follows {
+	if r.follows(moves) {
 		slice := st.moving.Sub(st.at) / trackSteps
 		for k := range trackSteps {
 			at := st.at.Add(time.Duration(k) * slice)
@@ -237,12 +323,15 @@ type Change struct {
 	OID, Object, From, To string
 	// Over is how long it takes to get there.
 	Over time.Duration
-	// Name is the notification's, or the breakdown's, and Row what it was about.
+	// Name is the notification's, or the breakdown's, and Spot what it was about.
 	Name string
-	Row  int
+	Spot
 	// Sent are where a notification went, none when the device has nowhere to
 	// send one.
 	Sent []string
+	// Others is how many more changed the same way at once: the ports of a switch
+	// that lost its power.
+	Others int
 	// level is a value that follows a level, and last when it was last moved in
 	// the same gesture.
 	level bool
@@ -255,6 +344,12 @@ const (
 	ChangeNotification = "notification"
 	ChangeBreakdown    = "breakdown"
 	ChangeMended       = "mended"
+	// ChangeGone and ChangeBack are rows that are no longer there, or there again:
+	// Object is the first of what is, and From or To what it says.
+	ChangeGone = "gone"
+	ChangeBack = "back"
+	// ChangeRefused is something the device could not be put in: Name says why.
+	ChangeRefused = "refused"
 )
 
 const (
@@ -311,9 +406,20 @@ type live struct {
 	shape *liveShape
 	state atomic.Pointer[liveState]
 	// send has the device send a notification about a row, and says where to.
-	send func(name string, row int) []string
+	send func(name string, row Spot) []string
+	// agent is what runs the device, nil where nothing does, make how its tables
+	// are made, and onLinks is told when a port of it went up or down.
+	agent   *Agent
+	make    tables
+	onLinks func()
 
-	mu         sync.Mutex
+	mu sync.Mutex
+	// wiring is how the device is cabled, and links the state of the interfaces
+	// its file says the state of, as its tables were last made.
+	wiring *Wiring
+	links  []byte
+	// there is which of the rows that come and go were there.
+	there      []bool
 	breakdowns []breakdown
 	base       [][]motion
 	runs       []*run
@@ -330,15 +436,46 @@ type live struct {
 
 func newLive(shape *liveShape, objs []Object, kept map[string]float64) *live {
 	l := &live{shape: shape, breakdowns: shape.m.breakdowns, base: shape.starts(kept),
-		send: func(string, int) []string { return nil }, wake: make(chan struct{}, 1), quit: make(chan struct{})}
-	l.state.Store(shape.first(l.effective(), time.Time{}))
-	follows := func(f *formula) bool {
-		any := false
-		for i := range f.controls {
-			any = any || shape.m.controls[i].level != nil
-			l.restless = l.restless || shape.m.controls[i].swing > 0
+		send: func(string, Spot) []string { return nil }, wake: make(chan struct{}, 1), quit: make(chan struct{})}
+	st := shape.first(l.effective(), time.Time{})
+	l.state.Store(st)
+	l.links, l.there = shape.m.box.links(st.view(time.Time{})), shape.m.there(st.view(time.Time{}))
+	l.watches(objs, st.view(time.Time{}))
+	return l
+}
+
+// watched is what a watcher looks at, whichever tables the device answers from.
+type watched struct {
+	oid        string
+	f          *formula
+	index, row int
+}
+
+func (w *watcher) at() watched {
+	if w.r != nil {
+		return watched{oid: w.r.oid}
+	}
+	return watched{f: w.f, index: w.index, row: w.row}
+}
+
+// watches has what is in objs watched, from where it was last seen or, for what
+// was not there, from where it is in v.
+func (l *live) watches(objs []Object, v *liveView) {
+	seen := map[watched]float64{}
+	for i := range l.watch {
+		seen[l.watch[i].at()] = l.watch[i].seen
+	}
+	m := l.shape.m
+	l.watch, l.measured, l.restless = nil, nil, false
+	add := func(w watcher) {
+		if w.f != nil {
+			w.follows = l.follows(w.f)
 		}
-		return any
+		was, ok := seen[w.at()]
+		if w.seen = was; !ok {
+			w.seen = w.read(v)
+		}
+		l.watch = append(l.watch, w)
 	}
 	for _, o := range objs {
 		r, ok := o.Value.(*formulaReading)
@@ -347,29 +484,49 @@ func newLive(shape *liveShape, objs []Object, kept map[string]float64) *live {
 		case r.f.measures:
 			l.measured = append(l.measured, r)
 		default:
-			l.watch = append(l.watch, watcher{r: r, f: r.f, row: r.row, follows: follows(r.f)})
+			add(watcher{r: r, f: r.f, row: r.row})
 		}
 	}
-	for i := range shape.m.controls {
-		if c := &shape.m.controls[i]; len(c.notify) > 0 {
-			for row := 1; row <= shape.rows(c.each); row++ {
-				l.watch = append(l.watch, watcher{index: i, row: row, notify: c.notify})
+	for i := range m.controls {
+		if c := &m.controls[i]; len(c.notify) > 0 {
+			for row := 1; row <= l.shape.rows(c.each); row++ {
+				add(watcher{index: i, row: row, notify: c.notify})
 			}
 		}
 	}
-	for i := range shape.m.computed {
-		if c := &shape.m.computed[i]; len(c.notify) > 0 {
-			for row := 1; row <= shape.rows(c.each); row++ {
-				l.watch = append(l.watch, watcher{f: c.formula, row: row, notify: c.notify, follows: follows(c.formula)})
+	for i := range m.computed {
+		if c := &m.computed[i]; len(c.notify) > 0 {
+			for row := 1; row <= l.shape.rows(c.each); row++ {
+				add(watcher{f: c.formula, row: row, notify: c.notify})
 			}
 		}
 	}
-	return l
+	for i := range m.box.ifs {
+		for _, f := range []*formula{m.box.ifs[i].up, m.box.ifs[i].adminDown} {
+			if f != nil {
+				l.follows(f)
+			}
+		}
+	}
+	for _, f := range m.present {
+		l.follows(f)
+	}
+}
+
+// follows says that f depends on a level, and that the device is to be looked at
+// all the while when one of them swings.
+func (l *live) follows(f *formula) bool {
+	any := false
+	for i := range f.controls {
+		any = any || l.shape.m.controls[i].level != nil
+		l.restless = l.restless || l.shape.m.controls[i].swing > 0
+	}
+	return any
 }
 
 // first is the state of a device that started then.
 func (s *liveShape) first(motions [][]motion, started time.Time) *liveState {
-	st := &liveState{of: s, started: started, at: started, speed: 1}
+	st := &liveState{of: s, started: started, at: started, speed: 1, motions: motions}
 	return st.next(started, motions, 1)
 }
 
@@ -461,7 +618,7 @@ func (l *live) advance(now time.Time) {
 				continue
 			}
 			r.resting = false
-			l.say(Change{At: now, Kind: ChangeBreakdown, Name: r.b.name, Row: r.shown()})
+			l.say(Change{At: now, Kind: ChangeBreakdown, Name: r.b.name, Spot: l.about(r)})
 		}
 		for r.next < len(r.b.steps) && !r.started.Add(r.b.steps[r.next].after).After(now) {
 			l.step(r, now)
@@ -485,6 +642,7 @@ func (l *live) advance(now time.Time) {
 		l.commit(now)
 		return
 	}
+	l.relink(now)
 	l.notice(now, false)
 }
 
@@ -494,14 +652,12 @@ func (l *live) step(r *run, now time.Time) {
 	r.next++
 	v := l.state.Load().steady(now)
 	for _, set := range s.sets {
+		each := l.shape.m.controls[set.control].each
 		from, to := set.row, set.row
-		switch set.row {
-		case rowChosen:
-			from, to = r.row, r.row
-		case rowAll:
-			from, to = 1, l.shape.rows(l.shape.m.controls[set.control].each)
+		if set.row == 0 {
+			from, to = l.shape.meant(each, r.b.choose, r.row)
 		}
-		for row := from; row <= min(to, l.shape.rows(l.shape.m.controls[set.control].each)); row++ {
+		for row := from; row <= min(to, l.shape.rows(each)); row++ {
 			m := motion{to: set.to, start: now}
 			if l.shape.m.controls[set.control].level != nil {
 				m.from, m.over = v.control(set.control, row), s.over
@@ -513,7 +669,7 @@ func (l *live) step(r *run, now time.Time) {
 	// The next step starts from this one, and what is sent carries it.
 	l.commit(now)
 	if s.notify != "" {
-		l.sent(s.notify, r.row, now)
+		l.sent(s.notify, l.about(r), now)
 	}
 }
 
@@ -531,20 +687,15 @@ func (l *live) mend(r *run, now time.Time) {
 	if r.resting {
 		return
 	}
-	l.say(Change{At: now, Kind: ChangeMended, Name: r.b.name, Row: r.shown()})
+	l.say(Change{At: now, Kind: ChangeMended, Name: r.b.name, Spot: l.about(r)})
 	if r.b.endNotify != "" {
 		l.commit(now)
-		l.sent(r.b.endNotify, r.row, now)
+		l.sent(r.b.endNotify, l.about(r), now)
 	}
 }
 
-// shown is the row a breakdown is about, 0 for one that is about the device.
-func (r *run) shown() int {
-	if r.b.choose < 0 {
-		return 0
-	}
-	return r.row
-}
+// about is what a breakdown is about, nothing for one that is about the device.
+func (l *live) about(r *run) Spot { return l.shape.called(r.b.choose, r.row) }
 
 // holder is the breakdown that sets a control's row, the last one to have.
 func (l *live) holder(at [2]int) *run {
@@ -595,6 +746,7 @@ func (l *live) commit(now time.Time) {
 		lines++
 		l.say(Change{At: now, Kind: ChangeValue, OID: r.oid, Object: r.name, From: a, To: b, Over: r.f.takes(prev, next, now), level: true})
 	}
+	l.relink(now)
 	l.notice(now, true)
 }
 
@@ -628,7 +780,7 @@ func (l *live) notice(now time.Time, all bool) {
 	v := st.view(now)
 	type note struct {
 		name string
-		row  int
+		at   Spot
 	}
 	var notes []note
 	lines := 0
@@ -650,16 +802,24 @@ func (l *live) notice(now time.Time, all bool) {
 			}
 		}
 		if name := w.notify[int(math.Round(x))]; name != "" {
-			notes = append(notes, note{name, w.row})
+			notes = append(notes, note{name, l.shape.spot(l.each(w), w.row)})
 		}
 	}
 	for _, n := range notes {
-		l.sent(n.name, n.row, now)
+		l.sent(n.name, n.at, now)
 	}
 }
 
-func (l *live) sent(name string, row int, now time.Time) {
-	l.say(Change{At: now, Kind: ChangeNotification, Name: name, Row: row, Sent: l.send(name, row)})
+// each is what w is a row of, or -1.
+func (l *live) each(w *watcher) int {
+	if w.f != nil {
+		return w.f.each
+	}
+	return l.shape.m.controls[w.index].each
+}
+
+func (l *live) sent(name string, at Spot, now time.Time) {
+	l.say(Change{At: now, Kind: ChangeNotification, Name: name, Spot: at, Sent: l.send(name, at)})
 }
 
 func (l *live) say(c Change) {
@@ -697,8 +857,12 @@ func (l *live) set(key string, v float64, now time.Time) error {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.base[i][row-1] = motion{from: v, to: v, start: now}
-	at := [2]int{i, row}
+	l.setLocked([2]int{i, row}, v, now)
+	return nil
+}
+
+func (l *live) setLocked(at [2]int, v float64, now time.Time) {
+	l.base[at[0]][at[1]-1] = motion{from: v, to: v, start: now}
 	for _, r := range slices.Clone(l.runs) {
 		if _, ok := r.holds[at]; !ok {
 			continue
@@ -711,7 +875,6 @@ func (l *live) set(key string, v float64, now time.Time) error {
 	}
 	l.commit(now)
 	l.stir()
-	return nil
 }
 
 // find is the control and the row a key names.
@@ -777,7 +940,7 @@ func (l *live) startLocked(b *breakdown, row int, now time.Time) error {
 	}
 	r := &run{b: b, row: row, started: now, holds: map[[2]int]hold{}}
 	l.runs = append(l.runs, r)
-	l.say(Change{At: now, Kind: ChangeBreakdown, Name: b.name, Row: r.shown()})
+	l.say(Change{At: now, Kind: ChangeBreakdown, Name: b.name, Spot: l.about(r)})
 	for r.next < len(b.steps) && b.steps[r.next].after == 0 {
 		l.step(r, now)
 	}
@@ -824,11 +987,22 @@ func (l *live) setSpeed(speed float64, now time.Time) {
 func (l *live) kept() map[string]float64 {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return l.differs(l.base)
+}
+
+// now is what the device is set to, by key: by a person or by a breakdown.
+func (l *live) now() map[string]float64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.differs(l.effective())
+}
+
+func (l *live) differs(from [][]motion) map[string]float64 {
 	out := map[string]float64{}
-	for i, rows := range l.base {
+	for i, rows := range from {
 		c := &l.shape.m.controls[i]
 		for row, m := range rows {
-			if m.to != c.start(row+1) {
+			if m.to != l.shape.start(i, row+1) {
 				out[c.key(row+1)] = m.to
 			}
 		}
@@ -843,7 +1017,7 @@ func (l *live) running() []RunningBreakdown {
 	var out []RunningBreakdown
 	for _, r := range l.runs {
 		if !r.resting {
-			out = append(out, RunningBreakdown{Name: r.b.name, Row: r.shown()})
+			out = append(out, RunningBreakdown{Name: r.b.name, Spot: l.about(r)})
 		}
 	}
 	return out
@@ -854,7 +1028,7 @@ func (l *live) running() []RunningBreakdown {
 func (l *live) adopt(m *liveModel) bool {
 	is := l.shape.m
 	if m == nil || !reflect.DeepEqual(is.params, m.params) || !reflect.DeepEqual(is.controls, m.controls) ||
-		!reflect.DeepEqual(is.computed, m.computed) {
+		!reflect.DeepEqual(is.computed, m.computed) || !reflect.DeepEqual(is.box, m.box) {
 		return false
 	}
 	l.mu.Lock()
@@ -876,13 +1050,14 @@ type DevicePage struct {
 }
 
 // PageControl is one control, or one row of one. The names are the file's, to
-// be translated, and hold {#} for Row, which is 0 where there is one of it.
+// be translated, and say where the row goes (NameAt), which is 0 where there is one of it.
 type PageControl struct {
 	Key, Name, Group string
-	Row              int
+	Spot
 	// Each is the parameter there is one of it for each of, empty for one alone,
-	// and Most how many of those a device may have.
+	// Rows how many of those the device has, and Most how many one may have.
 	Each   string
+	Rows   int
 	Most   int
 	Level  *Level
 	States []State
@@ -896,8 +1071,11 @@ type PageControl struct {
 // PageComputed is a computed value that has a name.
 type PageComputed struct {
 	Name, Group, Unit string
-	Row               int
-	Value             float64
+	Spot
+	// Each and Rows are as those of a PageControl.
+	Each  string
+	Rows  int
+	Value float64
 	// State is the one it is in, nil for a plain number.
 	State *State
 }
@@ -907,15 +1085,27 @@ type PageComputed struct {
 type PageBreakdown struct {
 	ID, Name, Note string
 	Rows           int
-	// About is what it is about one of: the parameter, by what the file calls it.
-	About string
+	// Group is how many of those there are for each of what they go by, 0 when
+	// they go by nothing.
+	Group int
+	// Each is the parameter it is about one of, as a PageControl's.
+	Each string
+	// Called is the name of what it is about, whose numbers are the device's.
+	Called string
+}
+
+// Spot is which of what it is about its row is.
+func (b PageBreakdown) Spot(row int) Spot {
+	at := spotIn(row, b.Group)
+	at.Number = NumberAt(b.Called, at)
+	return at
 }
 
 // PageRun is a breakdown under way.
 type PageRun struct {
 	ID, Name string
-	Row      int
-	Started  time.Time
+	Spot
+	Started time.Time
 	// Moves are the levels it is moving.
 	Moves []PageMove
 	// Next is when its next step comes, or its end; zero for neither. Resting is
@@ -926,8 +1116,8 @@ type PageRun struct {
 
 // PageMove is a level on its way.
 type PageMove struct {
-	Name     string
-	Row      int
+	Name string
+	Spot
 	To       float64
 	Unit     string
 	From, By time.Time
@@ -940,19 +1130,13 @@ func (l *live) page(now time.Time) DevicePage {
 	st := l.state.Load()
 	v := st.view(now)
 	p := DevicePage{Parts: m.parts, Changes: slices.Clone(l.log), Changed: len(l.runs) > 0}
-	shown := func(each, row int) int {
-		if each < 0 {
-			return 0
-		}
-		return row
-	}
 	for i := range m.controls {
 		c := &m.controls[i]
 		for row := 1; row <= l.shape.rows(c.each); row++ {
-			pc := PageControl{Key: c.key(row), Name: c.name, Group: c.group, Row: shown(c.each, row), Level: c.level, States: c.states,
-				Value: st.motions[i][row-1].at(now), To: st.motions[i][row-1].to, Start: c.start(row)}
+			pc := PageControl{Key: c.key(row), Name: c.name, Group: c.group, Spot: l.shape.called(c.each, row), Level: c.level, States: c.states,
+				Value: st.motions[i][row-1].at(now), To: st.motions[i][row-1].to, Start: l.shape.start(i, row)}
 			if c.each >= 0 {
-				pc.Each, pc.Most = m.params[c.each].Name, m.params[c.each].Max
+				pc.Each, pc.Rows, pc.Most = m.params[c.each].Name, l.shape.rows(c.each), m.rows[c.each].most
 			}
 			if r := l.holder([2]int{i, row}); r != nil {
 				pc.Held = r.b.name
@@ -967,9 +1151,12 @@ func (l *live) page(now time.Time) DevicePage {
 			continue
 		}
 		for row := 1; row <= l.shape.rows(c.each); row++ {
-			pc := PageComputed{Name: c.name, Group: c.group, Unit: c.unit, Row: shown(c.each, row), Value: v.computed(i, row)}
+			pc := PageComputed{Name: c.name, Group: c.group, Unit: c.unit, Spot: l.shape.called(c.each, row), Value: v.computed(i, row)}
 			if k := slices.IndexFunc(c.states, func(s State) bool { return float64(s.Value) == pc.Value }); k >= 0 {
 				pc.State = &c.states[k]
+			}
+			if c.each >= 0 {
+				pc.Each, pc.Rows = m.params[c.each].Name, l.shape.rows(c.each)
 			}
 			p.Computed = append(p.Computed, pc)
 		}
@@ -977,7 +1164,7 @@ func (l *live) page(now time.Time) DevicePage {
 	for _, b := range l.breakdowns {
 		pb := PageBreakdown{ID: b.id, Name: b.name, Note: b.note}
 		if b.choose >= 0 {
-			pb.Rows, pb.About = l.shape.rows(b.choose), m.params[b.choose].Label
+			pb.Rows, pb.Group, pb.Each, pb.Called = l.shape.rows(b.choose), l.shape.group[b.choose], m.params[b.choose].Name, m.called[b.choose]
 			if pb.Rows == 0 {
 				continue
 			}
@@ -985,7 +1172,7 @@ func (l *live) page(now time.Time) DevicePage {
 		p.Breakdowns = append(p.Breakdowns, pb)
 	}
 	for _, r := range l.runs {
-		pr := PageRun{ID: r.b.id, Name: r.b.name, Row: r.shown(), Started: r.started}
+		pr := PageRun{ID: r.b.id, Name: r.b.name, Spot: l.about(r), Started: r.started}
 		if r.resting {
 			pr.Next, pr.Resting = r.started, true
 		} else if r.next < len(r.b.steps) {
@@ -996,7 +1183,7 @@ func (l *live) page(now time.Time) DevicePage {
 		for _, at := range slices.SortedFunc(maps.Keys(r.holds), func(a, b [2]int) int { return slices.Compare(a[:], b[:]) }) {
 			h := r.holds[at]
 			if c := &m.controls[at[0]]; h.m.over > 0 && h.m.end().After(now) && l.holder(at) == r {
-				pr.Moves = append(pr.Moves, PageMove{Name: c.name, Row: shown(c.each, at[1]), To: h.m.to, Unit: c.level.Unit, From: h.m.start, By: h.m.end()})
+				pr.Moves = append(pr.Moves, PageMove{Name: c.name, Spot: l.shape.called(c.each, at[1]), To: h.m.to, Unit: c.level.Unit, From: h.m.start, By: h.m.end()})
 			}
 		}
 		p.Runs = append(p.Runs, pr)

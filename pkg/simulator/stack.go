@@ -251,8 +251,14 @@ func (s stack) cabled(id Identity, built []Object) stack {
 		if !ok {
 			continue
 		}
-		f.up, f.adminDown, f.alias = true, false, wire.Peer.Name
-		if f.inRate == 0 {
+		f.alias, f.plugged = wire.Peer.Name, true
+		switch {
+		case wire.Dead:
+			f.up = false
+		case !f.held:
+			f.up, f.adminDown = true, false
+		}
+		if !f.counts(countIn) && !f.counts(countOut) {
 			n := uint64(f.index)
 			f.inRate = 20_000 + 200_000*unit(s.seed+7700+n)
 			f.outRate = 20_000 + 200_000*unit(s.seed+7800+n)
@@ -761,8 +767,8 @@ func addEtherLike(o *objects, seed uint64, ifs []iface) {
 		o.add(col(1), gosnmp.Integer, Const(f.index))
 		o.add(col(2), gosnmp.Counter32, zero) // alignment errors
 		fcs := zero
-		if up && f.errorRate > 0 {
-			fcs = Counter(f.errorRate*0.6, 0, Swing{Depth: 0.9, Period: 11 * time.Minute, Seed: seed + uint64(f.index)*16 + 3})
+		if f.counts(countErrors) {
+			fcs = f.counter(countErrors, 0.6, 0, Swing{Depth: 0.9, Period: 11 * time.Minute, Seed: seed + uint64(f.index)*16 + 3}, false)
 		}
 		o.add(col(3), gosnmp.Counter32, fcs)
 		for _, c := range []int{4, 5, 6, 7, 9, 10, 11, 13, 16, 18} {

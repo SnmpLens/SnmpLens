@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -80,6 +81,9 @@ type Device struct {
 	// Wiring is where the device sits on the bench (PlanBench). It is worked
 	// out from the cables whenever the device is built, and kept nowhere.
 	Wiring *Wiring `json:"-"`
+	// Now is what a device that runs is set to, by key, by a person or by a
+	// breakdown: a port of it that is down is a cable nothing goes through.
+	Now map[string]float64 `json:"-"`
 }
 
 // Listen is the address the device answers on, in the form CheckListen reads.
@@ -361,19 +365,28 @@ func (d Device) made() ([]Object, map[string][]Object, *live, error) {
 		return nil, nil, nil, err
 	}
 	id := d.identity()
-	if m.live != nil {
-		id.live = m.live.shape(id)
+	var all []Object
+	build := func(w *Wiring, of *liveShape, at *liveView) ([]Object, map[string][]Object, error) {
+		id := id
+		id.Wiring, id.live, id.set = w, of, at
+		all = withOverrides(m.build(id), own)
+		if !m.vlanContexts {
+			return all, nil, nil
+		}
+		return splitVLANs(all)
 	}
-	all := withOverrides(m.build(id), own)
-	var l *live
-	if m.live != nil {
-		l = newLive(id.live, all, d.Controls)
+	if m.live == nil {
+		views, contexts, err := build(id.Wiring, nil, nil)
+		return views, contexts, nil, err
 	}
-	if !m.vlanContexts {
-		return all, nil, l, nil
+	of := m.live.shape(id)
+	views, contexts, err := build(id.Wiring, of, of.first(of.starts(d.Controls), time.Time{}).view(time.Time{}))
+	if err != nil {
+		return nil, nil, nil, err
 	}
-	views, contexts, err := splitVLANs(all)
-	return views, contexts, l, err
+	l := newLive(of, all, d.Controls)
+	l.wiring, l.make = id.Wiring, build
+	return views, contexts, l, nil
 }
 
 // splitVLANs cuts a switch's objects into the view of VLAN 1, which is the

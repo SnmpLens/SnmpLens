@@ -150,6 +150,9 @@ var objects = []object{
 
 	{oid: private + "2636.3.1.13.1", family: Sensor, table: true, quantities: map[string]Quantity{"7": Temperature, "8": Load, "11": Used}, // Juniper
 		families: map[string]Family{"8": Processor, "11": Memory}},
+	{oid: private + "2636.3.4.2", family: System, quantities: map[string]Quantity{"2.1.0": State, "3.1.0": State}}, // its alarms
+	{oid: private + "9.9.500.1.1", family: System, quantities: map[string]Quantity{"3.0": State}},                  // a stack of Catalysts
+	{oid: private + "9.9.500.1.2.1.1", family: System, table: true, row: "m", quantities: map[string]Quantity{"6": State}},
 	{oid: private + "2011.5.25.31.1.1.1.1", family: Sensor, table: true, quantities: map[string]Quantity{"5": Load, "7": Used, "11": Temperature}, // Huawei
 		families: map[string]Family{"5": Processor, "7": Memory}},
 	{oid: private + "25506.2.6.1.1.1.1", family: Sensor, table: true, quantities: map[string]Quantity{"6": Load, "8": Used, "12": Temperature}, // H3C
@@ -168,7 +171,9 @@ var objects = []object{
 	{oid: private + "12356.101.4.4", family: Processor},
 	{oid: private + "12356.101.12", family: Routing}, // its tunnels
 	{oid: private + "12356.101.12.2.2.1", family: Routing, table: true, row: "t", quantities: map[string]Quantity{"20": State}},
-	{oid: private + "9.9.171", family: Routing}, // Cisco's
+	{oid: private + "9.9.171", family: Routing},                                                       // Cisco's
+	{oid: private + "12325.1.200.1", family: System, quantities: map[string]Quantity{"1.1.0": State}}, // pf, FreeBSD's filter
+	{oid: private + "12325.1.200.1.8.2.1", family: Port, table: true, row: "f"},
 
 	{oid: private + "14988.1.1.3", family: Sensor, quantities: map[string]Quantity{"10.0": Temperature}},
 	{oid: private + "14988.1.1.3.100.1", family: Sensor, table: true, row: "g"},
@@ -180,6 +185,10 @@ var objects = []object{
 		"1.2.1.1.0": State, "1.2.2.1.0": Charge, "1.2.2.2.0": Temperature, "1.2.2.3.0": Runtime, "1.4.1.1.0": State, "1.4.2.3.0": Load}},
 	{oid: private + "318.1.1.12.2.3.1.1", family: Power, table: true, row: "l", quantities: map[string]Quantity{"3": State}},
 	{oid: private + "534", family: Power}, // Eaton
+	// What a switch gives its ports, by its group and its port: POWER-ETHERNET-MIB, and Cisco's beside it.
+	{oid: "1.3.6.1.2.1.105.1.1.1", family: Power, table: true, row: "p", quantities: map[string]Quantity{"6": State}},
+	{oid: "1.3.6.1.2.1.105.1.3.1.1", family: Power, table: true, row: "g"},
+	{oid: private + "9.9.402.1.2.1", family: Power, table: true, row: "p"},
 
 	{oid: private + "41112.1.6", family: Wireless}, // UniFi
 	{oid: private + "41112.1.6.1.1.1", family: Wireless, table: true, row: "r"},
@@ -197,6 +206,10 @@ var objects = []object{
 	{oid: "1.3.6.1.2.1.207", family: Routing},
 	{oid: private + "9.9.106", family: Routing}, // HSRP
 	{oid: private + "9.9.449", family: Routing}, // EIGRP
+
+	{oid: private + "6876", family: System}, // VMware
+	{oid: private + "6876.3.5.2.1", family: Disk, table: true, row: "a", quantities: map[string]Quantity{"4": State}},
+	{oid: private + "6876.4.20.3.1", family: Sensor, table: true, row: "h", quantities: map[string]Quantity{"3": State}},
 
 	// Synology's disks and volumes.
 	{oid: private + "6574.1", family: System, quantities: map[string]Quantity{"2.0": Temperature}},

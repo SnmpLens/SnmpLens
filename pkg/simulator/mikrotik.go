@@ -139,8 +139,8 @@ func buildMikrotikRB4011(id Identity) []Object {
 		users:     [2]float64{0, 1},
 		processes: [2]float64{38, 44},
 		storage: []storageArea{
-			{65536, hrStorageRam, "main memory", 1024, 1048576, 0.17, 0.23, 20 * time.Minute},
-			{131072, hrStorageFixedDisk, "system disk", 1024, 524288, 0.09, 0.10, 12 * time.Hour},
+			{index: 65536, kind: hrStorageRam, descr: "main memory", unit: 1024, size: 1048576, lo: 0.17, hi: 0.23, period: 20 * time.Minute},
+			{index: 131072, kind: hrStorageFixedDisk, descr: "system disk", unit: 1024, size: 524288, lo: 0.09, hi: 0.10, period: 12 * time.Hour},
 		},
 		processors: []int{1, 2, 3, 4},
 		cpuLo:      1,

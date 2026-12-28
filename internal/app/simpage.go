@@ -48,14 +48,17 @@ func (l *Lifecycle) SimulatedPage(id string) (simulator.DevicePage, error) {
 		return p, err
 	}
 	var rows []simulator.PreviewRow
+	unnamed := func(c simulator.Change) bool {
+		return c.Object == "" && (c.Kind == simulator.ChangeValue || c.Kind == simulator.ChangeGone || c.Kind == simulator.ChangeBack)
+	}
 	for _, c := range p.Changes {
-		if c.Kind == simulator.ChangeValue && c.Object == "" {
+		if unnamed(c) {
 			rows = append(rows, simulator.PreviewRow{OID: c.OID})
 		}
 	}
 	names := l.a.previewNames(rows)
 	for k := range p.Changes {
-		if c := &p.Changes[k]; c.Kind == simulator.ChangeValue && c.Object == "" {
+		if c := &p.Changes[k]; unnamed(*c) {
 			c.Object = names[c.OID].String()
 		}
 	}
@@ -119,6 +122,9 @@ func (a *App) adjust(id string, keep bool, change func(simulator.Device) (simula
 		return fmt.Errorf("saving the simulated devices: %w", err)
 	}
 	s.devices = next
+	if d.PortsFollow() {
+		s.linksChanged()
+	}
 	a.emitSimulatorChanged()
 	return nil
 }

@@ -2715,7 +2715,7 @@ background.
 what follows from that, what it breaks down with. What to know before touching any of it is in
 `.claude/rules/simulated-devices.md`; the models coded in Go are to become files too (`design/simulated-devices.md`).
 
-**The catalogue is what the presets poll.** Seventeen models in Go, and the iLO 5 of a ProLiant DL380 as a file: a Linux server, a Windows server, the iDRAC9 of a
+**The catalogue is what the presets poll.** Those of `pkg/simulator/devices/`, each a file, and seventeen in Go: a Linux server, a Windows server, the iDRAC9 of a
 PowerEdge R750, a Catalyst 2960 with 24 and with 48 ports, a Catalyst 9300-24T as a layer-3 core, an Aruba 2930F,
 an ISR 4331 with two eBGP sessions, a MikroTik RB4011, a FortiGate 60F, a UniFi U6 Pro, a SIP desk phone, a Synology
 NAS, a three-phase APC Smart-UPS, an APC switched rack PDU, an HP LaserJet and an ENTITY-SENSOR-MIB probe. Each says which bundled presets it feeds (`modelPresets`), and
@@ -2758,7 +2758,7 @@ every VLAN at .1. Its management network is the loopback: what LLDP and CDP give
 it answers on, which is where the crawl must go (on macOS, devices told apart by port alone cannot be reached that
 way). A running device is recabled with `Fleet.Rewire`, which rebuilds its trees under it without a restart — a
 switch does not reboot when a cable is plugged in, and its uptime and counters are what the bench is tested
-against — and only when its wiring changed (`rewireLocked` compares), since a rebuild forgets what a SET wrote.
+against — and only when its wiring changed (`rewireLocked` compares), since nothing else is worth making its tables again.
 Saving a device whose port a cable is in, with fewer ports or another model, is refused; deleting it unplugs its
 cables. What cannot be refused — a device restored from a backup, a custom model imported or recorded again — and
 leaves a cable with no port unplugs it and says so (`settleBenchLocked`): left in, it failed every cable checked

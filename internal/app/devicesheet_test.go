@@ -20,17 +20,20 @@ import (
 func TestEverySimulatedDeviceHasASheet(t *testing.T) {
 	const cpu, memory, disks, processes, software = 1, 2, 4, 8, 16
 	has := map[string]int{
-		"linux-server":        cpu | memory | disks | processes | software,
-		"windows-server":      cpu | memory | disks | processes | software,
-		"synology-nas":        cpu | memory | disks | processes | software,
-		"unifi-u6-pro":        cpu | memory | disks | processes,
-		"mikrotik-rb4011":     cpu | memory | disks,
-		"fortigate-60f":       cpu | memory | disks,
-		"cisco-catalyst-24":   cpu | memory,
-		"cisco-catalyst-48":   cpu | memory,
-		"cisco-catalyst-9300": cpu | memory,
-		"cisco-isr-4331":      cpu | memory,
-		"hp-laserjet":         memory | disks,
+		"linux-server":              cpu | memory | disks | processes | software,
+		"windows-server":            cpu | memory | disks | processes | software,
+		"synology-nas":              cpu | memory | disks | processes | software,
+		"unifi-u6-pro":              cpu | memory | disks | processes,
+		"mikrotik-rb4011":           cpu | memory | disks,
+		"fortigate-60f":             cpu | memory | disks,
+		"cisco-catalyst-24":         cpu | memory,
+		"cisco-catalyst-48":         cpu | memory,
+		"cisco-catalyst-9300":       cpu | memory,
+		"cisco-catalyst-9200-stack": cpu | memory,
+		"cisco-isr-4331":            cpu | memory,
+		"hp-laserjet":               memory | disks,
+		"vmware-esxi":               cpu | memory | disks | processes | software,
+		"pfsense-firewall":          cpu | memory | disks | processes | software,
 	}
 	l := newLiveApp(t)
 	life := &Lifecycle{a: l.App}
@@ -64,7 +67,7 @@ func TestEverySimulatedDeviceHasASheet(t *testing.T) {
 		if f.ListsProcesses != s.Has(devicesheet.Processes) || f.ListsSoftware != s.Has(devicesheet.Software) {
 			t.Errorf("%s: lists processes %v, software %v", m.ID, f.ListsProcesses, f.ListsSoftware)
 		}
-		if bridges := strings.HasPrefix(m.ID, "cisco-catalyst") || m.ID == "aruba-2930f-24"; f.Bridges != bridges {
+		if bridges := strings.HasPrefix(m.ID, "cisco-catalyst") || m.ID == "aruba-2930f-24" || m.ID == "juniper-ex4300"; f.Bridges != bridges {
 			t.Errorf("%s bridges: %v", m.ID, f.Bridges)
 		}
 		addressed := 0

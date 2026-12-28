@@ -149,6 +149,7 @@ try {
         <strong>Alerting</strong>
         <a href="snmp-alerting.html" aria-current="page">Events and alerts</a>
         <a class="sub" href="#events">The event journal</a>
+        <a class="sub" href="#incidents">Incidents</a>
         <a class="sub" href="#routes">Rules</a>
         <a class="sub" href="#pace">Fewer messages</a>
         <a class="sub" href="#try-rules">Trying the rules</a>
@@ -206,15 +207,15 @@ try {
         <li><strong data-ui="events.category.reachability">Reachability</strong> — a device stopped or resumed answering;</li>
         <li><strong>Operations</strong> worth auditing, such as a failed SET;</li>
         <li><strong data-ui="events.category.system">System</strong> — a notification that could not be delivered, an update, a MIB reload.</li>
-        <li data-next hidden>
+        <li>
           <strong>The time</strong> — a time server that no longer gives it, or a clock that is off, once you have them
           <a href="network-tools.html#clocks">checked regularly</a>.
         </li>
-        <li data-next hidden>
+        <li>
           <strong>New devices</strong> found by a <a href="network-discovery.html#repeated">repeated discovery</a>, and a scan that
           failed or was missed.
         </li>
-        <li data-next hidden>
+        <li>
           <strong>A device watched by itself</strong>, with the <a href="snmp-monitoring.html#next-devices">model</a> it was given, or one
           that could not be.
         </li>
@@ -240,7 +241,7 @@ try {
       </figure>
     </section>
 
-    <section id="incidents" data-next hidden data-for="events/incidents" data-toc="Incidents" data-find="ticket case group alerts together assign owner who is working on it resolve close reopen history note comment report persistent">
+    <section id="incidents" data-for="events/incidents" data-toc="Incidents" data-find="ticket case group alerts together assign owner who is working on it resolve close reopen history note comment report persistent">
       <h2>Incidents</h2>
       <p>
         An event says what happened once. An <strong>incident</strong> puts a few of them together and keeps what people did about
@@ -252,6 +253,19 @@ try {
         <strong data-ui="native.incidents.new">New incident</strong> for something the network did not say.
         The open ones are over the journal, the worst first, and one you press opens beside it.
       </p>
+      <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/native-incidents-light-1200.webp"
+             srcset="assets/img/native-incidents-light-1200.webp 1200w, assets/img/native-incidents-light-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The Events tab with two open incidents over the journal, and one of them open beside it with its events and notes." width="2800" height="1720"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/native-incidents-dark-1200.webp"
+             srcset="assets/img/native-incidents-dark-1200.webp 1200w, assets/img/native-incidents-dark-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The Events tab with two open incidents over the journal, and one of them open beside it with its events and notes." width="2800" height="1720"
+             loading="lazy" decoding="async" />
+        <figcaption>Two open incidents over the journal. Beside it, everything that happened in one: its events, their end, and what people wrote.</figcaption>
+      </figure>
       <h3 id="incident-events">What comes into it</h3>
       <ul>
         <li>

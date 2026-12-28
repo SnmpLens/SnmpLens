@@ -223,8 +223,8 @@ try {
         The other tools of the <span data-ui="app.tabs.network">Network</span> tab, from the ping to the RADIUS test, have
         <a href="network-tools.html">a page of their own</a>.
       </p>
-      <h3 id="repeated" data-next hidden data-find="schedule scheduled automatic recurring regularly every day night new devices approve pending ignore cron">Repeat a discovery</h3>
-      <div data-next hidden>
+      <h3 id="repeated" data-find="schedule scheduled automatic recurring regularly every day night new devices approve pending ignore cron">Repeat a discovery</h3>
+      <div>
         <p>
           <strong data-ui="native.repeats.repeat">Repeat…</strong>, beside <span data-ui="discovery.scan">Scan</span>, has the
           same scan done again by itself: every so many hours, or at a time of each day or of a day of the week. It takes over
@@ -242,7 +242,8 @@ try {
             identifiers it answered to, 500 at most each time. What seems to be another address of a device you have already, and a
             target you had removed, still wait for you.
           </li>
-          <li>Only what answers SNMP with these identifiers is taken. A target you have already is never changed, and no monitoring starts by itself.</li>
+          <li>Only what answers SNMP with these identifiers is taken. A target you have already is never changed. Monitoring starts by itself only where a model is given to
+            <a href="snmp-monitoring.html#next-devices">the devices added next</a>.</li>
           <li>
             You are told when there is something new, when a scan fails and when one was missed, by an event your
             <a href="snmp-alerting.html#routes">rules</a> may send on. A time at which SnmpLens was closed is missed, and is not made

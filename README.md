@@ -57,7 +57,7 @@ The same, with screenshots, is on the [documentation site](https://snmplens.com/
 <table>
   <tr>
     <td width="33%"><img src="docs/assets/img/native-dashboard-1200.webp" alt="A dashboard drawing the front panel of a 24-port switch" width="100%" /><br /><em>A dashboard drawing a switch's front panel, each port coloured by its state</em></td>
-    <td width="33%"><img src="docs/assets/img/native-monitor-1200.webp" alt="The Monitor tab polling a switch" width="100%" /><br /><em>The Monitor tab polling a switch, one chart per OID</em></td>
+    <td width="33%"><img src="docs/assets/img/native-monitor-1200.webp" alt="The Monitor tab, one line per device" width="100%" /><br /><em>The Monitor tab: one line per device, those in trouble first</em></td>
     <td width="33%"><img src="docs/assets/img/native-library-1200.webp" alt="The MIB Library" width="100%" /><br /><em>The MIB Library: every module with its verdict, the index's 23,000 too</em></td>
   </tr>
 </table>
@@ -68,7 +68,7 @@ The same, with screenshots, is on the [documentation site](https://snmplens.com/
 </p>
 
 The window above is the one SnmpLens draws itself, the default since v1.12.0. The pictures below are of the
-classic window, a choice away in *Settings › General › Interface*: the pages are the same.
+classic window, a choice away in *Settings › General › Interface*, whose Monitor is still a chart per OID.
 
 <table>
   <tr>
@@ -258,6 +258,7 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 ### Events & Alert Routing (`Ctrl + 6`)
 
 - **Event journal** — traps, threshold episodes opened and resolved, devices that stopped answering, deliveries that failed. Filterable and exportable
+- **Incidents** — put a few events together, give the case a name, write what you try, and resolve it when it is over. While it is open, the next events of the same kind come into it by themselves; it keeps its own copy of them, and gives a report as text. In a team, it can be given to somebody. In the native window
 - **Routing rules** — match on category, severity, source and OID prefix, with priorities, a "stop here" flag and quiet hours in your own timezone
 - **Fewer messages** — a rule can wait before alerting, so what ends by itself is never sent, and gather its alerts in one message, by device, by kind of alert or all together, sent sooner once it holds so many. Set up in the native window
 - **Try the rules** — give an example or an event of the journal: which rules take it, why the others do not, and the message each destination would get. Nothing leaves unless you press *Send a test*, and every test says it is one. In the native window
@@ -279,7 +280,7 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 
 In the native window, the *Network* tab drops the list of all of them, sorted by what they are for. Type an address in it and press Enter to have everything tested at once: its name, the ping, the way there, its open ports, certificates, SNMP, time and DNS, a line each, each line opening its tool with what was found.
 
-- **CIDR Discovery** — scan IP ranges for SNMP-responsive devices. In the native window, one scan tries the default identifiers and every credential profile you tick, says which one each device answered to, and adds it to the targets with it; a community is sent only where no SNMPv3 user was accepted
+- **CIDR Discovery** — scan IP ranges for SNMP-responsive devices. In the native window, one scan tries the default identifiers and every credential profile you tick, says which one each device answered to, and adds it to the targets with it; a community is sent only where no SNMPv3 user was accepted. A discovery can be repeated by itself, every few hours or at a time of the day or week: the new devices are added, or wait for your approval, and an event says so
 - **IP scanner** — every host that answers on a range, whether or not it speaks SNMP: an echo request and a TCP connection to the ports you choose, then its name by reverse DNS, its MAC address, the round trip and TTL, and the ports open, with what answers behind each one (SSH version, web page title, certificate). A machine without a DNS name is asked for its own, and a scan is compared with the ones before it: what came, what went, which port opened. Prefixes, spans (`10.0.0.10-50`) and lists, IPv4 or IPv6, up to 65 536 addresses; add what it found to the targets or export it to CSV. In the native window
 - **Network map** — your devices and what LLDP and CDP say of their neighbours, kept from one session to the next, each device coloured by whether it answers and has open alerts. A device without LLDP is placed where a switch has learnt its MAC address
   - *Groups and maps* — by network, site, floor, room, rack, VLAN, switch or role; a group folds into one bubble, and a site, a floor or what is behind a switch opens as a map of its own
@@ -287,7 +288,7 @@ In the native window, the *Network* tab drops the list of all of them, sorted by
   - *Questions* — traffic on the links, weak points, and the path from a device to an address through the routing tables
   - *Export* — PNG, SVG, draw.io or CSV, and the map in a window of its own. All of this is in the native window; the classic one draws a map when asked, up to three hops and 64 devices, and exports it to SVG
 - **Traffic, routes and VPN** — the use of each port of a device in percent of its speed, with its errors; routing tables of up to 100,000 routes, and the route an address takes; the IPsec tunnels of Cisco and FortiGate devices. In the native window
-- **Clocks** — what time each device says it is, how far that is from your computer or from your own time server, and which one it follows. In the native window
+- **Clocks** — what time each device says it is, how far that is from your computer or from your own time server, and which one it follows. Your own time servers can be asked every few minutes, with an alert when one gives no time or when your computer's clock is off. In the native window
 - **Port map** — what is plugged into which port of a switch: MAC addresses from BRIDGE-MIB or Q-BRIDGE-MIB (Cisco read VLAN by VLAN), IP addresses from ARP caches, names by reverse DNS, LLDP and CDP neighbours, uplinks marked. Filter by port, MAC (in any notation), IP or name, and export to CSV
 - **Ping** — cross-platform, no elevated privileges required (pure Go). In the native window, each echo is listed as it is answered or lost, a set number of times or until stopped, with the interval, the timeout, the size and, on Linux, don't-fragment for MTU tests; or TCP connections timed to a port, for a host whose firewall drops ICMP. A chart of the round trips, and a search for the largest packet that goes through
 - **Traceroute** — hop-by-hop route tracing, over IPv4 or IPv6. In the native window the way is followed until you stop it, as `mtr` does, over ICMP, UDP or TCP: the loss and the delay of each step, where a loss really begins, the changes of route, and where large packets disappear. Windows allows ICMP alone

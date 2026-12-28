@@ -145,6 +145,7 @@ try {
         <a href="snmp-trap-receiver.html">Traps and informs</a>
         <a href="snmp-monitoring.html" aria-current="page">Monitoring</a>
         <a class="sub" href="#monitoring">Sessions and thresholds</a>
+        <a class="sub" href="#models">Models</a>
         <a class="sub" href="#system-service">The system service</a>
         <a href="snmp-dashboards.html">Dashboards and presets</a>
 
@@ -190,12 +191,7 @@ try {
 
     <section id="monitoring" data-for="monitor" data-here="monitoring" data-find="poll polling session graph chart threshold interval supervise" data-toc="Sessions and thresholds">
       <h2>Monitoring</h2>
-      <p data-old>
-        A monitoring session polls a set of OIDs on a set of targets at an interval, stores
-        every sample, and charts them. Sessions can be paused, resumed and deleted, and are
-        restored when the application starts.
-      </p>
-      <div data-next hidden>
+      <div>
         <p>
           The <span data-ui="app.tabs.monitor">Monitor</span> tab lists the devices SnmpLens reads again and again, one line each: its
           state, the worst of what is read of it in words, the last hour of that value, and when it was
@@ -224,13 +220,26 @@ try {
           disk of every device, the fullest first. Tick some to draw them in one chart and to change their
           limit together.
         </p>
+      <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/native-monitor-device-light-1200.webp"
+             srcset="assets/img/native-monitor-device-light-1200.webp 1200w, assets/img/native-monitor-device-light-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The Monitor tab: 27 devices of three sites, those in trouble first, and a switch open beside them with one port charted above its limit." width="2800" height="1720"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/native-monitor-device-dark-1200.webp"
+             srcset="assets/img/native-monitor-device-dark-1200.webp 1200w, assets/img/native-monitor-device-dark-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The Monitor tab: 27 devices of three sites, those in trouble first, and a switch open beside them with one port charted above its limit." width="2800" height="1720"
+             loading="lazy" decoding="async" />
+        <figcaption>The devices in trouble first, then the others by site. The switch open beside the list shows the port that left its limit.</figcaption>
+      </figure>
         <p>
           On the <a href="network-discovery.html#network-map">network map</a>, the line under it says how many
           targets nothing is read of, and leads to them. The menu of a device opens what is watched of it.
         </p>
       </div>
 
-      <div data-next hidden>
+      <div>
       <h3 id="watch" data-for="monitor/watch" data-find="start monitoring add a device begin supervise bind">Watching devices</h3>
       <p>
         <strong data-go="monitor/watch" data-ui="native.watch.start">Watch…</strong> is where it begins, for one device or fifty. Choose
@@ -255,18 +264,6 @@ try {
         itself from then on: see <a href="#next-devices">below</a>.
       </p>
       </div>
-      <div class="table-scroll" data-old>
-        <table>
-          <caption class="visually-hidden">Monitoring views and what each one shows</caption>
-          <thead><tr><th scope="col">View</th><th scope="col">Shows</th></tr></thead>
-          <tbody>
-            <tr><td>Raw</td><td>The counter or gauge as read</td></tr>
-            <tr><td>Delta</td><td>The change since the previous sample</td></tr>
-            <tr><td>Rate</td><td>Change per second, over the time that actually elapsed</td></tr>
-            <tr><td>Latency</td><td>How long the device took to answer</td></tr>
-          </tbody>
-        </table>
-      </div>
       <p>
         Counter wraps are corrected rather than plotted as a cliff, and rates are derived
         from the measured interval rather than the configured one — a poll that ran late
@@ -276,7 +273,7 @@ try {
       <h3>Thresholds</h3>
       <p>
         Each monitored OID can carry a minimum, a maximum, and a duration it must be breached
-        for<span data-next hidden>, or the states that are wrong: a power supply that is <em>failed</em>, a volume that is
+        for<span>, or the states that are wrong: a power supply that is <em>failed</em>, a volume that is
         <em>degraded</em></span>. Crossing one opens an <em>episode</em>; coming back closes it. Both are events,
         which is what makes an alert de-duplicate: a value oscillating around its threshold
         produces one alert, not forty.
@@ -292,8 +289,7 @@ try {
         a total, bits per second, a sum, a difference, or your own formula with <code>rate()</code>,
         <code>delta()</code> and <code>max()</code>. It is stored, charted and compared with its
         limits like any reading. <code>hrStorageUsed.1</code> out of <code>hrStorageSize.1</code>
-        is how full a disk is. Computed values are added from <span data-old>the Monitor form of the native
-        window</span><span data-next hidden><a href="#watch">Watch…</a>, <em data-ui="native.watch.new.object">One object</em></span>, and a
+        is how full a disk is. Computed values are added from <span><a href="#watch">Watch…</a>, <em data-ui="native.watch.new.object">One object</em></span>, and a
         <a href="snmp-dashboards.html#preset-format">preset</a> can hold them too.
       </p>
 
@@ -311,22 +307,9 @@ try {
         backing off would slow down noticing that it is down. Stopping a session returns
         within one request timeout rather than finishing the round.
       </p>
-          <figure class="shot" style="margin-top:1.5rem">
-        <img class="shot-light" src="assets/img/monitor-charts-light-1200.webp"
-             srcset="assets/img/monitor-charts-light-1200.webp 1200w, assets/img/monitor-charts-light-2000.webp 2000w"
-             sizes="(max-width: 900px) 100vw, 820px"
-             alt="SnmpLens monitoring sessions charted over several hours, with a threshold crossed and marked." width="1600" height="1320"
-             loading="lazy" decoding="async" />
-        <img class="shot-dark" src="assets/img/monitor-charts-dark-1200.webp"
-             srcset="assets/img/monitor-charts-dark-1200.webp 1200w, assets/img/monitor-charts-dark-2000.webp 2000w"
-             sizes="(max-width: 900px) 100vw, 820px"
-             alt="SnmpLens monitoring sessions charted over several hours, with a threshold crossed and marked." width="1600" height="1320"
-             loading="lazy" decoding="async" />
-        <figcaption>Polling sessions charted over six hours, with the value that left its range marked where it did.</figcaption>
-      </figure>
     </section>
 
-    <section id="models" data-next hidden data-for="monitor/models settings/presets" data-toc="Models" data-find="preset template profile of a device what to watch import library">
+    <section id="models" data-for="monitor/models settings/presets" data-toc="Models" data-find="preset template profile of a device what to watch import library">
       <h2>Models</h2>
       <p>
         A <strong>model</strong> says what is worth watching on a kind of device: what to read, how often, within what
@@ -347,6 +330,19 @@ try {
         <em data-ui="native.models.asProvided">Back to the one provided</em> undoes it. Deleting a model stops nothing: the
         devices that followed it go on being watched as they are.
       </p>
+      <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/native-models-light-1200.webp"
+             srcset="assets/img/native-models-light-1200.webp 1200w, assets/img/native-models-light-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The Models page: the models SnmpLens comes with, what each follows, how many devices follow it and whether the next devices are given it." width="2800" height="1720"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/native-models-dark-1200.webp"
+             srcset="assets/img/native-models-dark-1200.webp 1200w, assets/img/native-models-dark-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The Models page: the models SnmpLens comes with, what each follows, how many devices follow it and whether the next devices are given it." width="2800" height="1720"
+             loading="lazy" decoding="async" />
+        <figcaption>The models, with how many devices follow each, and those that are given to the devices added next.</figcaption>
+      </figure>
 
       <h3 id="next-devices" data-find="automatic automatically new devices added discovery by itself">The devices added next</h3>
       <p>

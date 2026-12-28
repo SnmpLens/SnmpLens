@@ -195,7 +195,7 @@ try {
         equipment and how to show it: a list of numeric OIDs, a cadence, and a handful of
         widgets. Add one to your library, bind it to a target when you add that target, and
         the dashboard draws itself.
-        <span data-next hidden>SnmpLens calls it a <strong>model</strong>: it is what a device is watched with, and what is on this
+        <span>SnmpLens calls it a <strong>model</strong>: it is what a device is watched with, and what is on this
         page is how it is drawn and written. How devices are watched with one is under
         <a href="snmp-monitoring.html#models">Models</a>.</span>
       </p>
@@ -212,7 +212,7 @@ try {
         empty page or from a preset, whose file is not changed. The <em data-ui="common.edit">Edit</em> button arranges
         the one on screen: move a widget by dragging it, resize it by its corner, duplicate it,
         remove it, undo and redo. Nothing is polled or stored until you save.
-        <span data-next hidden>A device that is watched has a dashboard already, when its model draws one.</span>
+        <span>A device that is watched has a dashboard already, when its model draws one.</span>
       </p>
       <p>
         <em data-ui="native.dash.addWidget">Add a widget</em> finds an object by name, OID or words of its description, reads the
@@ -224,12 +224,7 @@ try {
 
       <h3 id="preset-library" data-find="import a preset template">The library</h3>
       <p>
-        <span data-old>Presets are kept in <em data-ui="app.settings settings.tabs.presets">Settings &gt; Presets</em>. Add one by choosing its
-        file; open one to read what it polls, what it draws and what it
-        will cost. Nine examples come with SnmpLens: interfaces (IF-MIB), switch ports, port
-        traffic, disk space, Cisco equipment, a server (HOST-RESOURCES-MIB), a UPS (RFC 1628), a
-        24-port switch drawn as its front panel, and a tour of every widget.</span>
-        <span data-next hidden>They are the <strong data-go="monitor/models" data-ui="native.models.title">Models</strong> of the
+        <span>They are the <strong data-go="monitor/models" data-ui="native.models.title">Models</strong> of the
         <span data-ui="app.tabs.monitor">Monitor</span> tab: <em data-ui="native.models.import">Import…</em> adds a file, and one that is opened shows what it reads, its
         limits and the devices that follow it. Twenty-two come with SnmpLens, for switches, routers, servers,
         firewalls, NAS, UPSs, rack PDUs, printers, access points and probes, with a few to learn from, a
@@ -243,7 +238,7 @@ try {
         <strong data-ui="targets.presetBind">Bind</strong> on one that is already there. <strong data-ui="targets.presetDetect">Detect</strong> asks the
         equipment what it is — its <code>sysObjectID</code> — and puts the presets written for
         it first. That is advice, not a filter: every preset stays in the list.
-        <span data-next hidden>For several devices at once, <a href="snmp-monitoring.html#watch">Watch…</a> in the <span data-ui="app.tabs.monitor">Monitor</span> tab does
+        <span>For several devices at once, <a href="snmp-monitoring.html#watch">Watch…</a> in the <span data-ui="app.tabs.monitor">Monitor</span> tab does
         it.</span>
       </p>
       <p>
@@ -288,7 +283,7 @@ try {
         A map is a drawing whose parts are readings: boxes, lines, labels and dots placed as
         percentages of the widget, each one optionally bound to an OID and coloured by what
         that reading is actually doing. Drop a photograph of your own rack into
-        <span data-old><em data-ui="app.settings settings.tabs.presets">Settings &gt; Presets</em></span><span data-next hidden><em data-ui="app.settings native.models.settings">Settings &gt; Models and pictures</em></span> and a preset can draw over it by name — the picture
+        <span><em data-ui="app.settings native.models.settings">Settings &gt; Models and pictures</em></span> and a preset can draw over it by name — the picture
         stays on your machine, and the preset never carries one.
       </p>
       <p>
@@ -377,8 +372,7 @@ try {
       <p>
         What a bound dashboard draws is the preset <em>as it was when you bound it</em>.
         Editing the file afterwards changes nothing already bound and deleting it stops
-        nothing<span data-old>; binding the equipment again is how a new version is adopted. The page says so
-        underneath itself, because the opposite is what most people would assume.</span><span data-next hidden>. The page of
+        nothing<span>. The page of
         the <a href="snmp-monitoring.html#models">model</a> says how many devices are behind it, and gives them the new
         version when you ask, with their history kept.</span>
       </p>
@@ -424,10 +418,10 @@ try {
           <caption class="visually-hidden">The fields at the top of a preset file</caption>
           <thead><tr><th scope="col">Field</th><th scope="col">Required</th><th scope="col">What it is</th></tr></thead>
           <tbody>
-            <tr><td><code>formatVersion</code></td><td>yes</td><td><code>1</code>, or <code>2</code> for computed values and the seven newer widgets<span data-next hidden>, or <code>3</code> for what is marked † below</span>. A version of SnmpLens that does not know a format refuses the file rather than misread it</td></tr>
+            <tr><td><code>formatVersion</code></td><td>yes</td><td><code>1</code>, or <code>2</code> for computed values and the seven newer widgets<span>, or <code>3</code> for what is marked † below</span>. A version of SnmpLens that does not know a format refuses the file rather than misread it</td></tr>
             <tr><td><code>name</code></td><td>yes</td><td>What the library shows, up to 120 characters</td></tr>
             <tr><td><code>author</code>, <code>description</code></td><td>no</td><td>The description can run to 600 characters</td></tr>
-            <tr><td><code>match</code></td><td>no</td><td><code>vendor</code> and <code>sysObjectIdPrefix</code>: the equipment it is written for, which Detect uses to put it first<span data-next hidden>. It can also say <code>kinds</code>, what a device is by its own account: <code>switch</code>, <code>router</code> or <code>host</code>; and <code>answers</code>, up to 16 objects it must have, which is how to know a kind of device whoever makes it. All that is said must be true. <code>addition</code> says that it goes beside a device's own model</span></td></tr>
+            <tr><td><code>match</code></td><td>no</td><td><code>vendor</code> and <code>sysObjectIdPrefix</code>: the equipment it is written for, which Detect uses to put it first<span>. It can also say <code>kinds</code>, what a device is by its own account: <code>switch</code>, <code>router</code> or <code>host</code>; and <code>answers</code>, up to 16 objects it must have, which is how to know a kind of device whoever makes it. All that is said must be true. <code>addition</code> says that it goes beside a device's own model</span></td></tr>
             <tr><td><code>intervalSec</code></td><td>yes</td><td>How often to poll, from 5 to 86400 seconds</td></tr>
             <tr><td><code>widgets</code></td><td>yes</td><td>From 1 to 40 of them</td></tr>
           </tbody>
@@ -442,15 +436,15 @@ try {
           <tbody>
             <tr><td><code>kind</code></td><td>One of the thirteen below</td></tr>
             <tr><td><code>title</code>, <code>unit</code></td><td>What the widget is called, and what its readings are in — <code>bit/s</code>, <code>%</code></td></tr>
-            <tr><td><code>oids</code></td><td>Numeric OIDs, never names — at most <span data-old>500</span><span data-next hidden>5000</span> across the whole preset</td></tr>
+            <tr><td><code>oids</code></td><td>Numeric OIDs, never names — at most <span>5000</span> across the whole preset</td></tr>
             <tr><td><code>calcs</code></td><td>Values computed at each reading, beside the OIDs or instead of them: <code>{"name", "formula"}</code> — see below</td></tr>
             <tr><td><code>labels</code></td><td>A state number to a word, for the kinds that show states: <code>{"1": "up", "2": "down"}</code></td></tr>
             <tr><td><code>states</code></td><td>The colour of a state whose word does not say it: <code>good</code>, <code>warn</code>, <code>bad</code> or <code>none</code></td></tr>
             <tr><td><code>view</code></td><td>How it is drawn: <code>size</code>, <code>periodSec</code>, <code>style</code>, <code>sort</code> and the other options</td></tr>
-            <tr><td><code>discover</code></td><td><code>walk</code>, the column to walk, and optionally <code>max</code>; the OIDs then carry <code>{#}</code><span data-next hidden>. <code>where</code> †, <code>skip</code> † and <code>together</code> † choose among the rows — see below</span></td></tr>
-            <tr data-next hidden><td><code>variant</code> †</td><td>One way among several of showing the same thing — see below</td></tr>
+            <tr><td><code>discover</code></td><td><code>walk</code>, the column to walk, and optionally <code>max</code>; the OIDs then carry <code>{#}</code><span>. <code>where</code> †, <code>skip</code> † and <code>together</code> † choose among the rows — see below</span></td></tr>
+            <tr><td><code>variant</code> †</td><td>One way among several of showing the same thing — see below</td></tr>
             <tr><td><code>layout</code></td><td><code>x</code> 0–11, <code>y</code> 0–64, <code>w</code> 1–12 and <code>h</code> 1–12, in grid cells; <code>h</code> defaults to 1</td></tr>
-            <tr><td><code>threshold</code></td><td><code>min</code>, <code>max</code>, <code>warnMin</code>, <code>warnMax</code>, <code>forSeconds</code> and <code>alertEnabled</code><span data-next hidden>, or <code>is</code> †, the states that are wrong</span> — see below</td></tr>
+            <tr><td><code>threshold</code></td><td><code>min</code>, <code>max</code>, <code>warnMin</code>, <code>warnMax</code>, <code>forSeconds</code> and <code>alertEnabled</code><span>, or <code>is</code> †, the states that are wrong</span> — see below</td></tr>
             <tr><td><code>map</code></td><td>The drawing, for a <code>map</code> widget only — see below</td></tr>
           </tbody>
         </table>
@@ -464,10 +458,10 @@ try {
             <tr><td><code>rate</code></td><td>A counter's per-second rate, corrected for wraps</td><td>1</td></tr>
             <tr><td><code>chart</code></td><td>Readings over time</td><td>8</td></tr>
             <tr><td><code>status</code></td><td>One reading as a state, named by the labels</td><td>1</td></tr>
-            <tr><td><code>grid</code></td><td>One cell per reading — a switch's port panel</td><td><span data-old>96</span><span data-next hidden>480</span></td></tr>
+            <tr><td><code>grid</code></td><td>One cell per reading — a switch's port panel</td><td><span>480</span></td></tr>
             <tr><td><code>map</code></td><td>A drawing whose shapes are readings</td><td>96</td></tr>
             <tr><td><code>gauge</code> *</td><td>A figure on a dial or a bar, with its limits marked</td><td>16</td></tr>
-            <tr><td><code>ranking</code> *</td><td>The highest or the lowest first, each with a bar</td><td><span data-old>128</span><span data-next hidden>480</span></td></tr>
+            <tr><td><code>ranking</code> *</td><td>The highest or the lowest first, each with a bar</td><td><span>480</span></td></tr>
             <tr><td><code>table</code> *</td><td>A line per instance and a column per object, through <code>columns</code></td><td>8 columns</td></tr>
             <tr><td><code>timeline</code> *</td><td>What each state was over a day, a week or a month</td><td>64</td></tr>
             <tr><td><code>availability</code> *</td><td>The share of the time something was in a good state, against a goal</td><td>64</td></tr>
@@ -480,10 +474,10 @@ try {
         * Needs <code>"formatVersion": 2</code>, and is drawn by the native window. The quickest
         way to write one is to make the dashboard in SnmpLens, save it as a preset and open the
         file: <em>Tour of the widgets</em>, among the examples, uses every kind and every option.
-        <span data-next hidden>† Needs <code>"formatVersion": 3</code>.</span>
+        <span>† Needs <code>"formatVersion": 3</code>.</span>
       </p>
       <p>
-        A discovering widget takes at most 128 instances<span data-next hidden> unless its <code>max</code> says more</span>, or as many as its kind can draw,
+        A discovering widget takes at most 128 instances<span> unless its <code>max</code> says more</span>, or as many as its kind can draw,
         whichever is smaller — so a chart discovering an in and an out counter shows four ports,
         not forty-eight.
       </p>
@@ -509,7 +503,7 @@ try {
         and a counter only goes up — and a reading can carry only one band.
       </p>
 
-      <div data-next hidden>
+      <div>
         <p>
           A state is held to those that are wrong, as the device gives them, in a preset of format 3:
         </p>
@@ -534,11 +528,11 @@ try {
         <code>max()</code>. It is worked out in SnmpLens each time the device is read, then
         stored and compared with its limits like a reading. That is how to put a limit on a
         counter: on the share it comes to, never on the counter itself.
-        <span data-next hidden>With format 3, <code>max()</code> and <code>mean()</code> take any number of values, and <code>pow10()</code> is
+        <span>With format 3, <code>max()</code> and <code>mean()</code> take any number of values, and <code>pow10()</code> is
         ten to a power, for a sensor that gives its scale apart.</span>
       </p>
 
-      <div data-next hidden>
+      <div>
         <h3 id="one-model" data-find="variant where skip together vendor make">One preset for every make</h3>
         <p>Three things make a preset fit devices that are not built alike. They need <code>"formatVersion": 3</code>.</p>
         <p>
@@ -602,7 +596,7 @@ try {
       </p>
       <p>
         <code>background</code> is a file name, never a path. The file itself is added in
-        <span data-old><em data-ui="app.settings settings.tabs.presets">Settings &gt; Presets</em></span><span data-next hidden><em data-ui="app.settings native.models.settings">Settings &gt; Models and pictures</em></span> — PNG, JPEG or GIF, up to 4&nbsp;MiB — and a map whose
+        <span><em data-ui="app.settings native.models.settings">Settings &gt; Models and pictures</em></span> — PNG, JPEG or GIF, up to 4&nbsp;MiB — and a map whose
         background is missing still draws its shapes.
       </p>
       <p class="muted small">

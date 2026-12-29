@@ -8,13 +8,14 @@ import (
 
 // A model can be given numbers: how many ports a switch has, disks a NAS,
 // outlets a PDU, processors a server. Each is bounded by what the model could
-// be — a Catalyst 2960 of 24 ports has at most 24 — and the interface names it
-// from its name (simulator.param.<name>), in five languages, as it names the
-// models. A device given none is its model as the catalogue describes it.
+// be: a Catalyst 2960 of 24 ports has at most 24. A device given none is its model as
+// the catalogue describes it.
 
 // ModelParam is a number a device of a model may be given.
 type ModelParam struct {
-	Name    string `json:"name"`
+	Name string `json:"name"`
+	// Label is what the model's file calls it.
+	Label   string `json:"label,omitempty"`
 	Min     int    `json:"min"`
 	Max     int    `json:"max"`
 	Default int    `json:"default"`

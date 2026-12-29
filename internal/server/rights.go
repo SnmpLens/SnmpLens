@@ -14,6 +14,7 @@ import (
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/dnscheck"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/incidents"
 	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/ntp"
@@ -123,10 +124,13 @@ var rights = map[string]right{
 	"MonitorLoadBuckets":        {least: reader, agent: true},
 	"MonitorLoadSeries":         {least: reader, heavy: true},
 	"MonitorLoadStates":         {least: reader, heavy: true},
+	"MonitorStanding":           {least: reader},
 	"OpenAlerts":                {least: reader, agent: true},
 	"EventsQuery":               {least: reader, agent: true},
 	"EventsPayload":             {least: reader, agent: true},
 	"EventsCounts":              {least: reader},
+	"IncidentsQuery":            {least: reader},
+	"IncidentRead":              {least: reader},
 	"SaveHistoryEntry":          {least: reader, heavy: true, things: 2_000_000}, // what they did themselves: a walk may be long
 	"RecentHistory":             {least: reader, heavy: true},
 	"HistoryEntry":              {least: reader, heavy: true},
@@ -179,11 +183,19 @@ var rights = map[string]right{
 	"EventsAck":                  {least: operator, did: "events.ack", about: aboutEvents},
 	"EventsAckAll":               {least: operator, did: "events.ack", about: aboutFilter},
 	"EventsTake":                 {least: operator, did: "events.take", about: aboutFilter},
+	"IncidentOpen":               {least: operator, did: "incident.open", about: aboutNewIncident},
+	"IncidentJoin":               {least: operator, did: "incident.events", about: aboutIncident},
+	"IncidentLeave":              {least: operator, did: "incident.events", about: aboutIncident},
+	"IncidentChange":             {least: operator, did: "incident.change", about: aboutIncidentChange},
+	"IncidentNote":               {least: operator, did: "incident.note", about: aboutIncident},
+	"People":                     {least: operator},
 	"MonitorCreate":              {least: operator, did: "session.make", about: aboutDraft},
 	"MonitorCreatePresetSession": {least: operator, did: "session.make", about: aboutDraft},
 	"MonitorStart":               {least: operator, did: "session.start", about: aboutSession},
 	"MonitorStop":                {least: operator, did: "session.stop", about: aboutSession},
 	"MonitorSetBoard":            {least: operator, did: "session.board", about: aboutSession},
+	"MonitorSetLimits":           {least: operator, did: "session.limits", about: aboutSession},
+	"MonitorForget":              {least: operator, did: "session.forget", about: aboutSession},
 	"MonitorAcceptSlow":          {least: operator, did: "session.slow", about: aboutSession},
 	"MonitorDeleteSession":       {least: operator, did: "session.delete", about: aboutSession}, // what they have just made
 	"TeamChange":                 {least: operator, did: "change", about: aboutChange, things: 1_000_000},
@@ -221,6 +233,7 @@ var rights = map[string]right{
 	"MonitorCleanup":          {least: admin, did: "history.clean", about: given(0)},
 	"EventsDelete":            {least: admin, did: "events.delete", about: aboutEvents},
 	"EventsClear":             {least: admin, did: "events.clear"},
+	"IncidentDelete":          {least: admin, did: "incident.delete", about: aboutIncident},
 	"ClearHistory":            {least: admin, did: "history.clear"},
 	"NotifyListSinks":         {least: admin},
 	"NotifyClearSinkSecret":   {least: admin, did: "destination.save", about: aboutSinkID},
@@ -357,6 +370,24 @@ func aboutDraft(_ *Server, p []json.RawMessage) string {
 
 func aboutEvents(s *Server, p []json.RawMessage) string {
 	return s.team.EventsNamed(param[[]string](p, 0))
+}
+
+func aboutIncident(s *Server, p []json.RawMessage) string {
+	return s.team.IncidentName(param[int64](p, 0))
+}
+
+func aboutNewIncident(_ *Server, p []json.RawMessage) string {
+	return param[incidents.Draft](p, 0).Title
+}
+
+// aboutIncidentChange says what of an incident was changed, and not what it became: its
+// history does.
+func aboutIncidentChange(s *Server, p []json.RawMessage) string {
+	var fields []string
+	for _, e := range param[[]incidents.Edit](p, 1) {
+		fields = append(fields, e.Field)
+	}
+	return aboutIncident(s, p) + ": " + some(fields)
 }
 
 func aboutFilter(s *Server, p []json.RawMessage) string {

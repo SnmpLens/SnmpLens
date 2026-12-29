@@ -376,8 +376,8 @@ paragraph of spans broken where its text has a space; the webview's are still sh
 is changed, never by Save. MIBs (`mibsettings.go`) changes the selection document `mibPathsStore` writes
 (`internal/app/mibfolders.go`: a folder added, removed, switched whole, every field it does not own kept) and the
 sources the finder asks (`orderedSources`, `setSourceOn` and `moveSource` ported beside a test), and loads the MIBs
-again only when asked, as the webview's Reload does. Presets (`presetsettings.go`) is the library with each preset's
-cost and its problems in the window's words. Notifications (`notifysettings.go`, `notifysink.go`) is the
+again only when asked, as the webview's Reload does. Models and pictures (`presetsettings.go`) is the map
+backgrounds and the way to the page of the models. Notifications (`notifysettings.go`, `notifysink.go`) is the
 destinations, the rules and the delivery log, and the destination's editor beside its message's, previewed by Go
 after a pause in typing, the latest answer alone kept; a field the form does not show is kept as it was read.
 **Backup's renderer half is Go's here** (`internal/app/windowbackup.go`): `collectRendererState` and
@@ -493,7 +493,8 @@ added to the list only when the filter would list it (`liveMatches`, the SQL's c
 included, which the renderer's `matchesFilter` leaves to the next reload). A title is the stored key in the window's
 language, or the English written at insert. On a server an event says who acknowledged it and who sees to it
 (`EventsTake`: taken, given back, taken over); what others do comes as `event:changed`, and the events listed are asked
-again by their IDs, never taken out of the list because the filter would no longer list them.
+again by their IDs, never taken out of the list because the filter would no longer list them. The incidents a person keeps
+beside it have a file of their own, `.claude/rules/incidents.md`.
 
 **The History tab is the webview's** (`internal/native/history.go`, `historyview.go`, `historydiff.go`): the
 history listed when the tab is opened (`RecentHistory`), a long entry without its results (`storage.HistoryCut`), which are
@@ -506,25 +507,18 @@ counter would read `1.234567e+06`. Two walks are compared as `DiffModal.svelte` 
 order. An entry of the Operations tab's recent list opens the tab on it, as `highlightId` does, with the filters
 emptied: the webview's start empty each time its panel is mounted, these are kept.
 
-**The Monitor tab is the webview's** (`internal/native/monitor.go`, `monitorview.go`). Its form starts polling through `Lifecycle.StartPolling` (`internal/app/polling.go`),
-`pollingStore.startPolling` in Go: each target asked with its own identifiers, a session per set of them named after
-what tells it from the others, the version the form picks applying to the targets on the defaults, a band kept only
-with a bound. The model holds every session — the Dashboard draws those bound from a preset — with each reading's
-target, delta and response time, the newest 450 per target, and what `monitor:overrun` last said of a session until it
-recovers. What a session has stored is read when it is first drawn (`model.want`, `reload.go`), and it is said to be
-loading until then: with every session read at the start, a window forty sessions away over a bad line was not to be used
-for a minute. A chart is a line per target in the order they first answered, coloured by `seriesPlan`'s rule
-(`monitorcharts.go`: by place within an OID, across the OIDs when stacked, eight at most), drawn by the chart the
-Dashboard draws (`plotWith`) under MonitorChart's toolbar: a card's charts share one `scope`, which stops following
-the newest readings when the wheel or a drag zooms and Shift pans, until LIVE. A card is laid out a chart at a time
-(`sessionCardPieces`, `kit.CardPart`), so the page's list lays out the charts on screen: drawn whole, a preset's
-session of tens of readings cost 190 MB on the tab's first frame and 40 MB every frame after. What a chart shows is
-worked out when it is laid out and not before (`liveChart.ch`), or forty sessions take 41 ms a frame and not 5. The PNG is the chart drawn again off
-screen by Gio's headless renderer (`chartpng.go`): recorded on the window's goroutine, since the shaper is the
-window's, and rendered on another. A click that changes what the page is (a chart put full screen) takes effect from
-the next frame (`model.post`): the frame reading it is already drawing the page as it was. The form and every card's
-view are the webview's own document, `snmpMonitorView` (`monitordoc.go`), read and written in its words with what
-this window does not read kept, so the two windows remember one Monitor.
+**The Monitor tab is this window's own** (`internal/native/watch*.go`, `models*.go`; `design/monitoring.md`): a line a device,
+the device beside the list, the same list by what is watched, "Watch…", and the models, which are the presets by another
+name. What to know before changing any of it is in `.claude/rules/monitoring.md`. The model holds every session with each
+reading's target, delta and response time, the newest 450 per target, and what `monitor:overrun` last said of a session
+until it recovers. What a session has stored is read when it is first drawn (`model.wantLocked`, `reload.go`): with every session
+read at the start, a window forty sessions away over a bad line was not to be used for a minute. A chart is a line per
+target in the order they first answered, coloured by `seriesPlan`'s rule (`chartparts.go`), and is worked out when it is laid
+out and not before. The PNG is the chart drawn again off screen by Gio's headless renderer (`chartpng.go`): recorded on the
+window's goroutine, since the shaper is the window's, and rendered on another. A click that changes what the page is takes
+effect from the next frame (`model.post`): the frame reading it is already drawing the page as it was.
+`Lifecycle.StartPolling` (`internal/app/polling.go`), `pollingStore.startPolling` in Go, is what "Keep watching" starts from a
+device's sheet and the traffic view.
 
 **The Dashboard tab is this window's own by now** (`internal/native/dashboard.go`, `dashwidgets.go`, `dashview.go`,
 `dashseries.go`, `dashoptions.go`; `design/dashboards.md`). What a widget draws is a list of `reading`s, each with its
@@ -716,7 +710,8 @@ header over the bound methods the webview calls. The form is `utils/simulator.js
 a device are built in Go as the renderer builds them (`internal/app/simtarget.go`: `addDeviceAsTarget`, through
 `sealedOverride`, which `SetTargetOverride` shares; `recordRequest` from the target's identifiers). A category, a model
 or a parameter names its key at run time, which the key test cannot read, so `TestEverySimulatorKeyBuiltIsTranslated`
-asks `en.json` for every one `pkg/simulator` serves. Its generated networks are this window's own (see **The simulator**).
+asks `en.json` for every one `pkg/simulator` serves. Its generated networks are this window's own (see **The simulator**),
+and so is the page of a device (`.claude/rules/simulated-devices.md`), where its faults are too.
 
 **Choosing among many targets is one component** (`targetpick.go`: a map's devices, the port map's gateways, the
 Monitor form). Up to forty, a chip each, as `TargetChips.svelte`; past that a chip a group, which switches it whole, a
@@ -2667,13 +2662,10 @@ goroutine.
 
 **A device's data: parameters, values of its own, a preview** (`params.go`, `overrides.go`, `preview.go`). A model
 may declare numbers a device can be given (`ModelParam`: the Catalyst's ports, the Synology's disks, the PDU's
-outlets, the Linux server's processors), bounded by what the model could be and named in the interface by
-`simulator.param.<name>`; the builder reads them through `Identity.count`, and a device given none is the model as
-catalogued. Two rules keep a parameter from breaking a notification. A Catalyst given fewer ports keeps its uplinks
-at the model's ifIndexes, and the bridge numbers its ports by their PLACE among the physical interfaces — the two
-coincided only while the ports were contiguous, and the first test of a smaller switch indexed past the end of the
-port list — so `buildCatalyst` converts ifIndexes to bridge ports (`portOf`). And the PDU never has fewer than the
-eight outlets its `rPDUOutletOff` names. `TestEveryModelParameterBuildsAtItsBounds` builds every model at every
+outlets, the Linux server's processors), bounded by what the model could be and named by its file, and a device given none
+is the model as catalogued. A parameter must not break a notification: a Catalyst given fewer ports keeps its uplinks at the
+model's ifIndexes, the bridge numbering its ports by their PLACE among the physical interfaces, and the PDU never has fewer
+than the eight outlets its `rPDUOutletOff` names. `TestEveryModelParameterBuildsAtItsBounds` builds every model at every
 bound and fails on a notification object that goes missing.
 
 A device's own values (`Override`) are written in a custom model's vocabulary — a type the SMI names, a value, hex
@@ -2715,18 +2707,17 @@ the device answers. A running device that is edited restarts; nothing starts by 
 to (`AutoStart`). The header's
 status and the modal read `simulatorStore`, which Go refreshes with `simulator:changed`.
 
-**A model is a vocabulary, not prose.** `simulator.Models()` serves an ID, a category and the notifications; the
-name and the description of a built-in model are `simulator.model.<id>`, and the category
-`simulator.category.<category>`, in the five locales, and `tests/simulator.test.mjs` requires `en.json` to answer
-for every ID and category in `pkg/simulator`. A custom model is the exception, and says so (`Custom`): no locale
-knows it, so it carries its own name, description and vendor. Values are pure functions of time (`values.go`):
+**A model names itself, in its file** (`simulator.Models()`), its words in the other languages included; only its category
+is a key of the five locales (`simulator.category.<category>`), which `tests/simulator.test.mjs` requires of every one in
+`pkg/simulator`. `Custom` says that it is the person's. Values are pure functions of time (`values.go`):
 counters that only go up and wrap at 32 bits as a real interface's do, gauges that swing, nothing ticking in the
 background.
 
-**The catalogue is what the presets poll.** Seventeen models: a Linux server, a Windows server, the iDRAC9 of a
-PowerEdge R750, a Catalyst 2960 with 24 and with 48 ports, a Catalyst 9300-24T as a layer-3 core, an Aruba 2930F,
-an ISR 4331 with two eBGP sessions, a MikroTik RB4011, a FortiGate 60F, a UniFi U6 Pro, a SIP desk phone, a Synology
-NAS, a three-phase APC Smart-UPS, an APC switched rack PDU, an HP LaserJet and an ENTITY-SENSOR-MIB probe. Each says which bundled presets it feeds (`modelPresets`), and
+**A device is a file and never Go code** (`pkg/simulator/devices/`, format 2): what it answers, what is set on its page,
+what follows from that, what it breaks down with. What to know before touching any of it is in
+`.claude/rules/simulated-devices.md`.
+
+**The catalogue is what the presets poll.** Each model says which bundled presets it feeds (`modelPresets`), and
 `TestEveryModelFeedsItsPresets` expands those presets' widgets against it, discovery walks included — a model
 cannot be added without saying what it answers, nor a preset grow a widget its models leave empty. Three choices
 look odd without that. The Catalyst numbers its ports from 1, because "Switch drawing (24 ports)" polls
@@ -2766,7 +2757,7 @@ every VLAN at .1. Its management network is the loopback: what LLDP and CDP give
 it answers on, which is where the crawl must go (on macOS, devices told apart by port alone cannot be reached that
 way). A running device is recabled with `Fleet.Rewire`, which rebuilds its trees under it without a restart — a
 switch does not reboot when a cable is plugged in, and its uptime and counters are what the bench is tested
-against — and only when its wiring changed (`rewireLocked` compares), since a rebuild forgets what a SET wrote.
+against — and only when its wiring changed (`rewireLocked` compares), since nothing else is worth making its tables again.
 Saving a device whose port a cable is in, with fewer ports or another model, is refused; deleting it unplugs its
 cables. What cannot be refused — a device restored from a backup, a custom model imported or recorded again — and
 leaves a cable with no port unplugs it and says so (`settleBenchLocked`): left in, it failed every cable checked
@@ -2826,8 +2817,8 @@ rows. LLDP-MIB lives under 1.0.8802, outside .1.3.6.1, as on a real device — a
 **What the agent counts is the agent's** (`agentobjects.go`). SNMPv2-MIB's snmp group, and for v3 snmpEngine, the MPD
 and USM statistics and snmpUnknownContexts, are read live from the counters the agent keeps as it answers — the
 request counted on ARRIVAL, as net-snmp does, so a GET of snmpInGetRequests counts itself — through the clock each
-request carries. Every device has them beside its model's objects, so neither a built-in model nor a file somebody
-wrote may answer them; a custom model that tries is refused at import, naming the OID.
+request carries. Every device has them beside its model's objects, so no model may answer them; one
+that tries is refused at import, naming the OID.
 
 **A package is a model spread over a folder** (`package.go`, `walk.go`): `model.json` — the lone-file format, its
 `system` optional once a walk records one —, `oids.json` and `oids/*.json`, `traps.json`, and `walks/` holding what a
@@ -3379,14 +3370,14 @@ own notification rules may route to a sink, so the file reaching outside the mac
 
 The shipped presets that show an interface's state or its counters deliberately watch nothing. `ifOperStatus` looks
 like the obvious candidate and is the wrong one: most ports of a real access switch are legitimately down, so a band
-there opens an episode per unused port the moment the preset is bound — and a counter only goes up. "Port traffic" does
-watch: what it computes is a share (see **Computed values**).
+there opens an episode per unused port the moment the preset is bound — and a counter only goes up. Those that compute a
+share watch it (see **Computed values**), and those of format 3 the states a device itself calls wrong (`Threshold.Is`).
 
 ### Computed values
 
 A **computed value** is a formula over readings of ONE device (`pkg/calc`): numbers, `+ - * /`, brackets, OIDs,
-`rate`, `delta` and `max`, and nothing else, because a preset somebody else wrote may hold one. It is bounded by its
-length and by what it reads (16 OIDs). A percentage of a link's speed is the case it exists for: every counter was
+`rate`, `delta`, `max`, `mean` and `pow10`, and nothing else, because a preset somebody else wrote may hold one. It is
+bounded by its length and by what it reads (`calc.MaxLen`, `calc.MaxOIDs`). A percentage of a link's speed is the case it exists for: every counter was
 drawn raw, and a band on one never resolved.
 
 **It is worked out in Go, on the poll clock** (`pkg/monitor/calc.go`), and stored as a reading under a key of its own,
@@ -3399,14 +3390,14 @@ value there is none of yet, the first round of a rate, stores nothing.
 
 In a preset a widget lists `calcs` (`{name, formula}`, the unit being the widget's) beside its OIDs or instead of
 them, on `value`, `chart` and `grid`, with `{#}` where the instance goes. **A preset that has one declares
-`formatVersion` 2**: a version that does not know the field would ignore it and draw the raw counters under a title
+`formatVersion` 2** (3 for `mean`, `pow10` and `max` of other than two): a version that does not know the field would ignore it and draw the raw counters under a title
 that says percent, where a format it does not know is refused with a sentence. `Cost` counts every OID a formula
 reads.
 
 A key says nothing to a person, so an event carries the value's name, and the windows show the name with the formula
 by its objects' names. The name is looked up in ITS session (`internal/native/calcs.go`): one formula may be called
-two things in two sessions. In the native window's Monitor form a person picks what to compute from a list and names
-the objects (`pollcalc.go`), which `calc.Resolve` turns into OIDs once: a session needs no MIB to go on. The classic
+two things in two sessions. In the native window a person picks what to compute from a list and names
+the objects (`calcdialog.go`), which `calc.Resolve` turns into OIDs once: a session needs no MIB to go on. The classic
 window draws computed values and has nothing to write one with.
 
 The marker saying that the example presets were extracted lists them since these: a new example reaches an existing

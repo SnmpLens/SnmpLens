@@ -40,12 +40,21 @@ call EventsPayload(string) string
 call EventsQuery(events.Filter) events.Page
 call EventsTake(events.Filter, string) int
 call HistoryEntry(string) {any}
+call IncidentChange(int, [incidents.Edit], string, string)
+call IncidentDelete(int)
+call IncidentJoin(int, [string], string) int
+call IncidentLeave(int, [string], string) int
+call IncidentNote(int, string, string)
+call IncidentOpen(incidents.Draft, string) incidents.Incident
+call IncidentRead(int) incidents.Detail
+call IncidentsQuery(incidents.Filter) incidents.Page
 call Log(logs.Question) team.LogNow
 call MonitorAcceptSlow(string)
 call MonitorCleanup(int) int
 call MonitorCreate(engine.SessionDraft) string
 call MonitorCreatePresetSession(engine.SessionDraft) storage.Session
 call MonitorDeleteSession(string)
+call MonitorForget(string, [string]) storage.Session
 call MonitorGetStats(string) storage.SessionStats
 call MonitorLoadBuckets(string, string, string, int) [storage.Bucket]
 call MonitorLoadHistoricalData(string, string, string) [storage.DataPoint]
@@ -54,6 +63,8 @@ call MonitorLoadSessions() [storage.Session]
 call MonitorLoadStates(string, [string], string, string, int, bool) [storage.StateBucket]
 call MonitorRunning() [string]
 call MonitorSetBoard(string, engine.Board) storage.Session
+call MonitorSetLimits(string, {storage.Thresholds}) storage.Session
+call MonitorStanding() [monitor.Standing]
 call MonitorStart(string)
 call MonitorStop(string)
 call NotifyClearSinkSecret(string)
@@ -79,6 +90,7 @@ call OwnFactorRemove(string)
 call OwnForget(string)
 call OwnPassword(string, string) team.Welcome
 call OwnRecovery() [string]
+call People() [string]
 call Prove(team.Answer)
 call Provider() team.ProviderNow
 call ProviderSaysOf(openid.Back) team.ProviderSays
@@ -555,7 +567,9 @@ field dnscheck.Trust.state string
 field dnscheck.Trust.through string
 field engine.Board.by string
 field engine.Board.calcs [calc.Value]
+field engine.Board.format int
 field engine.Board.intervalMs int
+field engine.Board.model storage.Followed
 field engine.Board.name string
 field engine.Board.rev int
 field engine.Board.shared string
@@ -613,6 +627,7 @@ field events.Event.category string
 field events.Event.corrId string
 field events.Event.dedupKey string
 field events.Event.id string
+field events.Event.incident int
 field events.Event.kind string
 field events.Event.oid string
 field events.Event.params {any}
@@ -634,6 +649,7 @@ field events.Filter.beforeSeq int
 field events.Filter.categories [string]
 field events.Filter.from string
 field events.Filter.ids [string]
+field events.Filter.incident int
 field events.Filter.kinds [string]
 field events.Filter.limit int
 field events.Filter.minSeverity string
@@ -657,6 +673,87 @@ field fido.Answer.signature bytes
 field finding.Finding.args [any]
 field finding.Finding.code string
 field finding.Finding.grade int
+field incidents.Detail.assignee string
+field incidents.Detail.device string
+field incidents.Detail.endedAt string
+field incidents.Detail.entries [incidents.Entry]
+field incidents.Detail.events int
+field incidents.Detail.firstAt string
+field incidents.Detail.follows bool
+field incidents.Detail.lastAt string
+field incidents.Detail.members [incidents.Member]
+field incidents.Detail.next int
+field incidents.Detail.number int
+field incidents.Detail.openedAt string
+field incidents.Detail.openedBy string
+field incidents.Detail.previous int
+field incidents.Detail.recoveredAt string
+field incidents.Detail.resolution string
+field incidents.Detail.severity string
+field incidents.Detail.status string
+field incidents.Detail.title string
+field incidents.Detail.touchedAt string
+field incidents.Draft.after int
+field incidents.Draft.assignee string
+field incidents.Draft.device string
+field incidents.Draft.events [string]
+field incidents.Draft.follows bool
+field incidents.Draft.note string
+field incidents.Draft.previous int
+field incidents.Draft.severity string
+field incidents.Draft.title string
+field incidents.Edit.field string
+field incidents.Edit.is string
+field incidents.Edit.was string
+field incidents.Entry.at string
+field incidents.Entry.by string
+field incidents.Entry.did string
+field incidents.Entry.id int
+field incidents.Entry.is string
+field incidents.Entry.text string
+field incidents.Entry.was string
+field incidents.Filter.assignee string
+field incidents.Filter.before int
+field incidents.Filter.category string
+field incidents.Filter.device string
+field incidents.Filter.labelled [string]
+field incidents.Filter.like [string]
+field incidents.Filter.limit int
+field incidents.Filter.minSeverity string
+field incidents.Filter.numbers [int]
+field incidents.Filter.search string
+field incidents.Filter.sources [string]
+field incidents.Filter.statuses [string]
+field incidents.Filter.trapSources [string]
+field incidents.Filter.unassigned bool
+field incidents.Filter.within bool
+field incidents.Incident.assignee string
+field incidents.Incident.device string
+field incidents.Incident.endedAt string
+field incidents.Incident.events int
+field incidents.Incident.firstAt string
+field incidents.Incident.follows bool
+field incidents.Incident.lastAt string
+field incidents.Incident.next int
+field incidents.Incident.number int
+field incidents.Incident.openedAt string
+field incidents.Incident.openedBy string
+field incidents.Incident.previous int
+field incidents.Incident.recoveredAt string
+field incidents.Incident.resolution string
+field incidents.Incident.severity string
+field incidents.Incident.status string
+field incidents.Incident.title string
+field incidents.Incident.touchedAt string
+field incidents.Member.by string
+field incidents.Member.byItself bool
+field incidents.Member.event events.Event
+field incidents.Member.gone bool
+field incidents.Member.phase string
+field incidents.Member.subject string
+field incidents.Page.counts {int}
+field incidents.Page.items [incidents.Incident]
+field incidents.Page.more bool
 field ipscan.Host.Addr is not sent
 field ipscan.Host.echoed bool
 field ipscan.Host.group string
@@ -729,6 +826,11 @@ field monitor.Overrun.oids int
 field monitor.Overrun.recovered bool
 field monitor.Overrun.sessionId string
 field monitor.Overrun.targets int
+field monitor.Standing.kind string
+field monitor.Standing.oid string
+field monitor.Standing.sessionId string
+field monitor.Standing.since string
+field monitor.Standing.target string
 field network.DNSAnswer.authoritative bool
 field network.DNSAnswer.authority [network.DNSRecord]
 field network.DNSAnswer.code string
@@ -1084,7 +1186,11 @@ field preset.Column.states {string}
 field preset.Column.threshold preset.Threshold
 field preset.Column.unit string
 field preset.Discover.max int
+field preset.Discover.named string
+field preset.Discover.skip [string]
+field preset.Discover.together bool
 field preset.Discover.walk string
+field preset.Discover.where preset.Where
 field preset.From.calcs [preset.Calc]
 field preset.From.chosen bool
 field preset.From.discover preset.Discover
@@ -1109,6 +1215,8 @@ field preset.Shape.y number
 field preset.Shape.y2 number
 field preset.Threshold.alertEnabled bool
 field preset.Threshold.forSeconds int
+field preset.Threshold.is [string]
+field preset.Threshold.labels is not sent
 field preset.Threshold.max number
 field preset.Threshold.min number
 field preset.Threshold.warnMax number
@@ -1134,6 +1242,9 @@ field preset.View.stats [string]
 field preset.View.style string
 field preset.View.top int
 field preset.View.trend bool
+field preset.Where.column string
+field preset.Where.is [string]
+field preset.Where.not [string]
 field preset.Widget.Absent is not sent
 field preset.Widget.calcs [preset.Calc]
 field preset.Widget.columns [preset.Column]
@@ -1152,6 +1263,7 @@ field preset.Widget.text string
 field preset.Widget.threshold preset.Threshold
 field preset.Widget.title string
 field preset.Widget.unit string
+field preset.Widget.variant string
 field preset.Widget.view preset.View
 field radius.Attribute.hidden int
 field radius.Attribute.name string
@@ -1438,6 +1550,11 @@ field storage.Delivery.output string
 field storage.Delivery.sinkId string
 field storage.Delivery.state string
 field storage.Delivery.subject string
+field storage.Followed.every int
+field storage.Followed.has [string]
+field storage.Followed.lacks {string}
+field storage.Followed.rev int
+field storage.Followed.sum string
 field storage.Session.active bool
 field storage.Session.calcs [calc.Value]
 field storage.Session.conn storage.SessionConn
@@ -1465,6 +1582,8 @@ field storage.SessionPreset.boundAt string
 field storage.SessionPreset.by string
 field storage.SessionPreset.file string
 field storage.SessionPreset.formatVersion int
+field storage.SessionPreset.hand bool
+field storage.SessionPreset.model storage.Followed
 field storage.SessionPreset.name string
 field storage.SessionPreset.rev int
 field storage.SessionPreset.widgets [preset.Widget]
@@ -1487,8 +1606,10 @@ field storage.StateBucket.target string
 field storage.StateBucket.timestamp string
 field storage.Thresholds.alertEnabled bool
 field storage.Thresholds.forSeconds int
+field storage.Thresholds.is {string}
 field storage.Thresholds.max number
 field storage.Thresholds.min number
+field storage.Thresholds.own bool
 field syslog.Sent.closed bool
 field syslog.Sent.error string
 field syslog.Sent.framing string
@@ -1719,6 +1840,7 @@ field team.UpdateFile.size int
 field team.Welcome.Shown is not sent
 field team.Welcome.agent bool
 field team.Welcome.computer string
+field team.Welcome.format int
 field team.Welcome.groups [string]
 field team.Welcome.id string
 field team.Welcome.mibs bool

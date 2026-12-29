@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -54,6 +55,11 @@ type Device struct {
 	// Faults are what the device is made to do wrong: changed while it runs
 	// (Fleet.SetFaults), and kept with it.
 	Faults Faults `json:"faults"`
+	// Controls are what a person set of what its model lets be set, by key
+	// (live.go): changed while it runs, and kept with it.
+	Controls map[string]float64 `json:"controls,omitempty"`
+	// Pilot is how its values live by themselves (pilot.go).
+	Pilot Pilot `json:"pilot,omitzero"`
 	// Params are the numbers its model was given — ports, disks, outlets —
 	// and Overrides the values it answers in place of its model's. Neither is
 	// a secret.
@@ -77,6 +83,9 @@ type Device struct {
 	// Wiring is where the device sits on the bench (PlanBench). It is worked
 	// out from the cables whenever the device is built, and kept nowhere.
 	Wiring *Wiring `json:"-"`
+	// Now is what a device that runs is set to, by key, by a person or by a
+	// breakdown: a port of it that is down is a cable nothing goes through.
+	Now map[string]float64 `json:"-"`
 }
 
 // Listen is the address the device answers on, in the form CheckListen reads.
@@ -170,6 +179,9 @@ func (d Device) Validate() error {
 	if err := d.Faults.Check(); err != nil {
 		return fmt.Errorf("faults: %w", err)
 	}
+	if err := d.Pilot.check(); err != nil {
+		return fmt.Errorf("autopilot: %w", err)
+	}
 	if err := m.checkParams(d.Params); err != nil {
 		return err
 	}
@@ -239,7 +251,7 @@ func (d Device) WithoutSecrets() Device {
 	for i := range d.Traps.Destinations {
 		d.Traps.Destinations[i].Community = ""
 	}
-	d.Params, d.Overrides = maps.Clone(d.Params), slices.Clone(d.Overrides)
+	d.Params, d.Overrides, d.Controls, d.Pilot = maps.Clone(d.Params), slices.Clone(d.Overrides), maps.Clone(d.Controls), d.Pilot.clone()
 	return d
 }
 
@@ -256,7 +268,7 @@ func (d Device) WithSecrets(s DeviceSecrets) Device {
 	for i := range d.Traps.Destinations {
 		d.Traps.Destinations[i].Community = s.Destinations[d.Traps.Destinations[i].ID]
 	}
-	d.Params, d.Overrides = maps.Clone(d.Params), slices.Clone(d.Overrides)
+	d.Params, d.Overrides, d.Controls, d.Pilot = maps.Clone(d.Params), slices.Clone(d.Overrides), maps.Clone(d.Controls), d.Pilot.clone()
 	return d
 }
 
@@ -290,16 +302,9 @@ func NewEngineID(modelID, deviceID string) (string, error) {
 // notifications are those of the device's model, about the provider its site has.
 func (d Device) notifications(m model) []Notification {
 	all := m.catalogue()
-	if d.Site == 0 {
-		return all
-	}
+	provider := m.live.box.network.providerOf(d.identity())
 	for i, n := range all {
-		all[i].Objects = slices.Clone(n.Objects)
-		for k, oid := range n.Objects {
-			if col, ok := strings.CutSuffix(oid, "."+bgpPeers[0].remote); ok {
-				all[i].Objects[k] = col + "." + wanPrefix(d.Site).Addr().Prev().String()
-			}
-		}
+		all[i] = n.from(provider)
 	}
 	return all
 }
@@ -339,22 +344,50 @@ func (d Device) objects() ([]Object, error) {
 // views is d's default view and, for a model answering BRIDGE-MIB per VLAN, the
 // view of each of its other VLANs by context name ("vlan-20").
 func (d Device) views() ([]Object, map[string][]Object, error) {
+	objs, contexts, _, err := d.made()
+	return objs, contexts, err
+}
+
+// made is d's views, and what it can be set to, nil when its model says nothing
+// of that.
+func (d Device) made() ([]Object, map[string][]Object, *live, error) {
 	m, ok := findModel(d.Model)
 	if !ok {
-		return nil, nil, fmt.Errorf("%q is not a device model", d.Model)
+		return nil, nil, nil, fmt.Errorf("%q is not a device model", d.Model)
 	}
 	if err := m.checkParams(d.Params); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	own, err := compileOverrides(d.Overrides)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	all := withOverrides(m.build(d.identity()), own)
-	if !m.vlanContexts {
-		return all, nil, nil
+	id := d.identity()
+	answers := func(w *Wiring, of *liveShape, at *liveView) []Object {
+		id := id
+		id.Wiring, id.live, id.set = w, of, at
+		return withOverrides(m.build(id), own)
 	}
-	return splitVLANs(all)
+	cut := func(all []Object) ([]Object, map[string][]Object, error) {
+		if !m.vlanContexts {
+			return all, nil, nil
+		}
+		return splitVLANs(all)
+	}
+	of := m.live.shape(id)
+	all := answers(id.Wiring, of, of.first(of.starts(d.Controls), time.Time{}).view(time.Time{}))
+	views, contexts, err := cut(all)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	l := newLive(of, all, d.Controls, d.Pilot)
+	l.wiring = id.Wiring
+	// It keeps no list of objects for as long as the device runs: that of a switch is
+	// a quarter of what its tables take.
+	l.make = func(w *Wiring, of *liveShape, at *liveView) ([]Object, map[string][]Object, error) {
+		return cut(answers(w, of, at))
+	}
+	return views, contexts, l, nil
 }
 
 // splitVLANs cuts a switch's objects into the view of VLAN 1, which is the
@@ -405,11 +438,12 @@ func (d Device) config() (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("engine ID: %w", err)
 	}
-	objs, contexts, err := d.views()
+	objs, contexts, live, err := d.made()
 	if err != nil {
 		return Config{}, err
 	}
 	return Config{
+		live:           live,
 		Listen:         d.Listen(),
 		Versions:       d.Versions,
 		Community:      d.Community,

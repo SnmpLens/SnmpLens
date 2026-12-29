@@ -14,6 +14,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -466,6 +467,28 @@ func TestADroppedConnectionIsNoRefusal(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// The connections it drops may be those that would have told a refusal from a server that has
+// had enough: it is asked again for as long as it answers, and is not said to have stopped.
+func TestARefusalIsFoundThroughDroppedConnections(t *testing.T) {
+	a := newAuthority(t)
+	o := &old{takes: map[uint16][]uint16{tls12: {gcm}}, cert: a.server(t, rsaKey(t)).Certificate, curves: []uint16{secp}, prime: 2048, how: "close"}
+	var n atomic.Int32
+	words := talk(t, o.serve, "220 mail", "EHLO", "250-mail\n250 STARTTLS", "STARTTLS", "220 go")
+	port := listen(t, func(conn net.Conn) {
+		if !slices.Contains([]int32{2, 4, 5}, n.Add(1)) {
+			words(conn)
+		}
+	})
+	taken := hello{version: tls12, suites: []uint16{gcm}, groups: []uint16{secp}}
+	c := &check{timeout: 5 * time.Second, protocol: SMTP, port: port, at: netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), uint16(port)),
+		slots: make(chan struct{}, atOnce), seen: map[[32]byte]bool{}, sure: &taken}
+	refused := taken
+	refused.suites = []uint16{cbc}
+	if got, err := c.ask(t.Context(), refused); got != nil || !errors.As(err, new(alert)) || c.report.Cut {
+		t.Errorf("%+v, %v after %d connections, cut %v", got, err, n.Load(), c.report.Cut)
 	}
 }
 

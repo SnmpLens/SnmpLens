@@ -165,20 +165,23 @@ func (u *ui) updateWelcome(gtx C) {
 	if !w.open {
 		return
 	}
+	seen := func() {
+		if err := u.app.SetWelcomed(); err != nil {
+			u.m.tell(message{text: err.Error()}, kit.StateBad)
+		}
+	}
 	done := func() {
 		w.open = false
-		go func() {
-			if err := u.app.SetWelcomed(); err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
-			}
-		}()
+		go seen()
 	}
 	switch {
 	case w.report.Clicked(gtx):
 		u.reportProblem()
 		done()
 	case w.classic.Clicked(gtx):
-		done()
+		// Before this window ends, which going there does.
+		w.open = false
+		seen()
 		u.goClassic()
 	case w.ok.Clicked(gtx), w.dlg.Dismissed(gtx):
 		done()

@@ -5,6 +5,8 @@ package remote
 import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/incidents"
+	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
@@ -223,6 +225,18 @@ func (s *Switch) MonitorLoadStates(sessionID string, oids []string, from string,
 	return s.Current().MonitorLoadStates(sessionID, oids, from, to, bucketSec, states)
 }
 
+func (s *Switch) MonitorStanding() ([]monitor.Standing, error) {
+	return s.Current().MonitorStanding()
+}
+
+func (s *Switch) MonitorSetLimits(sessionID string, limits map[string]*storage.Thresholds) (storage.Session, error) {
+	return s.Current().MonitorSetLimits(sessionID, limits)
+}
+
+func (s *Switch) MonitorForget(sessionID string, readings []string) (storage.Session, error) {
+	return s.Current().MonitorForget(sessionID, readings)
+}
+
 func (s *Switch) OpenAlerts(sources []string) ([]storage.SourceAlerts, error) {
 	return s.Current().OpenAlerts(sources)
 }
@@ -237,6 +251,38 @@ func (s *Switch) EventsTake(filter events.Filter, by string) (int, error) {
 
 func (s *Switch) EventsCountsOf(filter events.Filter) (events.Counts, error) {
 	return s.Current().EventsCountsOf(filter)
+}
+
+func (s *Switch) IncidentsQuery(f incidents.Filter) (incidents.Page, error) {
+	return s.Current().IncidentsQuery(f)
+}
+
+func (s *Switch) IncidentRead(number int64) (incidents.Detail, error) {
+	return s.Current().IncidentRead(number)
+}
+
+func (s *Switch) IncidentOpen(d incidents.Draft, by string) (incidents.Incident, error) {
+	return s.Current().IncidentOpen(d, by)
+}
+
+func (s *Switch) IncidentJoin(number int64, ids []string, by string) (int, error) {
+	return s.Current().IncidentJoin(number, ids, by)
+}
+
+func (s *Switch) IncidentLeave(number int64, ids []string, by string) (int, error) {
+	return s.Current().IncidentLeave(number, ids, by)
+}
+
+func (s *Switch) IncidentChange(number int64, edits []incidents.Edit, text string, by string) error {
+	return s.Current().IncidentChange(number, edits, text, by)
+}
+
+func (s *Switch) IncidentNote(number int64, text string, by string) error {
+	return s.Current().IncidentNote(number, text, by)
+}
+
+func (s *Switch) IncidentDelete(number int64) error {
+	return s.Current().IncidentDelete(number)
 }
 
 func (s *Switch) Journal(e events.Event) {

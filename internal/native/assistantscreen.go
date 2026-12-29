@@ -14,6 +14,7 @@ import (
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/incidents"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/ntp"
 	"SnmpLens/pkg/storage"
@@ -229,6 +230,9 @@ func (u *ui) sessionsSaid(s *screenSaid, whole bool, at tabID) {
 			}
 		}
 	}
+	if at == tabMonitor {
+		u.watchedSaid(s, whole)
+	}
 	if !whole {
 		return
 	}
@@ -245,12 +249,41 @@ func (u *ui) sessionsSaid(s *screenSaid, whole bool, at tabID) {
 	})
 }
 
+// watchedSaid is where the person is on the page of the Monitor: the models, or a device.
+func (u *ui) watchedSaid(s *screenSaid, whole bool) {
+	p := &u.watching
+	if m := p.library; m != nil {
+		if whole {
+			s.say("the page of the models, a model being a preset: what is watched on a kind of device, and its limits")
+		}
+		if info := m.info(m.open); info != nil {
+			s.name(info.Name)
+			s.say("the model open: %s (%s)", info.Name, info.File)
+		}
+		return
+	}
+	if p.pane != nil {
+		s.name(u.deviceName(p.pane.address))
+		s.say("the device open: %s", p.pane.address)
+	}
+	if whole && p.searched != "" {
+		s.say("the devices listed are those found by: %s", p.searched)
+	}
+}
+
 func (u *ui) eventsSaid(s *screenSaid, whole bool) {
 	p := &u.events
 	search := strings.TrimSpace(p.search.Text())
 	s.name(search)
+	if q := u.incidents.pane; q != nil && q.known {
+		s.name(numbered(q.number))
+	}
 	if !whole {
 		return
+	}
+	u.incidentsSaid(s)
+	if u.incidents.all != nil {
+		return // in the place of the journal
 	}
 	s.say("%d events listed, %d in all that nobody acknowledged", p.total, p.counts.Unacked)
 	var by []string
@@ -273,6 +306,49 @@ func (u *ui) eventsSaid(s *screenSaid, whole bool) {
 		line := fmt.Sprintf("%s, %s, %s: %s", e.Ts, e.Severity, e.Source, e.Summary)
 		if e.Acked {
 			line += " (acknowledged)"
+		}
+		return line
+	})
+}
+
+// incidentsSaid is the open incidents over the journal, and all that is known of the one
+// beside it.
+func (u *ui) incidentsSaid(s *screenSaid) {
+	p := &u.incidents
+	if !p.ever() {
+		return
+	}
+	line := func(i incidents.Incident) string {
+		on := ""
+		if i.Assignee != "" {
+			on = ", assigned to " + i.Assignee
+		}
+		return fmt.Sprintf("incident #%d, %s, %s, %s: %s (%d events, the last at %s%s)", i.Number, i.Status, i.Severity, cmpOr(i.Device, "no device"), i.Title, i.Events, cmpOr(i.LastAt, i.OpenedAt), on)
+	}
+	if l := p.all; l != nil {
+		s.say("the list of the incidents, a person's own files on a few events: %d open, %d resolved, %d closed", l.page.Counts[incidents.Open], l.page.Counts[incidents.Resolved], l.page.Counts[incidents.Closed])
+		some(s, l.page.Items, line)
+	} else if len(p.open.Items) > 0 {
+		s.say("%d open incidents, a person's own files on a few events", len(p.open.Items))
+		some(s, p.severe(), line)
+	}
+	q := p.pane
+	if q == nil || !q.known {
+		return
+	}
+	s.say("beside it, the incident #%d and what happened in it, the last first:", q.number)
+	some(s, q.story, func(h *happening) string {
+		at := h.at.UTC().Format(time.RFC3339)
+		if e := h.entry; e != nil {
+			said := strings.TrimSpace(strings.Join([]string{e.Did, e.Was, e.Is, e.Text}, " "))
+			if e.By != "" {
+				said += " (by " + e.By + ")"
+			}
+			return at + ", " + said
+		}
+		line := fmt.Sprintf("%s, event %s of %s: %s", at, h.first.Event.OID, h.first.Event.Source, h.first.Event.Summary)
+		if h.over {
+			line += ", over at " + h.last.Event.Ts
 		}
 		return line
 	})

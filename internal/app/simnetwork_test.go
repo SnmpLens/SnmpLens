@@ -6,9 +6,11 @@ import (
 	"maps"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"SnmpLens/pkg/routes"
 	"SnmpLens/pkg/simulator"
@@ -199,6 +201,73 @@ func TestANetworkGivenUpIsKept(t *testing.T) {
 			t.Errorf("%s has its community in the file", d.Name)
 		}
 	}
+}
+
+// One box has a whole network live by itself, running or not, and something breaks down in
+// it as often as asked, whichever device it is.
+func TestANetworkLivesByItself(t *testing.T) {
+	a, _ := simApp(t)
+	a.dataDir = t.TempDir()
+	life := &Lifecycle{a: a}
+	ctx, stop := context.WithCancel(context.Background())
+	stop()
+	if _, err := a.createSimulatedNetwork(ctx, SimulatedNetworkSpec{Name: "Lab", Devices: 12, Sites: 1, Live: true, Outages: true}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.createSimulatedNetwork(ctx, SimulatedNetworkSpec{Name: "Other", Devices: 12, Sites: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	is := func(when string, on bool, mishaps string) {
+		t.Helper()
+		for _, d := range a.ListSimulatedDevices() {
+			on, mishaps := on, mishaps
+			if d.Network != "Lab" {
+				on, mishaps = false, ""
+			}
+			if d.Pilot != on || d.Mishaps != mishaps {
+				t.Errorf("%s, %s of %s: %v, a breakdown every %q", when, d.Name, d.Network, d.Pilot, d.Mishaps)
+			}
+		}
+	}
+	is("made", true, "12h0m0s")
+	var held simulator.PageControl
+	first := a.sim.ofNetworkLocked("Lab")[0]
+	page, err := life.SimulatedPage(first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range page.Controls {
+		if c.Level != nil && c.Shape != nil && held.Key == "" {
+			held = c
+		}
+	}
+	if held.Key == "" {
+		t.Fatalf("%s has nothing with a shape", first.Model)
+	}
+	if err := life.PilotSimulatedNetwork("Lab", false, 0); err != nil {
+		t.Fatal(err)
+	}
+	is("stopped", false, "")
+
+	// A value held by hand on one that does not run is left to its shape, as on one that does.
+	if err := life.SetSimulatedControl(first.ID, held.Key, held.Level.Max, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := life.StartSimulatedNetwork(context.Background(), "Lab", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := life.PilotSimulatedNetwork("Lab", true, 10*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	is("running", true, "2h0m0s")
+	if set := a.sim.ofNetworkLocked("Lab")[0].Controls; len(set) != 0 {
+		t.Errorf("%s keeps %v by hand", first.Name, set)
+	}
+
+	// Read again, it is as it was left.
+	b := &App{secrets: a.secrets, sim: newSimulatorService(filepath.Dir(a.sim.path))}
+	a = b
+	is("read again", true, "2h0m0s")
 }
 
 // Networks do not meet: neither their addresses here nor their subnets.

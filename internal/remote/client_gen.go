@@ -5,6 +5,8 @@ package remote
 import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/incidents"
+	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
@@ -303,6 +305,24 @@ func (c *Client) MonitorLoadStates(sessionID string, oids []string, from string,
 	return r0, err
 }
 
+func (c *Client) MonitorStanding() ([]monitor.Standing, error) {
+	var r0 []monitor.Standing
+	err := c.call("MonitorStanding", []any{}, &r0)
+	return r0, err
+}
+
+func (c *Client) MonitorSetLimits(sessionID string, limits map[string]*storage.Thresholds) (storage.Session, error) {
+	var r0 storage.Session
+	err := c.call("MonitorSetLimits", []any{sessionID, limits}, &r0)
+	return r0, err
+}
+
+func (c *Client) MonitorForget(sessionID string, readings []string) (storage.Session, error) {
+	var r0 storage.Session
+	err := c.call("MonitorForget", []any{sessionID, readings}, &r0)
+	return r0, err
+}
+
 func (c *Client) OpenAlerts(sources []string) ([]storage.SourceAlerts, error) {
 	var r0 []storage.SourceAlerts
 	err := c.call("OpenAlerts", []any{sources}, &r0)
@@ -324,6 +344,51 @@ func (c *Client) EventsCountsOf(filter events.Filter) (events.Counts, error) {
 	var r0 events.Counts
 	err := c.call("EventsCountsOf", []any{filter}, &r0)
 	return r0, err
+}
+
+func (c *Client) IncidentsQuery(f incidents.Filter) (incidents.Page, error) {
+	var r0 incidents.Page
+	err := c.call("IncidentsQuery", []any{f}, &r0)
+	return r0, err
+}
+
+func (c *Client) IncidentRead(number int64) (incidents.Detail, error) {
+	var r0 incidents.Detail
+	err := c.call("IncidentRead", []any{number}, &r0)
+	return r0, err
+}
+
+func (c *Client) IncidentOpen(d incidents.Draft, by string) (incidents.Incident, error) {
+	var r0 incidents.Incident
+	err := c.call("IncidentOpen", []any{d, by}, &r0)
+	return r0, err
+}
+
+func (c *Client) IncidentJoin(number int64, ids []string, by string) (int, error) {
+	var r0 int
+	err := c.call("IncidentJoin", []any{number, ids, by}, &r0)
+	return r0, err
+}
+
+func (c *Client) IncidentLeave(number int64, ids []string, by string) (int, error) {
+	var r0 int
+	err := c.call("IncidentLeave", []any{number, ids, by}, &r0)
+	return r0, err
+}
+
+func (c *Client) IncidentChange(number int64, edits []incidents.Edit, text string, by string) error {
+	err := c.call("IncidentChange", []any{number, edits, text, by})
+	return err
+}
+
+func (c *Client) IncidentNote(number int64, text string, by string) error {
+	err := c.call("IncidentNote", []any{number, text, by})
+	return err
+}
+
+func (c *Client) IncidentDelete(number int64) error {
+	err := c.call("IncidentDelete", []any{number})
+	return err
 }
 
 func (c *Client) Journal(e events.Event) {

@@ -5,28 +5,29 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 
 	"github.com/gosnmp/gosnmp"
 )
 
-// ModelInfo is a device model as the interface lists it. It carries no prose:
-// the interface names and describes a model from its ID, in five languages
-// (simulator.model.<id>), the way preset.WidgetKinds serves i18n key suffixes
-// rather than sentences. A notification is shown by its MIB name, which no
-// manager translates.
+// ModelInfo is a device model as the interface lists it. It names and describes itself,
+// in the words of its file. A notification is shown by its MIB name, which no manager
+// translates.
 type ModelInfo struct {
 	ID       string `json:"id"`
 	Category string `json:"category"`
 	// Notifications are what a device of the model can send.
 	Notifications []NotificationInfo `json:"notifications"`
-	// Custom is a model somebody wrote (ParseCustomModel). No locale knows it,
-	// so it names and describes itself, in the words of its file.
+	// Custom is a model somebody added to those SnmpLens has.
 	Custom      bool   `json:"custom"`
 	Name        string `json:"name,omitempty"`
 	Description string `json:"description,omitempty"`
 	Vendor      string `json:"vendor,omitempty"`
 	// Params are the numbers a device of the model may be given (params.go).
 	Params []ModelParam `json:"params"`
+	// Texts are what a model file says in other languages, by language and by the
+	// text it says itself.
+	Texts map[string]map[string]string `json:"texts,omitempty"`
 }
 
 // Identity is what makes one device differ from another of the same model.
@@ -52,6 +53,10 @@ type Identity struct {
 	Quiet bool
 	// Receivers are who the device sends its notifications to.
 	Receivers []netip.AddrPort
+	// live is what the device can be set to, for a model that says any of it, and
+	// set what it is, nil for one as it starts.
+	live *liveShape
+	set  *liveView
 }
 
 type model struct {
@@ -62,6 +67,8 @@ type model struct {
 	// notifications are the model's own, beside the generic ones every device
 	// sends.
 	notifications []Notification
+	// live is what its file says its devices can be set to.
+	live *liveModel
 	// vlanContexts is an agent answering BRIDGE-MIB one VLAN at a time, as
 	// Cisco IOS does (Object.VLAN).
 	vlanContexts bool
@@ -72,25 +79,10 @@ type model struct {
 	attached func(Identity) map[string][]net.HardwareAddr
 }
 
-// models is the catalogue, in the order the interface offers it; a new device
-// is made from the first. Each says which bundled presets it feeds
-// (TestEveryModelFeedsItsPresets).
-var models = []model{
-	linuxServer, windowsServer, dellIDRAC9,
-	catalyst24, catalyst48, catalyst9300, aruba2930F, isr4331, mikrotikRB4011,
-	fortiGate60F,
-	unifiU6Pro,
-	ipPhone,
-	synologyNAS,
-	apcSmartUPS, apcRackPDU,
-	hpLaserJet,
-	environmentProbe,
-}
-
-// Models lists the models a device can be made from: the catalogue, then the
-// custom models by name.
+// Models lists the models a device can be made from: those that come with SnmpLens,
+// then the custom models by name.
 func Models() []ModelInfo {
-	all := slices.Concat(models, customModels())
+	all := slices.Concat(shipped(), customModels())
 	out := make([]ModelInfo, len(all))
 	for i, m := range all {
 		info := m.ModelInfo
@@ -109,7 +101,7 @@ func (m model) catalogue() []Notification {
 }
 
 func findModel(id string) (model, bool) {
-	for _, m := range models {
+	for _, m := range shipped() {
 		if m.ID == id {
 			return m, true
 		}
@@ -129,14 +121,27 @@ func (o *objects) add(oid string, t gosnmp.Asn1BER, r Reading) {
 	*o = append(*o, Object{OID: oid, Type: t, Value: r})
 }
 
+// addNamed adds an object that is called column.instance where a change of it is
+// said, instance being the last arc of its OID.
+func (o *objects) addNamed(column, oid string, t gosnmp.Asn1BER, r Reading) {
+	name := column + oid[strings.LastIndexByte(oid, '.'):]
+	if f, ok := r.(*formulaReading); ok {
+		f.oid, f.name = oid, name
+	}
+	*o = append(*o, Object{OID: oid, Type: t, Value: r, name: name})
+}
+
+// leave has what was added from from on be there for a notification alone, when it
+// is gone: a row that is not there just now (tree.notification).
+func (o *objects) leave(from int, gone bool) {
+	for i := from; gone && i < len(*o); i++ {
+		(*o)[i].NotifyOnly = true
+	}
+}
+
 // addInVLAN adds an object of one VLAN's view (Object.VLAN).
 func (o *objects) addInVLAN(vlan int, oid string, t gosnmp.Asn1BER, r Reading) {
 	*o = append(*o, Object{OID: oid, Type: t, Value: r, VLAN: vlan})
-}
-
-// addForNotify adds an object only a notification carries (Object.NotifyOnly).
-func (o *objects) addForNotify(oid string, t gosnmp.Asn1BER, r Reading) {
-	*o = append(*o, Object{OID: oid, Type: t, Value: r, NotifyOnly: true})
 }
 
 // addSystem adds the system group (RFC 3418) as a model's agent answers it.

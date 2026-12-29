@@ -181,7 +181,7 @@ func (h *heard) wait(t *testing.T, n int) []Heard {
 }
 
 func listens(t *testing.T) (*heard, string) {
-	l, err := Listen(0)
+	l, err := Listen(testport.Both(t, ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +261,7 @@ func TestASenderThatDoesNotEndIsSaid(t *testing.T) {
 }
 
 func TestAPortThatIsTakenIsSaid(t *testing.T) {
-	l, err := Listen(0)
+	l, err := Listen(testport.Both(t, ""))
 	if err != nil {
 		t.Fatal(err)
 	}

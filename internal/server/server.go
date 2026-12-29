@@ -155,7 +155,7 @@ func Start(o Options) (_ *Server, err error) {
 	if s.team, err = life.Serve(s.tells); err != nil {
 		return nil, err
 	}
-	s.team.Held = s.held
+	s.team.Held, s.team.People = s.held, s.people
 	s.team.Shares(s.library)
 	s.working.Go(func() {
 		err := s.windows.Serve(tls.NewListener(showing{s.socket}, team.Asks(&tls.Config{
@@ -333,6 +333,22 @@ func (s *Server) held() ([][]string, error) {
 	for _, a := range list {
 		if p := personOf(a); p.Scoped() {
 			out = append(out, p.Groups)
+		}
+	}
+	return out, nil
+}
+
+// people are those who may be given something to see to: whoever may do more than look, and
+// still comes in.
+func (s *Server) people() ([]team.Person, error) {
+	list, err := s.book.List()
+	if err != nil {
+		return nil, err
+	}
+	var out []team.Person
+	for _, a := range list {
+		if p := personOf(a); !a.Disabled && p.Role.Covers(operator) {
+			out = append(out, p)
 		}
 	}
 	return out, nil

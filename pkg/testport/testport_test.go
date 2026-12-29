@@ -43,6 +43,45 @@ func TestNoPortIsGivenTwice(t *testing.T) {
 	}
 }
 
+// A port that one of the two has is not given for both.
+func TestAPortForBothIsFreeOverEach(t *testing.T) {
+	for _, network := range []string{"tcp", "udp"} {
+		mine.Lock()
+		if len(mine.starts) == 0 {
+			mine.Unlock()
+			Free(t, network, "127.0.0.1")
+			mine.Lock()
+		}
+		// The ports that come next are held over one of the two, fifty in a row.
+		each := size - 1
+		var kept []int
+		for i := range size / 2 {
+			n := (mine.given + i) % (each * len(mine.starts))
+			kept = append(kept, mine.starts[n/each]+1+n%each)
+		}
+		mine.Unlock()
+		for _, port := range kept {
+			at := net.JoinHostPort("127.0.0.1", fmt.Sprint(port))
+			if network == "udp" {
+				if c, err := net.ListenPacket(network, at); err == nil {
+					defer c.Close()
+				}
+			} else if l, err := net.Listen(network, at); err == nil {
+				defer l.Close()
+			}
+		}
+		got := Both(t, "127.0.0.1")
+		if slices.Contains(kept, got) {
+			t.Errorf("%d is given, which something has over %s", got, network)
+		}
+		for _, over := range []string{"tcp", "udp"} {
+			if err := opens(over, net.JoinHostPort("127.0.0.1", fmt.Sprint(got))); err != nil {
+				t.Errorf("%s: %v", over, err)
+			}
+		}
+	}
+}
+
 func TestNothingAnswersAtAClosedPort(t *testing.T) {
 	if c, err := net.Dial("tcp", Closed(t, "tcp")); err == nil {
 		c.Close()

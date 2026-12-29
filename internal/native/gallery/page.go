@@ -31,6 +31,7 @@ type page struct {
 	nav     kit.Choice
 	tabs    kit.Choice
 	lang    kit.Select
+	level   kit.Slider
 	list    widget.List
 	toasts  kit.Toasts
 	say     [4]widget.Clickable
@@ -65,6 +66,7 @@ func (p *page) Layout(gtx C) D {
 	}
 	p.version.Update(gtx)
 	p.look.Update(gtx)
+	p.level.Update(gtx, levels, p.level.Value)
 	p.nav.Update(gtx)
 	p.tabs.Update(gtx)
 	if p.buttons[5].Clicked(gtx) {
@@ -217,6 +219,9 @@ func (p *page) tableRow(gtx C) D {
 	})
 }
 
+// levels are what the slider goes between.
+var levels = kit.Range{Max: 100, Step: 1}
+
 // formRow is a settings page's parts: the sections down the side, a
 // fieldset, a segmented choice with icons and a list to pick from.
 func (p *page) formRow(gtx C) D {
@@ -237,6 +242,8 @@ func (p *page) formRow(gtx C) D {
 						layout.Rigid(th.Segmented(&p.look, "System", "Dark", "Light").WithIcons("monitor", "moon", "sun").Stretched().Layout),
 						layout.Rigid(layout.Spacer{Height: 12}.Layout),
 						layout.Rigid(th.Select(&p.lang, "English", "Français", "Deutsch", "Español", "中文").Wide(260).Layout),
+						layout.Rigid(layout.Spacer{Height: 12}.Layout),
+						layout.Rigid(th.Slider(&p.level, levels).Marked(70).Layout),
 					)
 				})
 			}),

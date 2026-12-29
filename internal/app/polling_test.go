@@ -91,10 +91,6 @@ func TestTheMonitorFormStartsASessionPerIdentity(t *testing.T) {
 		}
 	}
 
-	if !a.usesOwnIdentifiers([]string{"10.0.0.3", "10.0.0.1"}) || a.usesOwnIdentifiers([]string{"10.0.0.3", "10.0.0.2"}) {
-		t.Error("a profile is identifiers of its own; a transport is not")
-	}
-
 	if _, err := a.startPolling(PollForm{OIDs: []string{" "}, Targets: []string{"10.0.0.1"}}); !errors.Is(err, ErrNoOID) {
 		t.Errorf("no OID: %v", err)
 	}

@@ -341,6 +341,7 @@ func (r *eventRouter) flush(batch *[]events.Event) {
 	}
 	pending := *batch
 	*batch = (*batch)[:0]
+	r.eng.joinIncidents(pending)
 
 	groups := make([]storage.RoutedGroup, 0, len(pending))
 	seqs := make([]int64, 0, len(pending))
@@ -496,6 +497,7 @@ func (eng *Engine) replayUnrouted() {
 			break
 		}
 
+		eng.joinIncidents(pending)
 		groups := make([]storage.RoutedGroup, 0, len(pending))
 		for _, e := range pending {
 			g, err := eng.routedGroupsFor(e)

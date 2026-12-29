@@ -73,6 +73,17 @@ type TableModel struct {
 	// Tint, when set, washes a row in a colour of its own: what a
 	// comparison found in it. Selected or hovered, the row says so over it.
 	Tint func(row int) (color.NRGBA, bool)
+	// Across, when set, says which rows are drawn across the whole table, by
+	// Heading, rather than a cell a column: the title of those that follow, up to
+	// the next one. Such a row stays where it is when the others are sorted, each
+	// lot apart, and goes when the search keeps none of its own; it is never
+	// selected, ticked nor copied, and pressed it says so and nothing more. Not for
+	// a transposed table.
+	Across  func(row int) bool
+	Heading func(gtx C, row int) D
+	// Titled, when set, has the columns' titles drawn under that row across, and not
+	// over the whole table: where only what follows it has columns.
+	Titled func(row int) bool
 }
 
 // TableEventKind is what happened in a Table.
@@ -125,6 +136,8 @@ type Table struct {
 	view  []int
 	made  viewOf
 	keyOf func(int) any
+	// across is the model's: which rows are drawn across.
+	across func(int) bool
 
 	list    widget.List
 	rows    map[any]*tableRow
@@ -353,6 +366,10 @@ func (t *Table) Release() {
 	}
 }
 
+// apart says that what is shown at p is drawn across the table, and is no row to
+// choose.
+func (t *Table) apart(p int) bool { return t.across != nil && t.across(t.view[p]) }
+
 // ticks says whether the table has a column of boxes.
 func (t *Table) ticks() bool {
 	return slices.ContainsFunc(t.cols, func(c TableColumn) bool { return c.Tick })
@@ -366,7 +383,9 @@ func (t *Table) tick(p int, mods key.Modifiers) {
 	switch {
 	case mods.Contain(key.ModShift) && t.ticked && from >= 0:
 		for j := min(from, p); j <= max(from, p); j++ {
-			t.selected[t.keyOf(t.view[j])] = true
+			if !t.apart(j) {
+				t.selected[t.keyOf(t.view[j])] = true
+			}
 		}
 		t.cursor = k
 		return
@@ -381,8 +400,12 @@ func (t *Table) tick(p int, mods key.Modifiers) {
 
 // allTicked is what the header's box says of the rows shown.
 func (t *Table) allTicked() boxState {
-	n := 0
-	for _, r := range t.view {
+	n, all := 0, 0
+	for p, r := range t.view {
+		if t.apart(p) {
+			continue
+		}
+		all++
 		if t.Ticked(t.keyOf(r)) {
 			n++
 		}
@@ -390,7 +413,7 @@ func (t *Table) allTicked() boxState {
 	switch {
 	case n == 0:
 		return boxEmpty
-	case n == len(t.view):
+	case n == all:
 		return boxTicked
 	}
 	return boxSome
@@ -398,9 +421,11 @@ func (t *Table) allTicked() boxState {
 
 // tickAll ticks every row shown, or unticks them when they all are.
 func (t *Table) tickAll() {
-	keys := make([]any, len(t.view))
-	for i, r := range t.view {
-		keys[i] = t.keyOf(r)
+	keys := make([]any, 0, len(t.view))
+	for p, r := range t.view {
+		if !t.apart(p) {
+			keys = append(keys, t.keyOf(r))
+		}
 	}
 	if t.allTicked() == boxTicked {
 		t.Untick(keys...)
@@ -485,7 +510,9 @@ func (t *Table) pick(p int, mods key.Modifiers) {
 		}
 		t.selected = map[any]bool{}
 		for j := min(a, p); j <= max(a, p); j++ {
-			t.selected[t.keyOf(t.view[j])] = true
+			if !t.apart(j) {
+				t.selected[t.keyOf(t.view[j])] = true
+			}
 		}
 		t.cursor, t.ticked = k, t.ticks() && len(t.selected) > 1
 		return
@@ -618,6 +645,10 @@ func (t *Table) Update(gtx C) []TableEvent {
 			if p < 0 || p >= len(t.view) {
 				continue
 			}
+			if t.apart(p) {
+				out = append(out, TableEvent{Kind: TableClick, Row: t.view[p], Col: -1})
+				continue
+			}
 			kind := TableClick
 			if t.column(col).Tick && !t.Transposed {
 				// Two boxes pressed quickly are two boxes, not a double press.
@@ -644,7 +675,7 @@ func (t *Table) Update(gtx C) []TableEvent {
 			if t.Transposed {
 				p, col = col, l.i
 			}
-			if p < 0 || p >= len(t.view) {
+			if p < 0 || p >= len(t.view) || t.apart(p) {
 				continue
 			}
 			// A menu is about the selection, which takes the row first
@@ -705,8 +736,10 @@ func (t *Table) Update(gtx C) []TableEvent {
 			}
 		case "A":
 			t.selected, t.ticked = map[any]bool{}, t.ticks()
-			for _, r := range t.view {
-				t.selected[t.keyOf(r)] = true
+			for p, r := range t.view {
+				if !t.apart(p) {
+					t.selected[t.keyOf(r)] = true
+				}
 			}
 		default:
 			t.move(e.Name, e.Modifiers)
@@ -754,27 +787,46 @@ func (t *Table) dropAt(x int) int {
 // either way step through the rows, which run across a transposed table.
 func (t *Table) move(name key.Name, mods key.Modifiers) {
 	p := t.place(t.cursor)
-	page := max(1, t.page-1)
+	page, step := max(1, t.page-1), 1
 	switch name {
 	case key.NameUpArrow, key.NameLeftArrow:
-		p--
+		p, step = p-1, -1
 	case key.NameDownArrow, key.NameRightArrow:
 		p++
 	case key.NameHome:
 		p = 0
 	case key.NameEnd:
-		p = len(t.view) - 1
+		p, step = len(t.view)-1, -1
 	case key.NamePageUp:
-		p -= page
+		p, step = p-page, -1
 	case key.NamePageDown:
 		p += page
 	}
 	if t.place(t.cursor) < 0 && name != key.NameEnd {
-		p = 0
+		p, step = 0, 1
 	}
-	p = max(0, min(len(t.view)-1, p))
+	p = t.beside(max(0, min(len(t.view)-1, p)), step)
+	if p < 0 {
+		return
+	}
 	t.pick(p, mods&key.ModShift)
 	t.Show(p)
+	if p > 0 && t.apart(p-1) {
+		t.Show(p - 1) // with its title
+	}
+}
+
+// beside is the row that may be chosen the nearest to p, first the way step goes; -1
+// when there is none.
+func (t *Table) beside(p, step int) int {
+	for _, way := range []int{step, -step} {
+		for q := p; q >= 0 && q < len(t.view); q += way {
+			if !t.apart(q) {
+				return q
+			}
+		}
+	}
+	return -1
 }
 
 // matcher is how the webview reads its filter: a regular expression without
@@ -802,8 +854,16 @@ func (t *Table) refresh(m TableModel) {
 	t.made = now
 	t.view = t.view[:0]
 	match := matcher(now.query)
+	title := -1 // the row across whose own have not been found yet
 	for r := 0; r < m.Rows; r++ {
+		if match != nil && m.Across != nil && m.Across(r) {
+			title = r
+			continue
+		}
 		if match == nil || t.matches(m, r, match) {
+			if title >= 0 {
+				t.view, title = append(t.view, title), -1
+			}
 			t.view = append(t.view, r)
 		}
 	}
@@ -819,13 +879,30 @@ func (t *Table) refresh(m TableModel) {
 	for _, r := range t.view {
 		keys[r] = sortKey(r, col)
 	}
-	slices.SortStableFunc(t.view, func(a, b int) int {
-		c := NaturalCompare(keys[a], keys[b])
-		if desc {
-			return -c
+	for _, lot := range t.lots() {
+		slices.SortStableFunc(lot, func(a, b int) int {
+			c := NaturalCompare(keys[a], keys[b])
+			if desc {
+				return -c
+			}
+			return c
+		})
+	}
+}
+
+// lots are the rows shown between two drawn across, each sorted apart.
+func (t *Table) lots() [][]int {
+	if t.across == nil {
+		return [][]int{t.view}
+	}
+	var out [][]int
+	from := 0
+	for p := range t.view {
+		if t.apart(p) {
+			out, from = append(out, t.view[from:p]), p+1
 		}
-		return c
-	})
+	}
+	return append(out, t.view[from:])
 }
 
 func (t *Table) matches(m TableModel, r int, match func(string) bool) bool {
@@ -928,6 +1005,9 @@ func (t *Table) Grid(m TableModel, rows []int) [][]string {
 	}
 	grid := [][]string{head}
 	for _, r := range rows {
+		if m.Across != nil && m.Across(r) {
+			continue
+		}
 		line := make([]string, len(order))
 		for i, c := range order {
 			line[i] = m.Text(r, c)
@@ -978,7 +1058,7 @@ func (th *Theme) Table(t *Table, m TableModel) TableStyle {
 			t.order[i] = i
 		}
 	}
-	t.cols, t.keyOf = m.Columns, m.Key
+	t.cols, t.keyOf, t.across = m.Columns, m.Key, m.Across
 	t.refresh(m)
 	return TableStyle{th: th, t: t, m: m}
 }
@@ -1038,7 +1118,12 @@ func (s TableStyle) Layout(gtx C) D {
 	}
 
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(s.headers),
+		layout.Rigid(func(gtx C) D {
+			if s.m.Titled != nil {
+				return D{}
+			}
+			return s.headers(gtx)
+		}),
 		layout.Flexed(1, func(gtx C) D {
 			n := len(t.view)
 			if t.Transposed {
@@ -1056,7 +1141,11 @@ func (s TableStyle) Layout(gtx C) D {
 					col := t.order[i+1]
 					return s.line(gtx, laidRow{key: columnLine(col), i: col})
 				}
-				return s.line(gtx, laidRow{key: t.keyOf(t.view[i]), i: i})
+				l := laidRow{key: t.keyOf(t.view[i]), i: i}
+				if t.apart(i) {
+					return s.heading(gtx, l)
+				}
+				return s.line(gtx, l)
 			})
 			t.page = t.list.Position.Count
 			if t.follow && !t.list.ScrollToEnd && t.list.Position.Length > height {
@@ -1341,6 +1430,34 @@ func (s TableStyle) headers(gtx C) D {
 	paint.FillShape(gtx.Ops, c.Border, clip.Rect{Min: image.Pt(0, height), Max: whole}.Op())
 	s.lines(gtx, height)
 	return D{Size: whole}
+}
+
+// heading is a row drawn across, and the columns' titles when they are its own.
+func (s TableStyle) heading(gtx C, l laidRow) D {
+	t, c := s.t, s.th.C
+	st, row := t.row(l.key), t.view[l.i]
+	t.laid = append(t.laid, l)
+	gtx.Constraints.Min.X = gtx.Constraints.Max.X
+	title := func(gtx C) D {
+		return st.click.Layout(gtx, func(gtx C) D {
+			m := op.Record(gtx.Ops)
+			dims := s.m.Heading(gtx, row)
+			call := m.Stop()
+			size := image.Pt(gtx.Constraints.Max.X, dims.Size.Y+gtx.Dp(1))
+			defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+			paint.FillShape(gtx.Ops, c.Cell, clip.Rect{Max: size}.Op())
+			if st.click.Hovered() {
+				paint.FillShape(gtx.Ops, c.Hover(), clip.Rect{Max: size}.Op())
+			}
+			call.Add(gtx.Ops)
+			paint.FillShape(gtx.Ops, c.Border, clip.Rect{Min: image.Pt(0, dims.Size.Y), Max: size}.Op())
+			return D{Size: size}
+		})
+	}
+	if s.m.Titled == nil || !s.m.Titled(row) {
+		return title(gtx)
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(title), layout.Rigid(s.headers))
 }
 
 // line is a line of the screen: a row of the model, or transposed, a column

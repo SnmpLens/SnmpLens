@@ -80,20 +80,26 @@ var docPlaces = slices.Concat([]docPlace{
 	{id: "monitor", icon: "activity", path: []message{{key: "app.tabs.monitor"}}, open: func(u *ui, with string) {
 		u.tab.Selected = indexOf(tabMonitor)
 		if with == "" {
+			u.watching.library = nil
 			return
 		}
 		if n := u.mib.named(with); n != nil {
 			with = n.Oid
 		}
-		p := &u.monitor
-		p.ensure()
-		o := p.oids[len(p.oids)-1]
-		if strings.TrimSpace(o.ed.Text()) != "" && len(p.oids) < maxPollOIDs {
-			o = newPollOID()
-			p.oids = append(p.oids, o)
-		}
-		o.ed.SetText(with)
+		u.watchObjectOf(with)
 	}},
+	{id: "monitor/watch", icon: "plus", path: []message{{key: "app.tabs.monitor"}, {key: "native.watch.start"}},
+		words: []string{"native.watch.new.model", "native.watch.new.object", "native.watch.new.next"},
+		open: func(u *ui, _ string) {
+			u.tab.Selected = indexOf(tabMonitor)
+			u.openWatch()
+		}},
+	{id: "monitor/models", icon: "layers", path: []message{{key: "app.tabs.monitor"}, {key: "native.models.title"}},
+		words: []string{"native.models.import", "native.models.new", "native.models.nextTitle"},
+		open: func(u *ui, _ string) {
+			u.tab.Selected = indexOf(tabMonitor)
+			u.openModels("")
+		}},
 	tabPlace("dashboard", "layers", "app.tabs.dashboard", tabDashboard),
 	{id: "dashboard/new", icon: "file-plus", path: []message{{key: "app.tabs.dashboard"}, {key: "native.dash.newBoard"}}, in: "dashboard",
 		open: func(u *ui, _ string) {
@@ -101,6 +107,13 @@ var docPlaces = slices.Concat([]docPlace{
 			u.openNewBoard(nil)
 		}},
 	tabPlace("events", "scroll-text", "app.tabs.events", tabEvents),
+	{id: "events/incidents", icon: incidentIcon, path: []message{{key: "app.tabs.events"}, {key: "native.incidents.title"}}, in: "events",
+		open: func(u *ui, _ string) {
+			u.tab.Selected = indexOf(tabEvents)
+			if u.incidents.all == nil {
+				u.allIncidents()
+			}
+		}},
 	{id: "mib/library", icon: "book-marked", path: []message{{key: "app.tabs.mib"}, {key: "mibLibrary.viewLibrary"}}, open: func(u *ui, with string) {
 		if with != "" {
 			u.openInLibrary("", with, "", nil)
@@ -127,6 +140,7 @@ var docPlaces = slices.Concat([]docPlace{
 		u.openSimulator()
 		u.newNetwork()
 	}},
+	{id: "simulator/device", icon: "sliders-horizontal", path: []message{{key: "simulator.title"}, {key: "native.simpage.title"}}, in: "simulator", open: func(u *ui, with string) { u.openSimulatedNamed(with) }},
 	{id: "rules/try", icon: "stethoscope", path: []message{{key: "settings.title"}, {key: "settings.tabs.notify"}, {key: "native.trial.title"}}, open: func(u *ui, _ string) {
 		if !u.settings.open {
 			u.openSection("notify")
@@ -142,7 +156,7 @@ var docPlaces = slices.Concat([]docPlace{
 		"settings.general.language", "settings.general.theme", "settings.general.anonymousMode", "settings.general.timeout", "settings.general.retries",
 		"settings.general.pollingPort", "settings.general.trapPort", "native.settings.references", "settings.general.autoCheck"),
 	settingPlace("mibs", "book-marked", "settings.tabs.mibs", "settings.mibs.sources.title"),
-	settingPlace("presets", "layers", "settings.tabs.presets"),
+	settingPlace("presets", "layers", "native.models.settings"),
 	settingPlace("snmp", "globe", "settings.tabs.snmp", "settings.snmp.community", "profiles.title"),
 	settingPlace("notify", "bell", "settings.tabs.notify"),
 	settingPlace("server", "server", "native.server.tab"),
@@ -227,8 +241,12 @@ func (u *ui) placeNow() string {
 		return "rules/try"
 	case u.finder.open:
 		return "mib/finder"
+	case u.sim.open && u.sim.page != nil:
+		return "simulator/device"
 	case u.sim.open:
 		return "simulator"
+	case u.watching.adding != nil:
+		return "monitor/watch"
 	case u.sheet.open:
 		return "sheet"
 	case u.targets.open:
@@ -245,10 +263,16 @@ func (u *ui) placeNow() string {
 	case tabHistory:
 		return "history"
 	case tabMonitor:
+		if u.watching.library != nil {
+			return "monitor/models"
+		}
 		return "monitor"
 	case tabDashboard:
 		return "dashboard"
 	case tabEvents:
+		if u.incidents.all != nil || u.incidents.pane != nil {
+			return "events/incidents"
+		}
 		return "events"
 	case tabMIB:
 		if u.lib.editor {
@@ -280,6 +304,10 @@ func (u *ui) clearWay(id string) bool {
 	} else {
 		empty = nil
 	}
+	untouched := u.watching.adding.empty()
+	if untouched {
+		mine = append(mine, &u.watching.adding.dlg)
+	}
 	for _, d := range u.dialogs {
 		if !slices.Contains(mine, d) {
 			return false
@@ -289,6 +317,7 @@ func (u *ui) clearWay(id string) bool {
 	case stays && u.unsaved(),
 		u.finder.open && u.finder.fetching != "",
 		u.sim.open && u.sim.editor != nil && id != "simulator",
+		u.sim.open && u.sim.page != nil && (u.sim.page.form != nil || u.sim.page.shaping != nil),
 		u.targets.open && u.targets.adding && u.targets.add.text.Len() > 0:
 		return false
 	case stays:
@@ -299,6 +328,9 @@ func (u *ui) clearWay(id string) bool {
 	}
 	if empty != nil {
 		u.dash.starting = nil
+	}
+	if untouched {
+		u.closeWatch()
 	}
 	u.trial = nil
 	if u.finder.open {

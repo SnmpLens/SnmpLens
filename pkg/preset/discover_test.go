@@ -96,24 +96,17 @@ func TestAnOidWithNoPlaceholderIsKept(t *testing.T) {
 // The bound applies whether or not the author thought about it — a walk of a
 // forty-thousand-row table must not become a dashboard.
 func TestTheWalkIsBounded(t *testing.T) {
-	// A grid's own MaxOIDs is below the default walk bound, so it is what
-	// applies here; TestTheDisplayBoundCapsTheWalkBound is about that rule.
-	grid, _ := widgetDoc(KindGrid)
+	// The default is what a grid with room for more gets;
+	// TestTheDisplayBoundCapsTheWalkBound is about the kind's own.
 	w := discovering().Widgets[1]
-	if got := ExpandWidget(w, ports(500)); len(got.OIDs) != grid.MaxOIDs {
-		t.Errorf("%d OIDs from 500 instances, want %d", len(got.OIDs), grid.MaxOIDs)
+	if got := ExpandWidget(w, ports(500)); len(got.OIDs) != MaxDiscoveredPerWidget {
+		t.Errorf("%d OIDs from 500 instances, want %d", len(got.OIDs), MaxDiscoveredPerWidget)
 	}
 
 	// A declared bound below both is the one that applies.
 	w.Discover.Max = 8
 	if got := ExpandWidget(w, ports(500)); len(got.OIDs) != 8 {
 		t.Errorf("%d OIDs with an explicit bound of 8", len(got.OIDs))
-	}
-
-	// And the default is what catches a kind with no ceiling of its own.
-	if MaxDiscoveredPerWidget <= grid.MaxOIDs {
-		t.Errorf("the default walk bound %d is below every kind's, so it can never apply",
-			MaxDiscoveredPerWidget)
 	}
 }
 
@@ -253,7 +246,7 @@ func TestTheDisplayBoundCapsTheWalkBound(t *testing.T) {
 	// A grid asking for more than it can draw gets what it can draw.
 	w := discovering().Widgets[1]
 	w.Discover.Max = MaxOIDsPerPreset
-	if got := ExpandWidget(w, ports(400)); len(got.OIDs) != grid.MaxOIDs {
+	if got := ExpandWidget(w, ports(grid.MaxOIDs+50)); len(got.OIDs) != grid.MaxOIDs {
 		t.Errorf("%d OIDs, want the kind's own bound %d", len(got.OIDs), grid.MaxOIDs)
 	}
 
@@ -296,7 +289,7 @@ func TestThePresetBoundIsReachedAcrossWidgets(t *testing.T) {
 		many.Widgets = append(many.Widgets, Widget{
 			Kind: KindGrid, Title: "Ports",
 			OIDs:     []string{"1.3.6.1.2.1.2.2.1." + strconv.Itoa(i+1) + ".{#}"},
-			Discover: &Discover{Walk: "1.3.6.1.2.1.2.2.1.2"},
+			Discover: &Discover{Walk: "1.3.6.1.2.1.2.2.1.2", Max: grid.MaxOIDs},
 		})
 		found[i] = ports(grid.MaxOIDs)
 	}

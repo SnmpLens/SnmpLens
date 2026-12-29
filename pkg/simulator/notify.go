@@ -63,6 +63,8 @@ const (
 var (
 	// ErrNotRunning is returned for a device that is not running.
 	ErrNotRunning = errors.New("simulator: the device is not running")
+	// ErrNothingToSet is returned for a device whose model has no control.
+	ErrNothingToSet = errors.New("the device's model has nothing to set")
 	// ErrNoDestination is returned for a notification from a device that has
 	// nowhere to send one.
 	ErrNoDestination = errors.New("simulator: the device has nowhere to send notifications")
@@ -82,6 +84,79 @@ type Notification struct {
 	// linkDown says about an interface is what a GET says about it at that
 	// moment.
 	Objects []string
+	// per is the parameter whose rows it is about one of, from 1, and of the
+	// objects as they are written, with what stands for the row; 0 for one about
+	// the device.
+	per int
+	of  []template
+	// row is the one it is about where nobody says which, a port that is down for a
+	// linkDown: the first when it has none.
+	row Spot
+	// provider is the address those that name the device's provider are about.
+	provider netip.Addr
+	// texts are what it says itself in some of its objects, "" for one the device
+	// answers, and says those as they are written.
+	texts  []string
+	saying []template
+	// numbers are the same of those that are a number.
+	numbers []*int32
+}
+
+// text is what the notification says itself in its object k, "" when the device does.
+func (n Notification) text(k int) string {
+	if k >= len(n.texts) {
+		return ""
+	}
+	return n.texts[k]
+}
+
+// says is whether the notification has its object k from itself and not from the device.
+func (n Notification) says(k int) bool {
+	return n.text(k) != "" || k < len(n.numbers) && n.numbers[k] != nil
+}
+
+// about is n for one row of what it is about.
+func (n Notification) about(at spot) Notification {
+	if n.per == 0 {
+		return n
+	}
+	n.Objects = make([]string, len(n.of))
+	for i, t := range n.of {
+		if n.provider.IsValid() {
+			t = t.with(selfProvider, n.provider.String())
+		}
+		n.Objects[i] = t.fill(at)
+	}
+	n.texts = make([]string, len(n.saying))
+	for i, t := range n.saying {
+		n.texts[i] = t.fill(at)
+	}
+	return n
+}
+
+// alone is n where nobody says the row it is about.
+func (n Notification) alone() Notification { return n.about(n.spot()) }
+
+func (n Notification) spot() spot {
+	if n.row.Row == 0 {
+		return firstSpot
+	}
+	return rowSpot(n.row)
+}
+
+// from is n sent by a device whose provider has that address, which the objects of
+// one about a session with it are of.
+func (n Notification) from(provider netip.Addr) Notification {
+	if !provider.IsValid() || len(n.of) == 0 {
+		return n
+	}
+	n.provider, n.Objects = provider, slices.Clone(n.Objects)
+	for i, t := range n.of {
+		if t.holds(selfProvider) {
+			n.Objects[i] = t.with(selfProvider, provider.String()).fill(n.spot())
+		}
+	}
+	return n
 }
 
 // NotificationInfo is a notification as the interface lists it.
@@ -99,7 +174,7 @@ var (
 
 // linkNotification is RFC 2863's linkDown or linkUp about the interface at
 // index, with the three objects that RFC has it carry.
-func linkNotification(up bool, index int) Notification {
+func linkNotification(up bool, index uint32) Notification {
 	n := Notification{Name: "linkDown", OID: oidSnmpTraps + ".3"}
 	if up {
 		n = Notification{Name: "linkUp", OID: oidSnmpTraps + ".4"}
@@ -503,18 +578,37 @@ func (nt *notifier) find(name string) (Notification, bool) {
 // none.
 func (nt *notifier) pick(name string) (Notification, bool) {
 	if name != "" {
-		return nt.find(name)
+		n, ok := nt.find(name)
+		return n.alone(), ok
 	}
 	if len(nt.catalogue) == 0 {
 		return Notification{}, false
 	}
-	return nt.catalogue[rand.IntN(len(nt.catalogue))], true
+	return nt.catalogue[rand.IntN(len(nt.catalogue))].alone(), true
+}
+
+// firstSpot is the row a notification nobody said the row of is about.
+var firstSpot = rowSpot(Spot{Row: 1, Of: 1, Place: 1})
+
+// sendAbout sends the notification of that name about a row of the device, and
+// says where to: nowhere, for a device with no destination.
+func (a *Agent) sendAbout(name string, at Spot) []string {
+	if a.notify == nil {
+		return nil
+	}
+	n, ok := a.notify.find(name)
+	if !ok {
+		return nil
+	}
+	a.notify.fire(n.about(rowSpot(at)))
+	return a.notify.receivers()
 }
 
 // deliver sends n to o now and, for an INFORM, waits for the acknowledgement.
 func (nt *notifier) deliver(o *outbound, n Notification) error {
 	a := nt.a
 	c := clock{started: a.started, now: time.Now(), stats: &a.stats}
+	c.live = a.view(c.now)
 	if fs := a.faults.Load(); fs != nil {
 		c.warp = fs.warp
 	}
@@ -626,9 +720,16 @@ func (a *Agent) varbinds(n Notification, c clock) []gosnmp.SnmpPDU {
 // included; one the device does not have is left out.
 func (a *Agent) objectsOf(n Notification, c clock) []gosnmp.SnmpPDU {
 	var out []gosnmp.SnmpPDU
-	for _, name := range n.Objects {
+	for k, name := range n.Objects {
 		id, err := parseOID(name)
 		if err != nil {
+			continue
+		}
+		if s := n.text(k); s != "" {
+			out = append(out, gosnmp.SnmpPDU{Name: id.String(), Type: gosnmp.OctetString, Value: s})
+			continue
+		} else if n.says(k) {
+			out = append(out, gosnmp.SnmpPDU{Name: id.String(), Type: gosnmp.Integer, Value: int(*n.numbers[k])})
 			continue
 		}
 		if e := a.tree.Load().notification(id); e != nil {
@@ -759,7 +860,7 @@ func (a *Agent) Notify(name string) ([]Delivery, error) {
 		return nil, ErrTooFast
 	}
 	done := make(chan Delivery, len(nt.out))
-	nt.enqueue(n, done)
+	nt.enqueue(n.alone(), done)
 	got := make(map[string]Delivery, len(nt.out))
 	for range nt.out {
 		select {

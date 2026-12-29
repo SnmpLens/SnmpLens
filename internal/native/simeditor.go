@@ -81,7 +81,6 @@ type simEditor struct {
 	overrides            []*simOverrideForm
 	addOverride          widget.Clickable
 	picker               pickerForm
-	faults               faultsForm
 	save, cancel         widget.Clickable
 	saving               bool
 	saveErr              string
@@ -247,7 +246,6 @@ func (u *ui) editSimulated(dev app.SimulatedDevice) {
 			}
 			e := newSimEditor(editableSim(dev, creds), u.trapPort())
 			e.engineID, e.engineBoots = dev.EngineID, dev.EngineBoots
-			e.faults.load(dev.Faults)
 			d.editor = e
 		})
 	}()
@@ -425,20 +423,6 @@ func (u *ui) updateSimEditor(gtx C, news simNews) {
 			break
 		}
 	}
-	// Faults, applied to the device as it runs.
-	if dev, ok := d.device(e.id); ok && e.tabID() == "faults" {
-		if apply, _ := e.faults.update(gtx); apply != nil {
-			f, id, name := *apply, dev.ID, dev.Name
-			u.simAct(id, func() error { return src.SimulatorSetFaults(id, f) }, plainError, func() {
-				key := "simulator.faults.cleared"
-				if len(faultChips(f)) > 0 {
-					key = "simulator.faults.applied"
-				}
-				u.m.tell(message{key: key, args: []any{"name", name}}, kit.StateGood)
-			})
-		}
-	}
-
 	draft := e.draft()
 	e.problems = draft.problems(model)
 	if e.tabID() == "data" {

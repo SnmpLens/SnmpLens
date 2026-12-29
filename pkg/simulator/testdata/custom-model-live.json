@@ -1,0 +1,45 @@
+{
+  "kind": "snmplens-simulator-model",
+  "formatVersion": 2,
+  "id": "acme-chiller",
+  "name": "Acme Chiller 8",
+  "vendor": "Acme",
+  "category": "environment",
+  "system": { "descr": "Acme Chiller 8, firmware 1.4", "objectId": "1.3.6.1.4.1.32473.1.8" },
+  "interfaces": [{ "index": 1, "descr": "eth0", "name": "eth0", "speedMbps": 100, "up": true }],
+  "network": { "interface": 1, "packetsPerSec": 2, "tcp": [443], "udp": [161] },
+
+  "parameters": [{ "id": "pumps", "name": "Pumps", "min": 1, "max": 4, "default": 2 }],
+  "controls": [
+    { "id": "load", "name": "Cooling asked for", "group": "Cooling", "level": { "min": 0, "max": 100, "start": 40, "step": 1, "unit": "%" },
+      "auto": { "day": { "night": 15, "day": 80, "start": "08:00", "stop": "19:00", "days": "mon-fri" }, "noise": 4 } },
+    { "id": "water", "name": "Water", "group": "Cooling", "level": { "min": 0, "max": 40, "start": 7, "swing": 0.5, "step": 0.5, "unit": "°C", "high": 12 },
+      "follows": { "value": "6 + load / 25 + 14 * mean(is(pump, failed)) + 6 * is(compressor, tripped)", "rise": "10m", "fall": "20m" } },
+    { "id": "pump", "name": "Pump {#}", "group": "Cooling", "each": "pumps", "states": { "running": 1, "stopped": 2, "failed": 3 },
+      "warn": ["stopped"], "bad": ["failed"], "notify": { "failed": "acmePumpFailed" } },
+    { "id": "compressor", "name": "Compressor", "group": "Cooling", "states": { "running": 1, "tripped": 2 }, "bad": ["tripped"] }
+  ],
+  "computed": [
+    { "id": "state", "name": "State", "formula": "max(pump, 1 + over(water, 12), 2 * compressor - 1)",
+      "states": { "ok": 1, "degraded": 2, "failed": 3 }, "warn": ["degraded"], "bad": ["failed"] }
+  ],
+  "objects": [
+    { "oid": "1.3.6.1.4.1.32473.8.1.0", "name": "acmeState.0", "type": "Integer32", "formula": "state" },
+    { "oid": "1.3.6.1.4.1.32473.8.2.0", "name": "acmeWaterTenths.0", "type": "Integer32", "formula": "water * 10" },
+    { "oid": "1.3.6.1.4.1.32473.8.4.0", "name": "acmeCompressor.0", "type": "Integer32", "formula": "compressor" },
+    { "oid": "1.3.6.1.4.1.32473.8.3.1.1.{#}", "name": "acmePumpIndex.{#}", "each": "pumps", "type": "Integer32", "value": "{#}" },
+    { "oid": "1.3.6.1.4.1.32473.8.3.1.2.{#}", "name": "acmePumpState.{#}", "each": "pumps", "type": "Integer32", "formula": "pump" },
+    { "oid": "1.3.6.1.4.1.32473.8.3.1.3.{#}", "name": "acmePumpLitres.{#}", "each": "pumps", "type": "Counter32", "counter": { "formula": "if(is(pump, running), 12, 0)" } }
+  ],
+  "breakdowns": [
+    { "id": "pump-fails", "name": "A pump fails", "note": "The water warms up over ten minutes", "choose": "pumps",
+      "steps": [{ "set": { "pump": "failed" } }], "chance": "30d", "repair": "2h" },
+    { "id": "compressor-trips", "name": "The compressor trips", "note": "After an hour of water too warm",
+      "when": "water > 14", "lasting": "1h", "steps": [{ "set": { "compressor": "tripped" } }] }
+  ],
+  "notifications": [
+    { "name": "acmePumpFailed", "oid": "1.3.6.1.4.1.32473.0.8", "each": "pumps", "objects": ["1.3.6.1.4.1.32473.8.3.1.2.{#}"] }
+  ],
+  "parts": [{ "name": "Pumps", "oid": "1.3.6.1.4.1.32473.8.3" }],
+  "translations": { "fr": { "Acme Chiller 8": "Groupe froid Acme 8", "Cooling asked for": "Froid demandé", "Water": "Eau", "Pump {#}": "Pompe {#}", "A pump fails": "Une pompe tombe en panne", "Compressor": "Compresseur", "The compressor trips": "Le compresseur disjoncte" } }
+}

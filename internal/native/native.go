@@ -209,14 +209,11 @@ func (u *ui) adoptOwn(docs map[string]string) {
 	})
 }
 
-// adoptShared takes the network maps, which a team has together, and the Monitor's view
-// of the sessions there are.
+// adoptShared takes the network maps, which a team has together.
 func (u *ui) adoptShared(docs map[string]string) {
-	monitorDoc := readMonitorDoc(docs[monitorViewKey])
 	netmaps, seen := readNetMaps(docs[mapsKey]), readMapSeen(docs[mapSeenKey])
 	u.m.post(func() {
 		u.network.topo.adopt(netmaps, seen, docs[mapsKey])
-		u.monitor.adopt(monitorDoc)
 	})
 }
 
@@ -236,6 +233,8 @@ type windowSource interface {
 	SaveGeneralSettings(was, is app.GeneralSettings) error
 	MonitorCleanup(daysToKeep int) (int64, error)
 	updateSource
+	watchSource
+	modelSource
 	// StateSave writes one of the interface's documents: the favourites.
 	StateSave(key, value string) error
 	// KeptIn is where this computer keeps everything.
@@ -256,6 +255,7 @@ type windowSource interface {
 	operationSource
 	trapSource
 	eventsSource
+	incidentSource
 	historySource
 	monitorSource
 	networkSource

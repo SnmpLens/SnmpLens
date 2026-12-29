@@ -38,7 +38,7 @@ func whole(v any) int {
 // one that exists, every bridge port a station was learnt on is a port, and
 // every count counts what it says it does.
 func TestTheStandardMIBsAgree(t *testing.T) {
-	for _, m := range models {
+	for _, m := range shipped() {
 		t.Run(m.ID, func(t *testing.T) {
 			tr, err := newTree(slices.Concat(m.build(Identity{Name: "dev-01", Seed: 11}), agentObjects(false, nil, 1, false)))
 			if err != nil {

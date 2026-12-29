@@ -7,7 +7,8 @@ License beside it.
 - JetBrains Mono 2.304 (https://github.com/JetBrains/JetBrainsMono, release `v2.304`, `fonts/ttf/`): Regular, for
   OIDs and names.
 - Noto Sans SC 2.004 (https://github.com/notofonts/noto-cjk, tag `Sans2.004`, `Sans/SubsetOTF/SC/`): Regular, Medium
-  and Bold, cut to the characters of `frontend/src/i18n/zh.json` and named `SnmpLens Han`, since it is not Noto Sans SC
+  and Bold, cut to the characters of `frontend/src/i18n/zh.json` and of the simulated devices that come with SnmpLens
+  (`pkg/simulator/devices`), and named `SnmpLens Han`, since it is not Noto Sans SC
   any more.
 
 The first two are kept to what the interface's languages draw, as the webview's files are:

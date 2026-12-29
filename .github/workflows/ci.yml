@@ -411,9 +411,11 @@ jobs:
 
       # The tests of the other jobs are compiled with the race detector, where a
       # password and the key of a backup take a twenty-fourth of what they do in a
-      # SnmpLens that is released, and where nothing can be timed.
+      # SnmpLens that is released, where nothing can be timed, and where a simulated
+      # device is left to itself for a day in the place of a week and breaks down on
+      # three of its ports.
       - name: What the race detector changes
-        run: go run ./tools/testrun -run 'WhatTheRFCAsks|TestAPasswordIsTheirs|TestASealedStreamIsRead|NotPathological' ./internal/accounts ./pkg/backup ./pkg/storage
+        run: go run ./tools/testrun -run 'WhatTheRFCAsks|TestAPasswordIsTheirs|TestASealedStreamIsRead|NotPathological|HasAQuietWeek|TestBreakdownsComeByThemselves|TestEveryShippedBreakdown' ./internal/accounts ./pkg/backup ./pkg/storage ./pkg/simulator
 
       # The server for a team with no window (main_server.go), which nothing else
       # compiles: for both architectures the release carries, and without C, which is

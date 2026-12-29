@@ -144,6 +144,10 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.trial = nil
 			}
+		case u.watchModal():
+			if e.Name == key.NameEscape {
+				u.watchBack()
+			}
 		case u.network.topo.out.open && !u.aside.open:
 			if e.Name == key.NameEscape {
 				u.network.topo.out.escape()
@@ -173,6 +177,10 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.ops.set.asking = nil
 			}
+		case u.incidents.modal() && tabs[u.tab.Selected].id == tabEvents && !u.settings.open:
+			if e.Name == key.NameEscape {
+				u.incidents.escape()
+			}
 		case u.network.list.open && e.Name == key.NameEscape && !u.settings.open:
 			u.network.list.open = false
 		case u.network.repeats.modal() && u.network.view == netDiscovery && tabs[u.tab.Selected].id == tabNetwork:
@@ -195,19 +203,6 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.dash.escape()
 			}
-		case u.monitor.calc != nil && tabs[u.tab.Selected].id == tabMonitor:
-			if e.Name == key.NameEscape {
-				u.monitor.calc = nil
-			}
-		case u.monitor.channels != nil && tabs[u.tab.Selected].id == tabMonitor:
-			if e.Name == key.NameEscape {
-				u.monitor.channels = nil
-			}
-		case u.monitor.full != nil && tabs[u.tab.Selected].id == tabMonitor:
-			// The chart put full screen comes back first.
-			if e.Name == key.NameEscape {
-				u.monitor.full = nil
-			}
 		case u.settings.open:
 			// The dialog is modal: Escape steps back out of what it opened,
 			// then closes it as Cancel does, and the rest waits for it.
@@ -215,6 +210,7 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 				u.settings.escape()
 			}
 		case u.mapKey(gtx, e):
+		case !u.panel.drawer && u.watchEscapes(e):
 		case e.Name == key.NameEscape:
 			u.panel.drawer = false
 		case e.Name == ",":
@@ -336,7 +332,7 @@ func (u *ui) panelAndPage(gtx C, f frame, view panelView) D {
 				case tabHistory:
 					return u.historyPageView(gtx)
 				case tabMonitor:
-					return u.monitorPage(gtx, f)
+					return u.watchingView(gtx, f)
 				case tabDashboard:
 					return u.dashboardPage(gtx, f)
 				case tabNetwork:
@@ -442,6 +438,8 @@ func (u *ui) layout(gtx C) D {
 	}
 	u.mibOverlays(gtx)
 	u.operationsOverlays(gtx)
+	u.incidentsOverlay(gtx)
+	u.watchOverlay(gtx, f)
 	u.mapMenuOverlay(gtx)
 	if !u.aside.open {
 		u.exportOverlay(gtx)

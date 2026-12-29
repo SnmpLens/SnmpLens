@@ -24,9 +24,17 @@ type fakeRepeats struct {
 	refuseAll error
 	// notThere is what is answered instead of where they stand.
 	notThere error
+	// held keeps the answer back until it is closed.
+	held chan struct{}
 }
 
 func (f *fakeApp) Repeats(_ context.Context, seen uint64) (app.Repeats, error) {
+	f.mu.Lock()
+	held := f.held
+	f.mu.Unlock()
+	if held != nil {
+		<-held
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	is := f.again
@@ -319,13 +327,39 @@ func TestTheRepeatedScansAreTheAdministrators(t *testing.T) {
 	if d := s.drawn(); strings.Contains(d, "Repeated scans") || strings.Contains(d, "Floor 2") {
 		t.Error("an operator is shown them")
 	}
-	if p.known || p.asking {
+	if p.known || p.asking != nil {
 		t.Error("they are asked for in an operator's name")
 	}
 	s.as(accounts.Admin)
 	s.settle("the server's", func() bool { return len(p.now.Plans) == 1 })
 	s.push(&p.create)
 	s.wants("The server does it, from its own network")
+}
+
+// Asked by an administrator, and answered once whoever is there is one no more: nothing is
+// taken of the answer, and nothing waits for it.
+func TestAnAnswerIsForWhoeverAsked(t *testing.T) {
+	s, p := openRepeats(t)
+	s.as(accounts.Operator)
+	late := make(chan struct{})
+	s.app.mu.Lock()
+	s.app.held = late
+	s.app.mu.Unlock()
+	s.as(accounts.Admin)
+	if p.asking == nil {
+		t.Fatal("an administrator's window asks nothing")
+	}
+	s.as(accounts.Operator)
+	if p.asking != nil {
+		t.Error("they are still asked for in an operator's name")
+	}
+	close(late)
+	for range 20 {
+		if s.frame(); p.known || p.asking != nil {
+			t.Fatal("an operator's window takes the answer")
+		}
+		time.Sleep(time.Millisecond)
+	}
 }
 
 // A server of an earlier version repeats nothing: the button says so, and nothing is said

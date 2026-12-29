@@ -6,6 +6,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"time"
 
 	"github.com/gosnmp/gosnmp"
 )
@@ -54,16 +55,77 @@ type change struct {
 // Store, and notifications only read the tree; a rewire (Agent.Rewire) replaces
 // it from another goroutine, which swap keeps out of that window.
 func (a *Agent) set(ver gosnmp.SnmpVersion, req *gosnmp.SnmpPacket) answer {
+	ans, settings := a.write(ver, req)
+	for _, s := range settings {
+		// Once the tree is let go of: what a setting changes may have the device's
+		// tables made again.
+		a.live.wrote(s, time.Now())
+	}
+	return ans
+}
+
+// settingAt is a varbind of a SET on an object that is one of the device's
+// settings: an outlet, a port shut down.
+type settingAt struct {
+	of Reading
+	to int
+}
+
+// settingOf says whether an object is a setting, and what keeps it from being
+// put at v.
+func settingOf(r Reading, v any) (is bool, status gosnmp.SNMPError) {
+	to, isInt := v.(int)
+	switch r := r.(type) {
+	case adminStatus:
+		if to != 1 && to != 2 {
+			return true, gosnmp.WrongValue
+		}
+		return true, gosnmp.NoError
+	case *formulaReading:
+		at, ok := r.f.setting(r.row)
+		if !ok || !isInt || r.times != 0 {
+			return false, gosnmp.NoError
+		}
+		if r.of.m.controls[at[0]].takes(float64(to)) != nil {
+			return true, gosnmp.WrongValue
+		}
+		return true, gosnmp.NoError
+	}
+	return false, gosnmp.NoError
+}
+
+// wrote puts a setting where a manager wrote it.
+func (l *live) wrote(s settingAt, now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	at, v, ok := [2]int{}, float64(s.to), false
+	switch r := s.of.(type) {
+	case adminStatus:
+		at, v, ok = r.admin(l.effective(), s.to)
+	case *formulaReading:
+		at, ok = r.f.setting(r.row)
+	}
+	if ok {
+		if l.written == nil {
+			l.written = map[[2]int]bool{}
+		}
+		l.written[at] = true
+		l.setLocked(at, v, now)
+	}
+}
+
+func (a *Agent) write(ver gosnmp.SnmpVersion, req *gosnmp.SnmpPacket) (answer, []settingAt) {
 	a.swap.Lock()
 	defer a.swap.Unlock()
 	t := a.tree.Load()
-	fail := func(i int, status gosnmp.SNMPError) answer {
+	fail := func(i int, status gosnmp.SNMPError) (answer, []settingAt) {
 		if ver == gosnmp.Version1 {
 			status = v1Status(status)
 		}
-		return answer{vars: req.Variables, status: status, index: errIndex(i, len(req.Variables))}
+		return answer{vars: req.Variables, status: status, index: errIndex(i, len(req.Variables))}, nil
 	}
 	changes := make([]change, 0, len(req.Variables))
+	var settings []settingAt
 	for i, v := range req.Variables {
 		id, err := parseArcs(v.Name)
 		if err != nil || len(id) < 2 {
@@ -82,6 +144,16 @@ func (a *Agent) set(ver gosnmp.SnmpVersion, req *gosnmp.SnmpPacket) answer {
 		val, status := setValue(v.Type, v.Value)
 		if status != gosnmp.NoError {
 			return fail(i, status)
+		}
+		if e != nil && a.live != nil {
+			is, status := settingOf(e.val, val)
+			if status != gosnmp.NoError {
+				return fail(i, status)
+			}
+			if is {
+				settings = append(settings, settingAt{e.val, val.(int)})
+				continue
+			}
 		}
 		ch := change{id: id, typ: v.Type, val: val}
 		if column, ok := a.rowStatusColumn(id); ok {
@@ -107,7 +179,7 @@ func (a *Agent) set(ver gosnmp.SnmpVersion, req *gosnmp.SnmpPacket) answer {
 		return fail(0, gosnmp.NoCreation)
 	}
 	a.tree.Store(next)
-	return answer{vars: req.Variables}
+	return answer{vars: req.Variables}, settings
 }
 
 // rowStatusColumn is the RowStatus column id is an instance of, when the agent
@@ -230,9 +302,13 @@ func (t *tree) placeable(o oid) bool {
 // with is t with changes applied. t is left as it is — a request reading it
 // meanwhile sees it whole — and the tree returned shares none of its entries.
 func (t *tree) with(changes []change) (*tree, error) {
-	next := &tree{entries: slices.Clone(t.entries), objects: t.objects, notifyOnly: t.notifyOnly}
+	next := &tree{entries: slices.Clone(t.entries), objects: t.objects, notifyOnly: t.notifyOnly, written: slices.Clone(t.written)}
 	var made []oid
 	for _, ch := range changes {
+		// What is written over again is written once, when the tables are made again.
+		next.written = append(slices.DeleteFunc(next.written, func(o change) bool {
+			return slices.Equal(o.id, ch.id) || ch.destroy && inRow(o.id, ch.entry, ch.index)
+		}), ch)
 		if ch.destroy {
 			next.entries = slices.DeleteFunc(next.entries, func(e entry) bool { return inRow(e.oid, ch.entry, ch.index) })
 			continue

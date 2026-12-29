@@ -37,8 +37,10 @@ const (
 	// CustomModelKind is what a model file says it is, so that a preset or a
 	// device file is refused as what it is rather than as a model with problems.
 	CustomModelKind = "snmplens-simulator-model"
-	// CustomModelFormat is the format version this package reads.
-	CustomModelFormat = 1
+	// CustomModelFormat is the newest format version this package reads. The
+	// first says what a device answers; the second, what it can be set to and
+	// how it breaks down as well (controls.go).
+	CustomModelFormat = 2
 	// CustomModelPrefix begins the catalogue ID of every custom model, so that
 	// one can never take a built-in model's ID, today's or a later one's.
 	CustomModelPrefix = "custom:"
@@ -52,6 +54,8 @@ const (
 	MaxCustomInstances     = 1024
 	MaxCustomInterfaces    = 256
 	MaxCustomNotifications = 32
+	// maxNoteText is how long a text of a notification's own is.
+	maxNoteText            = 255
 	maxNotificationObjects = 16
 	maxCustomDescription   = 600
 	// maxCustomValue bounds one OCTET STRING, which travels in every response
@@ -105,8 +109,23 @@ type customFile struct {
 	Icon          string               `json:"icon"`
 	System        *customSystem        `json:"system"`
 	Interfaces    []customInterface    `json:"interfaces"`
+	Network       *customNetwork       `json:"network"`
+	Switching     *customSwitching     `json:"switching"`
+	Neighbours    []customNeighbour    `json:"neighbours"`
+	Hardware      []customPart         `json:"hardware"`
+	Host          *customHost          `json:"host"`
+	UCD           *customUCD           `json:"ucd"`
+	BGP           *customBGP           `json:"bgp"`
+	Tunnels       *customTunnels       `json:"tunnels"`
 	Objects       []customObject       `json:"objects"`
 	Notifications []customNotification `json:"notifications"`
+
+	Parameters   []customParameter            `json:"parameters"`
+	Controls     []customControl              `json:"controls"`
+	Computed     []customComputed             `json:"computed"`
+	Breakdowns   []customBreakdown            `json:"breakdowns"`
+	Parts        []Part                       `json:"parts"`
+	Translations map[string]map[string]string `json:"translations"`
 }
 
 type customSystem struct {
@@ -117,32 +136,30 @@ type customSystem struct {
 	Services *int   `json:"services"`
 }
 
-type customInterface struct {
-	Index           int      `json:"index"`
-	Descr           string   `json:"descr"`
-	Name            string   `json:"name"`
-	Alias           string   `json:"alias"`
-	Type            int      `json:"type"`
-	MTU             int      `json:"mtu"`
-	SpeedMbps       *float64 `json:"speedMbps"`
-	Up              bool     `json:"up"`
-	AdminDown       bool     `json:"adminDown"`
-	InOctetsPerSec  float64  `json:"inOctetsPerSec"`
-	OutOctetsPerSec float64  `json:"outOctetsPerSec"`
-	ErrorsPerSec    float64  `json:"errorsPerSec"`
-}
-
 type customObject struct {
-	OID        string          `json:"oid"`
-	Type       string          `json:"type"`
-	Instances  []instance      `json:"instances"`
-	Value      json.RawMessage `json:"value"`
-	Hex        *string         `json:"hex"`
-	Uptime     bool            `json:"uptime"`
-	SecondsUp  bool            `json:"secondsUp"`
-	Gauge      *customGauge    `json:"gauge"`
-	Counter    *customCounter  `json:"counter"`
-	NotifyOnly bool            `json:"notifyOnly"`
+	OID       string          `json:"oid"`
+	Type      string          `json:"type"`
+	Instances []instance      `json:"instances"`
+	Value     json.RawMessage `json:"value"`
+	Hex       *string         `json:"hex"`
+	// MACOf is the index of an interface, whose address it is.
+	MACOf      instance       `json:"macOf"`
+	Uptime     bool           `json:"uptime"`
+	SecondsUp  bool           `json:"secondsUp"`
+	Gauge      *customGauge   `json:"gauge"`
+	Counter    *customCounter `json:"counter"`
+	NotifyOnly bool           `json:"notifyOnly"`
+	// Name is what its MIB calls it, which its page says when it changes.
+	Name string `json:"name"`
+	// Each makes it once for every row of a parameter, {#} being the row.
+	Each string `json:"each"`
+	// Formula works its value out from what the device is set to; Values are the
+	// texts it says for a number, and Decimals how many a number is written with.
+	Formula  string            `json:"formula"`
+	Values   map[string]string `json:"values"`
+	Decimals int               `json:"decimals"`
+	// While is a formula: the row is there only while it is not 0.
+	While string `json:"while"`
 }
 
 type customGauge struct {
@@ -153,15 +170,42 @@ type customGauge struct {
 
 type customCounter struct {
 	PerSecond *float64 `json:"perSecond"`
+	Formula   string   `json:"formula"`
 	Start     uint64   `json:"start"`
 	Swing     float64  `json:"swing"`
 	PeriodSec float64  `json:"periodSec"`
 }
 
 type customNotification struct {
-	Name    string   `json:"name"`
-	OID     string   `json:"oid"`
-	Objects []string `json:"objects"`
+	Name    string       `json:"name"`
+	OID     string       `json:"oid"`
+	Objects []noteObject `json:"objects"`
+	Each    string       `json:"each"`
+}
+
+// noteObject is what a notification carries: the OID of an object of the device, or one
+// with the text this notification has there. A device that says every event through one
+// object says another thing in it each time.
+type noteObject struct {
+	OID  string `json:"oid"`
+	Text string `json:"text"`
+	// Number is the same of one that is a number: how bad it is, which such a device
+	// says beside the text.
+	Number *int32 `json:"number"`
+}
+
+func (o *noteObject) UnmarshalJSON(b []byte) error {
+	if json.Unmarshal(b, &o.OID) == nil {
+		return nil
+	}
+	type plain noteObject
+	if err := decodeStrict(b, (*plain)(o)); err != nil {
+		return fmt.Errorf("%s is neither an OID nor an \"oid\" with its \"text\" or \"number\": %w", clipped(b), err)
+	}
+	if (o.Text == "") == (o.Number == nil) || len(o.Text) > maxNoteText {
+		return fmt.Errorf("%s: it has a \"text\" of 1 to %d octets, or a \"number\"", clipped(b), maxNoteText)
+	}
+	return nil
 }
 
 // instance is one instance a templated object is made for, written as a string
@@ -240,8 +284,8 @@ func decodeModel(raw []byte) (customFile, error) {
 		return customFile{}, fmt.Errorf("this is not a simulator model: its \"kind\" is %q, and a model's is %q",
 			head.Kind, CustomModelKind)
 	}
-	if head.FormatVersion != CustomModelFormat {
-		return customFile{}, fmt.Errorf("format version %d: this version of SnmpLens reads version %d",
+	if head.FormatVersion < 1 || head.FormatVersion > CustomModelFormat {
+		return customFile{}, fmt.Errorf("format version %d: this version of SnmpLens reads versions 1 to %d",
 			head.FormatVersion, CustomModelFormat)
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -303,17 +347,98 @@ func jsonKind(goType string) string {
 
 // systemGroup is a custom model's system group, checked.
 type systemGroup struct {
-	descr, objectID, contact, location string
-	services                           int
+	descr, contact, location template
+	objectID                 string
+	services                 int
 }
 
 // compiledObject is one object of a custom model, ready to be made for a device.
 type compiledObject struct {
-	oid        string // with the placeholder, when there are instances
-	typ        gosnmp.Asn1BER
-	instances  []string
+	oid, name template
+	typ       gosnmp.Asn1BER
+	instances []string
+	// each is the parameter it is made for every row of, or -1.
+	each       int
 	notifyOnly bool
-	reading    func(instance string, s Swing) Reading
+	reading    func(place) Reading
+	// while is nil for one that is always there.
+	while *formula
+}
+
+// place is which of an object's instances a reading is made for: its number
+// from 0, how it is written, and the device it is of.
+type place struct {
+	spot
+	n     int
+	swing Swing
+	of    *liveShape
+}
+
+// newer is the first thing of the file that the first version of the format does
+// not have, or empty.
+func (f customFile) newer(parts packageParts) string {
+	switch {
+	case f.Network != nil:
+		return "network"
+	case f.Switching != nil:
+		return "switching"
+	case len(f.Neighbours) > 0:
+		return "neighbours"
+	case len(f.Hardware) > 0:
+		return "hardware"
+	case f.Host != nil:
+		return "host"
+	case f.UCD != nil:
+		return "ucd"
+	case f.BGP != nil:
+		return "bgp"
+	case f.Tunnels != nil:
+		return "tunnels"
+	case len(f.Parameters) > 0:
+		return "parameters"
+	case len(f.Controls) > 0:
+		return "controls"
+	case len(f.Computed) > 0:
+		return "computed"
+	case len(f.Breakdowns) > 0:
+		return "breakdowns"
+	case len(f.Parts) > 0:
+		return "parts"
+	case len(f.Translations) > 0:
+		return "translations"
+	}
+	for _, i := range f.Interfaces {
+		if what := i.newer(); what != "" {
+			return what
+		}
+	}
+	for _, src := range slices.Concat([]objectSource{{list: f.Objects}}, parts.objects) {
+		for _, o := range src.list {
+			switch {
+			case o.Each != "":
+				return "each"
+			case o.Formula != "" || o.Counter != nil && o.Counter.Formula != "":
+				return "formula"
+			case o.Name != "" || len(o.Values) > 0 || o.Decimals != 0:
+				return "name, values and decimals"
+			case o.While != "":
+				return "while"
+			case bytes.HasPrefix(bytes.TrimSpace(o.Value), []byte("[")):
+				return "a list of values"
+			}
+		}
+	}
+	for _, src := range slices.Concat([]notificationSource{{list: f.Notifications}}, parts.notifications) {
+		if slices.ContainsFunc(src.list, func(n customNotification) bool { return n.Each != "" }) {
+			return "each"
+		}
+		for _, n := range src.list {
+			if slices.ContainsFunc(n.Objects, func(o noteObject) bool { return o.Text != "" }) {
+				return "a text in a notification"
+			}
+		}
+	}
+	return ""
 }
 
 // compile checks a model file, with what the rest of its package adds to it —
@@ -348,55 +473,134 @@ func (f customFile) compile(parts packageParts) (CustomModel, error) {
 	if err != nil {
 		return CustomModel{}, err
 	}
-	ifs, err := checkInterfaces(f.Interfaces)
+	if f.FormatVersion < 2 {
+		if what := f.newer(parts); what != "" {
+			return CustomModel{}, fmt.Errorf("%s: the second version of the format has it, so the file says \"formatVersion\": 2", what)
+		}
+	}
+	live, notes, err := f.compileLive(parts)
 	if err != nil {
 		return CustomModel{}, err
 	}
-	objs, err := compileObjects(slices.Concat([]objectSource{{list: f.Objects}}, parts.objects))
+	if live.box, err = live.compileBox(f, sys); err != nil {
+		return CustomModel{}, err
+	}
+	for i, n := range notes {
+		notes[i] = n.from(live.box.network.providerOf(Identity{}))
+	}
+	links := live.box.linkNotes(live)
+	for _, n := range links {
+		if slices.ContainsFunc(notes, func(o Notification) bool { return o.Name == n.Name }) {
+			return CustomModel{}, fmt.Errorf("notifications: %s is sent by itself, when an interface goes that way", n.Name)
+		}
+	}
+	notes = append(notes, links...)
+	objs, err := live.compileObjects(slices.Concat([]objectSource{{list: f.Objects}}, parts.objects))
 	if err != nil {
 		return CustomModel{}, err
 	}
-	notes, err := checkNotifications(slices.Concat([]notificationSource{{list: f.Notifications}}, parts.notifications))
-	if err != nil {
-		return CustomModel{}, err
+	// A device given the fewest of everything, the most, and what it is given
+	// when nobody says.
+	checks := []Identity{{Name: "model-check", Seed: 1}}
+	if len(live.params) > 0 {
+		fewest, most := map[string]int{}, map[string]int{}
+		for _, p := range live.params {
+			fewest[p.Name], most[p.Name] = p.Min, p.Max
+		}
+		checks = append(checks, Identity{Name: "model-check", Seed: 1, Params: fewest}, Identity{Name: "model-check", Seed: 1, Params: most})
 	}
-	recorded := parts.unwritten(buildCustom(Identity{Name: "model-check", Seed: 1}, sys, ifs, objs), len(ifs) > 0)
+	var made []oid
+	if len(live.box.ifs) > 0 {
+		made = ifMIBSubtrees
+	}
+	if live.box.network != nil {
+		made = stackSubtrees
+	}
+	if live.box.host != nil {
+		made = append(slices.Clone(made), hostSubtree)
+	}
+	if live.box.ucd != nil {
+		made = append(slices.Clone(made), ucdSubtree)
+	}
+	recorded := parts.unwritten(buildCustom(checks[len(checks)-1], live, objs), made)
 	uptime := parts.uptime
 
 	m := model{
 		ModelInfo: ModelInfo{ID: CustomModelPrefix + f.ID, Category: category, Custom: true,
-			Name: name, Description: strings.TrimSpace(f.Description), Vendor: strings.TrimSpace(f.Vendor)},
+			Name: name, Description: strings.TrimSpace(f.Description), Vendor: strings.TrimSpace(f.Vendor),
+			Params: live.asked(), Texts: f.Translations},
 		enterprise:    enterprise,
 		notifications: notes,
+		live:          live,
+		vlanContexts:  live.box.switching != nil && live.box.switching.MIB == learntCisco,
+		attached:      live.box.attached(live),
 		build: func(id Identity) []Object {
-			return appendRecorded(buildCustom(id, sys, ifs, objs), id, recorded, uptime)
+			return appendRecorded(buildCustom(id, live, objs), id, recorded, uptime)
 		},
 	}
 
-	// Built once, as a device answering v3 will be, with what the agent adds:
-	// the tree catches what no field check can — an OID given twice, one under
-	// another, a value its type cannot carry — and names the OID.
-	tr, err := newTree(slices.Concat(m.build(Identity{Name: "model-check", Seed: 1}),
-		agentObjects(true, []byte{0x80, 0, 0, 0, 0}, 1, false)))
-	if err != nil {
-		hint := ""
-		if strings.Contains(err.Error(), "declared twice") {
-			hint = ` ("system" makes the system group, "interfaces" makes IF-MIB's, and the snmp group, snmpEngine and the USM statistics are the agent's own)`
+	// Built as a device answering v3 will be, with what the agent adds: the tree
+	// catches what no field check can — an OID given twice, one under another, a
+	// value its type cannot carry — and names the OID.
+	for _, id := range checks {
+		tr, err := newTree(slices.Concat(m.build(id), agentObjects(true, []byte{0x80, 0, 0, 0, 0}, 1, false)))
+		if err != nil {
+			hint := ""
+			if strings.Contains(err.Error(), "declared twice") {
+				hint = ` ("system" makes the system group, "interfaces" makes IF-MIB's, "network" the other standard MIBs of a network's, "host" HOST-RESOURCES-MIB, "ucd" UCD-SNMP-MIB, and the snmp group, snmpEngine and the USM statistics are the agent's own)`
+			}
+			return CustomModel{}, fmt.Errorf("the model's objects: %w%s", err, hint)
 		}
-		return CustomModel{}, fmt.Errorf("the model's objects: %w%s", err, hint)
-	}
-	for _, n := range notes {
-		for _, name := range n.Objects {
-			id, _ := parseOID(name)
-			if tr.notification(id) == nil {
-				return CustomModel{}, fmt.Errorf("notification %q carries %s, which the model does not answer", n.Name, name)
+		for _, n := range notes {
+			rows := 1
+			if n.per > 0 {
+				rows = live.shape(id).counts[n.per-1]
+			}
+			for row := 1; row <= rows; row++ {
+				at := n.about(rowSpot(live.shape(id).spot(n.per-1, row)))
+				for k, name := range at.Objects {
+					o, err := parseOID(name)
+					if err != nil || !at.says(k) && tr.notification(o) == nil {
+						return CustomModel{}, fmt.Errorf("notification %q carries %s, which the model does not answer", n.Name, name)
+					}
+				}
 			}
 		}
 	}
 	return CustomModel{m: m, icon: icon}, nil
 }
 
-func (s *customSystem) check() (systemGroup, error) {
+// compileLive reads what the device can be set to, and the notifications it can
+// send, which the two name each other's of.
+func (f customFile) compileLive(parts packageParts) (*liveModel, []Notification, error) {
+	m, err := compileParameters(f.FormatVersion, f.Parameters)
+	if err != nil {
+		return nil, nil, err
+	}
+	notes, err := m.checkNotifications(slices.Concat([]notificationSource{{list: f.Notifications}}, parts.notifications))
+	if err != nil {
+		return nil, nil, err
+	}
+	m.catalogue = slices.Concat([]Notification{coldStart, warmStart, authenticationFailure}, notes)
+	if err := m.compileControls(f.Controls); err != nil {
+		return nil, nil, err
+	}
+	if err := m.compileComputed(f.Computed); err != nil {
+		return nil, nil, err
+	}
+	if err := m.compileLaws(f.Controls); err != nil {
+		return nil, nil, err
+	}
+	if err := m.compileBreakdowns(f.Breakdowns); err != nil {
+		return nil, nil, err
+	}
+	if m.parts, err = checkParts(f.Parts); err != nil {
+		return nil, nil, err
+	}
+	return m, notes, checkTranslations(f.Translations)
+}
+
+func (s *customSystem) check(format int) (systemGroup, error) {
 	if s == nil {
 		return systemGroup{}, errors.New("\"system\" is missing: every device answers the system group, and a manager reads sysDescr and sysObjectID first")
 	}
@@ -418,7 +622,20 @@ func (s *customSystem) check() (systemGroup, error) {
 			return systemGroup{}, errors.New("system.services is 0 to 127 (RFC 3418)")
 		}
 	}
-	return systemGroup{descr: descr, objectID: id.String(), contact: s.Contact, location: s.Location, services: services}, nil
+	out := systemGroup{objectID: id.String(), services: services}
+	for _, t := range []struct {
+		to   *template
+		text string
+	}{{&out.descr, descr}, {&out.contact, s.Contact}, {&out.location, s.Location}} {
+		*t.to = template{parts: []templatePart{{text: t.text}}}
+		if format >= 2 {
+			*t.to = t.to.withOwn()
+		}
+		if len(t.to.fill(spot{})) > 255 {
+			return systemGroup{}, errors.New("a text of system is at most 255 octets, the name of the device counted at its longest")
+		}
+	}
+	return out, nil
 }
 
 // enterpriseNumber is the vendor the model's engine ID carries: the one given,
@@ -437,59 +654,6 @@ func (f customFile) enterpriseNumber(sysObjectID string) (uint32, error) {
 		return id[len(enterprises)], nil
 	}
 	return 8072, nil
-}
-
-func checkInterfaces(in []customInterface) ([]iface, error) {
-	if len(in) > MaxCustomInterfaces {
-		return nil, fmt.Errorf("a model has at most %d interfaces", MaxCustomInterfaces)
-	}
-	out := make([]iface, 0, len(in))
-	seen := map[int]bool{}
-	for i, c := range in {
-		at := fmt.Sprintf("interfaces[%d]", i)
-		index := c.Index
-		if index == 0 {
-			index = i + 1
-		}
-		if index < 1 || index > math.MaxInt32 {
-			return nil, fmt.Errorf("%s: \"index\" is 1 to %d", at, math.MaxInt32)
-		}
-		if seen[index] {
-			return nil, fmt.Errorf("%s: index %d is given twice", at, index)
-		}
-		seen[index] = true
-		descr := strings.TrimSpace(c.Descr)
-		if descr == "" || len(descr) > 255 {
-			return nil, fmt.Errorf("%s: \"descr\" is 1 to 255 octets", at)
-		}
-		if len(c.Name) > 64 || len(c.Alias) > 64 {
-			return nil, fmt.Errorf("%s: \"name\" and \"alias\" are at most 64 octets", at)
-		}
-		ifType := cmp.Or(c.Type, ifTypeEthernet)
-		if ifType < 1 || ifType > math.MaxInt32 {
-			return nil, fmt.Errorf("%s: \"type\" is an IANAifType number", at)
-		}
-		mtu := cmp.Or(c.MTU, 1500)
-		if mtu < 0 || mtu > math.MaxInt32 {
-			return nil, fmt.Errorf("%s: \"mtu\" is 0 to %d", at, math.MaxInt32)
-		}
-		speed := 1000.0
-		if c.SpeedMbps != nil {
-			speed = *c.SpeedMbps
-		}
-		if !(speed >= 0 && speed <= 1e7) {
-			return nil, fmt.Errorf("%s: \"speedMbps\" is 0 to 10000000", at)
-		}
-		for _, r := range []float64{c.InOctetsPerSec, c.OutOctetsPerSec, c.ErrorsPerSec} {
-			if !(r >= 0 && r <= maxCustomRate) {
-				return nil, fmt.Errorf("%s: a rate is 0 to %g per second", at, maxCustomRate)
-			}
-		}
-		out = append(out, iface{index: index, descr: descr, name: strings.TrimSpace(c.Name), alias: c.Alias,
-			ifType: ifType, mtu: mtu, speed: uint64(math.Round(speed * 1e6)), up: c.Up, adminDown: c.AdminDown,
-			inRate: c.InOctetsPerSec, outRate: c.OutOctetsPerSec, errorRate: c.ErrorsPerSec})
-	}
-	return out, nil
 }
 
 // objectSource is a list of objects and the file of a package it was written
@@ -513,7 +677,7 @@ func within(file string) string {
 	return file + ": "
 }
 
-func compileObjects(sources []objectSource) ([]compiledObject, error) {
+func (m *liveModel) compileObjects(sources []objectSource) ([]compiledObject, error) {
 	// Counted before anything is built: a thousand objects of a thousand
 	// instances is a million objects, and the bound is the point.
 	total := 0
@@ -522,7 +686,11 @@ func compileObjects(sources []objectSource) ([]compiledObject, error) {
 			if len(o.Instances) > MaxCustomInstances {
 				return nil, fmt.Errorf("%sobjects[%d]: at most %d instances", within(src.file), i, MaxCustomInstances)
 			}
-			total += max(1, len(o.Instances))
+			many := len(o.Instances)
+			if s, ok := m.symbols[o.Each]; ok && s.kind == symParameter {
+				many = m.rows[s.index].most
+			}
+			total += max(1, many)
 		}
 	}
 	if total > MaxCustomObjects {
@@ -531,7 +699,7 @@ func compileObjects(sources []objectSource) ([]compiledObject, error) {
 	var out []compiledObject
 	for _, src := range sources {
 		for i, o := range src.list {
-			c, err := o.compile()
+			c, err := m.compileObject(o)
 			if err != nil {
 				return nil, fmt.Errorf("%sobjects[%d] (%s): %w", within(src.file), i, o.OID, err)
 			}
@@ -541,7 +709,7 @@ func compileObjects(sources []objectSource) ([]compiledObject, error) {
 	return out, nil
 }
 
-func (o customObject) compile() (compiledObject, error) {
+func (m *liveModel) compileObject(o customObject) (compiledObject, error) {
 	typ, ok := customTypes[o.Type]
 	if !ok {
 		names := make([]string, 0, len(customTypes))
@@ -551,9 +719,29 @@ func (o customObject) compile() (compiledObject, error) {
 		slices.Sort(names)
 		return compiledObject{}, fmt.Errorf("%q is not a type: %s", o.Type, strings.Join(names, ", "))
 	}
-	templated := strings.Contains(o.OID, instancePlaceholder)
+	each, err := m.eachOf("\"each\"", o.Each)
+	if err != nil {
+		return compiledObject{}, err
+	}
+	name, err := label("\"name\"", o.Name, false)
+	if err != nil {
+		return compiledObject{}, err
+	}
+	id, err := m.readTemplate(o.OID, each)
+	if err != nil {
+		return compiledObject{}, err
+	}
+	named, err := m.readTemplate(name, each)
+	if err != nil {
+		return compiledObject{}, err
+	}
+	templated := id.varies()
 	switch {
-	case templated && len(o.Instances) == 0:
+	case each >= 0 && len(o.Instances) > 0:
+		return compiledObject{}, errors.New("\"each\" says which instances there are, and \"instances\" does as well")
+	case each >= 0 && !templated:
+		return compiledObject{}, errors.New("\"each\" needs {#} in the OID, where the row goes")
+	case each < 0 && templated && len(o.Instances) == 0:
 		return compiledObject{}, errors.New("the OID has {#}, and \"instances\" gives none to put there")
 	case !templated && len(o.Instances) > 0:
 		return compiledObject{}, errors.New("\"instances\" needs {#} in the OID, where each instance goes")
@@ -569,77 +757,173 @@ func (o customObject) compile() (compiledObject, error) {
 		}
 		instances[i] = s
 	}
-	if _, err := parseOID(strings.ReplaceAll(o.OID, instancePlaceholder, "1")); err != nil {
-		return compiledObject{}, err
+	// What the checks below try a value on: every instance, or the first and the
+	// last row there can be.
+	tried := make([]spot, len(instances))
+	for i, inst := range instances {
+		tried[i] = spot{inst: inst}
+	}
+	if each >= 0 {
+		tried = m.ends(each)
+	}
+	for _, at := range slices.Concat([]spot{{inst: "1"}}, tried) {
+		if _, err := parseOID(id.fill(at)); err != nil && (at.inst != "1" || each < 0) {
+			return compiledObject{}, err
+		}
 	}
 
 	given := 0
-	for _, set := range []bool{o.Value != nil, o.Hex != nil, o.Uptime, o.SecondsUp, o.Gauge != nil, o.Counter != nil} {
+	for _, set := range []bool{o.Value != nil, o.Hex != nil, o.MACOf != "", o.Uptime, o.SecondsUp, o.Gauge != nil, o.Counter != nil, o.Formula != ""} {
 		if set {
 			given++
 		}
 	}
 	if given != 1 {
-		return compiledObject{}, errors.New("give exactly one of \"value\", \"hex\", \"uptime\", \"secondsUp\", \"gauge\" and \"counter\"")
+		return compiledObject{}, errors.New("give exactly one of \"value\", \"hex\", \"macOf\", \"uptime\", \"secondsUp\", \"gauge\", \"counter\" and \"formula\"")
 	}
-	var reading func(string, Swing) Reading
-	var err error
+	if o.Formula == "" && (len(o.Values) > 0 || o.Decimals != 0) {
+		return compiledObject{}, errors.New("\"values\" and \"decimals\" are for a \"formula\"")
+	}
+	var reading func(place) Reading
 	switch {
+	case o.Formula != "":
+		reading, err = m.formulaOf(typ, o, each)
 	case o.Value != nil:
-		reading, err = constantOf(typ, o.Value, instances)
+		reading, err = m.constantOf(typ, o.Value, each, tried)
 	case o.Hex != nil:
-		reading, err = hexOf(typ, *o.Hex)
+		reading, err = m.hexOf(typ, *o.Hex, each, tried)
+	case o.MACOf != "":
+		reading, err = m.macOf(typ, string(o.MACOf), each)
 	case o.Uptime:
 		if typ != gosnmp.TimeTicks {
 			return compiledObject{}, errors.New("an uptime is TimeTicks")
 		}
-		reading = func(string, Swing) Reading { return Uptime() }
+		reading = func(place) Reading { return Uptime() }
 	case o.SecondsUp:
 		if typ != gosnmp.Gauge32 {
-			return compiledObject{}, errors.New("seconds up are a Gauge32")
+			if m.format < 2 || typ != gosnmp.Integer {
+				return compiledObject{}, errors.New("seconds up are a Gauge32")
+			}
+			reading = func(place) Reading { return secondsUp{whole: true} }
+			break
 		}
-		reading = func(string, Swing) Reading { return SecondsUp() }
+		reading = func(place) Reading { return SecondsUp() }
 	case o.Gauge != nil:
 		reading, err = o.Gauge.compile(typ)
 	case o.Counter != nil:
-		reading, err = o.Counter.compile(typ)
+		reading, err = m.counterOf(*o.Counter, typ, each)
 	}
 	if err != nil {
 		return compiledObject{}, err
 	}
-	return compiledObject{oid: o.OID, typ: typ, instances: instances, notifyOnly: o.NotifyOnly, reading: reading}, nil
+	out := compiledObject{oid: id, name: named, typ: typ, instances: instances, each: each, notifyOnly: o.NotifyOnly, reading: reading}
+	if o.While != "" {
+		if out.while, err = m.presence(o.While, each); err != nil {
+			return compiledObject{}, err
+		}
+	}
+	return out, nil
+}
+
+// formulaOf is a value worked out from what the device is set to.
+func (m *liveModel) formulaOf(t gosnmp.Asn1BER, o customObject, each int) (func(place) Reading, error) {
+	was := m.work
+	f, err := m.parseFormula(o.Formula, each)
+	if err != nil {
+		return nil, err
+	}
+	m.work += (m.work - was) * max(len(o.Instances)-1, 0)
+	switch t {
+	case gosnmp.Integer, gosnmp.Counter32, gosnmp.Gauge32, gosnmp.TimeTicks, gosnmp.Counter64:
+		if len(o.Values) > 0 || o.Decimals != 0 {
+			return nil, errors.New("\"values\" and \"decimals\" are for an OctetString")
+		}
+	case gosnmp.OctetString:
+	default:
+		return nil, fmt.Errorf("a formula gives a number or a text, not a %v", t)
+	}
+	if o.Decimals < 0 || o.Decimals > 6 {
+		return nil, errors.New("\"decimals\" is 0 to 6")
+	}
+	words := make(map[int]string, len(o.Values))
+	for k, w := range o.Values {
+		n, err := strconv.Atoi(k)
+		if err != nil || len(w) > maxCustomValue {
+			return nil, fmt.Errorf("\"values\" gives whole numbers their text, not %q", k)
+		}
+		words[n] = w
+	}
+	var states []State
+	if ref, ok := f.root.(refNode); ok && ref.sym.kind == symControl {
+		states = m.controls[ref.sym.index].states
+	} else if ok && ref.sym.kind == symComputed {
+		states = m.computed[ref.sym.index].states
+	}
+	return func(p place) Reading {
+		return &formulaReading{of: p.of, f: f, row: p.n + 1, typ: t, words: words, decimals: o.Decimals, states: states}
+	}, nil
 }
 
 // constantOf is a value that never changes, in the Go type Const holds for t. A
 // string may carry the placeholder, and each instance gets its own; a number
 // written as the placeholder alone is the instance itself, which is what a
-// table's index column holds.
-func constantOf(t gosnmp.Asn1BER, raw json.RawMessage, instances []string) (func(string, Swing) Reading, error) {
+// table's index column holds. A list gives its values to the instances in turn.
+// tried are the instances it is checked for.
+func (m *liveModel) constantOf(t gosnmp.Asn1BER, raw json.RawMessage, each int, tried []spot) (func(place) Reading, error) {
+	if !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("[")) {
+		return m.oneConstant(t, raw, each, tried)
+	}
+	var list []json.RawMessage
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil, fmt.Errorf("\"value\": %w", err)
+	}
+	if len(tried) == 0 || len(list) == 0 {
+		return nil, errors.New("a list of values is for the rows of a table, and has one at least")
+	}
+	in := make([]func(place) Reading, len(list))
+	for i, one := range list {
+		var err error
+		if in[i], err = m.oneConstant(t, one, each, tried); err != nil {
+			return nil, err
+		}
+	}
+	return func(p place) Reading { return in[p.n%len(in)](p) }, nil
+}
+
+func (m *liveModel) oneConstant(t gosnmp.Asn1BER, raw json.RawMessage, each int, tried []spot) (func(place) Reading, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var v any
 	if err := dec.Decode(&v); err != nil {
 		return nil, fmt.Errorf("\"value\": %w", err)
 	}
-	fixed := func(x any) func(string, Swing) Reading {
+	fixed := func(x any) func(place) Reading {
 		r := Const(x)
-		return func(string, Swing) Reading { return r }
+		return func(place) Reading { return r }
+	}
+	text, isText := v.(string)
+	var tpl template
+	if isText {
+		var err error
+		if tpl, err = m.readText(text, each); err != nil {
+			return nil, err
+		}
 	}
 	switch t {
 	case gosnmp.Integer, gosnmp.Counter32, gosnmp.Gauge32, gosnmp.TimeTicks, gosnmp.Counter64:
-		if v == any(instancePlaceholder) {
-			if len(instances) == 0 {
+		if tpl.alone() {
+			if len(tried) == 0 {
 				return nil, errors.New("\"{#}\" as a value is the instance, and the object has none")
 			}
-			values := make(map[string]any, len(instances))
-			for _, inst := range instances {
-				x, err := numberOf(t, inst)
-				if err != nil {
-					return nil, fmt.Errorf("instance %s: %w", inst, err)
+			for _, at := range tried {
+				if _, err := numberOf(t, tpl.fill(at)); err != nil {
+					return nil, fmt.Errorf("instance %s: %w", at.inst, err)
 				}
-				values[inst] = x
 			}
-			return func(inst string, _ Swing) Reading { return Const(values[inst]) }, nil
+			return func(p place) Reading {
+				x, _ := numberOf(t, tpl.fill(p.spot))
+				return Const(x)
+			}, nil
 		}
 		number, ok := v.(json.Number)
 		if !ok {
@@ -651,17 +935,16 @@ func constantOf(t gosnmp.Asn1BER, raw json.RawMessage, instances []string) (func
 		}
 		return fixed(x), nil
 	}
-	s, ok := v.(string)
-	if !ok {
+	if !isText {
 		return nil, fmt.Errorf("a %v's value is a string", t)
 	}
-	if len(s) > maxCustomValue {
+	if len(text) > maxCustomValue {
 		return nil, fmt.Errorf("a value is at most %d octets", maxCustomValue)
 	}
-	if !strings.Contains(s, instancePlaceholder) {
-		return fixed(s), nil
+	if !tpl.varies() {
+		return fixed(text), nil
 	}
-	return func(inst string, _ Swing) Reading { return Const(strings.ReplaceAll(s, instancePlaceholder, inst)) }, nil
+	return func(p place) Reading { return Const(tpl.fill(p.spot)) }, nil
 }
 
 // numberOf reads s as a value of the numeric type t, in the Go type Const
@@ -688,21 +971,80 @@ func numberOf(t gosnmp.Asn1BER, s string) (any, error) {
 	return uint32(n), nil
 }
 
+// macOf is the address of the interface whose index a template says, or that of the
+// neighbour it names.
+func (m *liveModel) macOf(t gosnmp.Asn1BER, index string, each int) (func(place) Reading, error) {
+	if t != gosnmp.OctetString {
+		return nil, errors.New("\"macOf\" is for an OctetString")
+	}
+	tpl, err := m.readTemplate(index, each)
+	if err != nil {
+		return nil, err
+	}
+	if known := m.box.macs(m); !tpl.varies() && !known[index] {
+		return nil, fmt.Errorf("\"macOf\" is the index of an interface that has one, or the name of a neighbour, not %q", index)
+	}
+	return func(p place) Reading { return Const(p.of.macs[tpl.fill(p.spot)]) }, nil
+}
+
 // hexOf is an OCTET STRING given as its octets — a MAC address, a bit string —
-// with colons and spaces between them allowed.
-func hexOf(t gosnmp.Asn1BER, s string) (func(string, Swing) Reading, error) {
+// with colons and spaces between them allowed. What stands for an instance is one
+// octet there: 0019e200{#}00.
+func (m *liveModel) hexOf(t gosnmp.Asn1BER, s string, each int, tried []spot) (func(place) Reading, error) {
 	if t != gosnmp.OctetString && t != gosnmp.Opaque {
 		return nil, errors.New("\"hex\" is for an OctetString or an Opaque")
 	}
-	b, err := hex.DecodeString(strings.NewReplacer(":", "", " ", "").Replace(s))
-	if err != nil {
-		return nil, fmt.Errorf("\"hex\": %w", err)
+	var tpl template
+	if m.format < 2 {
+		tpl.parts = []templatePart{{text: s}}
+	} else {
+		var err error
+		if tpl, err = m.readTemplate(s, each); err != nil {
+			return nil, err
+		}
 	}
-	if len(b) > maxCustomValue {
-		return nil, fmt.Errorf("a value is at most %d octets", maxCustomValue)
+	octets := func(at spot) ([]byte, error) {
+		var b strings.Builder
+		for _, p := range tpl.parts {
+			if p.sum == nil {
+				b.WriteString(p.text)
+				continue
+			}
+			n, err := strconv.ParseUint(at.sum(p.sum), 10, 8)
+			if err != nil {
+				return nil, fmt.Errorf("\"hex\": instance %s makes %s, and an octet is 0 to 255", at.inst, at.sum(p.sum))
+			}
+			fmt.Fprintf(&b, "%02x", n)
+		}
+		out, err := hex.DecodeString(strings.NewReplacer(":", "", " ", "").Replace(b.String()))
+		if err != nil {
+			return nil, fmt.Errorf("\"hex\": %w", err)
+		}
+		if len(out) > maxCustomValue {
+			return nil, fmt.Errorf("a value is at most %d octets", maxCustomValue)
+		}
+		return out, nil
 	}
-	r := Const(b)
-	return func(string, Swing) Reading { return r }, nil
+	if !tpl.varies() {
+		b, err := octets(spot{})
+		if err != nil {
+			return nil, err
+		}
+		r := Const(b)
+		return func(place) Reading { return r }, nil
+	}
+	if len(tried) == 0 {
+		return nil, errors.New("\"{#}\" in a value is the instance, and the object has none")
+	}
+	for _, at := range tried {
+		if _, err := octets(at); err != nil {
+			return nil, err
+		}
+	}
+	return func(p place) Reading {
+		b, _ := octets(p.spot)
+		return Const(b)
+	}, nil
 }
 
 // periodOf is how slowly a value moves, 300 s when not said.
@@ -716,7 +1058,7 @@ func periodOf(seconds float64) (time.Duration, error) {
 	return time.Duration(seconds * float64(time.Second)), nil
 }
 
-func (g customGauge) compile(t gosnmp.Asn1BER) (func(string, Swing) Reading, error) {
+func (g customGauge) compile(t gosnmp.Asn1BER) (func(place) Reading, error) {
 	if g.Min == nil || g.Max == nil {
 		return nil, errors.New("a gauge swings between a \"min\" and a \"max\"")
 	}
@@ -727,20 +1069,16 @@ func (g customGauge) compile(t gosnmp.Asn1BER) (func(string, Swing) Reading, err
 	lo, hi := *g.Min, *g.Max
 	switch t {
 	case gosnmp.Gauge32:
-		return func(_ string, s Swing) Reading { s.Period = period; return Gauge(lo, hi, s) }, nil
+		return func(p place) Reading { p.swing.Period = period; return Gauge(lo, hi, p.swing) }, nil
 	case gosnmp.Integer:
-		return func(_ string, s Swing) Reading { s.Period = period; return IntegerGauge(lo, hi, s) }, nil
+		return func(p place) Reading { p.swing.Period = period; return IntegerGauge(lo, hi, p.swing) }, nil
 	}
 	return nil, fmt.Errorf("a gauge is a Gauge32 or an Integer32, not a %v", t)
 }
 
-func (c customCounter) compile(t gosnmp.Asn1BER) (func(string, Swing) Reading, error) {
-	if c.PerSecond == nil {
-		return nil, errors.New("a counter says how fast it grows: \"perSecond\"")
-	}
-	rate := *c.PerSecond
-	if !(rate >= 0 && rate <= maxCustomRate) {
-		return nil, fmt.Errorf("\"perSecond\" is 0 to %g", maxCustomRate)
+func (m *liveModel) counterOf(c customCounter, t gosnmp.Asn1BER, each int) (func(place) Reading, error) {
+	if (c.PerSecond == nil) == (c.Formula == "") {
+		return nil, errors.New("a counter says how fast it grows: \"perSecond\", or a \"formula\"")
 	}
 	if !(c.Swing >= 0 && c.Swing <= 0.95) {
 		return nil, errors.New("\"swing\" is 0 to 0.95: the share of its rate a counter swings by, never enough to go back")
@@ -749,22 +1087,33 @@ func (c customCounter) compile(t gosnmp.Asn1BER) (func(string, Swing) Reading, e
 	if err != nil {
 		return nil, err
 	}
-	switch t {
-	case gosnmp.Counter32:
-		return func(_ string, s Swing) Reading {
-			s.Depth, s.Period = c.Swing, period
-			return Counter(rate, c.Start, s)
-		}, nil
-	case gosnmp.Counter64:
-		return func(_ string, s Swing) Reading {
-			s.Depth, s.Period = c.Swing, period
-			return Counter64(rate, c.Start, s)
+	if t != gosnmp.Counter32 && t != gosnmp.Counter64 {
+		return nil, fmt.Errorf("a counter is a Counter32 or a Counter64, not a %v", t)
+	}
+	if c.Formula != "" {
+		f, err := m.rateFormula(c.Formula, each)
+		if err != nil {
+			return nil, err
+		}
+		return func(p place) Reading {
+			p.swing.Depth, p.swing.Period = c.Swing, period
+			return newRate(rateReading{of: p.of, sum: []formulaAt{{f, p.n + 1}}, scale: 1, start: c.Start, swing: p.swing, wide: t == gosnmp.Counter64})
 		}, nil
 	}
-	return nil, fmt.Errorf("a counter is a Counter32 or a Counter64, not a %v", t)
+	rate := *c.PerSecond
+	if !(rate >= 0 && rate <= maxCustomRate) {
+		return nil, fmt.Errorf("\"perSecond\" is 0 to %g", maxCustomRate)
+	}
+	return func(p place) Reading {
+		p.swing.Depth, p.swing.Period = c.Swing, period
+		if t == gosnmp.Counter64 {
+			return Counter64(rate, c.Start, p.swing)
+		}
+		return Counter(rate, c.Start, p.swing)
+	}, nil
 }
 
-func checkNotifications(sources []notificationSource) ([]Notification, error) {
+func (m *liveModel) checkNotifications(sources []notificationSource) ([]Notification, error) {
 	type located struct {
 		at string
 		n  customNotification
@@ -797,45 +1146,109 @@ func checkNotifications(sources []notificationSource) ([]Notification, error) {
 		if len(n.Objects) > maxNotificationObjects {
 			return nil, fmt.Errorf("%s: a notification carries at most %d objects", at, maxNotificationObjects)
 		}
-		objects := make([]string, len(n.Objects))
-		for j, name := range n.Objects {
-			o, err := parseOID(name)
+		each, err := m.eachOf(at, n.Each)
+		if err != nil {
+			return nil, err
+		}
+		note := Notification{Name: n.Name, OID: id.String(), per: each + 1}
+		first := spot{inst: "1"}
+		if each >= 0 {
+			first = m.ends(each)[0]
+		}
+		for _, c := range n.Objects {
+			name := c.OID
+			t, err := m.readTemplate(name, each)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", at, err)
 			}
-			objects[j] = o.String()
+			t = t.withOwn()
+			text, err := m.readTemplate(c.Text, each)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", at, err)
+			}
+			o, err := parseOID(t.fill(first))
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", at, err)
+			}
+			if (t.numbered() || text.numbered()) && each < 0 {
+				return nil, fmt.Errorf("%s: %s has {#}, and \"each\" does not say of what", at, name)
+			}
+			note.Objects, note.texts, note.numbers = append(note.Objects, o.String()), append(note.texts, text.fill(first)), append(note.numbers, c.Number)
+			note.of, note.saying = append(note.of, t), append(note.saying, text)
 		}
-		out = append(out, Notification{Name: n.Name, OID: id.String(), Objects: objects})
+		out = append(out, note)
 	}
 	return out, nil
 }
 
 // buildCustom makes a custom model's objects for one device. The device's seed
 // moves its values and draws its MAC addresses, as a built-in model's.
-func buildCustom(id Identity, sys systemGroup, ifs []iface, objs []compiledObject) []Object {
+func buildCustom(id Identity, live *liveModel, objs []compiledObject) []Object {
+	b := live.box
+	of := id.live
+	if of == nil {
+		of = live.shape(id)
+	}
+	is := id.set
+	if is == nil {
+		is = of.first(of.starts(nil), time.Time{}).view(time.Time{})
+	}
 	var o objects
-	addSystem(&o, id, sys.descr, sys.objectID, sys.contact, sys.location, sys.services)
-	if len(ifs) > 0 {
-		own := slices.Clone(ifs)
-		for i := range own {
-			if own[i].ifType != ifTypeSoftwareLoopback {
-				own[i].mac = deviceMAC(id.Seed, uint64(own[i].index))
-			}
-		}
-		addInterfaces(&o, id.Seed, own)
+	own := of.at(-1, 0)
+	addSystem(&o, id, b.sys.descr.fill(own), b.sys.objectID, b.sys.contact.fill(own), b.sys.location.fill(own), b.sys.services)
+	b.add(&o, id, of, is)
+	of.meet(o, b)
+	if b.host != nil {
+		b.host.add(&o, id.Seed, of, is)
+	}
+	if b.ucd != nil {
+		b.ucd.add(&o, id.Seed, of)
 	}
 	for k, c := range objs {
-		swing := func(j int) Swing { return Swing{Seed: id.Seed + 1<<20 + uint64(k)<<10 + uint64(j)} }
-		if len(c.instances) == 0 {
-			o = append(o, Object{OID: c.oid, Type: c.typ, Value: c.reading("", swing(0)), NotifyOnly: c.notifyOnly})
-			continue
+		add := func(n int, s spot) {
+			at := place{n: n, spot: s, of: of, swing: Swing{Seed: id.Seed + 1<<20 + uint64(k)<<10 + uint64(n)}}
+			made := Object{OID: c.oid.fill(s), Type: c.typ, Value: c.reading(at), NotifyOnly: c.notifyOnly, name: c.name.fill(s)}
+			if r, ok := made.Value.(*formulaReading); ok {
+				r.oid, r.name = made.OID, made.name
+			}
+			made.NotifyOnly = made.NotifyOnly || c.while != nil && c.while.at(is, n+1) == 0
+			o = append(o, made)
 		}
-		for j, inst := range c.instances {
-			o = append(o, Object{OID: strings.ReplaceAll(c.oid, instancePlaceholder, inst), Type: c.typ,
-				Value: c.reading(inst, swing(j)), NotifyOnly: c.notifyOnly})
+		switch {
+		case c.each >= 0:
+			for row := 1; row <= of.counts[c.each]; row++ {
+				add(row-1, of.at(c.each, row))
+			}
+		case len(c.instances) == 0:
+			add(0, of.at(-1, 0))
+		default:
+			for j, inst := range c.instances {
+				add(j, spot{inst: inst, of: of})
+			}
 		}
 	}
+	of.rest = of.first(of.starts(nil), time.Time{})
 	return o
+}
+
+// meet keeps what the device's own objects say it is known by.
+func (s *liveShape) meet(built []Object, b *box) {
+	const phys, on = "1.3.6.1.2.1.2.2.1.6.", "1.3.6.1.2.1.4.20.1.2."
+	n := b.network
+	s.address, s.macs = "", map[string][]byte{}
+	for i, by := range b.neighbours {
+		s.macs[by.Name] = peerMAC(s.seed, 900+uint64(i))
+	}
+	for _, o := range built {
+		oid := strings.TrimPrefix(o.OID, ".")
+		if index, ok := strings.CutPrefix(oid, phys); ok {
+			s.macs[index], _ = o.Value.read(clock{}).([]byte)
+		} else if a, ok := strings.CutPrefix(oid, on); ok && n != nil && s.address == "" {
+			if at, _ := o.Value.read(clock{}).(int); at == n.Interface {
+				s.address = a
+			}
+		}
+	}
 }
 
 // custom holds the custom models every device may be made from.

@@ -78,7 +78,7 @@ try {
    "applicationCategory": "UtilitiesApplication",
    "applicationSubCategory": "SNMP MIB browser",
    "operatingSystem": "Windows 10, Windows 11, macOS, Linux",
-   "softwareVersion": "1.17.0",
+   "softwareVersion": "1.18.0",
    "downloadUrl": "https://github.com/SnmpLens/SnmpLens/releases/latest",
    "installUrl": "https://snmplens.com/download.html",
    "releaseNotes": "https://snmplens.com/changelog.html",
@@ -116,6 +116,7 @@ try {
     "MIB editor with syntax highlighting, live validation and a semantic analysis pass",
     "Diagnostics that name the stage, line and column when a MIB will not load",
     "SNMP trap and inform receiver for v1, v2c and v3 on any port",
+    "Monitoring with one line per device, those in trouble first, by ready-made models for switches, routers, servers, firewalls, NAS, UPSs and printers",
     "Scheduled OID polling charted as values, deltas, per-second rates or latency",
     "Dashboards made in the window or from shareable JSON presets: thirteen kinds of widget, computed values and limits",
     "A network map kept up to date, grouped by site, network or VLAN, with layers for VPN tunnels, cabling, VLANs, spanning tree, routing and services",
@@ -125,13 +126,15 @@ try {
     "The MIB that defines an OID found on this computer in an index of 23 210 modules from four public collections, and fetched with its imports, checked against the index",
     "A module found by an object it defines, among your MIBs and the object names of the collections, downloaded once per collection and searched on this computer",
     "Alert routing to syslog (UDP, TCP, TLS per RFC 5425), webhook, email or a program of yours, alerts gathered in one message, rules tried on an example, and received traps forwarded to another manager in SNMPv1, v2c or v3",
+    "Incidents that group events of the journal, with notes and a report",
+    "Network discoveries repeated on a schedule, whose new devices are added or wait for approval",
     "CIDR network discovery with ping, traceroute, DNS lookup, Wake-on-LAN and a subnet calculator, no elevated privileges",
     "Tests of time servers (NTP and NTS), DNS, TLS certificates, RADIUS, syslog and DHCP, and the clocks of all your devices side by side",
     "A server for a team, over TLS 1.3: shared targets, maps, dashboards and events, accounts with roles, sign-in through Active Directory, LDAP or OpenID Connect, on SQLite or PostgreSQL",
     "The documentation inside the application, on the place you are at, without Internet access",
     "Anonymous Mode that masks addresses and credentials for safe screen-sharing",
     "Credential profiles: named communities and SNMPv3 users given to targets instead of the defaults",
-    "Simulated SNMP devices on loopback addresses — v1, v2c and v3, seventeen models or your own, cabled to each other, or a whole network of up to 500 devices in one press, with notifications, faults, writable objects and a live preview"
+    "Simulated SNMP devices on loopback addresses — v1, v2c and v3, from a catalogue of models or your own, cabled to each other, or a whole network of up to 500 devices in one press, with notifications, faults, writable objects and a live preview"
    ],
    "image": "https://snmplens.com/assets/img/og-card.png",
    "screenshot": [
@@ -151,10 +154,10 @@ try {
     },
     {
      "@type": "ImageObject",
-     "contentUrl": "https://snmplens.com/assets/img/monitor-charts-dark-2000.webp",
-     "caption": "SnmpLens polling sessions charted as values, deltas, rates or latency",
+     "contentUrl": "https://snmplens.com/assets/img/native-monitor-device-dark-2000.webp",
+     "caption": "The SnmpLens Monitor tab: the devices in trouble first, and one of them open with a port charted",
      "width": 2000,
-     "height": 1650
+     "height": 1228
     },
     {
      "@type": "ImageObject",
@@ -274,7 +277,7 @@ try {
       <div><dt>MIB modules indexed, fetched when you need one</dt><dd>23,000+</dd></div>
       <div><dt>traps journalled, sustained, none lost</dt><dd>2,000/s</dd></div>
       <div><dt>device models to simulate, no hardware needed</dt><dd>17</dd></div>
-      <div><dt>downloads of the installers and archives</dt><dd><span class="skeleton" data-stat="downloads" data-fallback="6,000+">6,000+</span></dd></div>
+      <div><dt>downloads of the installers and archives</dt><dd><span class="skeleton" data-stat="downloads" data-fallback="6,200+">6,200+</span></dd></div>
     </dl>
   </div>
 
@@ -309,11 +312,11 @@ try {
       <div class="t-panel" role="tabpanel" id="panel-mon" aria-labelledby="tab-mon">
         <div class="t-text">
           <h3>Watch the numbers that matter.</h3>
-          <p>Poll on a schedule and chart values, deltas, rates or latency, with a band that opens an incident when a value leaves it.</p>
+          <p>One line per device, those in trouble first, with what is wrong and its last hour. Open one to see its ports, disks or sensors charted, and the limits that raise an alert.</p>
           <ul>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Counter wraps corrected</span></li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Keeps polling with the window closed</span></li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Backs off when a device cannot keep up</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Ready-made models for switches, servers, UPSs and more</span></li>
           </ul>
           <a href="snmp-monitoring.html">How it works →</a>
         </div>
@@ -321,7 +324,7 @@ try {
           <img src="assets/img/native-monitor-1200.webp"
                srcset="assets/img/native-monitor-1200.webp 1200w, assets/img/native-monitor-2000.webp 2000w"
                sizes="(max-width: 900px) 100vw, 760px"
-               alt="The Monitor tab polling a switch, one chart per OID" width="2800" height="1720" loading="lazy" decoding="async" />
+               alt="The Monitor tab: one line per device of three sites, those in trouble first" width="2800" height="1720" loading="lazy" decoding="async" />
         </figure>
       </div>
       <div class="t-panel" role="tabpanel" id="panel-dash" aria-labelledby="tab-dash">
@@ -469,7 +472,7 @@ try {
       </div>
       <div>
         <h3>Learning SNMP</h3>
-        <p>Seventeen simulated devices on your own machine, v1 to v3, traps included. Break a MIB in the editor and read exactly why.</p>
+        <p><span data-old>Seventeen</span><span data-next hidden>Thirty-six</span> simulated devices on your own machine, v1 to v3, traps included. Break a MIB in the editor and read exactly why.</p>
         <a href="snmp-simulator.html">The simulator →</a>
       </div>
     </div>

@@ -142,20 +142,26 @@ func TestANotificationsTextIsTheWebviews(t *testing.T) {
 	}
 }
 
-// The Monitor form's switches write the settings and are what the desktop
+// What the page's menu switches is written into the settings, and is what the desktop
 // is told by; what arrives reaches the desktop through the model, off the
 // frame, a trap only while the window is not in front.
-func TestTheMonitorFormSwitchesTheDesktopNotifications(t *testing.T) {
+func TestTheMonitoringSwitchesTheDesktopNotifications(t *testing.T) {
 	s := openMonitor(t)
-	p := &s.u.monitor
 	fake := &s.app.fakeMonitor
 	s.u.m.changeNotify(func(n *deskPrefs) { n.traps = true })
 	s.frame()
-	if p.sysNotify.Value || p.alertSound.Value {
+	switches := func() (on []bool) {
+		for _, a := range s.u.watchActions(s.u.snapshot())[:2] {
+			on = append(on, a.Icon == "check")
+		}
+		return on
+	}
+	if got := switches(); got[0] || got[1] {
 		t.Fatal("the switches are on before the settings say so")
 	}
-	s.tick(&p.sysNotify)
-	s.tick(&p.alertSound)
+	for i := range 2 {
+		s.u.watchActions(s.u.snapshot())[i].do()
+	}
 	s.settle("the settings written", func() bool { return len(fake.asked(&fake.ranges)) == 2 })
 	// Each switch writes from a goroutine of its own, so either may land
 	// first; Go writes the settings one change at a time (changeSettings).
@@ -165,7 +171,7 @@ func TestTheMonitorFormSwitchesTheDesktopNotifications(t *testing.T) {
 		t.Errorf("wrote %v", got)
 	}
 	s.frame()
-	if !p.sysNotify.Value || !p.alertSound.Value {
+	if got := switches(); !got[0] || !got[1] {
 		t.Error("the switches do not show what was written")
 	}
 

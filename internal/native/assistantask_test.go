@@ -4,13 +4,11 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"gioui.org/io/key"
 
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/snmp"
-	"SnmpLens/pkg/storage"
 )
 
 func (s *shell) withAgent() *shell {
@@ -100,19 +98,6 @@ func TestWhatIsOnScreenIsAttached(t *testing.T) {
 	check("a walk", "ifInOctets… · 10.0.0.1", "5000 objects", "more lines are not attached")
 	if n := len(p.attached.text); n > maxAttached+100 {
 		t.Errorf("%d bytes attached", n)
-	}
-
-	v, at := 42.0, time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
-	points := make([]point, 100)
-	for i := range points {
-		points[i] = point{at: at.Add(time.Duration(i) * time.Second), target: "10.0.0.1", value: &v, latency: 3}
-	}
-	points[99].err = "timeout"
-	s.u.askAboutSession(storage.Session{ID: "s1", Name: "WAN", OID: "1.3.6.1.2.1.2.2.1.10.1", Targets: []string{"10.0.0.1"}, IntervalMs: 5000},
-		map[string][]point{"1.3.6.1.2.1.2.2.1.10.1": points})
-	check("a session", "WAN", "id s1", "the newest 30 readings", "10:01:39Z 42", "error: timeout")
-	if strings.Contains(p.attached.text, "10:00:01Z") {
-		t.Error("the oldest readings are attached")
 	}
 }
 

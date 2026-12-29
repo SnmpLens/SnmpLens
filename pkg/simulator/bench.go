@@ -5,11 +5,13 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // The bench: simulated devices cabled to each other, port to port, so that what
@@ -141,6 +143,8 @@ type Wire struct {
 	Group int
 	// Cut is a VLAN this end does not let through.
 	Cut int
+	// Dead is a cable nothing goes through: the port at one of its ends is down.
+	Dead bool
 }
 
 // Peer is the device at the far end of a cable, as LLDP and CDP describe it.
@@ -227,12 +231,13 @@ type SiteSubnet struct {
 // SiteSubnets are the IPv4 subnets of a site, one a VLAN of its core switch.
 func SiteSubnets(site int) []SiteSubnet {
 	var out []SiteSubnet
-	for _, v := range c9300VLANs {
-		out = append(out, SiteSubnet{Prefix: benchPrefix(site, v.id), Use: siteUses[v.id]})
+	for _, vlan := range slices.Sorted(maps.Keys(siteUses)) {
+		out = append(out, SiteSubnet{Prefix: benchPrefix(site, vlan), Use: siteUses[vlan]})
 	}
 	return out
 }
 
+// siteUses are the VLANs of a site's core switch, and what each is for.
 var siteUses = map[int]string{1: "devices", 10: "users", 20: "printers", 30: "voice", 40: "servers"}
 
 func host6In(p netip.Prefix, n int) netip.Addr {
@@ -307,6 +312,8 @@ type benchDevice struct {
 	// each is on, by ifIndex.
 	addrs []netip.Addr
 	on    map[netip.Addr]int
+	// down are the ports it holds down, by name.
+	down map[string]bool
 }
 
 type benchPort struct {
@@ -454,13 +461,18 @@ func describe(d Device) (*benchDevice, error) {
 	for i := range b.ports {
 		b.byName[b.ports[i].name] = &b.ports[i]
 	}
+	for name := range m.live.box.cages(m.live.shape(id)) {
+		if p := b.byName[name]; p != nil {
+			p.cage = true
+		}
+	}
 	if len(b.chassis) != 6 {
 		b.chassis = deviceMAC(deviceSeed(d.ID), 0)
 	}
 	if b.caps == 0 {
 		b.caps = capsFor(b.router, b.bridge)
 	}
-	b.vrrp = m.ID == isr4331.ID
+	b.vrrp = m.ID == ciscoRouter
 	// What CDP calls it, which only a device running CDP is called.
 	for i, class := range classes {
 		if b.cdp && class == 3 && modelNames[i] != "" { // its chassis
@@ -490,6 +502,32 @@ func describe(d Device) (*benchDevice, error) {
 		b.learnt[p.name] = append(b.learnt[p.name], Station{MAC: e.mac, VLAN: vlan})
 	}
 	return b, nil
+}
+
+// portsDown are the ports d holds down as it is set, by name, once cables are in
+// those of cabled.
+func (d Device) portsDown(cabled map[string]LinkEnd) map[string]bool {
+	m, ok := findModel(d.Model)
+	if !ok {
+		return nil
+	}
+	id := d.identity()
+	id.Wiring = &Wiring{Ports: map[string]Wire{}}
+	for port := range cabled {
+		id.Wiring.Ports[port] = Wire{}
+	}
+	of := m.live.shape(id)
+	kept := d.Now
+	if kept == nil {
+		kept = d.Controls
+	}
+	return m.live.box.down(of.first(of.starts(kept), time.Time{}).view(time.Time{}))
+}
+
+// PortsFollow says that a port of d may be put up or down by what d is set to.
+func (d Device) PortsFollow() bool {
+	m, ok := findModel(d.Model)
+	return ok && slices.ContainsFunc(m.live.box.ifs, func(c boxInterface) bool { return c.follows() })
 }
 
 func cmpOr(a, b int) int {
@@ -635,6 +673,9 @@ func PlanBench(devices []Device, links []Link) map[string]*Wiring {
 			p.members = append(p.members, d.ID)
 		}
 	}
+	for _, id := range p.members {
+		p.desc[id].down = byID[id].portsDown(p.adj[id])
+	}
 	p.negotiate(links)
 	p.spans()
 	crowded := p.crowds(byID)
@@ -748,9 +789,10 @@ func (p *planner) address() {
 	for _, id := range p.members {
 		b, v := p.desc[id], p.home[id]
 		in := subnet{b.site, v}
-		// A device routing the bench's subnets keeps its own address in them.
+		// A device routing the bench's subnets keeps its own address in them. That of
+		// any other is drawn, and one that happens to be there is somebody else's.
 		for _, a := range b.addrs {
-			if benchPrefix(b.site, v).Contains(a) {
+			if b.router && benchPrefix(b.site, v).Contains(a) {
 				p.ip[id] = a
 				p.ip6[id] = host6In(benchPrefix6(b.site, v), int(a.As4()[3]))
 			}
@@ -863,7 +905,7 @@ func (p *planner) local(id string) []Station {
 	b := p.desc[id]
 	var out []Station
 	for _, port := range sortedKeys(b.learnt) {
-		if _, cabled := p.adj[id][port]; !cabled {
+		if _, cabled := p.adj[id][port]; !cabled && !b.down[port] {
 			for _, s := range b.learnt[port] {
 				out = append(out, p.stations[s.MAC.String()])
 			}
@@ -915,7 +957,7 @@ func (p *planner) via(end LinkEnd, visited map[string]bool) []Station {
 	}
 	for _, port := range sortedKeys(p.adj[end.Device]) {
 		far := p.adj[end.Device][port]
-		if port == end.Port || visited[far.Device] || p.cables[far].blocked != (LinkEnd{}) {
+		if port == end.Port || visited[far.Device] || p.cables[far].blocked != (LinkEnd{}) || p.cables[far].dead {
 			continue
 		}
 		out = append(out, p.via(far, visited)...)
@@ -927,8 +969,8 @@ func (p *planner) via(end LinkEnd, visited map[string]bool) []Station {
 // one that is there.
 func (p *planner) wire(here, far LinkEnd) Wire {
 	c := p.cables[here]
-	w := Wire{Peer: p.peer(far), Mbps: c.mbps, Fibre: c.fibre, Half: c.half == here, Group: c.group[c.end(here)]}
-	if c.blocked == (LinkEnd{}) {
+	w := Wire{Peer: p.peer(far), Mbps: c.mbps, Fibre: c.fibre, Half: c.half == here, Group: c.group[c.end(here)], Dead: c.dead}
+	if c.blocked == (LinkEnd{}) && !c.dead {
 		w.Behind = dedupe(p.via(far, map[string]bool{here.Device: true}))
 	}
 	if c.cut != 0 {

@@ -504,6 +504,20 @@ func kindOf(caps []byte, services int) string {
 	return ""
 }
 
+// ServesAs is what a device says it is without LLDP: "router", "switch", "host", or ""
+// when nothing says it. sysServices does, or how many ports it bridges: many switches say
+// nothing of their layers, and some makes give theirs those of a router.
+func ServesAs(services, bridged int) string {
+	kind := kindOf(nil, services)
+	if kind == "" && bridged > 0 || kind == "router" && bridged >= portsOfASwitch {
+		return "switch"
+	}
+	return kind
+}
+
+// portsOfASwitch is more ports than a router with a small switch in it bridges.
+const portsOfASwitch = 16
+
 func chassisString(subtype int, v any) string {
 	b, ok := v.([]byte)
 	if !ok {

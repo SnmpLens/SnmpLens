@@ -14,7 +14,7 @@ import (
 
 // The sizes a person drags in this window — the MIB panel's width, the
 // problem table's height, the sides of the Targets window and its table's
-// columns, the details of a VPN —, whether the documentation follows and the MIB tree is divided by module, and the tool the Network tab was left on are kept from one session to the next, as the
+// columns, the details of a VPN, the panels of an incident and of a watched device —, whether the documentation follows and the MIB tree is divided by module, and the tool the Network tab was left on are kept from one session to the next, as the
 // webview keeps its own in localStorage: a document of this window's, which
 // the webview neither reads nor writes, since its pixels are not these.
 
@@ -28,6 +28,12 @@ type nativeLayout struct {
 	TargetsSide    float32 `json:"targetsSide,omitempty"`
 	TargetsPane    float32 `json:"targetsPane,omitempty"`
 	VPNPane        float32 `json:"vpnPane,omitempty"`
+	IncidentPane   float32 `json:"incidentPane,omitempty"`
+	WatchPane      float32 `json:"watchPane,omitempty"`
+	// WatchBy is what the Monitoring page gathers the devices by, and WatchOpen the groups
+	// that were opened, or folded, there.
+	WatchBy   string          `json:"watchBy,omitempty"`
+	WatchOpen map[string]bool `json:"watchOpen,omitempty"`
 	// DocsFollow has the documentation follow the person.
 	DocsFollow bool `json:"docsFollow,omitempty"`
 	// MibByModule divides the MIB tree by module.
@@ -41,7 +47,8 @@ type nativeLayout struct {
 
 func (l nativeLayout) equal(o nativeLayout) bool {
 	return l.NetworkTool == o.NetworkTool && l.DocsFollow == o.DocsFollow && l.MibByModule == o.MibByModule && l.MibPanelWidth == o.MibPanelWidth && l.ProblemsHeight == o.ProblemsHeight &&
-		l.TargetsSide == o.TargetsSide && l.TargetsPane == o.TargetsPane && l.VPNPane == o.VPNPane && maps.Equal(l.TargetsColumns, o.TargetsColumns)
+		l.TargetsSide == o.TargetsSide && l.TargetsPane == o.TargetsPane && l.VPNPane == o.VPNPane && l.IncidentPane == o.IncidentPane && l.WatchPane == o.WatchPane && l.WatchBy == o.WatchBy &&
+		maps.Equal(l.WatchOpen, o.WatchOpen) && maps.Equal(l.TargetsColumns, o.TargetsColumns)
 }
 
 // readNativeLayout reads the document, each size within the bounds its
@@ -66,6 +73,18 @@ func readNativeLayout(raw string) nativeLayout {
 	if w := unit.Dp(l.VPNPane); w < minVPNPane || w > maxVPNPane {
 		l.VPNPane = 0
 	}
+	if w := unit.Dp(l.IncidentPane); w < minIncidentPane || w > maxIncidentPane {
+		l.IncidentPane = 0
+	}
+	if w := unit.Dp(l.WatchPane); w < minWatchPane || w > maxWatchPane {
+		l.WatchPane = 0
+	}
+	if !slices.Contains(watchGroupings, l.WatchBy) {
+		l.WatchBy = ""
+	}
+	if len(l.WatchOpen) > maxWatchOpen {
+		l.WatchOpen = nil
+	}
 	if _, ok := viewOf(l.NetworkTool); !ok {
 		l.NetworkTool = ""
 	}
@@ -74,6 +93,9 @@ func readNativeLayout(raw string) nativeLayout {
 	})
 	return l
 }
+
+// maxWatchOpen is how many groups of the Monitoring page are remembered at most.
+const maxWatchOpen = 1000
 
 // layoutKeeper writes the sizes once they have stopped moving.
 type layoutKeeper struct {
@@ -96,6 +118,11 @@ func (u *ui) adoptLayout(l nativeLayout) {
 	u.targets.left.width, u.targets.right.width = unit.Dp(l.TargetsSide), unit.Dp(l.TargetsPane)
 	u.targets.table.SetWidths(l.TargetsColumns)
 	u.network.vpn.side.width = unit.Dp(l.VPNPane)
+	u.incidents.side.width = unit.Dp(l.IncidentPane)
+	u.watching.side.width = unit.Dp(l.WatchPane)
+	u.watching.ensure()
+	u.watching.by.Selected = max(slices.Index(watchGroupings, l.WatchBy), 0)
+	maps.Copy(u.watching.open, l.WatchOpen)
 	u.docs.follow.Value = l.DocsFollow
 	u.setByModule(l.MibByModule)
 	if view, ok := viewOf(l.NetworkTool); ok {
@@ -113,7 +140,11 @@ func (u *ui) keepLayout(gtx C) {
 	d := &u.targets
 	cur := nativeLayout{MibPanelWidth: float32(u.panel.width), ProblemsHeight: float32(u.editor.table.height),
 		TargetsSide: float32(d.left.width), TargetsPane: float32(d.right.width), TargetsColumns: d.table.Widths(),
-		VPNPane: float32(u.network.vpn.side.width), DocsFollow: u.docs.follow.Value, MibByModule: u.mib.byModule}
+		VPNPane: float32(u.network.vpn.side.width), IncidentPane: float32(u.incidents.side.width), DocsFollow: u.docs.follow.Value, MibByModule: u.mib.byModule,
+		WatchPane: float32(u.watching.side.width), WatchOpen: maps.Clone(u.watching.open)}
+	if by := u.watching.grouping(); by != watchBySite {
+		cur.WatchBy = by
+	}
 	if u.network.list.known || u.network.view != netDiscovery {
 		cur.NetworkTool = toolOf(u.network.view).id
 	}

@@ -37,7 +37,7 @@ type settingsSection = struct{ id, key, icon string }
 var settingsSections = []settingsSection{
 	{id: "general", key: "settings.tabs.general", icon: "sliders-horizontal"},
 	{id: "mibs", key: "settings.tabs.mibs", icon: "book-marked"},
-	{id: "presets", key: "settings.tabs.presets", icon: "layers"},
+	{id: "presets", key: "native.models.settings", icon: "layers"},
 	{id: "snmp", key: "settings.tabs.snmp", icon: "globe"},
 	{id: "notify", key: "settings.tabs.notify", icon: "bell"},
 	{id: "server", key: "native.server.tab", icon: "server"},
@@ -918,8 +918,8 @@ func (u *ui) resetSettings() {
 		u.m.post(func() {
 			u.m.setTheme(g.Theme)
 			u.speak(g.Locale)
-			u.network.bookAt, u.monitor.bookAt = time.Time{}, time.Time{}
-			u.network.book, u.monitor.book = nil, nil
+			u.network.bookAt, u.known.bookAt = time.Time{}, time.Time{}
+			u.network.book, u.known.book = nil, nil
 		})
 		u.m.refreshHead()
 		u.m.tell(message{key: "native.reset.done"}, kit.StateGood)

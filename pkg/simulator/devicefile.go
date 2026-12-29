@@ -82,11 +82,15 @@ type FileDevice struct {
 	Contact        string         `json:"contact,omitempty"`
 	Params         map[string]int `json:"params,omitempty"`
 	Overrides      []Override     `json:"overrides,omitempty"`
-	Network        string         `json:"network,omitempty"`
-	Site           int            `json:"site,omitempty"`
-	Quiet          bool           `json:"quiet,omitempty"`
-	VPN            string         `json:"vpn,omitempty"`
-	Old            bool           `json:"old,omitempty"`
+	// Controls are what a person set on the device's page, by key.
+	Controls map[string]float64 `json:"controls,omitempty"`
+	// Pilot is how its values live by themselves.
+	Pilot   Pilot  `json:"pilot,omitzero"`
+	Network string `json:"network,omitempty"`
+	Site    int    `json:"site,omitempty"`
+	Quiet   bool   `json:"quiet,omitempty"`
+	VPN     string `json:"vpn,omitempty"`
+	Old     bool   `json:"old,omitempty"`
 }
 
 // ExportDevices is the file holding devices, their secrets in it or not, and
@@ -113,6 +117,7 @@ func ExportDevices(devices []Device, links []Link, withSecrets bool) ([]byte, er
 			Versions: slices.Clone(d.Versions), Community: d.Community, WriteCommunity: d.WriteCommunity,
 			Users: slices.Clone(d.Users), Traps: traps,
 			Location: d.Location, Contact: d.Contact, Params: maps.Clone(d.Params), Overrides: slices.Clone(d.Overrides),
+			Controls: maps.Clone(d.Controls), Pilot: d.Pilot.clone(),
 			Network: d.Network, Site: d.Site, Quiet: d.Quiet, VPN: d.VPN, Old: d.Old}
 	}
 	place := make(map[string]int, len(devices))
@@ -189,7 +194,7 @@ func (fd FileDevice) Device() Device {
 		Port: fd.Port, Versions: slices.Clone(fd.Versions), Community: fd.Community, WriteCommunity: fd.WriteCommunity,
 		Users: slices.Clone(fd.Users), Traps: fd.Traps.clone(),
 		Location: strings.TrimSpace(fd.Location), Contact: strings.TrimSpace(fd.Contact),
-		Params: maps.Clone(fd.Params), Overrides: slices.Clone(fd.Overrides),
+		Params: maps.Clone(fd.Params), Overrides: slices.Clone(fd.Overrides), Controls: maps.Clone(fd.Controls), Pilot: fd.Pilot.clone(),
 		Network: strings.TrimSpace(fd.Network), Site: fd.Site, Quiet: fd.Quiet, VPN: fd.VPN, Old: fd.Old}
 }
 

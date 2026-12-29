@@ -53,6 +53,7 @@ type topoPage struct {
 	trace  mapTrace
 	// targets are the ones switched on, known every address of the list.
 	targets, known []string
+	watch          mapWatch
 	labels         map[string]string
 
 	// graph is what is drawn, of the map shown; by its nodes' IDs, the
@@ -470,6 +471,12 @@ func (u *ui) topoCanvas(gtx C) D {
 	u.focusBar(gtx, size)
 	u.awayList(gtx, size)
 	if n := p.byID[p.selected]; p.described() {
+		if n != nil || p.linkNamed() {
+			p.watch.now = gtx.Now
+			u.targetsNow(gtx)
+			u.followWatched()
+			defer u.readCurves(gtx)
+		}
 		inset := gtx.Dp(mapInset)
 		w := min(gtx.Dp(mapDetails), size.X-2*inset)
 		off := op.Offset(image.Pt(size.X-inset-w, inset)).Push(gtx.Ops)
@@ -494,6 +501,8 @@ func (u *ui) topoCanvas(gtx C) D {
 				return u.boardLayersRows()
 			case p.board == boardProblems:
 				return u.boardProblemsRows()
+			case p.board == boardUnwatched:
+				return u.boardUnwatchedRows()
 			}
 			return u.traceDetails()
 		}())
@@ -1375,6 +1384,7 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 					th.Button(&p.toEvents, kit.Tertiary, tr.T("native.map.events")).Smaller().Layout)
 			})
 		}
+		rows = append(rows, u.watchedOfDevice(n)...)
 		rows = append(rows, u.placeRows(n)...)
 		if on := p.onNets[n.ID]; len(on) > 0 {
 			rule()

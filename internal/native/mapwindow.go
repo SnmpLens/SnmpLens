@@ -109,10 +109,13 @@ type mainShown struct {
 	sheet, targets, settings, simulator, asst bool
 	// about is what the assistant is asked about.
 	about *attachment
+	// adding and limits are what is asked of what is watched.
+	adding *watchAdd
+	limits *limitForm
 }
 
 func (u *ui) mainShows() mainShown {
-	return mainShown{u.tab.Selected, u.network.view, u.sheet.open, u.targets.open, u.settings.open, u.sim.open, u.m.assist.open, u.m.assist.attached}
+	return mainShown{u.tab.Selected, u.network.view, u.sheet.open, u.targets.open, u.settings.open, u.sim.open, u.m.assist.open, u.m.assist.attached, u.watching.adding, u.watching.limits}
 }
 
 // asideFrame lays out the map's window.

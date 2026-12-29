@@ -162,7 +162,7 @@ func (p *targetAdd) offers() (files []string, count int) {
 func (u *ui) boards() (values, names []string) {
 	d := &u.targets
 	tr := u.tr
-	values, names = []string{presetOfNone}, []string{tr.T("targets.presetPick")}
+	values, names = []string{presetOfNone}, []string{tr.T("native.models.pickNone")}
 	named := func(file string) string {
 		i := slices.IndexFunc(d.presets, func(p preset.Info) bool { return p.File == file })
 		if i < 0 {

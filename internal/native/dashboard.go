@@ -111,7 +111,7 @@ func (p *dashPage) keyOf(s *storage.SessionPreset) string {
 	}
 	k, ok := p.keys[s]
 	if !ok {
-		if len(p.keys) > 512 {
+		if len(p.keys) > 8192 {
 			clear(p.keys) // of sessions read again and again
 		}
 		k = groupKey(s)
@@ -488,7 +488,7 @@ func (u *ui) boardTab(gtx C, click *widget.Clickable, active bool, b board) D {
 	} else if b.several() {
 		name = u.tr.T("dashboard.allEquipments", "name", name, "count", len(b.sessions))
 	} else if len(s.Targets) > 0 {
-		target = u.anon.shownTarget(targetLabels(u.monitor.book), s.Targets[0])
+		target = u.anon.shownTarget(targetLabels(u.known.book), s.Targets[0])
 	}
 	return layout.Inset{Right: 6, Top: 6, Bottom: 2}.Layout(gtx, func(gtx C) D {
 		return click.Layout(gtx, func(gtx C) D {
@@ -731,7 +731,7 @@ func (u *ui) card(gtx C, d drawing, tools func(gtx C, width int) int) {
 	room := max(0, inner.X-right)
 	if d.device != "" {
 		// Whose it is, which its title does not say.
-		of := u.anon.shownTarget(targetLabels(u.monitor.book), d.device)
+		of := u.anon.shownTarget(targetLabels(u.known.book), d.device)
 		title := u.measure(gtx, 12, strings.ToUpper(d.w.Title), font.Bold)
 		name := min(u.measure(gtx, 12, of, font.Normal), room/2)
 		at := min(title, max(0, room-name-gtx.Dp(8)))
@@ -771,7 +771,7 @@ func (u *ui) card(gtx C, d drawing, tools func(gtx C, width int) int) {
 	case preset.KindText:
 		u.textOf(g, d)
 	default:
-		u.labelAt(g, 0, 0, inner.X, 12, c.Muted, u.tr.T("dashboard.unknownWidget", "kind", d.w.Kind), font.Normal, text.Start)
+		u.labelAt(g, 0, 0, inner.X, 12, c.Muted, u.tr.T("native.models.unknownWidget", "kind", d.w.Kind), font.Normal, text.Start)
 	}
 }
 

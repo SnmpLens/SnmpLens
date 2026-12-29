@@ -110,6 +110,15 @@ var agentSubtrees = []oid{{1, 3, 6, 1, 2, 1, 11}, {1, 3, 6, 1, 6, 3}}
 // out when it says any, rather than mixed in with the rows it makes.
 var ifMIBSubtrees = []oid{{1, 3, 6, 1, 2, 1, 2}, {1, 3, 6, 1, 2, 1, 31, 1}}
 
+// hostSubtree is what its "host" makes, HOST-RESOURCES-MIB, and ucdSubtree what its
+// "ucd" does.
+var hostSubtree, ucdSubtree = oid{1, 3, 6, 1, 2, 1, 25}, oid{1, 3, 6, 1, 4, 1, 2021}
+
+// stackSubtrees are what its "network" makes as well: the IP, ICMP, TCP, UDP and
+// EtherLike MIBs, sysORTable, and LLDP's on the bench.
+var stackSubtrees = slices.Concat(ifMIBSubtrees, []oid{{1, 3, 6, 1, 2, 1, 1, 9}, {1, 3, 6, 1, 2, 1, 4}, {1, 3, 6, 1, 2, 1, 5},
+	{1, 3, 6, 1, 2, 1, 6}, {1, 3, 6, 1, 2, 1, 7}, {1, 3, 6, 1, 2, 1, 10, 7}, {1, 0, 8802}})
+
 var (
 	oidSysGroup       = oid{1, 3, 6, 1, 2, 1, 1}
 	oidHRSystemUptime = oid{1, 3, 6, 1, 2, 1, 25, 1, 1, 0}
@@ -313,7 +322,7 @@ func (s *customSystem) set(n uint32, e walkEntry) {
 // model.json's "system" gives in its place.
 func (f customFile) systemOf(p packageParts) (systemGroup, error) {
 	if p.walks == 0 {
-		return f.System.check()
+		return f.System.check(f.FormatVersion)
 	}
 	s := p.system
 	if g := f.System; g != nil {
@@ -331,13 +340,14 @@ func (f customFile) systemOf(p packageParts) (systemGroup, error) {
 	case s.ObjectID == "":
 		return systemGroup{}, errors.New("no sysObjectID: the walks record none, and model.json's \"system\" gives no \"objectId\"")
 	}
-	return s.check()
+	return s.check(f.FormatVersion)
 }
 
 // unwritten is what the walks recorded that nothing written replaces: every OID
 // the model's own files make wins over the walks', and so does the whole of
-// IF-MIB when model.json says "interfaces".
-func (p packageParts) unwritten(written []Object, interfaces bool) []walkEntry {
+// each of subtrees: IF-MIB when model.json says "interfaces", and the stack's
+// when it says "network".
+func (p packageParts) unwritten(written []Object, subtrees []oid) []walkEntry {
 	if len(p.recorded) == 0 {
 		return nil
 	}
@@ -348,7 +358,7 @@ func (p packageParts) unwritten(written []Object, interfaces bool) []walkEntry {
 		}
 	}
 	return slices.DeleteFunc(slices.Clone(p.recorded), func(e walkEntry) bool {
-		return made[e.name] || (interfaces && slices.ContainsFunc(ifMIBSubtrees, e.oid.hasPrefix))
+		return made[e.name] || slices.ContainsFunc(subtrees, e.oid.hasPrefix)
 	})
 }
 

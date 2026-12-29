@@ -194,7 +194,7 @@ try {
       <p>
         The <strong data-ui="app.status.simulator">Simulator</strong> in the header runs SNMP agents on your own machine:
         devices answering v1, v2c and v3 — the whole USM, discovery, reports and time windows
-        included — from a catalogue of seventeen models or from models of your own. Each answers a
+        included — from a catalogue of <span data-old>seventeen</span><span data-next hidden>thirty-six</span> models or from models of your own. Each answers a
         whole agent's walk — IF-MIB, IP, TCP, UDP, ENTITY, BRIDGE, LLDP, HOST-RESOURCES, UCD and
         the vendor's own MIBs — built from one description of the device, so that they agree with
         each other the way a real agent's do, with counters that move and wrap.
@@ -241,9 +241,95 @@ try {
         aside while it is stopped, and go with it. The window says how much memory it takes
         before you create it.
       </p>
+      <p data-next hidden>
+        Its devices <a href="#simulated-autopilot">live by themselves</a> unless you say otherwise: traffic goes with the office hours, temperatures with the day
+        and the night. The <strong data-ui="native.simpilot.title">Autopilot</strong> box on the network's card stops or starts that for all of them at once, and the list beside it says
+        about how often something breaks down in the whole network, whichever device it is. The card counts the devices broken down, and a press on that
+        lists them alone.
+      </p>
+
+      <h3 id="simulated-device" data-for="simulator/device" data-find="slider temperature fan disk power supply failure alarm test an alert" data-next hidden>The page of a device</h3>
+      <p data-next hidden>
+        In the native window, <strong data-ui="native.simpage.open">Adjust…</strong> on a device opens its page, where it is
+        changed while it runs, without restarting it. What there is to set is its model's to say: on the HPE
+        server, the temperatures, each fan, each power supply, the disks, the memory and the load. The states the device gives of
+        itself are at the top, and nobody sets them: they follow from the rest, as they do on the real one.
+        What is set is kept with the device, and <strong data-ui="native.simpage.restore">Put everything back</strong> undoes all of it.
+      </p>
+      <p data-next hidden>
+        <strong data-ui="native.simpage.breakdowns">Breakdowns</strong> change several things together, at once or little by
+        little: a fan stops, and the processors heat up over five minutes. You choose which fan, start it, watch how far it
+        is, and end it. The device sends the notifications the real one would, so a breakdown is how you
+        see a trap arrive, a limit crossed and a <a href="snmp-alerting.html#sinks">message</a> leave.
+        <strong data-ui="native.simpilot.changes">What just changed, and why</strong>, at the bottom, lists each object as a manager reads it, what it
+        comes from, and where each notification was sent.
+      </p>
+      <p data-next hidden>
+        <strong data-ui="native.simpage.create">Create a breakdown…</strong> puts one together without writing a file: what changes,
+        to what, when, and how it ends — when you end it, by itself, or by itself and then again every few hours. Try it on the
+        device first, then keep it. A model that comes with SnmpLens is never changed: the breakdown goes into a copy of
+        your own, a file you can export and share.
+      </p>
+      <p data-next hidden>
+        On a switch or a stack, the ports are a wall of small squares, one line for each member, coloured by their state: click
+        one to pull its cable out, to shut it down, or to have it count errors. A device
+        <a href="#simulated-network">cabled</a> to it loses its neighbour as it would in a rack, and what it had learnt behind that port.
+        A manager that writes <code>ifAdminStatus</code> shuts the port down too, and the page shows it.
+      </p>
+      <p data-next hidden>
+        Every model has its page and its breakdowns. Nineteen are new: the <strong>HPE ProLiant DL380 Gen10</strong>, as its iLO 5 answers, a
+        <strong>Juniper EX4300</strong> Virtual Chassis and a stack of <strong>Cisco Catalyst 9200L</strong> that power their ports, both of
+        one to four members, a <strong>VMware ESXi 8</strong> host with its virtual machines, a <strong>pfSense</strong> and a
+        <strong>Palo Alto PA-3410</strong> firewall, a <strong>Cisco 5520</strong> wireless controller with its access points, a
+        <strong>Huawei S5720</strong>, an <strong>Aruba CX 6300M</strong> and a <strong>TP-Link SG2218P</strong> switch, a
+        <strong>Cisco Nexus 9300</strong> that works in a pair, a <strong>Brocade G620</strong> of a storage network, an
+        <strong>F5 BIG-IP</strong> load balancer and the servers behind it, a <strong>QNAP TS-873</strong> and a
+        <strong>TrueNAS</strong> NAS, an <strong>Eaton 9PX</strong> UPS, an <strong>Axis Q1656</strong> camera, a <strong>Meinberg LANTIME M3000</strong> time server and a
+        <strong>Ricoh IM C3000</strong> colour copier.
+      </p>
+      <p data-next hidden>
+        What stops is gone, as on a real machine: a service that is stopped is no longer in the list of processes, and a datastore
+        whose storage network is lost is no longer among the disks. The page says it, and a manager that asks for it is answered that it does not exist.
+      </p>
+      <h3 id="simulated-autopilot" data-find="autopilot automatic live values random curve cycle warm up temperature daily" data-next hidden>A device that lives by itself</h3>
+      <p data-next hidden>
+        Tick <strong data-ui="native.simpilot.title">Autopilot</strong> at the top of the page and the device lives by itself: the work it does
+        goes with the day, its air with the hours, and what follows from them comes after, each at its own pace. On the HPE server, more work heats up the
+        processors in a few minutes, the fans turn faster because of that, and the server draws more power. Started with the box ticked, it begins
+        cold and settles, as a machine that is switched on does.
+      </p>
+      <p data-next hidden>
+        <strong data-ui="native.simpilot.leads">What leads the rest</strong> and <strong data-ui="native.simpilot.goAfter">What follows</strong> are told apart,
+        with where each value was over the last hundred minutes, and <strong data-ui="native.simpilot.links">What brings what</strong> says how long one takes to act on the
+        other. A slider you move stays where you put it, and everything that depends on it goes after: hold the air intake at 45 °C and watch the
+        server cope. <strong data-ui="native.simpilot.release">Give back</strong> lets it go by itself again. What follows
+        something follows it with the box unticked too: only what moves by itself stops.
+      </p>
+      <p data-next hidden>
+        <strong data-ui="native.simpilot.rhythm">Rhythm</strong> is office days, busy day and night, or quiet. <strong data-ui="native.simpilot.time">Time</strong>
+        makes the values live sixty or six hundred times faster, a day in under three minutes, to see a disk fill up or a week-end go by. The uptime and
+        the counters a manager reads stay the real ones, so nothing it computes from them is wrong; the clock beside it is the one the values go by.
+        With <strong data-ui="native.simpilot.mishaps">Breakdowns come by themselves</strong>, one happens now and then, about as often as you say, is
+        mended after a while, and may bring another: a server room whose cooling stops ends up costing the server a power supply.
+      </p>
+      <p data-next hidden>
+        The button at the end of a line opens <strong data-ui="native.simshape.title">How this value goes</strong>: twelve shapes, each drawn as you set it.
+        It may stay steady, rise and settle, go with the day, go round in a cycle, switch on and off, fill up and empty, peak at random, wander, drift, act at a set time,
+        follow another value, or wait and then settle. Noise and random peaks may be laid over any of them. Your shape is kept with the device, and the line under it is what to
+        write in <a href="#simulator-live">a file</a> to have every device of a model do the same.
+        Every model of the catalogue already goes by itself: a switch's traffic and its processor by the activity of the day, a UPS's battery by its load,
+        a printer's toner by the pages it prints.
+      </p>
+      <p data-next hidden>
+        The time server is the one to watch on a cold start. The oven of its oscillator warms up while its
+        receiver looks for satellites, then the error of its time falls from milliseconds to nanoseconds as the
+        oscillator is disciplined. Cut its antenna: it goes on by its oscillator, a little less exact every hour,
+        and after four days it says that its time is not to be trusted any more.
+      </p>
 
       <h3>The editor</h3>
-      <p>Five tabs, and a tab holding something to fix is marked with a dot:</p>
+      <p data-old>Five tabs, and a tab holding something to fix is marked with a dot:</p>
+      <p data-next hidden>Four tabs, and a tab holding something to fix is marked with a dot:</p>
       <ul>
         <li><strong data-ui="simulator.tab.identity">Device</strong> — the model, the name (its sysName), the address and the
           port, its own sysLocation and sysContact, and whether it starts with SnmpLens. A saved
@@ -254,7 +340,7 @@ try {
         <li><strong data-ui="settings.tabs.notify">Notifications</strong> — where it sends traps and INFORMs, and when.</li>
         <li><strong data-ui="simulator.tab.data">Data</strong> — the model's size, values of its own, and a preview of
           everything it answers.</li>
-        <li><strong data-ui="simulator.tab.faults">Faults</strong> — what it is made to do wrong, applied at once to a saved
+        <li data-old><strong data-ui="simulator.tab.faults">Faults</strong> — what it is made to do wrong, applied at once to a saved
           device.</li>
       </ul>
       <p>
@@ -332,8 +418,18 @@ try {
           refused request, and on two schedules.</figcaption>
       </figure>
 
-      <h3>Faults</h3>
-      <p>
+      <h3 id="simulator-faults">Faults</h3>
+      <p data-next hidden>
+        <strong data-ui="native.simpage.answers">SNMP answers</strong>, on the page of a device, makes it misbehave while it runs,
+        without restarting it — its uptime and counters are what a fault is tested against: a latency
+        that varies, a share of requests lost, a device silent for some seconds every few minutes or for good (it still sends its
+        notifications), a share answered with <code>genErr</code> or <code>tooBig</code>, and counters running
+        10, 100 or 1000 times faster, so that a Counter32 wraps in minutes. A model may name parts of itself, and the fault can
+        be kept to one: the disks no longer answer and the rest does. They are what the reachability alerts, the
+        <a href="snmp-monitoring.html#overrun">overload guardrail</a> and the counter-wrap arithmetic are tested
+        against, and they are kept with the device. In the classic window they are behind the lightning button of the list.
+      </p>
+      <p data-old>
         The lightning button in the list, or the <strong data-ui="simulator.tab.faults">Faults</strong> tab, makes a device
         misbehave while it runs, without restarting it — its uptime and counters are what a fault
         is tested against: a latency with jitter, a share of requests lost, a device that answers
@@ -451,6 +547,115 @@ try {
       <p class="muted small">
         The example is <code>pkg/simulator/testdata/custom-model.json</code> in the repository;
         32473 is the enterprise number RFC 5612 reserves for documentation.
+      </p>
+    </section>
+
+    <section id="simulator-live" data-find="formatVersion 2 parameters controls computed breakdowns formula" data-next hidden>
+      <h2>A model that can be set and that breaks down</h2>
+      <p>
+        With <code>"formatVersion": 2</code>, a file also says what is adjusted on a device while it runs, what follows
+        from it, and what it breaks down with. <a href="#simulated-device">Its page</a> is drawn from that, and nothing of it is in the
+        program: the HPE server that comes with SnmpLens is such a file, which
+        <strong data-ui="native.simpage.export">Export its file…</strong> gives you to start from.
+      </p>
+      <pre><code>{
+  "kind": "snmplens-simulator-model",
+  "formatVersion": 2,
+  "id": "acme-chiller",
+  "name": "Acme Chiller 8",
+  "vendor": "Acme",
+  "category": "environment",
+  "system": { "descr": "Acme Chiller 8, firmware 1.4", "objectId": "1.3.6.1.4.1.32473.1.8" },
+  "interfaces": [{ "index": 1, "descr": "eth0", "name": "eth0", "speedMbps": 100, "up": true }],
+  "network": { "interface": 1, "packetsPerSec": 2, "tcp": [443], "udp": [161] },
+
+  "parameters": [{ "id": "pumps", "name": "Pumps", "min": 1, "max": 4, "default": 2 }],
+  "controls": [
+    { "id": "load", "name": "Cooling asked for", "group": "Cooling", "level": { "min": 0, "max": 100, "start": 40, "step": 1, "unit": "%" },
+      "auto": { "day": { "night": 15, "day": 80, "start": "08:00", "stop": "19:00", "days": "mon-fri" }, "noise": 4 } },
+    { "id": "water", "name": "Water", "group": "Cooling", "level": { "min": 0, "max": 40, "start": 7, "swing": 0.5, "step": 0.5, "unit": "°C", "high": 12 },
+      "follows": { "value": "6 + load / 25 + 14 * mean(is(pump, failed)) + 6 * is(compressor, tripped)", "rise": "10m", "fall": "20m" } },
+    { "id": "pump", "name": "Pump {#}", "group": "Cooling", "each": "pumps", "states": { "running": 1, "stopped": 2, "failed": 3 },
+      "warn": ["stopped"], "bad": ["failed"], "notify": { "failed": "acmePumpFailed" } },
+    { "id": "compressor", "name": "Compressor", "group": "Cooling", "states": { "running": 1, "tripped": 2 }, "bad": ["tripped"] }
+  ],
+  "computed": [
+    { "id": "state", "name": "State", "formula": "max(pump, 1 + over(water, 12), 2 * compressor - 1)",
+      "states": { "ok": 1, "degraded": 2, "failed": 3 }, "warn": ["degraded"], "bad": ["failed"] }
+  ],
+  "objects": [
+    { "oid": "1.3.6.1.4.1.32473.8.1.0", "name": "acmeState.0", "type": "Integer32", "formula": "state" },
+    { "oid": "1.3.6.1.4.1.32473.8.2.0", "name": "acmeWaterTenths.0", "type": "Integer32", "formula": "water * 10" },
+    { "oid": "1.3.6.1.4.1.32473.8.4.0", "name": "acmeCompressor.0", "type": "Integer32", "formula": "compressor" },
+    { "oid": "1.3.6.1.4.1.32473.8.3.1.1.{#}", "name": "acmePumpIndex.{#}", "each": "pumps", "type": "Integer32", "value": "{#}" },
+    { "oid": "1.3.6.1.4.1.32473.8.3.1.2.{#}", "name": "acmePumpState.{#}", "each": "pumps", "type": "Integer32", "formula": "pump" },
+    { "oid": "1.3.6.1.4.1.32473.8.3.1.3.{#}", "name": "acmePumpLitres.{#}", "each": "pumps", "type": "Counter32", "counter": { "formula": "if(is(pump, running), 12, 0)" } }
+  ],
+  "breakdowns": [
+    { "id": "pump-fails", "name": "A pump fails", "note": "The water warms up over ten minutes", "choose": "pumps",
+      "steps": [{ "set": { "pump": "failed" } }], "chance": "30d", "repair": "2h" },
+    { "id": "compressor-trips", "name": "The compressor trips", "note": "After an hour of water too warm",
+      "when": "water > 14", "lasting": "1h", "steps": [{ "set": { "compressor": "tripped" } }] }
+  ],
+  "notifications": [
+    { "name": "acmePumpFailed", "oid": "1.3.6.1.4.1.32473.0.8", "each": "pumps", "objects": ["1.3.6.1.4.1.32473.8.3.1.2.{#}"] }
+  ],
+  "parts": [{ "name": "Pumps", "oid": "1.3.6.1.4.1.32473.8.3" }],
+  "translations": { "fr": { "Acme Chiller 8": "Groupe froid Acme 8", "Cooling asked for": "Froid demandé", "Water": "Eau", "Pump {#}": "Pompe {#}", "A pump fails": "Une pompe tombe en panne", "Compressor": "Compresseur", "The compressor trips": "Le compresseur disjoncte" } }
+}</code></pre>
+      <div class="table-scroll">
+        <table>
+          <caption class="visually-hidden">What the second version of a simulator model file adds</caption>
+          <thead><tr><th scope="col">Field</th><th scope="col">What it says</th></tr></thead>
+          <tbody>
+            <tr><td><code>parameters</code></td><td>Numbers chosen when the device is made, 16 at most: how many pumps it has. <code>"each"</code> then makes one of something for each, <code>{#}</code> being its number, and <code>{#+1}</code> or <code>{#-1}</code> the one beside it</td></tr>
+            <tr><td><code>controls</code></td><td>What is set on its page: a <code>level</code> between two bounds — where it starts, how much it <code>swing</code>s by itself, the limits it is drawn as wrong past — or one of several <code>states</code>, with the number the MIB gives each</td></tr>
+            <tr><td><code>follows</code></td><td>On a level: what it goes after, always. <code>value</code> is a formula for where it ends up, in which <code>start</code> is what it starts at, <code>rise</code> and <code>fall</code> how long it takes to get there, up and down; or <code>rate</code>, how much it gains <code>per</code> some time, for what fills up. <code>boot</code> is where it is when the device is switched on. On states, <code>steps</code> it goes through, each <code>for</code> a time or <code>until</code> a formula is not 0, <code>then</code> to another</td></tr>
+            <tr><td><code>auto</code></td><td>How it goes by itself while the <a href="#simulated-autopilot">autopilot</a> is on: one shape and its settings, <code>steady</code>, <code>rise</code>, <code>day</code>, <code>wave</code>, <code>switch</code>, <code>fill</code>, <code>peaks</code>, <code>wander</code>, <code>drift</code>, <code>timed</code> or <code>settle</code>, with <code>noise</code> and <code>spikes</code> over it. On states, <code>steps</code> as above. The window writes it for you</td></tr>
+            <tr><td><code>computed</code></td><td>What follows from the controls, by a formula, and is never set by hand</td></tr>
+            <tr><td><code>objects</code></td><td><code>formula</code> in the place of <code>value</code>, with <code>decimals</code>, or <code>values</code> to say a text for a number; a <code>counter</code> takes a <code>formula</code> for how much it grows a second. <code>name</code> is what its MIB calls it, which the page says when it changes</td></tr>
+            <tr><td><code>breakdowns</code></td><td><code>steps</code>, each setting controls or sending a notification: at once, <code>after</code> a time, or <code>over</code> a time for a level. It lasts until it is ended, or <code>for</code> a time, and may come back <code>every</code> so often. <code>choose</code> is what it is about one of. With the autopilot, <code>chance</code> is how rare it is beside the others (<code>"90d"</code>, or <code>"never"</code>) and <code>repair</code> about how long until it is mended. <code>when</code> is a formula that brings it by itself, once it has held for <code>lasting</code>, and it ends once that is over</td></tr>
+            <tr><td><code>notify</code></td><td>On a control or a computed value: the notification sent on coming into a state, whatever brought it there</td></tr>
+            <tr><td><code>notifications</code></td><td><code>each</code>, for one about a row. An object of theirs may be <code>{ "oid": …, "text": "Disk {#} failed" }</code>: what this one says there, for a device that says every event through one object</td></tr>
+            <tr><td><code>network</code></td><td>Which interface has the device's address: IP-MIB, TCP, UDP and the others then answer, and the device can be cabled to others. It also has the ports something listens on (<code>tcp</code>, <code>udp</code>), the <code>connections</code> there are, other <code>addresses</code>, how many <code>machines</code> of its network it has met, and, for a <code>router</code>, its <code>routes</code></td></tr>
+            <tr><td><code>bgp</code></td><td>Whom a router speaks BGP with: the <code>peers</code>, whether each session is <code>up</code>, and the <code>routes</code> it brings, which leave the routing table with it</td></tr>
+            <tr><td><code>tunnels</code></td><td>The VPN tunnels of a router, by the <code>mib</code> of its make, <code>cisco</code> or <code>fortinet</code>: a <code>list</code> of them, each with its <code>peer</code>, the <code>networks</code> it joins and whether it is <code>up</code></td></tr>
+            <tr><td><code>parts</code></td><td>Subtrees with a name, which a fault can be kept to</td></tr>
+            <tr><td><code>translations</code></td><td>The names of the file in other languages, by two letters and by the name itself</td></tr>
+            <tr><td><code>interfaces</code></td><td>With <code>each</code>, one for every port there is; <code>up</code>, <code>adminDown</code>, <code>errorsPerSec</code> and the traffic take a formula. <code>vlan</code>, <code>trunk</code> and <code>routed</code> say what a port of a switch is, <code>cage</code> and <code>fibre</code> what goes into it, <code>combo</code> a cage beside a copper port, and <code>behind</code> how many machines it bridges for, as a desk phone does</td></tr>
+            <tr><td><code>switching</code></td><td>Makes a switch of the device: its <code>vlans</code>, its <code>uplink</code>, how many <code>stations</code> each port has learnt, and by which <code>mib</code> it says so: <code>bridge</code>, <code>q-bridge</code> or <code>cisco</code>, one VLAN at a time</td></tr>
+            <tr><td><code>neighbours</code></td><td>Who is heard <code>on</code> a port by LLDP, and by CDP with <code>"cdp": true</code> in <code>network</code>, while nothing of the bench is cabled to it</td></tr>
+            <tr><td><code>hardware</code></td><td>The parts ENTITY-MIB lists: their <code>class</code>, the part they are <code>in</code>, their model and serial number</td></tr>
+            <tr><td><code>host</code></td><td>A machine, as HOST-RESOURCES-MIB says it: its <code>processors</code> and their <code>load</code>, the areas of its <code>storage</code> and how much of each is <code>used</code>, its <code>fileSystems</code>, <code>devices</code>, <code>processes</code> and <code>software</code>. A share is in percent, and takes a formula. A <code>printer</code> among the devices has a <code>status</code> and its <code>errors</code>, such as <code>noPaper</code> or <code>jammed</code>, each with the formula that says when</td></tr>
+            <tr><td><code>ucd</code></td><td>The same machine as net-snmp says it (UCD-SNMP-MIB): its memory and swap, its load average, what its processors do and its <code>disks</code>. A size, there and in <code>host</code>, may go by the parameters</td></tr>
+            <tr><td><code>while</code></td><td>On an object, or on a line of <code>host</code>: a formula, and it is answered only while that is not 0. A service that stops is gone from the list of processes, as on a real machine</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        A formula is numbers, <code>+ - * /</code>, brackets, the names above, and <code>max</code>, <code>min</code>,
+        <code>sum</code>, <code>mean</code>, <code>over(a, b)</code>, <code>under(a, b)</code>, <code>is(pump, failed)</code>,
+        <code>if(a, b, c)</code>, <code>a &gt; b</code>, <code>a &lt; b</code>, <code>round</code>, <code>draw(a, b)</code>, a number between the two that each row keeps, and
+        <code>since(mains, lost)</code>, for how many seconds a control has been in a state, 0 when it is not. Inside the first four, a control there are several of stands for all of them;
+        elsewhere, for the row's own. <code>over(cpu, 70, 67)</code> is 1 above 70 and until it is back under 67, so that a value that trembles at its
+        limit does not cross it ten times a minute. There is nothing else in a file: no script, no path, no address to call.
+      </p>
+      <p>
+        A parameter may be <code>per</code> another: 48 ports <code>"per": "members"</code> is 192 rows on a stack of four. In a row of
+        those, <code>{#}</code> is its number within its member and <code>{##}</code> the member's, so that
+        <code>ge-{##-1}/0/{#-1}</code> is <code>ge-2/0/13</code>; <code>{#members}</code> asks for one by name, and
+        <code>{100*#}</code> is a hundred times the number. A step of a breakdown that names no row is about what goes with the one chosen:
+        the member that port is in, or every port of that member.
+      </p>
+      <p>
+        A text may hold what is each device's own: <code>{name}</code>, <code>{address}</code>, <code>{provider}</code> and
+        <code>{line}</code>, the two ends of its line to the Internet, and <code>{serial CN99?9XKWH}</code>, a serial number drawn
+        for it, each <code>9</code> being a digit and each <code>?</code> a letter or a digit. An object with
+        <code>"macOf": 2</code> is the MAC address of the interface 2, and with a neighbour's name, that neighbour's.
+      </p>
+      <p class="muted small">
+        The example is <code>pkg/simulator/testdata/custom-model-live.json</code> in the repository, and the devices that come with
+        SnmpLens are in <code>pkg/simulator/devices/</code>.
       </p>
     </section>
 

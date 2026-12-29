@@ -39,6 +39,8 @@ func bench(id, target string, more ...string) storage.Session {
 // readings.
 func openDashboard(t *testing.T, sessions ...storage.Session) *shell {
 	s := openMonitor(t)
+	s.u.tab.Selected = indexOf(tabDashboard) // the Monitoring page draws curves of its own
+	s.frame()
 	s.app.fakeDash.bound = slices.Clone(sessions)
 	series := map[string]map[string][]point{}
 	running := map[string]bool{}
@@ -287,11 +289,11 @@ func TestTheHistoryIsAskedOnceAPeriod(t *testing.T) {
 func TestADatabaseThatRefusesIsAskedAgainLater(t *testing.T) {
 	sess := bench("a", "10.0.0.1")
 	s := openMonitor(t)
+	s.u.tab.Selected = indexOf(tabDashboard)
+	s.frame()
 	s.app.fakeDash.readErr = fs.ErrPermission
 	now := time.Now()
 	showSessions(s, []storage.Session{sess}, nil, map[string]map[string][]point{"a": {loadOID: {{at: now, value: ptr(1), typ: "Gauge32"}}}})
-	s.u.tab.Selected = indexOf(tabDashboard)
-	s.frame()
 	key := pastKey{"a", 10 * time.Minute, pastFigures}
 	s.settle("refused", func() bool { p := s.u.dash.past[key]; return p != nil && p.failed })
 	for range 5 {

@@ -384,6 +384,9 @@ func TestASecurityKeyAnswersAtTheDoor(t *testing.T) {
 		if name != "ana" {
 			t.Errorf("for %q", name)
 		}
+		if ctx.Err() != nil { // given up before it was asked: the answer is another's
+			return nil, ctx.Err()
+		}
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()

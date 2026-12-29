@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
 )
 
 // FileName is the preference's name in the SnmpLens configuration directory.
@@ -71,6 +72,8 @@ func Saved(dir string) bool {
 // later start does not take this installation for one from before the choice
 // existed (app.HandOverDue). It is also what ends a hand-over that was owed.
 func Settle(dir string) error {
+	changing.Lock()
+	defer changing.Unlock()
 	c := Load(dir)
 	if Saved(dir) && !c.Owed {
 		return nil
@@ -81,12 +84,25 @@ func Settle(dir string) error {
 
 // Owe records that an installation is still to be handed over, whatever is
 // written in it meanwhile.
-func Owe(dir string) error {
-	c := Load(dir)
-	if c.Owed {
+func Owe(dir string) error { return Change(dir, func(c *Choice) { c.Owed = true }) }
+
+// changing is held from the reading of the file to its writing. What it holds is changed
+// a field at a time, from more than one place: the welcome was recorded as seen while the
+// classic window was being chosen in it, and whichever wrote last took back what the other
+// had written.
+var changing sync.Mutex
+
+// Change writes what with makes of the choice as it is by then, and nothing when that is
+// what it was.
+func Change(dir string, with func(*Choice)) error {
+	changing.Lock()
+	defer changing.Unlock()
+	was := Load(dir)
+	c := was
+	with(&c)
+	if c == was && Saved(dir) {
 		return nil
 	}
-	c.Owed = true
 	return Save(dir, c)
 }
 

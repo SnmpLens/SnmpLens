@@ -419,10 +419,17 @@ type presetBinding struct{ file, address string }
 
 // bindPresets binds presets one after the other, each with its target's
 // identifiers, and says once what came of them; the window stays open, and the
-// dashboards appear in the targets' panels.
+// dashboards appear in the targets' panels. A target that follows one already is not
+// given it twice: it would be asked everything twice.
 func (u *ui) bindPresets(list ...presetBinding) {
 	d := &u.targets
 	if len(list) == 0 || d.binding {
+		return
+	}
+	asked := len(list)
+	list = slices.DeleteFunc(slices.Clone(list), u.m.follows)
+	if len(list) == 0 {
+		u.m.tell(message{key: "native.watch.new.followed", args: []any{"count", asked}}, kit.StateValue)
 		return
 	}
 	d.binding = true
@@ -441,12 +448,21 @@ func (u *ui) bindPresets(list ...presetBinding) {
 		case why != nil:
 			u.m.tell(message{key: "native.targets.notBound", args: []any{"count", failed, "error", why.Error()}}, kit.StateBad)
 		case len(list) == 1:
-			u.m.tell(message{key: "targets.presetBound", args: []any{"address", address}}, kit.StateGood)
+			u.m.tell(message{key: "native.models.bound", args: []any{"address", address}}, kit.StateGood)
 		default:
 			u.m.tell(message{key: "native.targets.bound", args: []any{"count", len(list)}}, kit.StateGood)
 		}
 		u.m.post(func() { u.targets.binding = false })
 	}()
+}
+
+// follows says that a target is watched with a preset already.
+func (m *model) follows(b presetBinding) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.ContainsFunc(m.sessions, func(s storage.Session) bool {
+		return s.Follows() && s.Preset.File == b.file && len(s.Targets) == 1 && s.Targets[0] == b.address
+	})
 }
 
 // targetRenamed follows a target to its new address, wherever the window

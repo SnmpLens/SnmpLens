@@ -451,6 +451,7 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 		u.startUpdate(gtx)
 	}
 	u.focusUpdate(gtx)
+	u.mapWatchUpdate(gtx)
 	if p.graph != nil {
 		u.loadUpdate(gtx)
 	}

@@ -22,7 +22,7 @@ type head struct {
 	listening bool
 	simulated struct{ running, total int }
 	// polling is how many monitoring sessions are running: the Monitor
-	// tab's mark and the status bar's count.
+	// tab's mark.
 	polling int
 	// unacked is the Events tab's badge.
 	unacked int

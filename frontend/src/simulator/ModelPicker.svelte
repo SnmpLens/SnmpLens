@@ -1,5 +1,5 @@
 <script>
-  import { _ } from 'svelte-i18n';
+  import { _, locale } from 'svelte-i18n';
   import { createEventDispatcher, tick } from 'svelte';
   import Icon from '../Icon.svelte';
   import ModelIcon from './ModelIcon.svelte';
@@ -35,7 +35,7 @@
   let confirmDelete = '';
   let listEl;
 
-  $: shown = filterModels(models, query, category, $_);
+  $: shown = filterModels(models, query, category, $_, $locale);
   $: categories = categoriesOf(models);
   $: selected = models.find((m) => m.id === value);
   $: inUse = selected ? devicesOfModel(devices, selected.id).length : 0;
@@ -113,7 +113,7 @@
         on:click={() => choose(m.id)}>
         <ModelIcon category={m.category} icon={icons[m.id] || ''} size={34} />
         <span class="text">
-          <span class="name">{modelName(m, $_)}</span>
+          <span class="name">{modelName(m, '', $locale)}</span>
           <span class="sub">
             <span class="sub-text">{m.vendor ? `${m.vendor} · ` : ''}{$_(`simulator.category.${m.category}`)}</span>
             {#if m.custom}<span class="tag">{$_('simulator.picker.custom')}</span>{/if}
@@ -130,8 +130,8 @@
     <div class="detail">
       <ModelIcon category={selected.category} icon={icons[selected.id] || ''} size={56} />
       <div class="detail-text">
-        <strong>{modelName(selected, $_)}</strong>
-        <p>{modelDescription(selected, $_)}</p>
+        <strong>{modelName(selected, '', $locale)}</strong>
+        <p>{modelDescription(selected, $locale)}</p>
         <p class="sends"><Icon name="radio" size={12} /> {selected.notifications.map((n) => n.name).join(' · ')}</p>
       </div>
       {#if selected.custom}

@@ -49,12 +49,21 @@ type names struct {
 	name   func([]string) map[string]mib.OidName
 	cache  map[string]mib.OidName
 	loaded bool
+	turn   int
+}
+
+// rev is another once the names are, in the MIBs or in the language.
+func (n *names) rev(locale string) string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return locale + strconv.Itoa(n.turn)
 }
 
 // ready gives the names the loaded MIBs give, from now on.
 func (n *names) ready(name func([]string) map[string]mib.OidName) {
 	n.mu.Lock()
 	n.name, n.loaded, n.cache = name, true, map[string]mib.OidName{}
+	n.turn++
 	n.mu.Unlock()
 }
 
@@ -62,6 +71,7 @@ func (n *names) ready(name func([]string) map[string]mib.OidName) {
 func (n *names) forget() {
 	n.mu.Lock()
 	n.cache = map[string]mib.OidName{}
+	n.turn++
 	n.mu.Unlock()
 }
 
@@ -184,8 +194,12 @@ type ui struct {
 	ops       operations
 	traps     trapsPage
 	events    eventsPage
+	incidents incidentsPage
 	history   historyPage
-	monitor   monitorPage
+	known     knownTargets
+	watching  watchPage
+	local     localBoards
+	drawn     drawnSessions
 	network   networkPage
 	sim       simDialog
 	timeServe timeServe
@@ -241,12 +255,12 @@ type frame struct {
 	board    board
 	series   map[string]map[string][]point
 	// monitor is every session, the Monitor tab's, with which are polling,
-	// what the poll clock said of the ones that cannot keep up, and every
-	// session's readings by OID.
+	// what the poll clock said of the ones that cannot keep up.
 	monitor []storage.Session
 	running map[string]bool
 	overrun map[string]monitor.Overrun
-	all     map[string]map[string][]point
+	// watch is what each session read last and what is in alert, the Monitor tab's.
+	watch watchNews
 	// waits are the sessions whose stored readings are being read.
 	waits map[string]bool
 }
@@ -256,20 +270,12 @@ func (u *ui) snapshot() frame {
 	defer u.m.mu.Unlock()
 	f := frame{status: u.m.status, started: u.m.started, head: u.m.head, mibs: u.m.mibs,
 		monitor: append([]storage.Session(nil), u.m.sessions...), running: maps.Clone(u.m.running), overrun: maps.Clone(u.m.overrun)}
-	for _, s := range f.monitor {
-		if s.Preset != nil {
-			f.sessions = append(f.sessions, s)
-		}
-	}
+	f.sessions, f.boards = u.drawn.of(u, f.monitor, f.running, u.m.watch.rev)
 	if tabs[u.tab.Selected].id == tabMonitor {
-		// The slices are only ever appended to or re-sliced, so their
-		// headers, copied now, stay valid for this frame; the maps are not.
-		f.all = make(map[string]map[string][]point, len(u.m.series))
-		for id, byOID := range u.m.series {
-			f.all[id] = maps.Clone(byOID)
-		}
+		// A round and what stands are never written once they are one.
+		f.watch = u.m.watchedLocked()
 	}
-	if f.boards = boardsOf(f.sessions, u.dash.keyOf); len(f.boards) > 0 {
+	if len(f.boards) > 0 {
 		f.board = u.dash.whole(f.boards[boardAt(f.boards, u.dash.sel)])
 		f.series = map[string]map[string][]point{}
 		for _, s := range f.board.sessions {

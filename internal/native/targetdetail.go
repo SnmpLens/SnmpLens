@@ -612,15 +612,15 @@ func (u *ui) boardRows(t app.Target, f frame) []layout.Widget {
 		if !u.may(accounts.Operator) {
 			return u.forRole(&p.bindOpen, accounts.Operator, b)(gtx)
 		}
-		return th.Tip(&p.bindTip, tr.T("targets.presetBindTooltip")).Layout(gtx, b.Layout)
+		return th.Tip(&p.bindTip, tr.T("native.models.bindTip")).Layout(gtx, b.Layout)
 	})}
 	if p.picking {
 		rows = append(rows, func(gtx C) D {
 			return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx C) D {
 				if len(d.presets) == 0 {
-					return th.Label(12, c.Muted, tr.T("targets.presetNone")).Wrapped(2).Layout(gtx)
+					return th.Label(12, c.Muted, tr.T("native.models.noneThere")).Wrapped(2).Layout(gtx)
 				}
-				names := []string{tr.T("targets.presetPick")}
+				names := []string{tr.T("native.models.pickNone")}
 				for _, one := range d.presets {
 					names = append(names, presetLabel(one))
 				}

@@ -1,0 +1,182 @@
+{
+  "formatVersion": 3,
+  "name": "Access point (UniFi)",
+  "author": "SnmpLens",
+  "description": "How busy the channel of each radio of a UniFi access point is, how many stations each of its networks has, its processor and its memory. The radios and the networks are discovered when you bind it. It watches a channel above 85 % for a quarter of an hour.",
+  "match": {
+    "vendor": "Ubiquiti",
+    "answers": [
+      "1.3.6.1.4.1.41112.1.6.3.3.0",
+      "1.3.6.1.4.1.41112.1.6.3.6.0",
+      "1.3.6.1.4.1.41112.1.6.1.1.1.6",
+      "1.3.6.1.4.1.41112.1.6.1.2.1.8"
+    ]
+  },
+  "intervalSec": 60,
+  "widgets": [
+    {
+      "kind": "availability",
+      "title": "Availability",
+      "oids": [
+        "1.3.6.1.2.1.1.3.0"
+      ],
+      "view": {
+        "periodSec": 86400
+      },
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Processor",
+      "calcs": [
+        {
+          "formula": "100 - 1.3.6.1.4.1.2021.11.11.0"
+        }
+      ],
+      "unit": "%",
+      "variant": "processor",
+      "threshold": {
+        "max": 90,
+        "warnMax": 75,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 4,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Processor",
+      "calcs": [
+        {
+          "formula": "mean(1.3.6.1.2.1.25.3.3.1.2.{#})"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.2.1.25.3.3.1.2",
+        "together": true
+      },
+      "variant": "processor",
+      "threshold": {
+        "max": 90,
+        "warnMax": 75,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 4,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Memory",
+      "calcs": [
+        {
+          "formula": "(1.3.6.1.4.1.2021.4.5.0 - 1.3.6.1.4.1.2021.4.6.0 - 1.3.6.1.4.1.2021.4.14.0 - 1.3.6.1.4.1.2021.4.15.0) / 1.3.6.1.4.1.2021.4.5.0 * 100"
+        }
+      ],
+      "unit": "%",
+      "variant": "memory",
+      "threshold": {
+        "max": 95,
+        "warnMax": 85,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 8,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Memory",
+      "calcs": [
+        {
+          "formula": "max(1.3.6.1.2.1.25.2.3.1.6.{#} / 1.3.6.1.2.1.25.2.3.1.5.{#} * 100)"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.2.1.25.2.3.1.3",
+        "where": {
+          "column": "1.3.6.1.2.1.25.2.3.1.2",
+          "is": [
+            "1.3.6.1.2.1.25.2.1.2"
+          ]
+        },
+        "together": true
+      },
+      "variant": "memory",
+      "threshold": {
+        "max": 95,
+        "warnMax": 85,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 8,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Channel use",
+      "oids": [
+        "1.3.6.1.4.1.41112.1.6.1.1.1.6.{#}"
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.4.1.41112.1.6.1.1.1.2"
+      },
+      "threshold": {
+        "max": 85,
+        "warnMax": 65,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 0,
+        "y": 1,
+        "w": 6
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Stations",
+      "oids": [
+        "1.3.6.1.4.1.41112.1.6.1.2.1.8.{#}"
+      ],
+      "discover": {
+        "walk": "1.3.6.1.4.1.41112.1.6.1.2.1.6"
+      },
+      "layout": {
+        "x": 6,
+        "y": 1,
+        "w": 6
+      }
+    }
+  ]
+}

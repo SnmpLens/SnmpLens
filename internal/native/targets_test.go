@@ -657,7 +657,7 @@ func TestATargetsDashboardsAreInItsPanel(t *testing.T) {
 	s.frame()
 	s.push(&d.one.bind)
 	s.settle("the binding", func() bool { return !d.binding && len(s.app.bound) == 1 })
-	if !slices.Equal(s.app.bound, []string{"cisco.json@10.0.0.1"}) || !slices.Contains(s.said, "10.0.0.1 is now polling its preset.") || !d.open {
+	if !slices.Equal(s.app.bound, []string{"cisco.json@10.0.0.1"}) || !slices.Contains(s.said, "10.0.0.1 is now watched by its model.") || !d.open {
 		t.Errorf("bound %v, said %q, open %v", s.app.bound, s.said, d.open)
 	}
 	showSessions(s, []storage.Session{
@@ -667,6 +667,15 @@ func TestATargetsDashboardsAreInItsPanel(t *testing.T) {
 	s.frame()
 	if drawn := s.drawn(); !strings.Contains(drawn, "Cisco (IF-MIB)") || strings.Contains(drawn, "Another") {
 		t.Errorf("the panel shows %s", drawn)
+	}
+	// Bound again, it would be asked everything twice.
+	s.push(&d.one.bindOpen)
+	d.one.preset.Selected = 2
+	s.frame()
+	s.push(&d.one.bind)
+	s.frame()
+	if len(s.app.bound) != 1 || !slices.Contains(s.said, "1 device follows a model already.") {
+		t.Errorf("bound again: %v, said %q", s.app.bound, s.said)
 	}
 	s.push(d.one.boards["one"])
 	s.frame()

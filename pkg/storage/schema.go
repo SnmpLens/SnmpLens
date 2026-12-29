@@ -25,6 +25,66 @@ var Part = database.Part{Name: "monitoring", Steps: []database.Step{
 		}
 		return fillSQLite(tx)
 	}},
+	{Name: "the incidents", SQL: `
+		ALTER TABLE events ADD COLUMN incident BIGINT;
+		CREATE INDEX idx_ev_incident ON events(incident) WHERE incident IS NOT NULL;
+		CREATE TABLE incidents (
+			number     <number>,
+			title      TEXT NOT NULL,
+			device     TEXT NOT NULL DEFAULT '',
+			severity   INTEGER NOT NULL,
+			status     TEXT NOT NULL,
+			assignee   TEXT NOT NULL DEFAULT '',
+			follows    BOOLEAN NOT NULL DEFAULT FALSE,
+			opened_at  <time> NOT NULL,
+			opened_by  TEXT NOT NULL DEFAULT '',
+			first_at   <time>,
+			last_at    <time>,
+			events     BIGINT NOT NULL DEFAULT 0,
+			touched_at <time> NOT NULL,
+			ended_at   <time>,
+			resolution TEXT NOT NULL DEFAULT '',
+			previous   BIGINT
+		);
+		CREATE INDEX idx_inc_status ON incidents(status, number);
+		CREATE INDEX idx_inc_previous ON incidents(previous) WHERE previous IS NOT NULL;
+		-- What each came with: the journal forgets, and this does not.
+		CREATE TABLE incident_events (
+			event_id  TEXT PRIMARY KEY,
+			incident  BIGINT NOT NULL REFERENCES incidents(number) ON DELETE CASCADE,
+			seq       BIGINT NOT NULL,
+			at        <time> NOT NULL,
+			subject   TEXT NOT NULL,
+			phase     TEXT NOT NULL DEFAULT '',
+			by_itself BOOLEAN NOT NULL DEFAULT FALSE,
+			added_by  TEXT NOT NULL DEFAULT '',
+			event     <json> NOT NULL
+		);
+		CREATE INDEX idx_ie_incident ON incident_events(incident, seq);
+		-- What each is about, which is what the next events are looked for by, and whether
+		-- that is over, by the last event that says it.
+		CREATE TABLE incident_subjects (
+			incident  BIGINT NOT NULL REFERENCES incidents(number) ON DELETE CASCADE,
+			subject   TEXT NOT NULL,
+			category  TEXT NOT NULL,
+			source    TEXT NOT NULL,
+			phase     TEXT NOT NULL DEFAULT '',
+			phase_seq BIGINT NOT NULL DEFAULT 0,
+			phase_at  <time>,
+			PRIMARY KEY (incident, subject)
+		);
+		CREATE INDEX idx_is_subject ON incident_subjects(subject, incident);
+		CREATE TABLE incident_entries (
+			id       <number>,
+			incident BIGINT NOT NULL REFERENCES incidents(number) ON DELETE CASCADE,
+			at       <time> NOT NULL,
+			by_whom  TEXT NOT NULL DEFAULT '',
+			did      TEXT NOT NULL,
+			was      TEXT NOT NULL DEFAULT '',
+			became   TEXT NOT NULL DEFAULT '',
+			said     TEXT NOT NULL DEFAULT ''
+		);
+		CREATE INDEX idx_in_incident ON incident_entries(incident, id);`},
 }}
 
 // fillSQLite gives a database from before there were steps the columns its tables lack, and

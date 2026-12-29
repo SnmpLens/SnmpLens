@@ -11,7 +11,9 @@ import (
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/storage"
+	"SnmpLens/pkg/watch"
 )
 
 // as puts the window on a server, as somebody of this role, over what it shows already.
@@ -55,40 +57,80 @@ func (s *shell) offers(list ...offer) {
 	}
 }
 
-// What a session reads is everybody's to see; starting it, stopping it and what it has
-// read are not.
-func TestTheMonitorIsDrivenByWhoeverMay(t *testing.T) {
-	s := openMonitor(t)
+// What is watched is everybody's to see; watching more, pausing it, its limits and what it
+// has read are not.
+func TestWhatIsWatchedIsDrivenByWhoeverMay(t *testing.T) {
+	s := newShell(t, 1400)
 	s.size.Y = 1100
-	p := &s.u.monitor
-	at := time.Now()
-	of := func(id string) storage.Session {
-		return storage.Session{ID: id, Name: id, OID: loadOID, Targets: []string{"10.0.0.1"}, IntervalMs: 5000, SnmpVersion: "v2c"}
-	}
-	read := map[string][]point{loadOID: {{at: at, target: "10.0.0.1", value: ptr(4), typ: "Gauge32"}}}
-	showSessions(s, []storage.Session{of("wan"), of("idle")}, map[string]bool{"wan": true}, map[string]map[string][]point{"wan": read, "idle": read})
+	n := office(t, s, 3)
+	n.raise(n.all[0].Targets[0], "Gi1/0/24", watch.InUse, 12*time.Minute)
+	n.show()
+	p := &s.u.watching
+	address := n.all[0].Targets[0]
+	d := p.book.of[address]
+	s.u.openWatched(address, nil)
 	s.frame()
-	for _, c := range p.cards {
-		c.view.Selected = viewTable // both cards within the window
+	var part *watchedPart
+	for _, at := range d.parts {
+		if at.name == "Gi1/0/24" {
+			part = at
+		}
 	}
+	s.u.openWatched(address, part)
 	s.frame()
+	l := p.pane.line(part.key)
 	s.offers(
-		offer{"the form", &p.start, accounts.Operator},
-		offer{"another object", &p.addOID, accounts.Operator},
-		offer{"Stop All", &p.stopAll, accounts.Operator},
-		offer{"Stop", &p.cards["wan"].stop, accounts.Operator},
-		offer{"Resume", &p.cards["idle"].resume, accounts.Operator},
-		offer{"Remove", &p.cards["wan"].remove, accounts.Admin},
-		offer{"the statistics", &p.cards["wan"].statsBtn, accounts.Reader},
+		offer{"watching more", &p.start, accounts.Operator},
+		offer{"pausing it", &p.pane.pause, accounts.Operator},
+		offer{"adding to it", &p.pane.add, accounts.Operator},
+		offer{"its limit", clickFor(l.limits, part.head.reading), accounts.Operator},
+		offer{"its dashboard", &p.pane.boards, accounts.Reader},
 	)
 
 	// What their own desktop is told is theirs.
 	s.as(accounts.Reader)
-	s.tick(&p.alertSound)
-	s.settle("the switch", func() bool { return slices.Contains(s.app.fakeMonitor.asked(&s.app.ranges), "sound true") })
-	showSessions(s, nil, nil, nil)
+	for i, a := range s.u.watchActions(s.u.snapshot()) {
+		if i == 1 {
+			a.do()
+		}
+	}
+	s.settle("the sound", func() bool { return slices.Contains(s.app.fakeMonitor.asked(&s.app.ranges), "sound true") })
+	if n := len(s.u.watchActions(s.u.snapshot())); n != 2 {
+		t.Errorf("%d actions offered to a reader", n)
+	}
+	for _, a := range s.u.deviceActions(d) {
+		if a.Icon == "trash-2" {
+			t.Error("a reader is offered to stop watching a device")
+		}
+	}
+}
+
+// A model is everybody's to read, the operators' to change and to give to the devices there
+// are; which devices are watched without anybody asking is the administrators' to say.
+func TestAModelIsChangedByWhoeverMay(t *testing.T) {
+	s := newShell(t, 1500)
+	s.size.Y = 1400
+	most := 90.0
+	s.app.library = map[string]preset.Preset{"switch.json": {Name: "Switch", IntervalSec: 60, Match: preset.Match{SysObjectIDPrefix: []string{"1.3.6.1.4.1.9"}}, Widgets: []preset.Widget{
+		{Kind: preset.KindValue, Title: "Load", OIDs: []string{"1.3.6.1.4.1.9.2.1.58.0"}, Threshold: &preset.Threshold{Max: &most}}}}}
+	s.u.tab.Selected = indexOf(tabMonitor)
+	s.u.openModels("switch.json")
+	p := s.u.watching.library
+	s.settle("the model", func() bool { return p.pane != nil && p.pane.ready })
 	s.frame()
-	s.wants("The operators of this server start the sessions.")
+	button, _ := limitIn(t, p.pane, "Load", "")
+	s.offers(
+		offer{"a new one", &p.start, accounts.Operator},
+		offer{"importing one", &p.add, accounts.Operator},
+		offer{"its limit", clickFor(p.pane.limits, button), accounts.Operator},
+		offer{"a value more", &p.pane.addValue, accounts.Operator},
+		offer{"deleting it", &p.pane.remove, accounts.Operator},
+		offer{"a copy of its file", &p.pane.export, accounts.Reader},
+	)
+	s.as(accounts.Operator)
+	if s.u.team.tips[&p.pane.gives] == nil {
+		t.Error("an operator is not told who says which devices are given it next")
+	}
 }
 
 func TestADashboardIsChangedByWhoeverMay(t *testing.T) {

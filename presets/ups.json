@@ -1,9 +1,15 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 3,
   "name": "UPS (RFC 1628)",
   "author": "SnmpLens",
-  "description": "Battery, input and output of an uninterruptible power supply, from the standard UPS-MIB. Many vendors also publish their own MIB with more detail; this one answers on any UPS that implements RFC 1628. It watches three things: the battery status, the output source — anything but mains — and a charge under 30% held for five minutes.",
-  "intervalSec": 300,
+  "description": "The battery, the output and the load of an uninterruptible power supply, from the standard UPS-MIB: it answers on any UPS that implements RFC 1628. The phases of its output are discovered when you bind it. It watches the battery status, the output source — anything but mains, bypass or an adjusted voltage —, a charge under 30 % and a load over 90 % for five minutes.",
+  "match": {
+    "answers": [
+      "1.3.6.1.2.1.33.1.2.1.0",
+      "1.3.6.1.2.1.33.1.4.1.0"
+    ]
+  },
+  "intervalSec": 120,
   "widgets": [
     {
       "kind": "status",
@@ -17,13 +23,22 @@
         "3": "low",
         "4": "depleted"
       },
+      "states": {
+        "1": "warn",
+        "2": "good",
+        "3": "bad",
+        "4": "bad"
+      },
+      "threshold": {
+        "is": [
+          "3",
+          "4"
+        ]
+      },
       "layout": {
         "x": 0,
         "y": 0,
-        "w": 6
-      },
-      "threshold": {
-        "max": 2
+        "w": 3
       }
     },
     {
@@ -41,14 +56,63 @@
         "6": "booster",
         "7": "reducer"
       },
+      "states": {
+        "1": "warn",
+        "2": "bad",
+        "3": "good",
+        "4": "warn",
+        "5": "bad",
+        "6": "warn",
+        "7": "warn"
+      },
+      "threshold": {
+        "is": [
+          "2",
+          "5"
+        ]
+      },
+      "layout": {
+        "x": 3,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "value",
+      "title": "Time on battery",
+      "oids": [
+        "1.3.6.1.2.1.33.1.2.2.0"
+      ],
+      "unit": "s",
       "layout": {
         "x": 6,
         "y": 0,
-        "w": 6
+        "w": 3
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Load",
+      "oids": [
+        "1.3.6.1.2.1.33.1.4.4.1.5.{#}"
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.2.1.33.1.4.4.1.5",
+        "max": 3
       },
       "threshold": {
-        "min": 3,
-        "max": 3
+        "max": 90,
+        "warnMax": 75,
+        "forSeconds": 300
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 9,
+        "y": 0,
+        "w": 3
       }
     },
     {
@@ -58,49 +122,69 @@
         "1.3.6.1.2.1.33.1.2.4.0"
       ],
       "unit": "%",
+      "threshold": {
+        "min": 30,
+        "warnMin": 60,
+        "forSeconds": 300
+      },
       "layout": {
         "x": 0,
         "y": 1,
-        "w": 4
-      },
-      "threshold": {
-        "min": 30,
-        "forSeconds": 300
+        "w": 3
       }
     },
     {
       "kind": "value",
-      "title": "Minutes remaining",
+      "title": "Time remaining",
       "oids": [
         "1.3.6.1.2.1.33.1.2.3.0"
       ],
       "unit": "min",
       "layout": {
-        "x": 4,
+        "x": 3,
         "y": 1,
-        "w": 4
+        "w": 3
       }
     },
     {
       "kind": "value",
-      "title": "Seconds on battery",
+      "title": "Temperature",
       "oids": [
-        "1.3.6.1.2.1.33.1.2.2.0"
+        "1.3.6.1.2.1.33.1.2.7.0"
       ],
-      "unit": "s",
+      "unit": "°C",
+      "variant": "temperature",
       "layout": {
-        "x": 8,
+        "x": 6,
         "y": 1,
-        "w": 4
+        "w": 3
+      }
+    },
+    {
+      "kind": "availability",
+      "title": "Availability",
+      "oids": [
+        "1.3.6.1.2.1.1.3.0"
+      ],
+      "view": {
+        "periodSec": 86400
+      },
+      "layout": {
+        "x": 9,
+        "y": 1,
+        "w": 3
       }
     },
     {
       "kind": "chart",
       "title": "Battery trend",
       "oids": [
-        "1.3.6.1.2.1.33.1.2.4.0",
-        "1.3.6.1.2.1.33.1.2.5.0"
+        "1.3.6.1.2.1.33.1.2.4.0"
       ],
+      "unit": "%",
+      "view": {
+        "periodSec": 86400
+      },
       "layout": {
         "x": 0,
         "y": 2,
@@ -110,13 +194,18 @@
     },
     {
       "kind": "chart",
-      "title": "Output load",
+      "title": "Load over a day",
       "oids": [
-        "1.3.6.1.2.1.33.1.4.4.1.5.1",
-        "1.3.6.1.2.1.33.1.4.4.1.5.2",
-        "1.3.6.1.2.1.33.1.4.4.1.5.3"
+        "1.3.6.1.2.1.33.1.4.4.1.5.{#}"
       ],
       "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.2.1.33.1.4.4.1.5",
+        "max": 3
+      },
+      "view": {
+        "periodSec": 86400
+      },
       "layout": {
         "x": 6,
         "y": 2,

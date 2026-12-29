@@ -91,6 +91,18 @@ func offered(t *testing.T, c *remote.Client) (u team.Update, names []string) {
 	return u, names
 }
 
+// stillOpen is how many times this process has a file open, where the system lists it.
+func stillOpen(name string) (n int) {
+	const list = "/proc/self/fd"
+	fds, _ := os.ReadDir(list)
+	for _, fd := range fds {
+		if at, err := os.Readlink(filepath.Join(list, fd.Name())); err == nil && filepath.Base(at) == name {
+			n++
+		}
+	}
+	return n
+}
+
 // A server gives its windows the packages of the version it runs, and of no other, as they
 // were signed.
 func TestAWindowTakesItsUpdateFromTheServer(t *testing.T) {
@@ -121,8 +133,14 @@ func TestAWindowTakesItsUpdateFromTheServer(t *testing.T) {
 			t.Errorf("%q: %v", name, err)
 		}
 	}
-	if err := bob.ask("UpdatePart", []any{aPackage, -1}); !errors.Is(err, team.NoPackage) {
-		t.Errorf("before its beginning: %v", err)
+	for range 5 {
+		if err := bob.ask("UpdatePart", []any{aPackage, -1}); !errors.Is(err, team.NoPackage) {
+			t.Errorf("before its beginning: %v", err)
+		}
+	}
+	// Left open, a package can neither be replaced nor deleted on Windows.
+	if held := stillOpen(aPackage); held != 0 {
+		t.Errorf("the package is still open %d times", held)
 	}
 	var said []team.Done
 	if err := r.come("alice").ask("Record", []any{team.RecordQuestion{}}, &said); err != nil {

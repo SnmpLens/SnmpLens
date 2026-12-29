@@ -39,6 +39,10 @@ const InstancePlaceholder = calc.Instance
 // one that stops a walk of a 40 000-row table from becoming a dashboard.
 const MaxDiscoveredPerWidget = 128
 
+// maxRows is what a grid and a ranking have room for: the ports of a stack of ten
+// switches. A preset asks for more than MaxDiscoveredPerWidget by writing it.
+const maxRows = 480
+
 // Discover says where a widget's instances come from.
 type Discover struct {
 	// Walk is the numeric OID of a COLUMN to walk. Its instances become the
@@ -47,7 +51,20 @@ type Discover struct {
 	// Max bounds what one walk may produce for this widget. Zero means
 	// MaxDiscoveredPerWidget.
 	Max int `json:"max,omitempty"`
+	// Where keeps the rows by another column of theirs, and Skip leaves out those
+	// that are called so, or begin so when it ends with a star. See fit.go.
+	Where *Where   `json:"where,omitempty"`
+	Skip  []string `json:"skip,omitempty"`
+	// Together makes one value of all the rows and not one of each: the formulas say
+	// how, by mean or max.
+	Together bool `json:"together,omitempty"`
+	// Named is NamedByInstance where the walked values name nothing: a table of power
+	// that counts its ports and calls them nothing.
+	Named string `json:"named,omitempty"`
 }
+
+// NamedByInstance has a row called by its instance, 1/14 for 1.14.
+const NamedByInstance = "instance"
 
 // Instance is one row a walk found.
 type Instance struct {
@@ -77,9 +94,8 @@ func HasDiscovery(p Preset) bool {
 //     table from becoming a dashboard;
 //   - the KIND's own MaxOIDs, which is what the widget can actually draw.
 //
-// Discovering ninety-six states for a grid that renders ninety-six of them is
-// right; discovering a hundred and twenty-eight is polling thirty-two readings
-// nobody sees. And a chart is capped at eight series by the palette, so a chart
+// Discovering more states than a grid has room for is polling readings nobody
+// sees. And a chart is capped at eight series by the palette, so a chart
 // discovering an in and an out counter can show four ports — which is a real
 // limitation and is better stated than worked around.
 func discoverInstanceLimit(w Widget) int {
@@ -94,6 +110,25 @@ func discoverInstanceLimit(w Widget) int {
 	templates := w.templates()
 	if templates == 0 {
 		return 0
+	}
+	if w.Discover.Together {
+		// All of them go in a formula, which reads so many objects and no more.
+		for _, c := range w.Calcs {
+			if f, err := calc.ParseTemplate(c.Formula); err == nil {
+				rows, fixed := 0, 0
+				for _, oid := range f.OIDs() {
+					if hasPlaceholder(oid) {
+						rows++
+					} else {
+						fixed++
+					}
+				}
+				if rows > 0 {
+					limit = min(limit, max(calc.MaxOIDs-fixed, 0)/rows)
+				}
+			}
+		}
+		return limit
 	}
 
 	if doc, known := widgetDoc(w.Kind); known && doc.MaxOIDs > 0 {
@@ -144,6 +179,24 @@ func ExpandWidget(w Widget, found []Instance) Widget {
 	out.From = &From{Discover: *w.Discover, OIDs: w.OIDs, Calcs: w.Calcs}
 	if w.Kind == KindTable {
 		out.Rows = append([]Instance{}, found...)
+		return out
+	}
+	if w.Discover.Together {
+		out.Calcs = nil
+		for _, c := range w.Calcs {
+			if !hasPlaceholder(c.Formula) {
+				out.Calcs = append(out.Calcs, c)
+				continue
+			}
+			rows := make([]string, len(found))
+			for i, in := range found {
+				rows[i] = in.Suffix
+			}
+			// Its key is the template's: a processor more is the same value.
+			if formula, err := calc.Together(c.Formula, rows); err == nil && len(rows) > 0 {
+				out.Calcs = append(out.Calcs, Calc{Name: c.Name, Formula: formula, key: calc.Key(c.Formula, "")})
+			}
+		}
 		return out
 	}
 	out.OIDs = make([]string, 0, len(w.OIDs)*len(found))
@@ -203,12 +256,18 @@ func DiscoveryWalks(p Preset) []string {
 		if w.Discover == nil {
 			continue
 		}
-		key := strings.TrimPrefix(w.Discover.Walk, ".")
-		if key == "" || seen[key] {
-			continue
+		walks := []string{w.Discover.Walk}
+		if w.Discover.Where != nil {
+			walks = append(walks, w.Discover.Where.Column)
 		}
-		seen[key] = true
-		out = append(out, key)
+		for _, walk := range walks {
+			key := strings.TrimPrefix(walk, ".")
+			if key == "" || seen[key] {
+				continue
+			}
+			seen[key] = true
+			out = append(out, key)
+		}
 	}
 	sort.Strings(out)
 	return out

@@ -1,0 +1,301 @@
+{
+  "formatVersion": 3,
+  "name": "Hardware (Dell iDRAC)",
+  "author": "SnmpLens",
+  "description": "The health of a Dell server as its iDRAC sees it, whatever system runs on it: the whole, its temperatures, fans, power supplies, disks and volumes, discovered when you bind it. It watches for anything the iDRAC says is not in order.",
+  "match": {
+    "vendor": "Dell",
+    "sysObjectIdPrefix": [
+      "1.3.6.1.4.1.674.10892.5"
+    ]
+  },
+  "intervalSec": 300,
+  "widgets": [
+    {
+      "kind": "availability",
+      "title": "Availability",
+      "oids": [
+        "1.3.6.1.2.1.1.3.0"
+      ],
+      "view": {
+        "periodSec": 86400
+      },
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 6
+      }
+    },
+    {
+      "kind": "status",
+      "title": "Overall health",
+      "oids": [
+        "1.3.6.1.4.1.674.10892.5.2.1.0"
+      ],
+      "labels": {
+        "1": "other",
+        "2": "unknown",
+        "3": "ok",
+        "4": "warning",
+        "5": "critical",
+        "6": "not recoverable"
+      },
+      "states": {
+        "1": "none",
+        "2": "none",
+        "3": "good",
+        "4": "warn",
+        "5": "bad",
+        "6": "bad"
+      },
+      "threshold": {
+        "is": [
+          "4",
+          "5",
+          "6"
+        ]
+      },
+      "layout": {
+        "x": 6,
+        "y": 0,
+        "w": 6
+      }
+    },
+    {
+      "kind": "table",
+      "title": "Temperature",
+      "columns": [
+        {
+          "name": "Temperature",
+          "formula": "1.3.6.1.4.1.674.10892.5.4.700.20.1.6.{#} / 10",
+          "unit": "°C",
+          "decimals": 0
+        },
+        {
+          "name": "State",
+          "oid": "1.3.6.1.4.1.674.10892.5.4.700.20.1.5.{#}",
+          "labels": {
+            "1": "other",
+            "2": "unknown",
+            "3": "ok",
+            "4": "warning, high",
+            "5": "critical, high",
+            "6": "not recoverable, high",
+            "7": "warning, low",
+            "8": "critical, low",
+            "9": "not recoverable, low",
+            "10": "failed"
+          },
+          "states": {
+            "1": "none",
+            "2": "none",
+            "3": "good",
+            "4": "warn",
+            "5": "bad",
+            "6": "bad",
+            "7": "warn",
+            "8": "bad",
+            "9": "bad",
+            "10": "bad"
+          },
+          "threshold": {
+            "is": [
+              "4",
+              "5",
+              "6",
+              "7",
+              "8",
+              "9",
+              "10"
+            ]
+          }
+        }
+      ],
+      "discover": {
+        "walk": "1.3.6.1.4.1.674.10892.5.4.700.20.1.8"
+      },
+      "variant": "temperature",
+      "layout": {
+        "x": 0,
+        "y": 1,
+        "w": 6
+      }
+    },
+    {
+      "kind": "table",
+      "title": "Fans",
+      "columns": [
+        {
+          "name": "Speed",
+          "oid": "1.3.6.1.4.1.674.10892.5.4.700.12.1.6.{#}",
+          "unit": "rpm"
+        },
+        {
+          "name": "State",
+          "oid": "1.3.6.1.4.1.674.10892.5.4.700.12.1.5.{#}",
+          "labels": {
+            "1": "other",
+            "2": "unknown",
+            "3": "ok",
+            "4": "warning, high",
+            "5": "critical, high",
+            "6": "not recoverable, high",
+            "7": "warning, low",
+            "8": "critical, low",
+            "9": "not recoverable, low",
+            "10": "failed"
+          },
+          "states": {
+            "1": "none",
+            "2": "none",
+            "3": "good",
+            "4": "warn",
+            "5": "bad",
+            "6": "bad",
+            "7": "warn",
+            "8": "bad",
+            "9": "bad",
+            "10": "bad"
+          },
+          "threshold": {
+            "is": [
+              "4",
+              "5",
+              "6",
+              "7",
+              "8",
+              "9",
+              "10"
+            ]
+          }
+        }
+      ],
+      "discover": {
+        "walk": "1.3.6.1.4.1.674.10892.5.4.700.12.1.8"
+      },
+      "variant": "fans",
+      "layout": {
+        "x": 6,
+        "y": 1,
+        "w": 6
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Power supplies",
+      "oids": [
+        "1.3.6.1.4.1.674.10892.5.4.600.12.1.5.{#}"
+      ],
+      "labels": {
+        "1": "other",
+        "2": "unknown",
+        "3": "ok",
+        "4": "warning",
+        "5": "critical",
+        "6": "not recoverable"
+      },
+      "states": {
+        "1": "none",
+        "2": "none",
+        "3": "good",
+        "4": "warn",
+        "5": "bad",
+        "6": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.674.10892.5.4.600.12.1.8"
+      },
+      "variant": "supplies",
+      "threshold": {
+        "is": [
+          "4",
+          "5",
+          "6"
+        ]
+      },
+      "layout": {
+        "x": 0,
+        "y": 2,
+        "w": 4
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Disks",
+      "oids": [
+        "1.3.6.1.4.1.674.10892.5.5.1.20.130.4.1.24.{#}"
+      ],
+      "labels": {
+        "1": "other",
+        "2": "unknown",
+        "3": "ok",
+        "4": "warning",
+        "5": "critical",
+        "6": "not recoverable"
+      },
+      "states": {
+        "1": "none",
+        "2": "none",
+        "3": "good",
+        "4": "warn",
+        "5": "bad",
+        "6": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.674.10892.5.5.1.20.130.4.1.2"
+      },
+      "variant": "disks",
+      "threshold": {
+        "is": [
+          "4",
+          "5",
+          "6"
+        ]
+      },
+      "layout": {
+        "x": 4,
+        "y": 2,
+        "w": 4
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Volumes",
+      "oids": [
+        "1.3.6.1.4.1.674.10892.5.5.1.20.140.1.1.20.{#}"
+      ],
+      "labels": {
+        "1": "other",
+        "2": "unknown",
+        "3": "ok",
+        "4": "warning",
+        "5": "critical",
+        "6": "not recoverable"
+      },
+      "states": {
+        "1": "none",
+        "2": "none",
+        "3": "good",
+        "4": "warn",
+        "5": "bad",
+        "6": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.674.10892.5.5.1.20.140.1.1.2"
+      },
+      "variant": "volumes",
+      "threshold": {
+        "is": [
+          "4",
+          "5",
+          "6"
+        ]
+      },
+      "layout": {
+        "x": 8,
+        "y": 2,
+        "w": 4
+      }
+    }
+  ]
+}

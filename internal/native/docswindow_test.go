@@ -210,6 +210,39 @@ func TestALinkFillsThePlaceIn(t *testing.T) {
 	}
 }
 
+// A link to the Monitor with an object opens "Watch…" on it. Nothing is chosen there by
+// another link, so that one is let go of; once a device is, it stays.
+func TestALinkWatchesAnObject(t *testing.T) {
+	w := readDocs(t, 1000)
+	w.u.goPlace(w.g, "monitor", "ifOperStatus")
+	w.frame()
+	a := w.u.watching.adding
+	if a == nil || !a.object || a.form == nil || w.u.placeNow() != "monitor/watch" {
+		t.Fatalf("at %s: %+v", w.u.placeNow(), a)
+	}
+	w.u.goPlace(w.g, "traps", "")
+	if w.frame(); w.u.placeNow() != "monitor/watch" {
+		t.Errorf("the form was let go of, at %s", w.u.placeNow())
+	}
+	w.u.closeWatch()
+	w.u.goPlace(w.g, "monitor/watch", "")
+	w.frame()
+	w.u.goPlace(w.g, "monitor/models", "")
+	if w.frame(); w.u.watching.adding != nil || w.u.placeNow() != "monitor/models" {
+		t.Errorf("at %s", w.u.placeNow())
+	}
+	w.u.goPlace(w.g, "monitor", "")
+	if w.frame(); w.u.placeNow() != "monitor" {
+		t.Errorf("at %s", w.u.placeNow())
+	}
+	w.u.openWatch("192.0.2.1")
+	w.frame()
+	w.u.goPlace(w.g, "traps", "")
+	if w.frame(); w.u.placeNow() != "monitor/watch" {
+		t.Error("a device had been chosen")
+	}
+}
+
 // What is being written in SnmpLens is never closed for a link.
 func TestALinkClosesNothingThatIsBeingWritten(t *testing.T) {
 	w := readDocs(t, 1000)

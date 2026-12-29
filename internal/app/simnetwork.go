@@ -34,6 +34,9 @@ type SimulatedNetworkSpec struct {
 	Quiet, Outages, Traps bool
 	// VPN joins some of the sites by IPsec tunnels.
 	VPN bool
+	// Live has its devices live by themselves, and break down now and then when it has
+	// Outages (mishapsOfOutages).
+	Live bool
 	// Targets adds the devices to the targets, in a group and with a
 	// credential profile of the network's name.
 	Targets bool
@@ -65,6 +68,9 @@ const (
 	// trapEvery is about how often a generated network sends a notification,
 	// however many devices it has.
 	trapEvery = 20 // seconds
+	// mishapsOfOutages is about how often something breaks down in a network that lives by
+	// itself and was made with outages.
+	mishapsOfOutages = time.Hour
 )
 
 // createSimulatedNetwork makes a network and starts it. Given up half way, it
@@ -131,6 +137,11 @@ func (s *simulatorService) generateLocked(store secrets.Store, spec SimulatedNet
 	for i, d := range n.Devices {
 		d.Address, d.Port = addresses[i].Address, addresses[i].Port
 		d.Versions, d.Community, d.AutoStart = []string{"v1", "v2c"}, networkCommunity, spec.AutoStart
+		if spec.Live {
+			if d.Pilot.On = true; spec.Outages {
+				d.Pilot.Every = sharedMishaps(len(n.Devices), mishapsOfOutages)
+			}
+		}
 		if spec.Traps {
 			d.Traps = simulator.Traps{
 				Destinations: []simulator.Destination{{ID: simulator.NewDestinationID(), Host: "127.0.0.1", Port: trapPort, Version: "v2c", Community: networkCommunity}},
@@ -423,6 +434,63 @@ func (a *App) activateTargets(devices []simulator.Device, on bool) error {
 	if err != nil && !errors.Is(err, errNothingToChange) {
 		return fmt.Errorf("the targets of the network: %w", err)
 	}
+	return nil
+}
+
+// sharedMishaps is how often one of so many devices breaks down for one of them to do so
+// about that often: never for 0.
+func sharedMishaps(devices int, every time.Duration) string {
+	if every <= 0 {
+		return ""
+	}
+	return (time.Duration(devices) * every).String()
+}
+
+// pilotSimulatedNetwork has the devices of a network live by themselves, or stay as they
+// are, whatever each was told before. every is about how often something breaks down in
+// the whole of it, 0 for never.
+func (a *App) pilotSimulatedNetwork(name string, on bool, every time.Duration) error {
+	s := a.sim
+	if s == nil {
+		return errNoSimulator
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	mishaps := sharedMishaps(len(s.ofNetworkLocked(name)), every)
+	next := slices.Clone(s.devices)
+	for i := range next {
+		d := &next[i]
+		if d.Network != name || d.Pilot.On == on && d.Pilot.Every == mishaps {
+			continue
+		}
+		p := d.Pilot
+		p.On, p.Every = on, mishaps
+		switch err := s.fleet.SetPilot(d.ID, p); {
+		case err == nil:
+			d.Pilot = p
+			if set, err := s.fleet.Settings(d.ID); err == nil {
+				d.Controls = set
+			}
+		case errors.Is(err, simulator.ErrNothingToSet):
+			// A model of somebody else's may have nothing that lives.
+		case !errors.Is(err, simulator.ErrNotRunning):
+			return fmt.Errorf("%s: %w", d.Name, err)
+		case len(d.Controls) == 0:
+			// Nothing a person holds: its model has not to be made to know that.
+			d.Pilot = p
+		default:
+			piloted, err := d.Piloted(p)
+			if err != nil {
+				return fmt.Errorf("%s: %w", d.Name, err)
+			}
+			*d = piloted
+		}
+	}
+	if err := s.write(next); err != nil {
+		return fmt.Errorf("saving the simulated devices: %w", err)
+	}
+	s.devices = next
+	a.emitSimulatorChanged()
 	return nil
 }
 

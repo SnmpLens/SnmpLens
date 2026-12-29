@@ -211,6 +211,41 @@ func boardsOf(sessions []storage.Session, keyOf func(*storage.SessionPreset) str
 	return out
 }
 
+// drawnSessions are the sessions that draw a dashboard and the dashboards they make, worked
+// out once for the sessions there are: a frame of any tab asks for them, and with hundreds
+// of devices watched it is most of what a frame would take.
+type drawnSessions struct {
+	made     bool
+	rev      int
+	locale   string
+	sessions []storage.Session
+	boards   []board
+	// watched is how many devices something is read of now, and on those there is a session
+	// for, be it stopped.
+	watched int
+	on      map[string]bool
+}
+
+func (d *drawnSessions) of(u *ui, all []storage.Session, running map[string]bool, rev int) ([]storage.Session, []board) {
+	if !d.made || d.rev != rev || d.locale != u.tr.Locale() {
+		*d = drawnSessions{made: true, rev: rev, locale: u.tr.Locale(), on: map[string]bool{}}
+		read := map[string]bool{}
+		for _, s := range all {
+			for _, t := range s.Targets {
+				d.on[t] = true
+				if running[s.ID] {
+					read[t] = true
+				}
+			}
+			if s.Drawn() {
+				d.sessions = append(d.sessions, u.local.say(u.tr, s))
+			}
+		}
+		d.boards, d.watched = boardsOf(d.sessions, u.dash.keyOf), len(read)
+	}
+	return slices.Clip(d.sessions), slices.Clip(d.boards)
+}
+
 // boardAt is where the board chosen is. A group whose devices are no longer
 // drawn the same way leaves its first one, and a session deleted from another
 // tab the first board.

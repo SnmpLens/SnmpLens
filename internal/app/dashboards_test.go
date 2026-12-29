@@ -13,6 +13,7 @@ import (
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/simulator"
 	"SnmpLens/pkg/simulator/simtest"
+	"SnmpLens/pkg/storage"
 )
 
 // What a dashboard shows of its devices is theirs alone, the traps their
@@ -55,6 +56,41 @@ func TestADashboardShowsItsDevicesEvents(t *testing.T) {
 		if err != nil || len(page.Items) != c.want {
 			t.Errorf("%s: %d events, want %d (%v)", c.name, len(page.Items), c.want, err)
 		}
+	}
+}
+
+// What is asked for by hand is one session a device and cadence, under the names it was
+// given, and is no dashboard.
+func TestWhatIsAskedForByHandIsKeptTogether(t *testing.T) {
+	d := simtest.Start(t, simulator.Device{})
+	l := newLiveApp(t)
+	life := &Lifecycle{a: l.App}
+	device := d.Target()
+	saveSettings(t, l.App, map[string]any{"targets": device})
+	const uptime, state = "1.3.6.1.2.1.1.3.0", "1.3.6.1.2.1.2.2.1.8."
+	more := func(every int, w preset.Widget) storage.Session {
+		t.Helper()
+		p, calcs := preset.Materialise(preset.Preset{Widgets: []preset.Widget{w}})
+		s, err := life.WatchMore(device, engine.Board{Name: "By hand", IntervalMs: every, Widgets: p.Widgets, Calcs: calcs})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	one := more(5000, preset.Widget{Kind: preset.KindValue, Title: "Up for", OIDs: []string{uptime}})
+	ports := preset.Widget{Kind: preset.KindGrid, Title: "Ports", OIDs: []string{state + "1", state + "2"}, OIDLabels: map[string]string{state + "1": "lo", state + "2": "eth0"}, Labels: map[string]string{"1": "up", "2": "down"}}
+	two := more(5000, ports)
+	if two.ID != one.ID || len(two.Series()) != 3 || two.Drawn() || !two.ByHand() || !two.Active {
+		t.Errorf("two things at one cadence: %+v", two)
+	}
+	if other := more(30000, preset.Widget{Kind: preset.KindValue, Title: "Up for", OIDs: []string{uptime}}); other.ID == one.ID {
+		t.Error("another cadence is the same session")
+	}
+	// Asked for again, it is as it was asked for last.
+	limit := 1.0
+	ports.OIDs, ports.OIDLabels, ports.Threshold = []string{state + "2"}, map[string]string{state + "2": "eth0"}, &preset.Threshold{Max: &limit}
+	if again := more(5000, ports); again.ID != one.ID || len(again.Series()) != 3 || len(again.Preset.Widgets) != 3 || again.Thresholds[state+"2"] == nil {
+		t.Errorf("asked for again: %+v", again)
 	}
 }
 

@@ -247,7 +247,7 @@ func (a *App) applyRendererBackup(state json.RawMessage, secrets map[string]stri
 	raw, err := json.Marshal(settings)
 	if err == nil {
 		a.settingsMu.Lock()
-		err = a.StateSave("settings", string(raw))
+		a.next.restoring(func() { err = a.StateSave("settings", string(raw)) })
 		a.settingsMu.Unlock()
 	}
 	if err != nil {

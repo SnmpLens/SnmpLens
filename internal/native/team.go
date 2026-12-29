@@ -24,6 +24,7 @@ import (
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/database"
+	"SnmpLens/pkg/incidents"
 )
 
 // This window as one of several of a server (design/server.md): where the connection
@@ -108,6 +109,7 @@ var refusals = map[string]message{
 	team.OnlyReads.Code: {key: "native.team.refusal.onlyReads"},
 	team.Away.Code:      {key: "native.team.refusal.away"},
 	team.Earlier.Code:   {key: "native.team.refusal.noMethod"},
+	team.Later.Code:     {key: "native.team.refusal.later"},
 	team.NoPackage.Code: {key: "native.team.refusal.noPackage"},
 
 	team.NoName.Code:       {key: "native.team.refusal.noName"},
@@ -159,6 +161,13 @@ var refusals = map[string]message{
 	accounts.TooLong:  {key: "native.team.refusal.passwordLong"},
 	accounts.TooEasy:  {key: "native.team.refusal.passwordEasy"},
 	accounts.WasUsed:  {key: "native.team.refusal.passwordUsed"},
+
+	incidents.ErrNoTitle.ErrorCode(): {key: "native.team.refusal.incidentTitle"},
+	incidents.ErrTooLong.ErrorCode(): {key: "native.team.refusal.incidentLong"},
+	incidents.ErrNotOpen.ErrorCode(): {key: "native.team.refusal.incidentNotOpen"},
+	incidents.ErrNoEvent.ErrorCode(): {key: "native.team.refusal.incidentNoEvent"},
+	incidents.ErrNoNote.ErrorCode():  {key: "native.team.refusal.incidentNoNote"},
+	incidents.ErrNobody.ErrorCode():  {key: "native.team.refusal.incidentNobody"},
 
 	library.ErrStandard.ErrorCode(): {key: "native.team.refusal.standardMib"},
 	library.ErrThere.ErrorCode():    {key: "native.team.refusal.fileThere"},
@@ -303,7 +312,7 @@ const settingsKey = "settings"
 func (u *ui) docsArrived(docs map[string]bool) {
 	if docs[settingsKey] {
 		u.m.refreshHead()
-		u.network.bookAt, u.monitor.bookAt, u.traps.labelsAt = time.Time{}, time.Time{}, time.Time{}
+		u.network.bookAt, u.known.bookAt, u.traps.labelsAt = time.Time{}, time.Time{}, time.Time{}
 		if u.targets.open {
 			u.readTargets(u.app.Targets())
 		}

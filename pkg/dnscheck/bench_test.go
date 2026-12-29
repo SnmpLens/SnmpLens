@@ -8,11 +8,14 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"SnmpLens/pkg/testport"
 
 	"github.com/miekg/dns"
 )
@@ -57,23 +60,14 @@ type heard struct {
 // serve answers over UDP and TCP on one port of loopback, as what stands at an address.
 func (w *world) serve(address string, answer dns.HandlerFunc) *heard {
 	w.t.Helper()
-	var (
-		pc  net.PacketConn
-		l   net.Listener
-		err error
-	)
-	// TCP's first: Windows keeps ranges of its ports for itself, a hundred in a row, and
-	// gives those of UDP one after the other, so many in turn may be refused to TCP.
-	for range 20 {
-		if l, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
-			w.t.Fatal(err)
-		}
-		if pc, err = net.ListenPacket("udp", l.Addr().String()); err == nil {
-			break
-		}
-		l.Close()
-	}
+	at := net.JoinHostPort("127.0.0.1", strconv.Itoa(testport.Both(w.t, "127.0.0.1")))
+	l, err := net.Listen("tcp", at)
 	if err != nil {
+		w.t.Fatal(err)
+	}
+	pc, err := net.ListenPacket("udp", at)
+	if err != nil {
+		l.Close()
 		w.t.Fatal(err)
 	}
 	h := &heard{address: pc.LocalAddr().String()}

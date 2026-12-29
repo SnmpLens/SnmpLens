@@ -145,6 +145,7 @@ try {
         <a href="snmp-trap-receiver.html">Traps and informs</a>
         <a href="snmp-monitoring.html" aria-current="page">Monitoring</a>
         <a class="sub" href="#monitoring">Sessions and thresholds</a>
+        <a class="sub" href="#models">Models</a>
         <a class="sub" href="#system-service">The system service</a>
         <a href="snmp-dashboards.html">Dashboards and presets</a>
 
@@ -190,22 +191,78 @@ try {
 
     <section id="monitoring" data-for="monitor" data-here="monitoring" data-find="poll polling session graph chart threshold interval supervise" data-toc="Sessions and thresholds">
       <h2>Monitoring</h2>
+      <div>
+        <p>
+          The <span data-ui="app.tabs.monitor">Monitor</span> tab lists the devices SnmpLens reads again and again, one line each: its
+          state, the worst of what is read of it in words, the last hour of that value, and when it was
+          last read. What is wrong comes first. The others are grouped by site, by group or by kind of
+          device, each group folded on a line that counts its states.
+        </p>
+        <div class="table-scroll">
+          <table>
+            <caption class="visually-hidden">The states of a device that is watched</caption>
+            <thead><tr><th scope="col">State</th><th scope="col">Meaning</th></tr></thead>
+            <tbody>
+              <tr><td data-ui="native.watch.is.silent">Not answering</td><td>The device did not answer the last time it was asked</td></tr>
+              <tr><td data-ui="native.watch.is.alert">In alert</td><td>A value has been past its limit for as long as the limit says. It is in the events too</td></tr>
+              <tr><td data-ui="native.watch.is.attention">Attention</td><td>A value is past its first level, or past its limit since less time than that, or past one that raises no alert</td></tr>
+              <tr><td data-ui="native.watch.is.normal">Normal</td><td>Everything read is within its limits</td></tr>
+              <tr><td data-ui="native.watch.is.paused">Paused</td><td>Nothing is read until you resume</td></tr>
+              <tr><td data-ui="native.watch.is.unread">Not read yet</td><td>No reading has come</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          <strong>Click a device</strong> to open it beside the list: a line for each port, disk or figure,
+          what is wrong first. Open a line for its chart, over an hour, a day, 7 or 30 days. Its limit is
+          changed from there, for this device alone, and it is where watching is paused, stopped or added
+          to. <strong data-ui="native.watch.by.what">By what is watched</strong> turns the same list round: every
+          disk of every device, the fullest first. Tick some to draw them in one chart and to change their
+          limit together.
+        </p>
+      <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/native-monitor-device-light-1200.webp"
+             srcset="assets/img/native-monitor-device-light-1200.webp 1200w, assets/img/native-monitor-device-light-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The Monitor tab: 27 devices of three sites, those in trouble first, and a switch open beside them with one port charted above its limit." width="2800" height="1720"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/native-monitor-device-dark-1200.webp"
+             srcset="assets/img/native-monitor-device-dark-1200.webp 1200w, assets/img/native-monitor-device-dark-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The Monitor tab: 27 devices of three sites, those in trouble first, and a switch open beside them with one port charted above its limit." width="2800" height="1720"
+             loading="lazy" decoding="async" />
+        <figcaption>The devices in trouble first, then the others by site. The switch open beside the list shows the port that left its limit.</figcaption>
+      </figure>
+        <p>
+          On the <a href="network-discovery.html#network-map">network map</a>, the line under it says how many
+          targets nothing is read of, and leads to them. The menu of a device opens what is watched of it.
+        </p>
+      </div>
+
+      <div>
+      <h3 id="watch" data-for="monitor/watch" data-find="start monitoring add a device begin supervise bind">Watching devices</h3>
       <p>
-        A monitoring session polls a set of OIDs on a set of targets at an interval, stores
-        every sample, and charts them. Sessions can be paused, resumed and deleted, and are
-        restored when the application starts.
+        <strong data-go="monitor/watch" data-ui="native.watch.start">Watch…</strong> is where it begins, for one device or fifty. Choose
+        them by site, by group or one at a time, then:
       </p>
-      <div class="table-scroll">
-        <table>
-          <caption class="visually-hidden">Monitoring views and what each one shows</caption>
-          <thead><tr><th scope="col">View</th><th scope="col">Shows</th></tr></thead>
-          <tbody>
-            <tr><td>Raw</td><td>The counter or gauge as read</td></tr>
-            <tr><td>Delta</td><td>The change since the previous sample</td></tr>
-            <tr><td>Rate</td><td>Change per second, over the time that actually elapsed</td></tr>
-            <tr><td>Latency</td><td>How long the device took to answer</td></tr>
-          </tbody>
-        </table>
+      <ul>
+        <li>
+          <strong data-ui="native.watch.new.model">With a model</strong>: each device is asked what it is, and SnmpLens proposes the
+          <a href="#models">model</a> that fits. What each reads, for how many devices, and how many requests a
+          minute that makes is shown before anything starts. A device no model recognises is watched for whether it
+          answers, and you can choose one for it.
+        </li>
+        <li>
+          <strong data-ui="native.watch.new.object">One object</strong>: find it by name, OID or words of its description. It is read on
+          the first device at once, so that you see what it gives before keeping it. Of a table, take every
+          row, those that are up, or the ones you tick. A value computed from several is written there too,
+          and what you made can be kept as a model.
+        </li>
+      </ul>
+      <p>
+        Tick <strong data-ui="native.watch.new.next">Do the same for the devices added next</strong> to have it done by
+        itself from then on: see <a href="#next-devices">below</a>.
+      </p>
       </div>
       <p>
         Counter wraps are corrected rather than plotted as a cliff, and rates are derived
@@ -216,9 +273,10 @@ try {
       <h3>Thresholds</h3>
       <p>
         Each monitored OID can carry a minimum, a maximum, and a duration it must be breached
-        for. Crossing one opens an <em>episode</em>; coming back closes it. Both are events,
+        for<span>, or the states that are wrong: a power supply that is <em>failed</em>, a volume that is
+        <em>degraded</em></span>. Crossing one opens an <em>episode</em>; coming back closes it. Both are events,
         which is what makes an alert de-duplicate: a value oscillating around its threshold
-        produces one incident, not forty.
+        produces one alert, not forty.
       </p>
       <p>
         A device that stops answering is its own kind of episode, separate from any
@@ -231,8 +289,8 @@ try {
         a total, bits per second, a sum, a difference, or your own formula with <code>rate()</code>,
         <code>delta()</code> and <code>max()</code>. It is stored, charted and compared with its
         limits like any reading. <code>hrStorageUsed.1</code> out of <code>hrStorageSize.1</code>
-        is how full a disk is. Computed values are added from the Monitor form of the native
-        window, and a <a href="snmp-dashboards.html#preset-format">preset</a> can hold them too.
+        is how full a disk is. Computed values are added from <span><a href="#watch">Watch…</a>, <em data-ui="native.watch.new.object">One object</em></span>, and a
+        <a href="snmp-dashboards.html#preset-format">preset</a> can hold them too.
       </p>
 
       <h3 id="overrun">When a round does not fit</h3>
@@ -249,19 +307,55 @@ try {
         backing off would slow down noticing that it is down. Stopping a session returns
         within one request timeout rather than finishing the round.
       </p>
-          <figure class="shot" style="margin-top:1.5rem">
-        <img class="shot-light" src="assets/img/monitor-charts-light-1200.webp"
-             srcset="assets/img/monitor-charts-light-1200.webp 1200w, assets/img/monitor-charts-light-2000.webp 2000w"
+    </section>
+
+    <section id="models" data-for="monitor/models settings/presets" data-toc="Models" data-find="preset template profile of a device what to watch import library">
+      <h2>Models</h2>
+      <p>
+        A <strong>model</strong> says what is worth watching on a kind of device: what to read, how often, within what
+        limits, and which devices it is for. <strong data-go="monitor/models" data-ui="app.tabs.monitor native.models.title">Monitor → Models</strong>
+        lists those SnmpLens comes with — switches, routers, servers, firewalls, UPSs, printers, NAS and more — and yours,
+        with how many devices follow each. A model is a <a href="snmp-dashboards.html#preset-format">preset</a>, the file that
+        earlier versions kept in the settings: those you had are there.
+      </p>
+      <p>
+        Open one to see what it reads and its limits. Change a limit, add a value or remove one, or start a new
+        model from another. Whatever you change is saved in the model, and <strong>changes no device by
+        itself</strong>: the page says how many devices would follow, what changes, and what would be in alert at once.
+        The button under that gives it to them. Their history stays, and so does a limit that was
+        given to one device alone.
+      </p>
+      <p>
+        One of the models SnmpLens comes with can be changed too, and
+        <em data-ui="native.models.asProvided">Back to the one provided</em> undoes it. Deleting a model stops nothing: the
+        devices that followed it go on being watched as they are.
+      </p>
+      <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/native-models-light-1200.webp"
+             srcset="assets/img/native-models-light-1200.webp 1200w, assets/img/native-models-light-2000.webp 2000w"
              sizes="(max-width: 900px) 100vw, 820px"
-             alt="SnmpLens monitoring sessions charted over several hours, with a threshold crossed and marked." width="1600" height="1320"
+             alt="The Models page: the models SnmpLens comes with, what each follows, how many devices follow it and whether the next devices are given it." width="2800" height="1720"
              loading="lazy" decoding="async" />
-        <img class="shot-dark" src="assets/img/monitor-charts-dark-1200.webp"
-             srcset="assets/img/monitor-charts-dark-1200.webp 1200w, assets/img/monitor-charts-dark-2000.webp 2000w"
+        <img class="shot-dark" src="assets/img/native-models-dark-1200.webp"
+             srcset="assets/img/native-models-dark-1200.webp 1200w, assets/img/native-models-dark-2000.webp 2000w"
              sizes="(max-width: 900px) 100vw, 820px"
-             alt="SnmpLens monitoring sessions charted over several hours, with a threshold crossed and marked." width="1600" height="1320"
+             alt="The Models page: the models SnmpLens comes with, what each follows, how many devices follow it and whether the next devices are given it." width="2800" height="1720"
              loading="lazy" decoding="async" />
-        <figcaption>Polling sessions charted over six hours, with the value that left its range marked where it did.</figcaption>
+        <figcaption>The models, with how many devices follow each, and those that are given to the devices added next.</figcaption>
       </figure>
+
+      <h3 id="next-devices" data-find="automatic automatically new devices added discovery by itself">The devices added next</h3>
+      <p>
+        A model can be given to the devices that are added to the targets from now on, by you or by a
+        <a href="network-discovery.html#repeated">discovery that is repeated</a>. Under
+        <strong data-ui="native.models.nextTitle">Next devices</strong>, on the page of the model, choose those it recognises, or those of one
+        group. Each new device is then asked what it is and watched at once, and an event says so. One that does not
+        answer is asked again, for a few days.
+      </p>
+      <p>
+        Nothing is given to the devices that were there before. In a <a href="team-server.html">team</a>, the server does it, and
+        only an administrator can switch it on.
+      </p>
     </section>
 
     <section id="background" data-find="close window tray login start hidden minimise">

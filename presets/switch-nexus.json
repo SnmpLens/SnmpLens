@@ -1,0 +1,589 @@
+{
+  "formatVersion": 3,
+  "name": "Datacentre switch (Cisco Nexus)",
+  "author": "SnmpLens",
+  "description": "A Cisco Nexus that works in a pair with another (vPC): which of the two is the primary, whether they hear each other, the state of each vPC, then its processor, its memory, its temperatures, its optical levels, its fans, its power supplies and its ports, discovered when you bind it. It watches a peer that is no longer heard, two switches that both act as primary, a vPC whose configuration differs, and a fan or a power supply that fails.",
+  "match": {
+    "vendor": "Cisco",
+    "sysObjectIdPrefix": [
+      "1.3.6.1.4.1.9"
+    ],
+    "answers": [
+      "1.3.6.1.4.1.9.9.807.1.1.2.1.2",
+      "1.3.6.1.4.1.9.9.305.1.1.1.0",
+      "1.3.6.1.4.1.9.9.91.1.1.1.1.4"
+    ]
+  },
+  "intervalSec": 60,
+  "widgets": [
+    {
+      "kind": "availability",
+      "title": "Availability",
+      "oids": [
+        "1.3.6.1.2.1.1.3.0"
+      ],
+      "view": {
+        "periodSec": 86400
+      },
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Processor",
+      "oids": [
+        "1.3.6.1.4.1.9.9.305.1.1.1.0"
+      ],
+      "unit": "%",
+      "threshold": {
+        "max": 90,
+        "warnMax": 75,
+        "forSeconds": 600
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 3,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Memory",
+      "oids": [
+        "1.3.6.1.4.1.9.9.305.1.1.2.0"
+      ],
+      "unit": "%",
+      "threshold": {
+        "max": 95,
+        "warnMax": 85,
+        "forSeconds": 600
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 6,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Both act as primary",
+      "oids": [
+        "1.3.6.1.4.1.9.9.807.1.2.1.1.3.{#}"
+      ],
+      "labels": {
+        "1": "yes",
+        "2": "no"
+      },
+      "states": {
+        "1": "bad",
+        "2": "good"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.9.9.807.1.2.1.1.3",
+        "max": 4,
+        "named": "instance"
+      },
+      "threshold": {
+        "is": [
+          "1"
+        ]
+      },
+      "layout": {
+        "x": 9,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Role in the pair",
+      "oids": [
+        "1.3.6.1.4.1.9.9.807.1.2.1.1.2.{#}"
+      ],
+      "labels": {
+        "1": "primary, acting as secondary",
+        "2": "primary",
+        "3": "secondary, acting as primary",
+        "4": "secondary",
+        "5": "none"
+      },
+      "states": {
+        "1": "warn",
+        "2": "good",
+        "3": "warn",
+        "4": "good",
+        "5": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.9.9.807.1.2.1.1.2",
+        "max": 4,
+        "named": "instance"
+      },
+      "threshold": {
+        "is": [
+          "5"
+        ]
+      },
+      "layout": {
+        "x": 0,
+        "y": 1,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Peer heard",
+      "oids": [
+        "1.3.6.1.4.1.9.9.807.1.1.2.1.2.{#}"
+      ],
+      "labels": {
+        "1": "disabled",
+        "2": "yes",
+        "3": "no",
+        "4": "wrong domain",
+        "5": "suspended",
+        "6": "suspended",
+        "7": "suspended",
+        "8": "badly configured"
+      },
+      "states": {
+        "1": "warn",
+        "2": "good",
+        "3": "bad",
+        "4": "bad",
+        "5": "warn",
+        "6": "bad",
+        "7": "bad",
+        "8": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.9.9.807.1.1.2.1.2",
+        "max": 4,
+        "named": "instance"
+      },
+      "threshold": {
+        "is": [
+          "3",
+          "4",
+          "6",
+          "7",
+          "8"
+        ]
+      },
+      "layout": {
+        "x": 3,
+        "y": 1,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "vPC",
+      "oids": [
+        "1.3.6.1.4.1.9.9.807.1.4.2.1.4.{#}"
+      ],
+      "labels": {
+        "1": "down",
+        "2": "through the peer",
+        "3": "up"
+      },
+      "states": {
+        "1": "none",
+        "2": "warn",
+        "3": "good"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.9.9.807.1.4.2.1.4",
+        "max": 128,
+        "named": "instance"
+      },
+      "threshold": {
+        "is": [
+          "2"
+        ],
+        "forSeconds": 300
+      },
+      "view": {
+        "size": "small"
+      },
+      "layout": {
+        "x": 6,
+        "y": 1,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Configuration of the vPCs",
+      "oids": [
+        "1.3.6.1.4.1.9.9.807.1.4.2.1.5.{#}"
+      ],
+      "labels": {
+        "1": "same",
+        "2": "different",
+        "3": "not checked"
+      },
+      "states": {
+        "1": "good",
+        "2": "bad",
+        "3": "none"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.9.9.807.1.4.2.1.5",
+        "max": 128,
+        "named": "instance"
+      },
+      "threshold": {
+        "is": [
+          "2"
+        ]
+      },
+      "view": {
+        "size": "small"
+      },
+      "layout": {
+        "x": 9,
+        "y": 1,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Interfaces",
+      "oids": [
+        "1.3.6.1.2.1.2.2.1.8.{#}"
+      ],
+      "labels": {
+        "1": "up",
+        "2": "down",
+        "3": "testing",
+        "4": "unknown",
+        "5": "dormant",
+        "6": "absent",
+        "7": "lower layer down"
+      },
+      "states": {
+        "1": "good",
+        "2": "none",
+        "3": "warn",
+        "5": "warn",
+        "6": "none",
+        "7": "warn"
+      },
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 256,
+        "where": {
+          "column": "1.3.6.1.2.1.2.2.1.3",
+          "is": [
+            "6",
+            "161"
+          ]
+        }
+      },
+      "view": {
+        "size": "small"
+      },
+      "layout": {
+        "x": 0,
+        "y": 2,
+        "w": 12
+      }
+    },
+    {
+      "kind": "ranking",
+      "title": "Inbound use",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.2.1.31.1.1.1.6.{#}) * 8 / (1.3.6.1.2.1.31.1.1.1.15.{#} * 1000000) * 100"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 256,
+        "where": {
+          "column": "1.3.6.1.2.1.2.2.1.3",
+          "is": [
+            "6",
+            "161"
+          ]
+        }
+      },
+      "threshold": {
+        "max": 90,
+        "warnMax": 75,
+        "forSeconds": 300
+      },
+      "view": {
+        "top": 8,
+        "decimals": 1
+      },
+      "layout": {
+        "x": 0,
+        "y": 3,
+        "w": 4,
+        "h": 2
+      }
+    },
+    {
+      "kind": "ranking",
+      "title": "Outbound use",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.2.1.31.1.1.1.10.{#}) * 8 / (1.3.6.1.2.1.31.1.1.1.15.{#} * 1000000) * 100"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 256,
+        "where": {
+          "column": "1.3.6.1.2.1.2.2.1.3",
+          "is": [
+            "6",
+            "161"
+          ]
+        }
+      },
+      "threshold": {
+        "max": 90,
+        "warnMax": 75,
+        "forSeconds": 300
+      },
+      "view": {
+        "top": 8,
+        "decimals": 1
+      },
+      "layout": {
+        "x": 4,
+        "y": 3,
+        "w": 4,
+        "h": 2
+      }
+    },
+    {
+      "kind": "ranking",
+      "title": "Inbound errors",
+      "calcs": [
+        {
+          "formula": "delta(1.3.6.1.2.1.2.2.1.14.{#}) / max(delta(1.3.6.1.2.1.2.2.1.14.{#}) + delta(1.3.6.1.2.1.31.1.1.1.7.{#}) + delta(1.3.6.1.2.1.31.1.1.1.8.{#}) + delta(1.3.6.1.2.1.31.1.1.1.9.{#}), 1) * 100"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 256,
+        "where": {
+          "column": "1.3.6.1.2.1.2.2.1.3",
+          "is": [
+            "6",
+            "161"
+          ]
+        }
+      },
+      "threshold": {
+        "max": 1,
+        "forSeconds": 300
+      },
+      "view": {
+        "top": 8,
+        "decimals": 2
+      },
+      "layout": {
+        "x": 8,
+        "y": 3,
+        "w": 4,
+        "h": 2
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Temperature",
+      "oids": [
+        "1.3.6.1.4.1.9.9.91.1.1.1.1.4.{#}"
+      ],
+      "unit": "°C",
+      "discover": {
+        "walk": "1.3.6.1.2.1.47.1.1.1.1.7",
+        "where": {
+          "column": "1.3.6.1.4.1.9.9.91.1.1.1.1.1",
+          "is": [
+            "8"
+          ]
+        }
+      },
+      "threshold": {
+        "max": 80,
+        "warnMax": 65,
+        "forSeconds": 600
+      },
+      "view": {
+        "sort": "highest",
+        "decimals": 0
+      },
+      "layout": {
+        "x": 0,
+        "y": 5,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Light received and sent",
+      "calcs": [
+        {
+          "formula": "1.3.6.1.4.1.9.9.91.1.1.1.1.4.{#} / 1000"
+        }
+      ],
+      "unit": "dBm",
+      "discover": {
+        "walk": "1.3.6.1.2.1.47.1.1.1.1.7",
+        "where": {
+          "column": "1.3.6.1.4.1.9.9.91.1.1.1.1.1",
+          "is": [
+            "14"
+          ]
+        }
+      },
+      "threshold": {
+        "min": -14,
+        "warnMin": -10,
+        "forSeconds": 300
+      },
+      "view": {
+        "sort": "lowest",
+        "decimals": 1
+      },
+      "layout": {
+        "x": 3,
+        "y": 5,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Fans",
+      "oids": [
+        "1.3.6.1.4.1.9.9.117.1.4.1.1.1.{#}"
+      ],
+      "labels": {
+        "1": "unknown",
+        "2": "running",
+        "3": "stopped",
+        "4": "warning"
+      },
+      "states": {
+        "1": "none",
+        "2": "good",
+        "3": "bad",
+        "4": "warn"
+      },
+      "discover": {
+        "walk": "1.3.6.1.2.1.47.1.1.1.1.7",
+        "where": {
+          "column": "1.3.6.1.4.1.9.9.117.1.4.1.1.1",
+          "is": [
+            "1",
+            "2",
+            "3",
+            "4"
+          ]
+        }
+      },
+      "threshold": {
+        "is": [
+          "3",
+          "4"
+        ]
+      },
+      "layout": {
+        "x": 6,
+        "y": 5,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Modules and power supplies",
+      "oids": [
+        "1.3.6.1.4.1.9.9.117.1.1.2.1.2.{#}"
+      ],
+      "labels": {
+        "1": "off",
+        "2": "on",
+        "3": "switched off",
+        "4": "not enough power",
+        "5": "no mains",
+        "6": "off, too hot",
+        "7": "off, no fan",
+        "8": "failed",
+        "9": "on, a fan failed",
+        "10": "not enough cooling",
+        "11": "off",
+        "12": "on, no power for the ports"
+      },
+      "states": {
+        "1": "bad",
+        "2": "good",
+        "3": "none",
+        "4": "bad",
+        "5": "bad",
+        "6": "bad",
+        "7": "bad",
+        "8": "bad",
+        "9": "warn",
+        "10": "bad",
+        "11": "bad",
+        "12": "warn"
+      },
+      "discover": {
+        "walk": "1.3.6.1.2.1.47.1.1.1.1.7",
+        "where": {
+          "column": "1.3.6.1.4.1.9.9.117.1.1.2.1.2",
+          "not": [
+            "0"
+          ]
+        }
+      },
+      "threshold": {
+        "is": [
+          "1",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12"
+        ]
+      },
+      "layout": {
+        "x": 9,
+        "y": 5,
+        "w": 3
+      }
+    },
+    {
+      "kind": "events",
+      "title": "Events",
+      "layout": {
+        "x": 0,
+        "y": 6,
+        "w": 12,
+        "h": 2
+      }
+    }
+  ]
+}

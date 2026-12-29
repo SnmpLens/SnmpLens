@@ -16,6 +16,7 @@ import (
 	"SnmpLens/pkg/finding"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/syslog"
+	"SnmpLens/pkg/testport"
 )
 
 func (f fakeTools) TrySyslog(_ context.Context, t syslog.Try, said func(syslog.TryReport)) (syslog.TryReport, error) {
@@ -84,7 +85,7 @@ func TestTheCollectorsOfTheAlertsAreOffered(t *testing.T) {
 func TestWhatDevicesSendIsHeard(t *testing.T) {
 	s := openNetwork(t, netSyslog)
 	p := &s.u.network.pages.syslog
-	free, err := syslog.Listen(0)
+	free, err := syslog.Listen(testport.Both(t, ""))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,186 @@
+{
+  "formatVersion": 3,
+  "name": "Server",
+  "author": "SnmpLens",
+  "description": "The processor, the memory and the disks of a Linux or Windows server, as its SNMP agent gives them. The memory a Linux keeps as a cache is not counted as used, and what is mounted by a package or a container is left out of the disks, which are discovered when you bind it. It watches a processor above 90 % for a quarter of an hour, a memory above 95 % and a disk above 90 %.",
+  "match": {
+    "answers": [
+      "1.3.6.1.2.1.25.2.3.1.6",
+      "1.3.6.1.2.1.25.3.3.1.2",
+      "1.3.6.1.2.1.25.4.2.1.2"
+    ]
+  },
+  "intervalSec": 60,
+  "widgets": [
+    {
+      "kind": "availability",
+      "title": "Availability",
+      "oids": [
+        "1.3.6.1.2.1.1.3.0"
+      ],
+      "view": {
+        "periodSec": 86400
+      },
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Processor",
+      "calcs": [
+        {
+          "formula": "100 - 1.3.6.1.4.1.2021.11.11.0"
+        }
+      ],
+      "unit": "%",
+      "variant": "processor",
+      "threshold": {
+        "max": 90,
+        "warnMax": 75,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 4,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Processor",
+      "calcs": [
+        {
+          "formula": "mean(1.3.6.1.2.1.25.3.3.1.2.{#})"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.2.1.25.3.3.1.2",
+        "together": true
+      },
+      "variant": "processor",
+      "threshold": {
+        "max": 90,
+        "warnMax": 75,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 4,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Memory",
+      "calcs": [
+        {
+          "formula": "(1.3.6.1.4.1.2021.4.5.0 - 1.3.6.1.4.1.2021.4.6.0 - 1.3.6.1.4.1.2021.4.14.0 - 1.3.6.1.4.1.2021.4.15.0) / 1.3.6.1.4.1.2021.4.5.0 * 100"
+        }
+      ],
+      "unit": "%",
+      "variant": "memory",
+      "threshold": {
+        "max": 95,
+        "warnMax": 85,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 8,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Memory",
+      "calcs": [
+        {
+          "formula": "max(1.3.6.1.2.1.25.2.3.1.6.{#} / 1.3.6.1.2.1.25.2.3.1.5.{#} * 100)"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.2.1.25.2.3.1.3",
+        "where": {
+          "column": "1.3.6.1.2.1.25.2.3.1.2",
+          "is": [
+            "1.3.6.1.2.1.25.2.1.2"
+          ]
+        },
+        "together": true
+      },
+      "variant": "memory",
+      "threshold": {
+        "max": 95,
+        "warnMax": 85,
+        "forSeconds": 900
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 8,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Disks",
+      "calcs": [
+        {
+          "formula": "1.3.6.1.2.1.25.2.3.1.6.{#} / 1.3.6.1.2.1.25.2.3.1.5.{#} * 100"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.2.1.25.2.3.1.3",
+        "where": {
+          "column": "1.3.6.1.2.1.25.2.3.1.2",
+          "is": [
+            "1.3.6.1.2.1.25.2.1.4"
+          ]
+        },
+        "skip": [
+          "/snap/*",
+          "/run*",
+          "/dev*",
+          "/proc*",
+          "/sys*",
+          "/var/lib/docker/*",
+          "/var/lib/containers/*",
+          "/var/lib/kubelet/*"
+        ]
+      },
+      "variant": "disks",
+      "threshold": {
+        "max": 90,
+        "warnMax": 80,
+        "forSeconds": 900
+      },
+      "view": {
+        "sort": "highest",
+        "decimals": 0
+      },
+      "layout": {
+        "x": 0,
+        "y": 1,
+        "w": 12,
+        "h": 2
+      }
+    }
+  ]
+}

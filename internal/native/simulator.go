@@ -52,6 +52,7 @@ type simulatorSource interface {
 	SimulatorConnect(l simulator.Link) (simulator.Link, error)
 	SimulatorDisconnect(id string) error
 	networkMaker
+	simPageSource
 	TrapListenerEngineID() string
 	AddSimulatedTarget(id string) (app.SimulatedTarget, error)
 	RecordSimulatedDevice(target, name, description, vendor, category string) (app.SimulatorModelImportResult, error)
@@ -81,8 +82,6 @@ type simDialog struct {
 	rows          map[string]*simRow
 	busy          map[string]bool
 	confirmDelete string
-	faultsOpen    string
-	faults        faultsForm
 
 	// asking is the export's question, of the devices in export (none for
 	// all of them).
@@ -97,13 +96,15 @@ type simDialog struct {
 
 	cable    cableForm
 	editor   *simEditor
+	page     *simPage // the device whose page is open
+	wanted   string   // the one whose page is to be, once it is read
 	network  *netForm // the network being described
 	formList widget.List
 }
 
 type simRow struct {
-	start, stop, target, faults, restart, duplicate, export, edit, del widget.Clickable
-	send                                                               kit.Select
+	start, stop, target, page, restart, duplicate, export, edit, del widget.Clickable
+	send                                                             kit.Select
 }
 
 func (d *simDialog) row(id string) *simRow {
@@ -143,6 +144,8 @@ func (d *simDialog) escape() {
 	case d.editor != nil && d.editor.escape():
 	case d.editor != nil:
 		d.editor = nil
+	case d.page != nil:
+		d.page.escape(d)
 	case d.network != nil:
 		d.network = nil
 	default:
@@ -173,6 +176,10 @@ func (u *ui) readSimulator(models bool) {
 			if models {
 				d.models, d.icons = list, icons
 			}
+			if i := slices.IndexFunc(devices, func(x app.SimulatedDevice) bool { return x.Name == d.wanted }); i >= 0 && d.wanted != "" {
+				u.openSimPage(devices[i])
+			}
+			d.wanted = ""
 		})
 	}()
 }
@@ -208,26 +215,20 @@ func (u *ui) modelOf(id string) *simulator.ModelInfo {
 	return &u.sim.models[i]
 }
 
-// modelName is modelName: a built-in model in the window's language, a
-// custom one in its own words.
+// modelName is a model's name in its file's words, in the window's language when the
+// file has it.
 func (u *ui) modelName(m *simulator.ModelInfo, id string) string {
-	switch {
-	case m == nil:
+	if m == nil {
 		return strings.TrimPrefix(id, "custom:")
-	case m.Custom:
-		return m.Name
 	}
-	return u.tr.T(simModelKey(m.ID, "name"))
+	return u.simText(m, m.Name, simulator.Spot{})
 }
 
 func (u *ui) modelDescription(m *simulator.ModelInfo) string {
-	switch {
-	case m == nil:
+	if m == nil {
 		return ""
-	case m.Custom:
-		return m.Description
 	}
-	return u.tr.T(simModelKey(m.ID, "description"))
+	return u.simText(m, m.Description, simulator.Spot{})
 }
 
 // simCategoryIcons are CATEGORY_ICONS.
@@ -424,21 +425,20 @@ func (u *ui) simAct(id string, act func() error, failed func(error) message, don
 	}()
 }
 
-// The keys built from what Go serves — a category, a model, a parameter, a
-// warning — which the key test cannot read, since it reads literals:
+// The keys built from what Go serves, a category or a warning, which the key test
+// cannot read, since it reads literals:
 // TestEverySimulatorKeyBuiltIsTranslated holds them to en.json instead.
 const (
 	simCategoryKey = "simulator.category."
-	simModelKeys   = "simulator.model."
-	simParamKey    = "simulator.param."
 	simWarningKey  = "simulator."
 )
 
-func simModelKey(id, part string) string { return simModelKeys + id + "." + part }
-
 func (u *ui) categoryName(c string) string { return u.tr.T(simCategoryKey + c) }
 
-func (u *ui) paramName(p string) string { return u.tr.T(simParamKey + p) }
+// paramName is what a model calls one of its numbers.
+func (u *ui) paramName(m *simulator.ModelInfo, p simulator.ModelParam) string {
+	return u.simText(m, p.Label, simulator.Spot{})
+}
 
 func plainError(err error) message { return message{text: err.Error()} }
 
@@ -467,6 +467,10 @@ func (u *ui) updateSimulator(gtx C) {
 	}
 	if d.editor != nil {
 		u.updateSimEditor(gtx, news)
+		return
+	}
+	if d.page != nil {
+		u.updateSimPage(gtx)
 		return
 	}
 	if d.network != nil {
@@ -510,27 +514,11 @@ func (u *ui) updateSimulator(gtx C) {
 			})
 		}
 		if r.target.Clicked(gtx) {
-			go func() {
-				t, err := src.AddSimulatedTarget(id)
-				if err != nil {
-					u.m.tell(plainError(err), kit.StateBad)
-					return
-				}
-				key := "simulator.targetUpdated"
-				if t.Added {
-					key = "simulator.targetAdded"
-				}
-				u.m.tell(message{key: key, args: []any{"address", t.Target, "version", t.Version}}, kit.StateGood)
-				u.m.refreshHead()
-			}()
+			u.simAsTarget(id)
 		}
-		if r.faults.Clicked(gtx) {
-			if d.faultsOpen == id {
-				d.faultsOpen = ""
-			} else {
-				d.faultsOpen = id
-				d.faults.load(dev.Faults)
-			}
+		if r.page.Clicked(gtx) {
+			u.openSimPage(dev)
+			return
 		}
 		if r.export.Clicked(gtx) {
 			d.asking, d.export = true, []string{id}
@@ -566,25 +554,6 @@ func (u *ui) updateSimulator(gtx C) {
 			})
 		}
 	}
-	if d.faultsOpen != "" {
-		if dev, ok := d.device(d.faultsOpen); ok {
-			apply, closed := d.faults.update(gtx)
-			if closed {
-				d.faultsOpen = ""
-			}
-			if apply != nil {
-				f, id, name := *apply, dev.ID, dev.Name
-				u.simAct(id, func() error { return src.SimulatorSetFaults(id, f) }, plainError, func() {
-					key := "simulator.faults.cleared"
-					if len(faultChips(f)) > 0 {
-						key = "simulator.faults.applied"
-					}
-					u.m.tell(message{key: key, args: []any{"name", name}}, kit.StateGood)
-				})
-			}
-		}
-	}
-
 	if d.exportCancel.Clicked(gtx) {
 		d.asking = false
 	}

@@ -126,6 +126,8 @@ type teamWindow struct {
 	own    []netip.Addr
 	joined map[string]joinedText
 	say    func(code string) string
+	// format is that of the dashboards its server keeps whole, 0 before it was reached.
+	format int
 
 	// writing guards what the file says of the connection; naming has the last name
 	// read be the last one taken.
@@ -277,7 +279,7 @@ func (t *teamWindow) arrived(ctx context.Context, c *remote.Client, w team.Welco
 		return t.shared.Arrive(ctx)
 	}
 	t.mu.Lock()
-	t.client, t.own = c, nil
+	t.client, t.own, t.format = c, nil, max(w.Format, formatBefore)
 	t.at.ID, t.at.Name, t.at.User, t.at.Provider = w.ID, w.Server, w.Name, w.Provider
 	t.mu.Unlock()
 	_ = t.write()

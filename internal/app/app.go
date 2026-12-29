@@ -134,6 +134,8 @@ type App struct {
 	// repeater does the discoveries that are done again and again, nil in a window whose
 	// server does them (repeats.go).
 	repeater *repeater
+	// next gives models to the targets that are added, where repeater is.
+	next *nextGiver
 
 	// serves says that this is a server several people share, and programs which ones a
 	// notification may run (Options).
@@ -166,7 +168,7 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 		a.serviceCfg = a.serverConfig()
 	}
 	if a.team == nil {
-		a.repeater = newRepeater(a)
+		a.repeater, a.next = newRepeater(a), newNextGiver(a)
 	}
 	a.updater.SetContext(ctx)
 	a.updater.SetHooks(updater.Hooks{Emit: a.emit, OpenURL: a.OpenURL})
@@ -250,6 +252,7 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 	}
 	if a.repeater != nil {
 		a.repeater.start()
+		a.next.start()
 	}
 
 	// 5. Tray and hide-on-close: the tray decides whether closing the window
@@ -566,6 +569,7 @@ func (a *App) OpenURL(url string) {
 // shutdown is called when the app is closing.
 func (a *App) shutdown() {
 	a.repeater.close()
+	a.next.close()
 	// The simulated devices first. They touch nothing below, but they hold
 	// sockets, and an application that is closing should stop answering.
 	if a.sim != nil {

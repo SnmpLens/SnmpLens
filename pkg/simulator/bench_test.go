@@ -3,8 +3,10 @@ package simulator
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -183,8 +185,8 @@ func TestCabledDevicesHearEachOther(t *testing.T) {
 // through the Aruba, in the voice VLAN.
 func TestAStationIsLearntThroughEverySwitchOnItsWay(t *testing.T) {
 	b := newTestBench(t)
-	phoneMAC := deviceMAC(deviceSeed(b.phone.ID), 0)
-	pc := phonePC(deviceSeed(b.phone.ID))
+	phoneMAC := deviceMAC(deviceSeed(b.phone.ID), 1) // eth0's
+	pc := stationMAC(deviceSeed(b.phone.ID), 910)
 
 	// The Aruba says the VLAN in Q-BRIDGE-MIB.
 	qfdb := under(viewOf(t, b.aruba, ""), "1.3.6.1.2.1.17.7.1.2.2.1.2")
@@ -223,7 +225,7 @@ func TestAStationIsLearntThroughEverySwitchOnItsWay(t *testing.T) {
 func TestTheCoreKnowsEveryStationsAddress(t *testing.T) {
 	b := newTestBench(t)
 	core := viewOf(t, b.core, "")
-	phoneMAC := deviceMAC(deviceSeed(b.phone.ID), 0)
+	phoneMAC := deviceMAC(deviceSeed(b.phone.ID), 1) // eth0's
 
 	var v4, v6 bool
 	for inst, v := range under(core, "1.3.6.1.2.1.4.35.1.4") {
@@ -421,3 +423,64 @@ func TestTheInventedCoreIsOneDevice(t *testing.T) {
 		t.Errorf("the invented core's chassis: %v", chassis)
 	}
 }
+
+// The network of a device is drawn from its ID, and one in fifty thousand is a subnet of
+// the bench. Kept, its address was also that of whichever device the bench had given it
+// to, and the core, which had it twice in its ARP cache, did not start.
+func TestADrawnAddressIsNotKeptOnTheBench(t *testing.T) {
+	b := newTestBench(t)
+	core, err := describe(b.core)
+	if err != nil {
+		t.Fatal(err)
+	}
+	users := benchPrefix(0, core.byName["Gi1/0/5"].pvid)
+	id := ""
+	for i := 0; id == "" && i < 1<<22; i++ {
+		if try := fmt.Sprintf("%016x", i); lanPrefix(deviceSeed(try)) == users {
+			id = try
+		}
+	}
+	srv := newBenchDevice(t, id, "srv-db", "linux-server", "127.0.0.7")
+	if d, err := describe(srv); err != nil || len(d.addrs) != 1 || !users.Contains(d.addrs[0]) {
+		t.Fatalf("%+v, %v: its own address is not in %s", d, err, users)
+	}
+	w := PlanBench([]Device{b.core, srv}, []Link{{ID: "l1", A: LinkEnd{srv.ID, "eth0"}, B: LinkEnd{b.core.ID, "Gi1/0/5"}}})
+	if got, want := w[srv.ID].Mgmt.Addr(), hostIn(users, 2); got != want {
+		t.Errorf("the server is at %s, want the first address the bench gives, %s", got, want)
+	}
+}
+
+// A model that is a file is cabled as one coded here is, once it says where its
+// address is: the switch hears it, and it hears the switch.
+func TestADeviceOfAFileIsCabled(t *testing.T) {
+	b := newTestBench(t)
+	ilo := newBenchDevice(t, "110000000000000a", "srv-db-ilo", "hpe-ilo5", "127.0.0.8")
+	ports, err := Ports(ilo)
+	if err != nil || len(ports) == 0 {
+		t.Fatalf("its ports: %v, %v", ports, err)
+	}
+	links := []Link{{ID: "l1", A: LinkEnd{ilo.ID, ports[0].Name}, B: LinkEnd{b.access.ID, "Fa0/9"}}}
+	devices := []Device{ilo, b.access}
+	if err := CheckLinks(devices, links); err != nil {
+		t.Fatal(err)
+	}
+	wiring := PlanBench(devices, links)
+	ilo.Wiring, b.access.Wiring = wiring[ilo.ID], wiring[b.access.ID]
+	tr := viewOf(t, ilo, "")
+	if got := lldpHeard(tr); len(got) != 1 || !slices.ContainsFunc(slices.Collect(maps.Values(got)), func(h heard) bool { return h.name == "sw-floor-2" && h.port == "Fa0/9" }) {
+		t.Errorf("the iLO hears %+v", got)
+	}
+	if got := lldpHeard(viewOf(t, b.access, "")); !slices.ContainsFunc(slices.Collect(maps.Values(got)), func(h heard) bool { return h.name == "srv-db-ilo" && h.addr == "127.0.0.8" }) {
+		t.Errorf("the switch hears %+v", got)
+	}
+	// Its address is the bench's now, and the only one it has.
+	addrs := under(tr, "1.3.6.1.2.1.4.20.1.1")
+	if want := wiring[ilo.ID].Mgmt.Addr().String(); len(addrs) != 1 || addrs[want] == nil {
+		t.Errorf("its addresses are %v, want %s alone", addrs, want)
+	}
+}
+
+// c9300Front and c9300Uplink are the interfaces of the simulated Catalyst 9300: its front
+// ports begin after its management port, and its uplinks have numbers of their own.
+func c9300Front(port int) int  { return 8 + port }
+func c9300Uplink(port int) int { return 40 + port }

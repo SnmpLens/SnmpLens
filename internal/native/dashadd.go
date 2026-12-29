@@ -94,6 +94,14 @@ type addForm struct {
 	madeFor string
 	problem string
 	fits    int
+	// some says that a device without what is asked for is left out, and is in left with
+	// the reason: madeOf are then those the made ones are of.
+	some   bool
+	madeOf []string
+	left   map[string]string
+	// band is what it is held to, and upOnly leaves out the ports that are down.
+	band   *preset.Threshold
+	upOnly widget.Bool
 
 	card        *dashCard
 	ok, giveUp  widget.Clickable
@@ -482,11 +490,23 @@ func (a *addForm) template(u *ui) preset.Widget {
 	if preset.TakesStates(a.kind) && len(w.Labels) == 0 {
 		w.Labels = words
 	}
+	if a.band != nil {
+		w.Threshold = a.band
+	}
 	if every {
 		w.Discover = &preset.Discover{Walk: a.walk()}
+		if a.upOnly.Value && a.ports() {
+			w.Discover.Where = &preset.Where{Column: portIsUp, Is: []string{"1"}}
+		}
 	}
 	return w
 }
+
+// portIsUp is ifOperStatus, 1 for a port that is.
+const portIsUp = "1.3.6.1.2.1.2.2.1.8"
+
+// ports says whether the rows are the device's ports.
+func (a *addForm) ports() bool { return len(a.names) > 0 && a.names[0].oid == portNames[0].oid }
 
 // stateWordsOf are an enumeration's, by number.
 func stateWordsOf(info mib.ObjectInfo) map[string]string {
@@ -651,7 +671,7 @@ func (u *ui) addUpdate(gtx C) {
 	if a.again.Clicked(gtx) {
 		a.readOf = nil
 	}
-	u.makeWidget(gtx, a, d)
+	u.makeWidget(gtx, a, d.interval())
 	if a.ok.Clicked(gtx) && len(a.made) > 0 {
 		u.takeWidget(gtx, a, d)
 	}
@@ -758,7 +778,7 @@ func (u *ui) addNamed(a *addForm, oid string) {
 
 // makeWidget works out what the form comes to: the kind and the title its
 // objects give it, what the devices answer for them, and the widget each has.
-func (u *ui) makeWidget(gtx C, a *addForm, d *boardDraft) {
+func (u *ui) makeWidget(gtx C, a *addForm, every int) {
 	if !a.picked {
 		a.kind = suited(a.objects)
 	}
@@ -788,7 +808,8 @@ func (u *ui) makeWidget(gtx C, a *addForm, d *boardDraft) {
 	}
 
 	w := a.template(u)
-	if of := fmt.Sprint(preset.PolledBy(w), w.Discover); of != a.readFor || !slices.Equal(a.of, a.readOf) {
+	by, _ := json.Marshal(w.Discover)
+	if of := fmt.Sprint(preset.PolledBy(w), string(by)); of != a.readFor || !slices.Equal(a.of, a.readOf) {
 		same := of == a.readFor
 		a.readFor = of
 		u.readFor(a, w, same)
@@ -804,7 +825,7 @@ func (u *ui) makeWidget(gtx C, a *addForm, d *boardDraft) {
 	said, _ := json.Marshal(w)
 	if of := fmt.Sprint(string(said), a.rows.Selected, a.rowsSet, ticked, a.of, a.readsNumber, mixed); of != a.madeFor {
 		a.madeFor = of
-		a.made, a.problem = u.bindWidget(a, d, w, mixed)
+		a.made, a.problem = u.bindWidget(a, every, w, mixed)
 	}
 }
 
@@ -882,8 +903,8 @@ func fixedOf(w preset.Widget) []string {
 
 // bindWidget gives the widget each device's rows, or says why there is none.
 // An empty problem and nothing made is a form that is not over.
-func (u *ui) bindWidget(a *addForm, d *boardDraft, w preset.Widget, mixed string) ([]boundWidget, string) {
-	a.fits = 0
+func (u *ui) bindWidget(a *addForm, every int, w preset.Widget, mixed string) ([]boundWidget, string) {
+	a.fits, a.madeOf, a.left = 0, nil, map[string]string{}
 	if a.kind == "" || preset.TakesReadings(a.kind) && len(a.objects) == 0 || a.kind == preset.KindText && w.Title == "" && w.Text == "" {
 		return nil, ""
 	}
@@ -903,14 +924,9 @@ func (u *ui) bindWidget(a *addForm, d *boardDraft, w preset.Widget, mixed string
 		if !r.done {
 			return nil, ""
 		}
-		if r.err != "" {
+		if r.err != "" && !a.some {
 			return nil, r.err
 		}
-	}
-	labels := targetLabels(u.monitor.book)
-	device := func(k int) string { return u.anon.shownTarget(labels, a.of[k]) }
-	shown := func(oid string) string {
-		return u.oidShownFor(strings.TrimSuffix(oid, "."+calc.Instance)).name
 	}
 	if w.Discover != nil {
 		a.fits = preset.RowsFit(w)
@@ -921,48 +937,24 @@ func (u *ui) bindWidget(a *addForm, d *boardDraft, w preset.Widget, mixed string
 			}
 		}
 	}
-	out := make([]boundWidget, len(a.of))
-	for k := range a.of {
-		r := a.reads[k]
-		for _, oid := range fixedOf(w) {
-			if v, ok := r.Values[strings.TrimPrefix(oid, ".")]; !ok {
-				return nil, u.tr.T("native.dash.notAnswered", "device", device(k), "object", shown(oid))
-			} else if v.Number == nil {
-				return nil, u.tr.T("native.dash.isText", "object", shown(oid), "value", shortened(v.Text))
+	var out []boundWidget
+	first := ""
+	for k, target := range a.of {
+		own, why := u.bindTo(a, k, w)
+		if why != "" {
+			if !a.some {
+				return nil, why
 			}
-		}
-		own := w
-		if w.Discover != nil {
-			rows := a.rowsOf(k, w)
-			if len(rows) == 0 {
-				for _, column := range a.columns() {
-					for oid, v := range r.Values {
-						if strings.HasPrefix(oid, column+".") && v.Number == nil {
-							return nil, u.tr.T("native.dash.isText", "object", shown(column), "value", shortened(v.Text))
-						}
-					}
-				}
-				return nil, u.tr.T("native.dash.noRow", "device", device(k), "object", shown(a.columns()[0]))
-			}
-			if a.rows.Selected == 0 {
-				own = preset.ExpandWidget(w, rows)
-			} else {
-				rows = slices.DeleteFunc(rows, func(r preset.Instance) bool { b := a.ticks[r.Suffix]; return b == nil || !b.Value })
-				switch {
-				case len(rows) == 0 && k > 0:
-					return nil, u.tr.T("native.dash.noneOfThese", "device", device(k))
-				case len(rows) == 0:
-					return nil, u.tr.T("native.dash.tickRows", "max", a.fits)
-				case len(rows) > a.fits:
-					return nil, u.tr.T("native.dash.tooManyRows", "max", a.fits, "count", len(rows))
-				}
-				own = preset.ExpandChosen(w, rows)
-			}
+			a.left[target], first = why, cmpOr(first, why)
+			continue
 		}
 		p, calcs := preset.Materialise(preset.Preset{Widgets: []preset.Widget{own}})
-		out[k] = boundWidget{p.Widgets[0], calcs}
+		out, a.madeOf = append(out, boundWidget{p.Widgets[0], calcs}), append(a.madeOf, target)
 	}
-	alone := engine.Board{Name: "-", IntervalMs: d.interval(), Widgets: []preset.Widget{out[0].widget}, Calcs: out[0].calcs}
+	if len(out) == 0 {
+		return nil, first
+	}
+	alone := engine.Board{Name: "-", IntervalMs: every, Widgets: []preset.Widget{out[0].widget}, Calcs: out[0].calcs}
 	alone.Widgets[0].Layout = nil
 	for _, e := range u.app.CheckPreset(alone.Preset(false)).Errors {
 		if e.Message == "preset.err.readsNothing" {
@@ -971,6 +963,55 @@ func (u *ui) bindWidget(a *addForm, d *boardDraft, w preset.Widget, mixed string
 		return nil, u.tr.T(e.Message, presetArgs(e.Args)...)
 	}
 	return out, ""
+}
+
+// bindTo is the widget with the rows of device k, or why it cannot have it.
+func (u *ui) bindTo(a *addForm, k int, w preset.Widget) (preset.Widget, string) {
+	device := u.deviceName(a.of[k])
+	shown := func(oid string) string {
+		return u.oidShownFor(strings.TrimSuffix(oid, "."+calc.Instance)).name
+	}
+	r := a.reads[k]
+	none := func(why string) (preset.Widget, string) { return preset.Widget{}, why }
+	if r.err != "" {
+		return none(r.err)
+	}
+	for _, oid := range fixedOf(w) {
+		if v, ok := r.Values[strings.TrimPrefix(oid, ".")]; !ok {
+			return none(u.tr.T("native.dash.notAnswered", "device", device, "object", shown(oid)))
+		} else if v.Number == nil {
+			return none(u.tr.T("native.dash.isText", "object", shown(oid), "value", shortened(v.Text)))
+		}
+	}
+	own := w
+	if w.Discover != nil {
+		rows := a.rowsOf(k, w)
+		if len(rows) == 0 {
+			for _, column := range a.columns() {
+				for oid, v := range r.Values {
+					if strings.HasPrefix(oid, column+".") && v.Number == nil {
+						return none(u.tr.T("native.dash.isText", "object", shown(column), "value", shortened(v.Text)))
+					}
+				}
+			}
+			return none(u.tr.T("native.dash.noRow", "device", device, "object", shown(a.columns()[0])))
+		}
+		if a.rows.Selected == 0 {
+			own = preset.ExpandWidget(w, rows)
+		} else {
+			rows = slices.DeleteFunc(rows, func(r preset.Instance) bool { b := a.ticks[r.Suffix]; return b == nil || !b.Value })
+			switch {
+			case len(rows) == 0 && k > 0:
+				return none(u.tr.T("native.dash.noneOfThese", "device", device))
+			case len(rows) == 0:
+				return none(u.tr.T("native.dash.tickRows", "max", a.fits))
+			case len(rows) > a.fits:
+				return none(u.tr.T("native.dash.tooManyRows", "max", a.fits, "count", len(rows)))
+			}
+			own = preset.ExpandChosen(w, rows)
+		}
+	}
+	return own, ""
 }
 
 func shortened(s string) string {
@@ -1191,7 +1232,7 @@ func (u *ui) deviceRows(a *addForm, d *boardDraft) []layout.Widget {
 	if len(here)+len(others) < 2 {
 		return nil
 	}
-	labels := targetLabels(u.monitor.book)
+	labels := targetLabels(u.known.book)
 	rows := []layout.Widget{
 		u.grpHead(u.tr.T("native.dash.widgetOf")),
 		func(gtx C) D {
@@ -1222,7 +1263,7 @@ func (u *ui) foundRow(gtx C, click *widget.Clickable, o mib.ObjectInfo) D {
 	c := th.C
 	return click.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		h := gtx.Dp(26)
+		h := gtx.Dp(42)
 		if click.Hovered() || gtx.Focused(click) {
 			kit.Fill(gtx, c.Hover(), image.Rect(0, 0, gtx.Constraints.Max.X, h), gtx.Dp(4))
 		}
@@ -1233,14 +1274,23 @@ func (u *ui) foundRow(gtx C, click *widget.Clickable, o mib.ObjectInfo) D {
 			name += "." + o.Instance
 		}
 		return layout.Inset{Left: 8, Right: 8}.Layout(gtx, func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, func(gtx C) D {
-					gtx.Constraints.Min.X = gtx.Constraints.Max.X
-					return th.Code(12, c.Text, name).Layout(gtx)
+			gtx.Constraints.Min.Y = 0
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(func(gtx C) D {
+					return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
+						layout.Flexed(1, func(gtx C) D {
+							gtx.Constraints.Min.X = gtx.Constraints.Max.X
+							return th.Code(12, c.Text, name).Layout(gtx)
+						}),
+						layout.Rigid(layout.Spacer{Width: 8}.Layout),
+						layout.Rigid(th.Label(11, c.Muted, o.Module).Layout))
 				}),
-				layout.Rigid(layout.Spacer{Width: 8}.Layout),
-				layout.Rigid(th.Label(11, c.Muted, o.Module).Layout),
-			)
+				layout.Rigid(func(gtx C) D {
+					return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
+						layout.Rigid(th.Code(11, c.Muted, strings.TrimPrefix(o.Oid, ".")).Layout),
+						layout.Rigid(layout.Spacer{Width: 8}.Layout),
+						layout.Flexed(1, th.Label(11, c.Muted, strings.Join(strings.Fields(o.Description), " ")).Layout))
+				}))
 		})
 	})
 }
@@ -1284,7 +1334,6 @@ func (u *ui) objectRow(gtx C, a *addForm, o *addObject) D {
 // addRows are the rows of the table: what they are called, and which are shown.
 func (u *ui) addRows(gtx C, a *addForm) D {
 	th, tr := u.th, u.tr
-	c := th.C
 	names := make([]string, len(a.names))
 	for i, n := range a.names {
 		if names[i] = n.name; n.oid == "" {
@@ -1294,14 +1343,10 @@ func (u *ui) addRows(gtx C, a *addForm) D {
 		}
 	}
 	all := a.rowsOf(0, a.template(u))
-	filter := strings.ToLower(strings.TrimSpace(a.filter.Text()))
-	rows := slices.DeleteFunc(slices.Clone(all), func(r preset.Instance) bool {
-		return filter != "" && !strings.Contains(strings.ToLower(r.Label+" "+r.Suffix), filter)
-	})
 	ticking := a.rows.Selected == 1
 	said := tr.T("native.dash.rowsRead", "count", len(all))
 	if len(a.of) > 1 {
-		said = tr.T("native.dash.rowsReadOf", "count", len(all), "device", u.anon.shownTarget(targetLabels(u.monitor.book), a.of[0]))
+		said = tr.T("native.dash.rowsReadOf", "count", len(all), "device", u.anon.shownTarget(targetLabels(u.known.book), a.of[0]))
 	}
 	switch {
 	case len(a.reads) > 0 && !a.reads[0].done:
@@ -1315,13 +1360,27 @@ func (u *ui) addRows(gtx C, a *addForm) D {
 		th.Segmented(&a.rows, tr.T("native.dash.everyRow"), tr.T("native.dash.tickedRows")).Layout,
 		u.sub(said),
 	}
+	if len(all) > 0 {
+		parts = append(parts, func(gtx C) D { return u.pickRows(gtx, a, all, ticking) })
+	}
+	return u.rows(gtx, 8, parts...)
+}
+
+// pickRows is the rows of the first device, looked through, and ticked when some are chosen.
+func (u *ui) pickRows(gtx C, a *addForm, all []preset.Instance, ticking bool) D {
+	th, tr := u.th, u.tr
+	filter := strings.ToLower(strings.TrimSpace(a.filter.Text()))
+	rows := slices.DeleteFunc(slices.Clone(all), func(r preset.Instance) bool {
+		return filter != "" && !strings.Contains(strings.ToLower(r.Label+" "+r.Suffix), filter)
+	})
+	var parts []layout.Widget
 	if len(all) > 12 {
 		parts = append(parts, th.Field(&a.filter, tr.T("native.dash.filterRows")).WithIcon("list-filter").Layout)
 	}
 	if len(rows) > 0 {
 		parts = append(parts, func(gtx C) D {
 			size := image.Pt(gtx.Constraints.Max.X, min(len(rows)*gtx.Dp(rowPickH)+gtx.Dp(8), gtx.Dp(230)))
-			kit.Outline(gtx, c.Border, image.Rectangle{Max: size}, gtx.Dp(4), gtx.Dp(1))
+			kit.Outline(gtx, th.C.Border, image.Rectangle{Max: size}, gtx.Dp(4), gtx.Dp(1))
 			gtx.Constraints = layout.Exact(size)
 			layout.UniformInset(4).Layout(gtx, func(gtx C) D {
 				return material.List(th.Material(), &a.rowList).Layout(gtx, len(rows), func(gtx C, i int) D {

@@ -7,26 +7,13 @@ import (
 
 	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/events"
-	"SnmpLens/pkg/storage"
 )
 
 // A computed value (pkg/calc) is a series of its session like any other, but
 // for four things: it is called by the name it was given, written in the unit
 // it was given, has no rate of its own, and may be one the device has not got.
-
-// shownIn is what a session's reading is called: a computed value's own name,
-// its formula under the pointer, or what oidShownFor makes of an OID.
-//
-// By session, and not in one map of names: port 3 of two devices is one key,
-// and each calls it by its own name.
-func (u *ui) shownIn(s storage.Session, oid string) oidShown {
-	c, ok := s.Calc(oid)
-	if !ok {
-		return u.oidShownFor(oid)
-	}
-	formula := u.formulaShown(c.Formula)
-	return oidShown{name: cmpOr(c.Name, formula), tip: formula}
-}
+// Its name is looked up in ITS session: port 3 of two devices is one key, and
+// each calls it by its own name.
 
 // formulaShown is a formula with its objects named, or as written when it is
 // not one.
@@ -54,15 +41,6 @@ func (u *ui) eventOID(e events.Event) oidShown {
 		return oidShown{name: u.anon.shownText(name), tip: u.anon.shownText(name)}
 	}
 	return u.oidShownFor(e.OID)
-}
-
-// measureOf is unitFor for a session's reading.
-func (u *ui) measureOf(s storage.Session, oid, typ string, mode int) (string, func(float64) string) {
-	if c, ok := s.Calc(oid); ok && mode != modeLatency {
-		return c.Unit, inUnit(c.Unit)
-	}
-	obj, _ := u.names.of(oid)
-	return u.unitFor(obj, typ, mode)
 }
 
 // scaledUnits are the units a number is written with a prefix in: 1.2 Mbit/s.
@@ -114,11 +92,4 @@ func (p point) why() string {
 		return after
 	}
 	return p.err
-}
-
-// bandApplies reports whether a mode shows the figure a band is about: what
-// was read, which is what a computed value is in every mode but the response
-// time.
-func bandApplies(oid string, mode int) bool {
-	return mode == modeRaw || mode != modeLatency && calc.IsKey(oid)
 }

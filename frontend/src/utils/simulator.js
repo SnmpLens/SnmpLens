@@ -493,19 +493,27 @@ export function modelOf(models, id) {
   return (models || []).find((m) => m.id === id);
 }
 
-/**
- * What a model is called: a built-in one in the locale, a custom one in the
- * words of its file, which no locale knows. A model that is gone is called by
- * the ID its devices still carry.
- */
-export function modelName(model, t, id = '') {
-  if (!model) return id.replace(/^custom:/, '');
-  return model.custom ? model.name : t(`simulator.model.${model.id}.name`);
+/** What a model file says, in that language when the file has it. */
+function fileText(model, s, lang) {
+  return model.texts?.[lang]?.[s] || s || '';
 }
 
-export function modelDescription(model, t) {
-  if (!model) return '';
-  return model.custom ? model.description || '' : t(`simulator.model.${model.id}.description`);
+/**
+ * What a model is called, SnmpLens's own or somebody's: in the words of its
+ * file, which no locale knows. A model that is gone is called by the ID its
+ * devices still carry.
+ */
+export function modelName(model, id = '', lang = '') {
+  return model ? fileText(model, model.name, lang) : id.replace(/^custom:/, '');
+}
+
+export function modelDescription(model, lang = '') {
+  return model ? fileText(model, model.description, lang) : '';
+}
+
+/** What one of a model's numbers is called. */
+export function paramLabel(model, p, lang = '') {
+  return fileText(model, p.label, lang);
 }
 
 /** Text as a search compares it: lower case, accents dropped — "ecran" finds "écran". */
@@ -519,13 +527,13 @@ export function fold(s) {
  * model — its name, vendor, description, category, ID, or a notification it
  * sends. "cisco bgp" finds the router; "onduleur" finds the UPS in French.
  */
-export function filterModels(models, query, category, t) {
+export function filterModels(models, query, category, t, lang = '') {
   const words = fold(query).split(/\s+/).filter(Boolean);
   return (models || []).filter((m) => {
     if (category && m.category !== category) return false;
     if (!words.length) return true;
     const text = fold([
-      modelName(m, t), m.vendor, modelDescription(m, t), t(`simulator.category.${m.category}`), m.id,
+      modelName(m, '', lang), m.vendor, modelDescription(m, lang), t(`simulator.category.${m.category}`), m.id,
       ...(m.notifications || []).map((n) => n.name),
     ].join(' '));
     return words.every((w) => text.includes(w));
@@ -617,7 +625,8 @@ export function editableFaults(f) {
 export function faultsPayload(f) {
   const whole = (v, lo, hi) => Math.min(Math.max(Math.round(Number(v) || 0), lo), hi);
   const error = f.error === 'tooBig' || f.error === 'genErr' ? f.error : '';
-  // The panel has no field for the outages: it sends back what it was given.
+  // The panel has no field for the outages, nor for the part of the device the
+  // faults are limited to: it sends back what it was given.
   const outage = Number(f.outageSec) > 0 ? whole(f.outageSec, MIN_OUTAGE_SEC, MAX_OUTAGE_EVERY_SEC / 2) : 0;
   return {
     latencyMs: whole(f.latencyMs, 0, MAX_LATENCY_MS),
@@ -629,6 +638,7 @@ export function faultsPayload(f) {
     error,
     errorPercent: error ? whole(f.errorPercent, 1, 100) : 0,
     counterSpeed: COUNTER_SPEEDS.includes(Number(f.counterSpeed)) ? Number(f.counterSpeed) : 1,
+    under: f.under || '',
   };
 }
 

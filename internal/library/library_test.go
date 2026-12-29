@@ -352,6 +352,15 @@ func TestWhatComesWithSnmpLensIsSuppliedAndKept(t *testing.T) {
 		if again, _ := next.Revision(); again != is {
 			t.Errorf("a start with nothing new is a change: %d", again)
 		}
+		// An example changed since is brought up to date, unless somebody changed it here.
+		l.do(t, Presets, "", Change{Name: "third.json", Body: Pack([]byte(example))})
+		newer := []byte(strings.Replace(example, "{", "{ ", 1))
+		if err := next.Supply(map[string][]byte{"example.json": newer, "second.json": newer}); err != nil {
+			t.Fatal(err)
+		}
+		if got := next.holds(t, Presets); got != "second.json "+string(newer)+", third.json "+example {
+			t.Errorf("the presets after the version that changed them: %s", got)
+		}
 	})
 }
 

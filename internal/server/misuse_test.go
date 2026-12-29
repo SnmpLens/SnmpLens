@@ -309,6 +309,45 @@ func TestNobodyIsToldWhomADeviceIsAskedAs(t *testing.T) {
 	}
 }
 
+// A window from before the states a limit may name leaves them out of what it sends back:
+// saved, they would be watched no more, and nothing would say so.
+func TestAWindowFromBeforeUndoesNoLimit(t *testing.T) {
+	r := serve(t, map[string]accounts.Rights{"alice": {Role: operator}})
+	r.targets("public", "127.0.0.1:9")
+	port := preset.Widget{Kind: "status", Title: "Port", OIDs: []string{"1.3.6.1.2.1.2.2.1.8.1"}, Labels: map[string]string{"1": "up", "2": "down"}}
+	board := engine.Board{Name: "x", IntervalMs: 60_000, Widgets: []preset.Widget{port}}
+	c := r.come("alice")
+	saved := func(b engine.Board) (s storage.Session, err error) {
+		draft, err := b.Draft()
+		if err != nil {
+			t.Fatal(err)
+		}
+		draft.Targets, draft.SnmpVersion = []string{"127.0.0.1:9"}, "v2c"
+		if err := c.ask("MonitorCreatePresetSession", []any{draft}, &s); err != nil {
+			t.Fatal(err)
+		}
+		b.Name = "renamed"
+		var is storage.Session
+		if err := c.ask("MonitorSetBoard", []any{s.ID, board}, &is); err != nil {
+			return s, err
+		}
+		return is, nil
+	}
+	if _, err := saved(board); err != nil {
+		t.Errorf("one it knows all of: %v", err)
+	}
+	port.Threshold = &preset.Threshold{Is: []string{"2"}}
+	watched := engine.Board{Name: "x", IntervalMs: 60_000, Widgets: []preset.Widget{port}}
+	s, err := saved(watched)
+	if !team.Later.Is(err) {
+		t.Fatalf("one it does not: %v", err)
+	}
+	watched.Format = preset.FormatVersion
+	if err := c.ask("MonitorSetBoard", []any{s.ID, watched}, &s); err != nil || len(s.Thresholds["1.3.6.1.2.1.2.2.1.8.1"].Is) != 1 {
+		t.Errorf("a window of today: %v, %+v", err, s.Thresholds)
+	}
+}
+
 // Where the notifications go is said to nobody who may not choose it, when one cannot be
 // delivered either: for Slack, Teams and Discord the address is the password.
 func TestADeliveryThatFailsDoesNotSayWhereItWent(t *testing.T) {

@@ -1,0 +1,157 @@
+{
+  "kind": "snmplens-simulator-model",
+  "formatVersion": 2,
+  "id": "environment-probe",
+  "name": "Temperature and humidity probe",
+  "description": "A probe in the cold aisle of a server room, answering the standard ENTITY-SENSOR-MIB rather than a vendor’s: a temperature and a humidity, each with the state of its sensor.",
+  "category": "environment",
+  "system": { "descr": "Environment monitor, 2 sensors (temperature, humidity), firmware 2.4.1", "objectId": "1.3.6.1.4.1.8072.3.2.10", "contact": "facilities@example.com", "location": "Server room, cold aisle", "services": 72 },
+
+  "controls": [
+    { "id": "temperature", "name": "Temperature", "group": "Room", "level": {"min": -20, "max": 70, "start": 23, "swing": 1.5, "step": 0.1, "unit": "°C", "high": 28}, "auto": {"wave": {"low": 21.6, "high": 24.6, "every": "24h"}, "noise": 0.15} },
+    { "id": "humidity", "name": "Humidity", "group": "Room", "level": {"min": 0, "max": 100, "start": 42, "swing": 4, "step": 0.1, "unit": "%", "low": 20, "high": 70}, "follows": {"value": "start - (temperature - 23) * 0.73", "rise": "5m"} },
+    { "id": "heat", "name": "Temperature sensor", "group": "Sensors", "states": {"ok": 1, "unavailable": 2, "outOfOrder": 3}, "warn": ["unavailable"], "bad": ["outOfOrder"] },
+    { "id": "damp", "name": "Humidity sensor", "group": "Sensors", "states": {"ok": 1, "unavailable": 2, "outOfOrder": 3}, "warn": ["unavailable"], "bad": ["outOfOrder"] }
+  ],
+
+  "breakdowns": [
+    { "id": "air-conditioning-stops", "name": "The air conditioning stops", "note": "The room goes to 38 °C in ten minutes", "chance": "60d", "repair": "70m", "steps": [{"set": {"temperature": 38}, "over": "10m"}], "end": {"over": "5m"} },
+    { "id": "too-humid", "name": "Water gets in", "note": "The humidity goes to 88 % in five minutes", "chance": "60d", "repair": "1h", "steps": [{"set": {"humidity": 88}, "over": "5m"}], "end": {"over": "5m"} },
+    { "id": "too-dry", "name": "The air becomes too dry", "note": "12 % in ten minutes: static electricity", "chance": "90d", "repair": "2h", "steps": [{"set": {"humidity": 12}, "over": "10m"}], "end": {"over": "5m"} },
+    { "id": "sensor-lost", "name": "The temperature sensor is unplugged", "note": "It says that it cannot be read, and the value stays", "chance": "90d", "repair": "20m", "steps": [{"set": {"heat": "unavailable"}}] },
+    { "id": "sensor-dead", "name": "The temperature sensor is out of order", "chance": "200d", "repair": "2h", "steps": [{"set": {"heat": "outOfOrder"}}] },
+    { "id": "sensor-wavers", "name": "A bad contact", "note": "The humidity sensor is lost for ten seconds, every minute", "chance": "90d", "repair": "10m", "steps": [{"set": {"damp": "unavailable"}}], "for": "10s", "every": "1m" }
+  ],
+
+  "interfaces": [
+    { "index": 1, "descr": "eth0", "name": "eth0", "type": 6, "mtu": 1500, "speedMbps": 100, "up": true, "inOctetsPerSec": 300, "outOctetsPerSec": 500 }
+  ],
+  "network": { "interface": 1, "machines": 0, "packetsPerSec": 6, "tcp": [80] },
+
+  "hardware": [
+    { "index": 1, "position": -1, "class": "chassis", "descr": "Environment monitor", "name": "chassis", "model": "EM-2", "serial": "EM2-{serial 999999}", "hardware": "B", "firmware": "2.4.1", "software": "2.4.1" },
+    { "index": 2, "in": 1, "position": 1, "class": "sensor", "descr": "Temperature sensor", "name": "temperature" },
+    { "index": 3, "in": 1, "position": 2, "class": "sensor", "descr": "Humidity sensor", "name": "humidity" }
+  ],
+
+  "objects": [
+    { "oid": "1.3.6.1.2.1.99.1.1.1.4.2", "name": "entPhySensorValue.2", "type": "Integer32", "formula": "if(is(heat, outOfOrder), 0, temperature * 10)" },
+    { "oid": "1.3.6.1.2.1.99.1.1.1.5.2", "name": "entPhySensorOperStatus.2", "type": "Integer32", "formula": "heat" },
+    { "oid": "1.3.6.1.2.1.99.1.1.1.7.2", "name": "entPhySensorValueTimeStamp.2", "type": "TimeTicks", "uptime": true },
+    { "oid": "1.3.6.1.2.1.99.1.1.1.4.3", "name": "entPhySensorValue.3", "type": "Integer32", "formula": "if(is(damp, outOfOrder), 0, humidity * 10)" },
+    { "oid": "1.3.6.1.2.1.99.1.1.1.5.3", "name": "entPhySensorOperStatus.3", "type": "Integer32", "formula": "damp" },
+    { "oid": "1.3.6.1.2.1.99.1.1.1.7.3", "name": "entPhySensorValueTimeStamp.3", "type": "TimeTicks", "uptime": true },
+    { "oid": "1.3.6.1.2.1.99.1.1.1.1.2", "name": "entPhySensorType.2", "type": "Integer32", "value": 8 },
+    { "oid": "1.3.6.1.2.1.99.1.1.1.1.3", "name": "entPhySensorType.3", "type": "Integer32", "value": 9 },
+    { "oid": "1.3.6.1.2.1.99.1.1.1.2.2", "name": "entPhySensorScale.2", "type": "Integer32", "value": 9 },
+    { "oid": "1.3.6.1.2.1.99.1.1.1.2.3", "name": "entPhySensorScale.3", "type": "Integer32", "value": 9 },
+    { "oid": "1.3.6.1.2.1.99.1.1.1.3.2", "name": "entPhySensorPrecision.2", "type": "Integer32", "value": 1 },
+    { "oid": "1.3.6.1.2.1.99.1.1.1.3.3", "name": "entPhySensorPrecision.3", "type": "Integer32", "value": 1 },
+    { "oid": "1.3.6.1.2.1.99.1.1.1.6.2", "name": "entPhySensorUnitsDisplay.2", "type": "OctetString", "value": "degrees Celsius" },
+    { "oid": "1.3.6.1.2.1.99.1.1.1.6.3", "name": "entPhySensorUnitsDisplay.3", "type": "OctetString", "value": "percent RH" },
+    { "oid": "1.3.6.1.2.1.99.1.1.1.8.2", "name": "entPhySensorValueUpdateRate.2", "type": "Gauge32", "value": 10000 },
+    { "oid": "1.3.6.1.2.1.99.1.1.1.8.3", "name": "entPhySensorValueUpdateRate.3", "type": "Gauge32", "value": 10000 }
+  ],
+
+  "translations": {
+    "en": {
+      "outOfOrder": "out of order"
+    },
+    "fr": {
+      "Temperature and humidity probe": "Sonde de température et d’humidité",
+      "A probe in the cold aisle of a server room, answering the standard ENTITY-SENSOR-MIB rather than a vendor’s: a temperature and a humidity, each with the state of its sensor.": "Une sonde dans l’allée froide d’une salle serveurs, qui répond à l’ENTITY-SENSOR-MIB standard plutôt qu’à celle d’un fabricant : une température et une humidité, chacune avec l’état de son capteur.",
+      "Temperature": "Température",
+      "Room": "Salle",
+      "Humidity": "Humidité",
+      "Temperature sensor": "Capteur de température",
+      "Sensors": "Capteurs",
+      "ok": "normal",
+      "unavailable": "indisponible",
+      "outOfOrder": "en panne",
+      "Humidity sensor": "Capteur d’humidité",
+      "The air conditioning stops": "La climatisation s’arrête",
+      "The room goes to 38 °C in ten minutes": "La salle monte à 38 °C en dix minutes",
+      "Water gets in": "De l’eau s’infiltre",
+      "The humidity goes to 88 % in five minutes": "L’humidité monte à 88 % en cinq minutes",
+      "The air becomes too dry": "L’air devient trop sec",
+      "12 % in ten minutes: static electricity": "12 % en dix minutes : électricité statique",
+      "The temperature sensor is unplugged": "Le capteur de température est débranché",
+      "It says that it cannot be read, and the value stays": "Il dit ne plus pouvoir être lu, et la valeur reste",
+      "The temperature sensor is out of order": "Le capteur de température est en panne",
+      "A bad contact": "Un faux contact",
+      "The humidity sensor is lost for ten seconds, every minute": "Le capteur d’humidité se perd dix secondes par minute"
+    },
+    "de": {
+      "Temperature and humidity probe": "Temperatur- und Feuchtefühler",
+      "A probe in the cold aisle of a server room, answering the standard ENTITY-SENSOR-MIB rather than a vendor’s: a temperature and a humidity, each with the state of its sensor.": "Ein Fühler im Kaltgang eines Serverraums, der die Standard-ENTITY-SENSOR-MIB statt der eines Herstellers beantwortet: eine Temperatur und eine Feuchte, jede mit dem Zustand ihres Sensors.",
+      "Temperature": "Temperatur",
+      "Room": "Raum",
+      "Humidity": "Feuchte",
+      "Temperature sensor": "Temperatursensor",
+      "Sensors": "Sensoren",
+      "ok": "in Ordnung",
+      "unavailable": "nicht verfügbar",
+      "outOfOrder": "defekt",
+      "Humidity sensor": "Feuchtesensor",
+      "The air conditioning stops": "Die Klimaanlage fällt aus",
+      "The room goes to 38 °C in ten minutes": "Der Raum erreicht in zehn Minuten 38 °C",
+      "Water gets in": "Wasser dringt ein",
+      "The humidity goes to 88 % in five minutes": "Die Feuchte steigt in fünf Minuten auf 88 %",
+      "The air becomes too dry": "Die Luft wird zu trocken",
+      "12 % in ten minutes: static electricity": "12 % in zehn Minuten: statische Elektrizität",
+      "The temperature sensor is unplugged": "Der Temperatursensor ist abgezogen",
+      "It says that it cannot be read, and the value stays": "Er meldet, dass er nicht lesbar ist, und der Wert bleibt",
+      "The temperature sensor is out of order": "Der Temperatursensor ist defekt",
+      "A bad contact": "Ein Wackelkontakt",
+      "The humidity sensor is lost for ten seconds, every minute": "Der Feuchtesensor ist jede Minute zehn Sekunden lang weg"
+    },
+    "es": {
+      "Temperature and humidity probe": "Sonda de temperatura y humedad",
+      "A probe in the cold aisle of a server room, answering the standard ENTITY-SENSOR-MIB rather than a vendor’s: a temperature and a humidity, each with the state of its sensor.": "Una sonda en el pasillo frío de una sala de servidores, que responde a la ENTITY-SENSOR-MIB estándar en lugar de la de un fabricante: una temperatura y una humedad, cada una con el estado de su sensor.",
+      "Temperature": "Temperatura",
+      "Room": "Sala",
+      "Humidity": "Humedad",
+      "Temperature sensor": "Sensor de temperatura",
+      "Sensors": "Sensores",
+      "ok": "normal",
+      "unavailable": "no disponible",
+      "outOfOrder": "averiado",
+      "Humidity sensor": "Sensor de humedad",
+      "The air conditioning stops": "Se detiene el aire acondicionado",
+      "The room goes to 38 °C in ten minutes": "La sala llega a 38 °C en diez minutos",
+      "Water gets in": "Entra agua",
+      "The humidity goes to 88 % in five minutes": "La humedad sube al 88 % en cinco minutos",
+      "The air becomes too dry": "El aire se vuelve demasiado seco",
+      "12 % in ten minutes: static electricity": "12 % en diez minutos: electricidad estática",
+      "The temperature sensor is unplugged": "El sensor de temperatura está desconectado",
+      "It says that it cannot be read, and the value stays": "Dice que no se puede leer, y el valor se queda",
+      "The temperature sensor is out of order": "El sensor de temperatura está averiado",
+      "A bad contact": "Un mal contacto",
+      "The humidity sensor is lost for ten seconds, every minute": "El sensor de humedad se pierde diez segundos cada minuto"
+    },
+    "zh": {
+      "Temperature and humidity probe": "温湿度探头",
+      "A probe in the cold aisle of a server room, answering the standard ENTITY-SENSOR-MIB rather than a vendor’s: a temperature and a humidity, each with the state of its sensor.": "位于机房冷通道中的探头，使用标准的 ENTITY-SENSOR-MIB 而不是厂商自有 MIB：一个温度和一个湿度，各自带有传感器状态。",
+      "Temperature": "温度",
+      "Room": "机房",
+      "Humidity": "湿度",
+      "Temperature sensor": "温度传感器",
+      "Sensors": "传感器",
+      "ok": "正常",
+      "unavailable": "不可用",
+      "outOfOrder": "故障",
+      "Humidity sensor": "湿度传感器",
+      "The air conditioning stops": "空调停机",
+      "The room goes to 38 °C in ten minutes": "机房在十分钟内升至 38 °C",
+      "Water gets in": "进水",
+      "The humidity goes to 88 % in five minutes": "湿度在五分钟内升至 88 %",
+      "The air becomes too dry": "空气过于干燥",
+      "12 % in ten minutes: static electricity": "十分钟内降至 12 %：静电风险",
+      "The temperature sensor is unplugged": "温度传感器被拔下",
+      "It says that it cannot be read, and the value stays": "它报告无法读取，而数值保持不变",
+      "The temperature sensor is out of order": "温度传感器故障",
+      "A bad contact": "接触不良",
+      "The humidity sensor is lost for ten seconds, every minute": "湿度传感器每分钟丢失十秒"
+    }
+  }
+}

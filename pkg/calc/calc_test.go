@@ -39,6 +39,12 @@ func TestAFormulaIsWorkedOut(t *testing.T) {
 		"max(max(1,2),3) * 1.3.6.2":              600,
 		"1.3.6.3 / 1.3.6.2":                      0,
 		"rate(1.3.6.1)*8/(1.3.6.2*1000000)*100 ": 48.0 / 200e6 * 100,
+		"max(1.3.6.2)":                           200,
+		"max(1.3.6.2, 1.3.6.1, 3)":               1000,
+		"mean(1.3.6.1, 1.3.6.2)":                 600,
+		"mean(1.3.6.1, 1.3.6.2, 300) - 1":        499,
+		"1.3.6.1 / pow10(2) + 0 * 1.3.6.2":       10,
+		"1.3.6.1 / pow10(1.3.6.3)":               1000,
 		// No traffic is no error, and not a division by zero.
 		"1.3.6.3 / max(1.3.6.3, 1) * 100": 0,
 	} {
@@ -100,33 +106,35 @@ func TestAFormulaIsRefused(t *testing.T) {
 		return strings.Join(oids, "+")
 	}
 	for src, want := range map[string]string{
-		"":                               ErrEmpty,
-		"  \n":                           ErrEmpty,
-		strings.Repeat("1+", 2000) + "1": ErrTooLong,
-		many(17):                         ErrTooManyOIDs,
-		"1 + 2":                          ErrNoOID,
-		"1.3.6.1 +":                      ErrIncomplete,
-		"(1.3.6.1":                       ErrIncomplete,
-		"max(1.3.6.1, 2":                 ErrIncomplete,
-		"1.3.6.1)":                       ErrUnexpected,
-		"1.3.6.1 1.3.6.2":                ErrUnexpected,
-		"max(1.3.6.1)":                   ErrUnexpected,
-		"* 1.3.6.1":                      ErrUnexpected,
-		"1.3.6.1 % 2":                    ErrUnexpected,
-		"1.3.6.1 + é":                    ErrUnexpected,
-		"1.3.6.1 + 1,5":                  ErrUnexpected,
-		"1.3..6":                         ErrNotAnOID,
-		"1.3.6.":                         ErrNotAnOID,
-		"3.3.6.1":                        ErrNotAnOID,
-		"1.3.6.4294967296":               ErrNotAnOID,
-		"1.3.6.1 + .":                    ErrNotAnOID,
-		"ifInOctets.3 * 8":               ErrName,
-		"rate(ifInOctets.3)":             ErrName,
-		"min(1.3.6.1, 2)":                ErrUnknownFunction,
-		"rate(1.3.6.1 + 1.3.6.2)":        ErrNeedsOID,
-		"delta(5)":                       ErrNeedsOID,
-		"rate()":                         ErrNeedsOID,
-		"rate(1.3.6.{#})":                ErrNotAnOID,
+		"":                                   ErrEmpty,
+		"  \n":                               ErrEmpty,
+		strings.Repeat("1+", MaxLen/2) + "1": ErrTooLong,
+		many(MaxOIDs + 1):                    ErrTooManyOIDs,
+		"1 + 2":                              ErrNoOID,
+		"1.3.6.1 +":                          ErrIncomplete,
+		"(1.3.6.1":                           ErrIncomplete,
+		"max(1.3.6.1, 2":                     ErrIncomplete,
+		"1.3.6.1)":                           ErrUnexpected,
+		"1.3.6.1 1.3.6.2":                    ErrUnexpected,
+		"max()":                              ErrUnexpected,
+		"mean(1.3.6.1,)":                     ErrUnexpected,
+		"pow10(1.3.6.1, 2)":                  ErrUnexpected,
+		"* 1.3.6.1":                          ErrUnexpected,
+		"1.3.6.1 % 2":                        ErrUnexpected,
+		"1.3.6.1 + é":                        ErrUnexpected,
+		"1.3.6.1 + 1,5":                      ErrUnexpected,
+		"1.3..6":                             ErrNotAnOID,
+		"1.3.6.":                             ErrNotAnOID,
+		"3.3.6.1":                            ErrNotAnOID,
+		"1.3.6.4294967296":                   ErrNotAnOID,
+		"1.3.6.1 + .":                        ErrNotAnOID,
+		"ifInOctets.3 * 8":                   ErrName,
+		"rate(ifInOctets.3)":                 ErrName,
+		"min(1.3.6.1, 2)":                    ErrUnknownFunction,
+		"rate(1.3.6.1 + 1.3.6.2)":            ErrNeedsOID,
+		"delta(5)":                           ErrNeedsOID,
+		"rate()":                             ErrNeedsOID,
+		"rate(1.3.6.{#})":                    ErrNotAnOID,
 	} {
 		_, err := Parse(src)
 		var e *Error
@@ -223,4 +231,31 @@ func FuzzParse(f *testing.F) {
 			t.Fatalf("%q is shown as %q", src, got)
 		}
 	})
+}
+
+func TestAFormulaIsWrittenForAllTheRows(t *testing.T) {
+	for template, want := range map[string]string{
+		"mean(1.3.6.2.{#})":                              "mean(1.3.6.2.1, 1.3.6.2.7.9)",
+		"100 - mean( 1.3.6.2.{#} ) * 2":                  "100 - mean(1.3.6.2.1, 1.3.6.2.7.9) * 2",
+		"max(1.3.6.2.{#} / (1.3.6.3.{#} + 1), 5)":        "max(1.3.6.2.1 / (1.3.6.3.1 + 1), 1.3.6.2.7.9 / (1.3.6.3.7.9 + 1), 5)",
+		"max(mean(1.3.6.2.{#}), 1.3.6.4.0) + 1":          "max(mean(1.3.6.2.1, 1.3.6.2.7.9), 1.3.6.4.0) + 1",
+		"max(1.3.6.4.0, 2) / max(1.3.6.2.{#})":           "max(1.3.6.4.0, 2) / max(1.3.6.2.1, 1.3.6.2.7.9)",
+		"max(1.3.6.4.0, max(1, 1.3.6.2.{#}))":            "max(1.3.6.4.0, max(1, 1.3.6.2.1, 1.3.6.2.7.9))",
+		"mean(1.3.6.2.{#} / pow10(1.3.6.3.{#})) ":        "mean(1.3.6.2.1 / pow10(1.3.6.3.1), 1.3.6.2.7.9 / pow10(1.3.6.3.7.9))",
+		"1.3.6.2.{#} / max(1.3.6.2.{#})":                 "1.3.6.2.{#} / max(1.3.6.2.1, 1.3.6.2.7.9)",
+		"rate(1.3.6.4.0)":                                "rate(1.3.6.4.0)",
+		"(1.3.6.4.0)*(max(rate(1.3.6.2.{#}))-(1.3.6.9))": "(1.3.6.4.0)*(max(rate(1.3.6.2.1), rate(1.3.6.2.7.9))-(1.3.6.9))",
+	} {
+		got, err := Together(template, []string{"1", "7.9"})
+		if err != nil || got != want {
+			t.Errorf("%s\n is %s, %v\nwant %s", template, got, err, want)
+			continue
+		}
+		if _, err := Parse(got); err != nil && !strings.Contains(got, Instance) {
+			t.Errorf("%s: %v", got, err)
+		}
+	}
+	if _, err := Together("mean(1.3.6.2.{#}", nil); err == nil {
+		t.Error("a formula that is none was written")
+	}
 }

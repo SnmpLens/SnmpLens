@@ -19,6 +19,8 @@ import (
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/database/dbtest"
+	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/incidents"
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/simulator"
 	"SnmpLens/pkg/simulator/simtest"
@@ -66,6 +68,10 @@ func lived(t *testing.T, p Place) map[string]string {
 	must("MonitorCreate", []any{engine.SessionDraft{Name: "uptime", OIDs: []string{"1.3.6.1.2.1.1.3.0"}, Targets: []string{dev.Target()}, IntervalMs: 1000}}, &id)
 	must("MonitorStart", []any{id})
 	refusedWrite(t, r, dev.Target())
+	var page events.Page
+	must("EventsQuery", []any{events.Filter{Categories: []string{events.CategoryOperation}, Limit: 10}}, &page)
+	var opened incidents.Incident
+	must("IncidentOpen", []any{incidents.Draft{Title: "é", Events: []string{page.Items[0].ID}, Follows: true, Note: "a note"}, ""}, &opened)
 	must("TeamChangeSink", []any{"", []team.Edit{
 		{Path: []team.Step{{Field: "name"}}, Value: json.RawMessage(`"Pager"`)},
 		{Path: []team.Step{{Field: "kind"}}, Value: json.RawMessage(`"webhook"`)},
@@ -251,6 +257,16 @@ func TestAServerMovesToAnotherDatabase(t *testing.T) {
 	if db.Kind() != database.Postgres {
 		t.Errorf("it works from %s", db)
 	}
+	kept, err := storage.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := kept.OpenIncident(incidents.Draft{Title: "the next"}, nil, "alice"); err != nil || n.Number != 2 {
+		t.Errorf("the next incident is number %d, %v", n.Number, err)
+	} else if err := kept.DeleteIncident(n.Number); err != nil {
+		t.Fatal(err)
+	}
+	kept.Close()
 	if did := commandsOn(t, db); did != "carol server.database: "+db.String() {
 		t.Errorf("the record says %q", did)
 	}

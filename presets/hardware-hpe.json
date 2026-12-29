@@ -1,0 +1,354 @@
+{
+  "formatVersion": 3,
+  "name": "Hardware (HPE iLO)",
+  "author": "SnmpLens",
+  "description": "The health of an HPE server as its iLO sees it, whatever system runs on it: the whole, its temperatures, fans, power supplies, memory, disks and volumes, discovered when you bind it. It watches for anything the iLO says is not in order.",
+  "match": {
+    "vendor": "HPE",
+    "sysObjectIdPrefix": [
+      "1.3.6.1.4.1.232.9.4"
+    ]
+  },
+  "intervalSec": 300,
+  "widgets": [
+    {
+      "kind": "availability",
+      "title": "Availability",
+      "oids": [
+        "1.3.6.1.2.1.1.3.0"
+      ],
+      "view": {
+        "periodSec": 86400
+      },
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 6
+      }
+    },
+    {
+      "kind": "status",
+      "title": "Overall health",
+      "oids": [
+        "1.3.6.1.4.1.232.6.1.3.0"
+      ],
+      "labels": {
+        "1": "other",
+        "2": "ok",
+        "3": "degraded",
+        "4": "failed"
+      },
+      "states": {
+        "1": "none",
+        "2": "good",
+        "3": "warn",
+        "4": "bad"
+      },
+      "threshold": {
+        "is": [
+          "3",
+          "4"
+        ]
+      },
+      "layout": {
+        "x": 6,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "status",
+      "title": "Storage",
+      "oids": [
+        "1.3.6.1.4.1.232.3.1.3.0"
+      ],
+      "labels": {
+        "1": "other",
+        "2": "ok",
+        "3": "degraded",
+        "4": "failed"
+      },
+      "states": {
+        "1": "none",
+        "2": "good",
+        "3": "warn",
+        "4": "bad"
+      },
+      "threshold": {
+        "is": [
+          "3",
+          "4"
+        ]
+      },
+      "layout": {
+        "x": 9,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "table",
+      "title": "Temperature",
+      "columns": [
+        {
+          "name": "Place",
+          "oid": "1.3.6.1.4.1.232.6.2.6.8.1.3.{#}",
+          "labels": {
+            "1": "other",
+            "2": "unknown",
+            "3": "system",
+            "4": "system board",
+            "5": "I/O board",
+            "6": "processor",
+            "7": "memory",
+            "8": "storage",
+            "9": "removable media",
+            "10": "power supply",
+            "11": "air intake",
+            "12": "chassis",
+            "13": "bridge card"
+          }
+        },
+        {
+          "name": "Temperature",
+          "oid": "1.3.6.1.4.1.232.6.2.6.8.1.4.{#}",
+          "unit": "°C"
+        },
+        {
+          "name": "Limit",
+          "oid": "1.3.6.1.4.1.232.6.2.6.8.1.5.{#}",
+          "unit": "°C"
+        },
+        {
+          "name": "State",
+          "oid": "1.3.6.1.4.1.232.6.2.6.8.1.6.{#}",
+          "labels": {
+            "1": "other",
+            "2": "ok",
+            "3": "degraded",
+            "4": "failed"
+          },
+          "states": {
+            "1": "none",
+            "2": "good",
+            "3": "warn",
+            "4": "bad"
+          },
+          "threshold": {
+            "is": [
+              "3",
+              "4"
+            ]
+          }
+        }
+      ],
+      "discover": {
+        "walk": "1.3.6.1.4.1.232.6.2.6.8.1.2"
+      },
+      "variant": "temperature",
+      "layout": {
+        "x": 0,
+        "y": 1,
+        "w": 6
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Fans",
+      "oids": [
+        "1.3.6.1.4.1.232.6.2.6.7.1.9.{#}"
+      ],
+      "labels": {
+        "1": "other",
+        "2": "ok",
+        "3": "degraded",
+        "4": "failed"
+      },
+      "states": {
+        "1": "none",
+        "2": "good",
+        "3": "warn",
+        "4": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.232.6.2.6.7.1.2"
+      },
+      "variant": "fans",
+      "threshold": {
+        "is": [
+          "3",
+          "4"
+        ]
+      },
+      "layout": {
+        "x": 6,
+        "y": 1,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Power supplies",
+      "oids": [
+        "1.3.6.1.4.1.232.6.2.9.3.1.4.{#}"
+      ],
+      "labels": {
+        "1": "other",
+        "2": "ok",
+        "3": "degraded",
+        "4": "failed"
+      },
+      "states": {
+        "1": "none",
+        "2": "good",
+        "3": "warn",
+        "4": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.232.6.2.9.3.1.2"
+      },
+      "variant": "supplies",
+      "threshold": {
+        "is": [
+          "3",
+          "4"
+        ]
+      },
+      "layout": {
+        "x": 9,
+        "y": 1,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Disks",
+      "oids": [
+        "1.3.6.1.4.1.232.3.2.5.1.1.6.{#}"
+      ],
+      "labels": {
+        "1": "other",
+        "2": "ok",
+        "3": "failed",
+        "4": "failure foreseen",
+        "5": "erasing",
+        "6": "erased",
+        "7": "erasing soon",
+        "8": "worn out",
+        "9": "not genuine"
+      },
+      "states": {
+        "1": "none",
+        "2": "good",
+        "3": "bad",
+        "4": "warn",
+        "5": "none",
+        "6": "none",
+        "7": "none",
+        "8": "warn",
+        "9": "warn"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.232.3.2.5.1.1.64"
+      },
+      "variant": "disks",
+      "threshold": {
+        "is": [
+          "3",
+          "4",
+          "8"
+        ]
+      },
+      "layout": {
+        "x": 0,
+        "y": 2,
+        "w": 4
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Volumes",
+      "oids": [
+        "1.3.6.1.4.1.232.3.2.3.1.1.4.{#}"
+      ],
+      "labels": {
+        "1": "other",
+        "2": "ok",
+        "3": "failed",
+        "4": "not configured",
+        "5": "without a disk",
+        "6": "ready to rebuild",
+        "7": "rebuilding",
+        "10": "too hot",
+        "11": "stopped",
+        "12": "expanding",
+        "13": "unavailable"
+      },
+      "states": {
+        "1": "none",
+        "2": "good",
+        "3": "bad",
+        "4": "none",
+        "5": "warn",
+        "6": "warn",
+        "7": "warn",
+        "10": "bad",
+        "11": "bad",
+        "12": "none",
+        "13": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.232.3.2.3.1.1.2"
+      },
+      "variant": "volumes",
+      "threshold": {
+        "is": [
+          "3",
+          "5",
+          "6",
+          "10",
+          "11",
+          "13"
+        ]
+      },
+      "layout": {
+        "x": 4,
+        "y": 2,
+        "w": 4
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Memory",
+      "oids": [
+        "1.3.6.1.4.1.232.6.2.14.13.1.20.{#}"
+      ],
+      "labels": {
+        "1": "other",
+        "2": "ok",
+        "3": "degraded",
+        "4": "degraded"
+      },
+      "states": {
+        "1": "none",
+        "2": "good",
+        "3": "warn",
+        "4": "warn"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.232.6.2.14.13.1.13"
+      },
+      "threshold": {
+        "is": [
+          "3",
+          "4"
+        ]
+      },
+      "layout": {
+        "x": 8,
+        "y": 2,
+        "w": 4
+      }
+    }
+  ]
+}

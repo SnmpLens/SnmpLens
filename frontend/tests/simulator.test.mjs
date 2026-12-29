@@ -71,6 +71,7 @@ const {
   CATEGORY_ICONS,
   modelName,
   modelDescription,
+  paramLabel,
   filterModels,
   devicesOfModel,
   importReport,
@@ -378,14 +379,20 @@ const en = JSON.parse(readFileSync(new URL('../src/i18n/en.json', import.meta.ur
 const goDir = new URL('../../pkg/simulator/', import.meta.url);
 const ids = new Set();
 const categories = new Set();
-for (const file of readdirSync(goDir)) {
-  if (!file.endsWith('.go') || file.endsWith('_test.go')) continue;
-  for (const m of readFileSync(new URL(file, goDir), 'utf8').matchAll(/ModelInfo\{ID:\s*"([^"]+)",\s*Category:\s*"([^"]+)"/g)) {
-    ids.add(m[1]);
-    categories.add(m[2]);
-  }
+// A model is a file and names itself, SnmpLens's own as somebody's: no locale has a key for it.
+const shippedDir = new URL('devices/', goDir);
+for (const file of readdirSync(shippedDir).filter((f) => f.endsWith('.json'))) {
+  const raw = JSON.parse(readFileSync(new URL(file, shippedDir), 'utf8'));
+  const m = { id: raw.id, category: raw.category, name: raw.name, description: raw.description, texts: raw.translations,
+    params: (raw.parameters || []).map((p) => ({ name: p.id, label: p.name })) };
+  check(`${file} names itself, in the window's language when it can`,
+    modelName(m) === raw.name && modelDescription(m, 'xx') === raw.description &&
+    modelDescription(m, 'fr') === raw.translations.fr[raw.description] &&
+    m.params.every((p) => paramLabel(m, p, 'fr') && paramLabel(m, p) === p.label));
+  ids.add(raw.id);
+  categories.add(raw.category);
 }
-check('the models were found in pkg/simulator', ids.size >= 9, [...ids].join(', '));
+check('the models were found in pkg/simulator', ids.size >= 35, [...ids].join(', '));
 for (const category of categories) {
   check(`en.json names the category ${category}`, Boolean(en.simulator?.category?.[category]));
 }
@@ -399,10 +406,6 @@ for (const key of ['hostRequired', 'trapUser', 'trapNeedsV3', 'engineId', 'every
 }
 for (const key of ['sent', 'acknowledged', 'sentAll', 'failed']) {
   check(`en.json says simulator.traps.${key}`, Boolean(en.simulator?.traps?.[key]));
-}
-for (const id of ids) {
-  check(`en.json names and describes the model ${id}`,
-    Boolean(en.simulator?.model?.[id]?.name && en.simulator?.model?.[id]?.description));
 }
 
 /* --- the model picker ---------------------------------------------------- */
@@ -420,35 +423,33 @@ for (const category of new Set([...categories, ...customCategories])) {
 }
 
 const words = {
-  'simulator.model.apc-smart-ups.name': 'Onduleur APC Smart-UPS, triphasé',
-  'simulator.model.apc-smart-ups.description': 'Un onduleur de 10 kVA',
-  'simulator.model.cisco-isr-4331.name': 'Routeur Cisco ISR 4331',
-  'simulator.model.cisco-isr-4331.description': 'Un routeur d’agence',
   'simulator.category.power': 'Énergie',
   'simulator.category.network': 'Réseau',
   'simulator.category.environment': 'Environnement',
 };
 const t = (key) => words[key] ?? key;
 const catalogue = [
-  { id: 'apc-smart-ups', category: 'power', custom: false, notifications: [{ name: 'upsTrapOnBattery' }] },
-  { id: 'cisco-isr-4331', category: 'network', custom: false, notifications: [{ name: 'bgpEstablishedNotification' }] },
+  { id: 'apc-smart-ups', category: 'power', custom: false, name: 'APC Smart-UPS (three-phase)', description: 'A 10 kVA UPS',
+    texts: { fr: { 'APC Smart-UPS (three-phase)': 'Onduleur APC Smart-UPS, triphasé', 'A 10 kVA UPS': 'Un onduleur de 10 kVA' } }, notifications: [{ name: 'upsTrapOnBattery' }] },
+  { id: 'cisco-isr-4331', category: 'network', custom: false, name: 'Cisco ISR 4331 router', description: 'A branch router',
+    texts: { fr: { 'Cisco ISR 4331 router': 'Routeur Cisco ISR 4331', 'A branch router': 'Un routeur d’agence' } }, notifications: [{ name: 'bgpEstablishedNotification' }] },
   { id: 'custom:acme-crac', category: 'environment', custom: true, name: 'Acme CRAC-40 cooling unit', vendor: 'Acme',
     description: 'A computer room air conditioner', notifications: [{ name: 'acmeHighTemperature' }] },
 ];
-const found = (query, category = '') => filterModels(catalogue, query, category, t).map((m) => m.id).join(' ');
-check('a search finds a model by its name in the locale, with its accents or without',
+const found = (query, category = '') => filterModels(catalogue, query, category, t, 'fr').map((m) => m.id).join(' ');
+check("a search finds a model by its name in the window's language, with its accents or without",
   found('onduleur') === 'apc-smart-ups' && found('TRIPHASE') === 'apc-smart-ups' && found('énergie') === 'apc-smart-ups');
 check('every word must be found, anywhere that describes the model — a notification it sends included',
   found('cisco bgp') === 'cisco-isr-4331' && found('cisco onduleur') === '');
-check('a custom model is found by its own name, description and vendor, which no locale knows',
+check('a custom model is found by its own name, description and vendor',
   found('acme') === 'custom:acme-crac' && found('air conditioner') === 'custom:acme-crac');
 check('a category narrows the list, and a search of nothing keeps all of it',
   found('', 'network') === 'cisco-isr-4331' && found('') === 'apc-smart-ups cisco-isr-4331 custom:acme-crac' &&
   found('cisco', 'power') === '');
-check('a built-in model is named by the locale, a custom one by its file, and a gone one by its ID',
-  modelName(catalogue[0], t) === 'Onduleur APC Smart-UPS, triphasé' && modelName(catalogue[2], t) === 'Acme CRAC-40 cooling unit' &&
-  modelName(undefined, t, 'custom:gone') === 'gone' && modelDescription(catalogue[2], t) === 'A computer room air conditioner' &&
-  modelDescription(undefined, t) === '');
+check('a model is named by its file, in the language when the file has it, and a gone one by its ID',
+  modelName(catalogue[0], '', 'fr') === 'Onduleur APC Smart-UPS, triphasé' && modelName(catalogue[2], '', 'fr') === 'Acme CRAC-40 cooling unit' &&
+  modelName(undefined, 'custom:gone') === 'gone' && modelDescription(catalogue[2]) === 'A computer room air conditioner' &&
+  modelDescription(undefined) === '');
 check('the categories come in the order of their first model', categoriesOf(catalogue).join() === 'power,network,environment');
 check('a category nobody drew is drawn as a package', categoryIcon('toaster') === 'package' && categoryIcon('wireless') === 'wifi');
 check('the devices made from a model are the ones naming it',
@@ -565,9 +566,12 @@ for (const key of ['imported', 'failed']) {
 const faultsGo = readFileSync(new URL('../../pkg/simulator/faults.go', import.meta.url), 'utf8');
 const faultTags = goTags(faultsGo, 'Faults').sort();
 const goConst = (name) => faultsGo.match(new RegExp(`${name}\\s*=\\s*(\\d+)`))?.[1];
+check('faults limited to a part of the device, by the other window, stay limited to it',
+  faultsPayload(editableFaults({ ...blankFaults(), lossPercent: 50, under: '1.3.6.1.2.1.2' })).under === '1.3.6.1.2.1.2' &&
+  faultsPayload(blankFaults()).under === '');
 const sentFaults = faultsPayload({ latencyMs: '250.4', jitterMs: 99999, lossPercent: -5, mute: 1, error: 'genErr', errorPercent: 0, counterSpeed: '100' });
 check('the faults sent are what Go reads, and nothing else',
-  faultTags.length === 9 && JSON.stringify(Object.keys(sentFaults).sort()) === JSON.stringify(faultTags),
+  faultTags.length === 10 && JSON.stringify(Object.keys(sentFaults).sort()) === JSON.stringify(faultTags),
   `${Object.keys(sentFaults).sort()} vs ${faultTags}`);
 check('and in bounds',
   sentFaults.latencyMs === 250 && sentFaults.jitterMs === 10000 && sentFaults.lossPercent === 0 && sentFaults.mute === true &&
@@ -626,12 +630,6 @@ const packageGo = readFileSync(new URL('../../pkg/simulator/package.go', import.
 const goSubtrees = [...(packageGo.match(/agentSubtrees = \[\]oid\{(.*)\}/)?.[1] || '').matchAll(/\{([\d, ]+)\}/g)]
   .map((m) => m[1].split(',').map((s) => s.trim()).join('.'));
 check("the agent's subtrees are Go's", JSON.stringify(goSubtrees) === JSON.stringify(AGENT_SUBTREES), JSON.stringify(goSubtrees));
-const paramNames = new Set();
-for (const file of readdirSync(goDir).filter((f) => f.endsWith('.go') && !f.endsWith('_test.go'))) {
-  for (const m of readFileSync(new URL(file, goDir), 'utf8').matchAll(/ModelParam\{\{Name:\s*"([^"]+)"/g)) paramNames.add(m[1]);
-}
-check('every number a model may be given is named in en.json',
-  paramNames.size >= 4 && [...paramNames].every((n) => en.simulator?.param?.[n]), [...paramNames].join());
 
 /* --- the preview speaks Go's vocabulary ---------------------------------- */
 
@@ -702,31 +700,15 @@ check('the editor opens a demo device on its identifiers, not on blank fields',
   })) && demoOpened.some(([d]) => d.users?.length),
   JSON.stringify(demoOpened.map(([, e]) => [e.name, e.community, e.users.map((u) => u.user)])));
 
-// The scenes' catalogue is written by hand, and the demo now shows it to
-// anyone: it has to be Go's, model for model. A bound Go computes — the PDU's
-// len(rackOutlets) — is not compared; the literals are.
-const goModelVars = new Map();
-for (const file of readdirSync(goDir).filter((f) => f.endsWith('.go') && !f.endsWith('_test.go'))) {
-  const src = readFileSync(new URL(file, goDir), 'utf8');
-  const decl = /(\w+)\s*=\s*model\{\s*ModelInfo:\s*ModelInfo\{ID:\s*"([^"]+)",\s*Category:\s*"([^"]+)"(?:,\s*Params:\s*\[\]ModelParam\{\{([^}]*)\}\})?/g;
-  for (const m of src.matchAll(decl)) {
-    const param = m[4] ? Object.fromEntries([...m[4].matchAll(/(\w+):\s*("?)([^,"]+)\2/g)].map((p) => [p[1], p[3].trim()])) : null;
-    goModelVars.set(m[1], { id: m[2], category: m[3], param });
-  }
-}
-const goOrder = (readFileSync(new URL('model.go', goDir), 'utf8').match(/var models = \[\]model\{([^}]*)\}/)?.[1] || '')
-  .split(',').map((s) => s.trim()).filter(Boolean).map((v) => goModelVars.get(v));
-const sameAsGo = (go, fx) => {
-  if (!go || !fx || go.id !== fx.id || go.category !== fx.category) return false;
-  const p = fx.params || [];
-  if (!go.param) return p.length === 0;
-  return p.length === 1 && p[0].name === go.param.Name &&
-    ['Min', 'Max', 'Default'].every((k) => !/^\d+$/.test(go.param[k]) || Number(go.param[k]) === p[0][k.toLowerCase()]);
-};
+// The scenes' catalogue is read from the files the models are (screenshots/models.js),
+// in the order Go offers them: by category, from the first.
 const builtIn = demo.ListSimulatorModels.filter((m) => !m.custom);
-check("the demo's catalogue is Go's: every built-in model, in Go's order, with its category and parameters",
-  goOrder.length >= 14 && goOrder.length === builtIn.length && goOrder.every((g, i) => sameAsGo(g, builtIn[i])),
-  goOrder.map((g) => g?.id).join());
+const places = builtIn.map((m) => customCategories.indexOf(m.category));
+check("the demo's catalogue is Go's: every model there is, by category, each with its name and what it sends",
+  builtIn.length === ids.size && builtIn.every((m) => ids.has(m.id) && m.name && m.texts.fr[m.description] && m.notifications.length >= 3) &&
+  places.every((p, i) => p >= 0 && (i === 0 || places[i - 1] <= p)) &&
+  builtIn.every((m) => m.params.every((p) => p.label && p.min < p.max && p.default >= p.min && p.default <= p.max)),
+  builtIn.map((m) => m.id).join());
 
 const dynamicJs = readFileSync(new URL('../screenshots/bridge/dynamic.js', import.meta.url), 'utf8');
 const refusedInDemo = new Set([...(dynamicJs.match(/const DEMO_ONLY = \{([\s\S]*?)\n\};/)?.[1] || '').matchAll(/^\s+(\w+):/gm)]

@@ -157,8 +157,11 @@ type fakeApp struct {
 	fakeOverrides
 	fakeTraps
 	fakeJournal
+	fakeIncidents
 	fakeMonitor
 	fakeDash
+	fakeWatch
+	fakeModels
 	fakeNetwork
 	fakeMibSettings
 	fakePresetLibrary
@@ -316,6 +319,7 @@ func newShell(t *testing.T, width int) *shell {
 	}}
 	m := newModel(func() {})
 	m.teamOf = s.app.Team
+	s.app.fakeIncidents.journal = &s.app.fakeJournal
 	// No test tells the desktop: one that does reads what it was told.
 	s.notes = &fakeNotifier{}
 	m.desk.out = s.notes

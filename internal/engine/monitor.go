@@ -452,7 +452,7 @@ func toMonitorThresholds(in map[string]*storage.Thresholds) map[string]*monitor.
 			continue
 		}
 		out[oid] = &monitor.Threshold{
-			Min: t.Min, Max: t.Max,
+			Min: t.Min, Max: t.Max, Is: t.Is,
 			ForSeconds:   t.ForSeconds,
 			AlertEnabled: t.AlertEnabled,
 		}
@@ -631,12 +631,16 @@ type Board struct {
 	// server says itself.
 	Rev int    `json:"rev,omitempty"`
 	By  string `json:"by,omitempty"`
+	// Format is the one the window that made it writes (preset.FormatVersion).
+	Format int `json:"format,omitempty"`
+	// Model is the one it is of, when it is a model that gives it and nobody who arranged it.
+	Model *storage.Followed `json:"model,omitempty"`
 }
 
 // Preset is the board as a file would hold it, which is what it is checked by:
 // see preset.Unbind for what anywhere means.
 func (b Board) Preset(anywhere bool) preset.Preset {
-	return preset.Unbind(preset.Preset{FormatVersion: preset.FormatVersion, Name: b.Name, IntervalSec: b.IntervalMs / 1000, Widgets: b.Widgets}, b.Calcs, anywhere)
+	return preset.Unbind(preset.Preset{Name: b.Name, IntervalSec: b.IntervalMs / 1000, Widgets: b.Widgets}, b.Calcs, anywhere)
 }
 
 // Draft is the session a board is polled as: what to ask for and what to judge
@@ -657,7 +661,7 @@ func (b Board) Draft() (SessionDraft, error) {
 		return SessionDraft{}, fmt.Errorf("this dashboard reads nothing of the device")
 	}
 	return SessionDraft{Name: b.Name, IntervalMs: b.IntervalMs, OIDs: oids, Calcs: values, Thresholds: BandsOf(widgets),
-		Preset: &storage.SessionPreset{Name: b.Name, FormatVersion: preset.FormatVersion, BoundAt: time.Now().UTC().Format(time.RFC3339), Board: b.Shared, Widgets: widgets}}, nil
+		Preset: &storage.SessionPreset{Name: b.Name, FormatVersion: preset.FormatVersion, BoundAt: time.Now().UTC().Format(time.RFC3339), Board: b.Shared, Model: b.Model, Widgets: widgets}}, nil
 }
 
 // MonitorSetBoard writes a dashboard into the session it is drawn from, and
@@ -691,23 +695,24 @@ func (eng *Engine) MonitorSetBoard(sessionID string, b Board) (storage.Session, 
 		return storage.Session{}, err
 	}
 	is := was
-	is.Name, is.OID, is.IntervalMs, is.Calcs, is.Thresholds = d.Name, strings.Join(d.OIDs, ","), d.IntervalMs, d.Calcs, d.Thresholds
+	is.Name, is.OID, is.IntervalMs, is.Calcs = d.Name, strings.Join(d.OIDs, ","), d.IntervalMs, d.Calcs
+	is.Thresholds = limitsOf(was, d.Preset.Widgets, b.Model == nil && was.Follows())
 	d.Preset.File, d.Preset.BoundAt = was.Preset.File, was.Preset.BoundAt
-	d.Preset.Rev, d.Preset.By = was.Preset.Rev+1, b.By
+	d.Preset.Rev, d.Preset.By, d.Preset.Hand = was.Preset.Rev+1, b.By, was.Preset.Hand
+	if b.Model == nil {
+		d.Preset.Model = was.Preset.Model
+	} else {
+		model := *b.Model
+		if model.Rev = d.Preset.Rev; was.Preset.Arranged() {
+			model.Rev = 0 // it is still somebody's arrangement
+			if was.Preset.Model != nil {
+				model.Rev = was.Preset.Model.Rev
+			}
+		}
+		d.Preset.Model = &model
+	}
 	is.Preset = d.Preset
-	if err := eng.storage.UpdateSessionBoard(is); err != nil {
-		return storage.Session{}, err
-	}
-	spec := eng.specFor(is)
-	same := was.Name == is.Name && was.OID == is.OID && was.IntervalMs == is.IntervalMs && slices.Equal(was.Calcs, is.Calcs)
-	switch {
-	case eng.scheduler != nil && same:
-		eng.scheduler.SetThresholds(sessionID, spec.Thresholds) // no round early for a limit moved
-	case eng.scheduler == nil || !eng.scheduler.Change(spec):
-		eng.unwatch(eng.specFor(was), spec) // stopped, with an incident open perhaps
-	}
-	eng.sessionsChanged() // another window on the same service draws it too
-	return eng.findSession(sessionID)
+	return eng.rewrite(was, is)
 }
 
 // unwatch ends the incidents of what a session no longer reads.
@@ -750,7 +755,7 @@ func BandsOf(widgets []preset.Widget) map[string]*storage.Thresholds {
 	}
 	out := make(map[string]*storage.Thresholds, len(bands))
 	for oid, b := range bands {
-		out[oid] = &storage.Thresholds{Min: b.Min, Max: b.Max, ForSeconds: b.ForSeconds, AlertEnabled: b.Alerts()}
+		out[oid] = &storage.Thresholds{Min: b.Min, Max: b.Max, Is: b.States(), ForSeconds: b.ForSeconds, AlertEnabled: b.Alerts()}
 	}
 	return out
 }

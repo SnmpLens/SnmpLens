@@ -1,0 +1,122 @@
+{
+  "formatVersion": 3,
+  "name": "Environment probe",
+  "author": "SnmpLens",
+  "description": "The temperature and the humidity a probe measures, by the standard ENTITY-SENSOR-MIB, and whether each of its sensors works. The sensors are discovered when you bind it. It watches for one the probe says is out of order; give the others the limits of your room.",
+  "match": {
+    "answers": [
+      "1.3.6.1.2.1.99.1.1.1.4"
+    ]
+  },
+  "intervalSec": 60,
+  "widgets": [
+    {
+      "kind": "availability",
+      "title": "Availability",
+      "oids": [
+        "1.3.6.1.2.1.1.3.0"
+      ],
+      "view": {
+        "periodSec": 86400
+      },
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 6
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Sensors",
+      "oids": [
+        "1.3.6.1.2.1.99.1.1.1.5.{#}"
+      ],
+      "labels": {
+        "1": "normal",
+        "2": "unavailable",
+        "3": "failed"
+      },
+      "states": {
+        "1": "good",
+        "2": "warn",
+        "3": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.2.1.47.1.1.1.1.7",
+        "where": {
+          "column": "1.3.6.1.2.1.99.1.1.1.5",
+          "not": [
+            "0"
+          ]
+        }
+      },
+      "threshold": {
+        "is": [
+          "3"
+        ],
+        "forSeconds": 300
+      },
+      "layout": {
+        "x": 6,
+        "y": 0,
+        "w": 6
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Temperature",
+      "calcs": [
+        {
+          "formula": "1.3.6.1.2.1.99.1.1.1.4.{#} / pow10(1.3.6.1.2.1.99.1.1.1.3.{#})"
+        }
+      ],
+      "unit": "°C",
+      "discover": {
+        "walk": "1.3.6.1.2.1.47.1.1.1.1.7",
+        "where": {
+          "column": "1.3.6.1.2.1.99.1.1.1.1",
+          "is": [
+            "8"
+          ]
+        }
+      },
+      "variant": "temperature",
+      "view": {
+        "decimals": 1
+      },
+      "layout": {
+        "x": 0,
+        "y": 1,
+        "w": 6
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Humidity",
+      "calcs": [
+        {
+          "formula": "1.3.6.1.2.1.99.1.1.1.4.{#} / pow10(1.3.6.1.2.1.99.1.1.1.3.{#})"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.2.1.47.1.1.1.1.7",
+        "where": {
+          "column": "1.3.6.1.2.1.99.1.1.1.1",
+          "is": [
+            "9"
+          ]
+        }
+      },
+      "variant": "humidity",
+      "view": {
+        "decimals": 1
+      },
+      "layout": {
+        "x": 6,
+        "y": 1,
+        "w": 6
+      }
+    }
+  ]
+}

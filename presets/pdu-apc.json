@@ -1,0 +1,101 @@
+{
+  "formatVersion": 3,
+  "name": "Rack PDU (APC)",
+  "author": "SnmpLens",
+  "description": "The power a switched rack PDU of APC gives, and the load of each of its phases against the thresholds set on the PDU itself, which it watches. The phases are discovered when you bind it.",
+  "match": {
+    "vendor": "APC",
+    "sysObjectIdPrefix": [
+      "1.3.6.1.4.1.318.1.3.4"
+    ]
+  },
+  "intervalSec": 60,
+  "widgets": [
+    {
+      "kind": "availability",
+      "title": "Availability",
+      "oids": [
+        "1.3.6.1.2.1.1.3.0"
+      ],
+      "view": {
+        "periodSec": 86400
+      },
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "value",
+      "title": "Power",
+      "oids": [
+        "1.3.6.1.4.1.318.1.1.12.1.16.0"
+      ],
+      "unit": "W",
+      "view": {
+        "spark": true
+      },
+      "layout": {
+        "x": 4,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Load",
+      "calcs": [
+        {
+          "formula": "1.3.6.1.4.1.318.1.1.12.2.3.1.1.2.{#} / 10"
+        }
+      ],
+      "unit": "A",
+      "discover": {
+        "walk": "1.3.6.1.4.1.318.1.1.12.2.3.1.1.2"
+      },
+      "view": {
+        "decimals": 1
+      },
+      "layout": {
+        "x": 8,
+        "y": 0,
+        "w": 4
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Phases",
+      "oids": [
+        "1.3.6.1.4.1.318.1.1.12.2.3.1.1.3.{#}"
+      ],
+      "labels": {
+        "1": "normal",
+        "2": "low",
+        "3": "near overload",
+        "4": "overload"
+      },
+      "states": {
+        "1": "good",
+        "2": "good",
+        "3": "warn",
+        "4": "bad"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.318.1.1.12.2.3.1.1.3"
+      },
+      "threshold": {
+        "is": [
+          "3",
+          "4"
+        ],
+        "forSeconds": 60
+      },
+      "layout": {
+        "x": 0,
+        "y": 1,
+        "w": 12
+      }
+    }
+  ]
+}

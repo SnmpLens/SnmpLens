@@ -1,0 +1,273 @@
+{
+  "formatVersion": 3,
+  "name": "Firewall (FortiGate)",
+  "author": "SnmpLens",
+  "description": "The processor, the memory and the sessions of a FortiGate, its interfaces and its VPN tunnels, discovered when you bind it. It watches a tunnel that stays down for five minutes, and the memory: past 88 % of memory a FortiGate begins to refuse new sessions.",
+  "match": {
+    "vendor": "Fortinet",
+    "sysObjectIdPrefix": [
+      "1.3.6.1.4.1.12356"
+    ],
+    "answers": [
+      "1.3.6.1.4.1.12356.101.4.1.3.0",
+      "1.3.6.1.4.1.12356.101.4.1.4.0",
+      "1.3.6.1.4.1.12356.101.4.1.8.0"
+    ]
+  },
+  "intervalSec": 60,
+  "widgets": [
+    {
+      "kind": "availability",
+      "title": "Availability",
+      "oids": [
+        "1.3.6.1.2.1.1.3.0"
+      ],
+      "view": {
+        "periodSec": 86400
+      },
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Processor",
+      "oids": [
+        "1.3.6.1.4.1.12356.101.4.1.3.0"
+      ],
+      "unit": "%",
+      "threshold": {
+        "max": 90,
+        "warnMax": 75,
+        "forSeconds": 600
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 3,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Memory",
+      "oids": [
+        "1.3.6.1.4.1.12356.101.4.1.4.0"
+      ],
+      "unit": "%",
+      "threshold": {
+        "max": 87,
+        "warnMax": 80,
+        "forSeconds": 300
+      },
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 6,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "value",
+      "title": "Sessions",
+      "oids": [
+        "1.3.6.1.4.1.12356.101.4.1.8.0"
+      ],
+      "view": {
+        "spark": true
+      },
+      "layout": {
+        "x": 9,
+        "y": 0,
+        "w": 3
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "VPN tunnels",
+      "oids": [
+        "1.3.6.1.4.1.12356.101.12.2.2.1.20.{#}"
+      ],
+      "labels": {
+        "1": "down",
+        "2": "up"
+      },
+      "states": {
+        "1": "bad",
+        "2": "good"
+      },
+      "discover": {
+        "walk": "1.3.6.1.4.1.12356.101.12.2.2.1.3"
+      },
+      "variant": "tunnels",
+      "threshold": {
+        "is": [
+          "1"
+        ],
+        "forSeconds": 300
+      },
+      "layout": {
+        "x": 0,
+        "y": 1,
+        "w": 12
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Interfaces",
+      "oids": [
+        "1.3.6.1.2.1.2.2.1.8.{#}"
+      ],
+      "labels": {
+        "1": "up",
+        "2": "down",
+        "3": "testing",
+        "4": "unknown",
+        "5": "dormant",
+        "6": "absent",
+        "7": "lower layer down"
+      },
+      "states": {
+        "1": "good",
+        "2": "none",
+        "3": "warn",
+        "5": "warn",
+        "6": "none",
+        "7": "warn"
+      },
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 256,
+        "where": {
+          "column": "1.3.6.1.2.1.2.2.1.3",
+          "not": [
+            "1",
+            "24"
+          ]
+        }
+      },
+      "view": {
+        "size": "small"
+      },
+      "layout": {
+        "x": 0,
+        "y": 2,
+        "w": 12,
+        "h": 2
+      }
+    },
+    {
+      "kind": "ranking",
+      "title": "Inbound use",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.2.1.31.1.1.1.6.{#}) * 8 / (1.3.6.1.2.1.31.1.1.1.15.{#} * 1000000) * 100"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 256,
+        "where": {
+          "column": "1.3.6.1.2.1.2.2.1.3",
+          "not": [
+            "1",
+            "24"
+          ]
+        }
+      },
+      "threshold": {
+        "max": 90,
+        "warnMax": 75,
+        "forSeconds": 300
+      },
+      "view": {
+        "top": 8,
+        "decimals": 1
+      },
+      "layout": {
+        "x": 0,
+        "y": 4,
+        "w": 4,
+        "h": 2
+      }
+    },
+    {
+      "kind": "ranking",
+      "title": "Outbound use",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.2.1.31.1.1.1.10.{#}) * 8 / (1.3.6.1.2.1.31.1.1.1.15.{#} * 1000000) * 100"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 256,
+        "where": {
+          "column": "1.3.6.1.2.1.2.2.1.3",
+          "not": [
+            "1",
+            "24"
+          ]
+        }
+      },
+      "threshold": {
+        "max": 90,
+        "warnMax": 75,
+        "forSeconds": 300
+      },
+      "view": {
+        "top": 8,
+        "decimals": 1
+      },
+      "layout": {
+        "x": 4,
+        "y": 4,
+        "w": 4,
+        "h": 2
+      }
+    },
+    {
+      "kind": "ranking",
+      "title": "Inbound errors",
+      "calcs": [
+        {
+          "formula": "delta(1.3.6.1.2.1.2.2.1.14.{#}) / max(delta(1.3.6.1.2.1.2.2.1.14.{#}) + delta(1.3.6.1.2.1.31.1.1.1.7.{#}) + delta(1.3.6.1.2.1.31.1.1.1.8.{#}) + delta(1.3.6.1.2.1.31.1.1.1.9.{#}), 1) * 100"
+        }
+      ],
+      "unit": "%",
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 256,
+        "where": {
+          "column": "1.3.6.1.2.1.2.2.1.3",
+          "not": [
+            "1",
+            "24"
+          ]
+        }
+      },
+      "threshold": {
+        "max": 1,
+        "forSeconds": 300
+      },
+      "view": {
+        "top": 8,
+        "decimals": 2
+      },
+      "layout": {
+        "x": 8,
+        "y": 4,
+        "w": 4,
+        "h": 2
+      }
+    }
+  ]
+}

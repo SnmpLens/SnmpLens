@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -64,6 +63,8 @@ type Config struct {
 	// other, and names the column: that needs the MIB, which the agent does not
 	// have. Nil, rows are written like any instance and never destroyed whole.
 	RowStatus func(instance string) (column string, ok bool)
+	// live is what the device can be set to while it runs (live.go).
+	live *live
 }
 
 // Stats counts what an agent did with what it received — most of all what it
@@ -91,6 +92,15 @@ type Stats struct {
 	Notifications []DestinationStats
 	// Suppressed counts the notifications the agent's cap held back.
 	Suppressed uint32
+	// Breakdowns are those under way.
+	Breakdowns []RunningBreakdown
+}
+
+// RunningBreakdown is a breakdown under way: its name is the model file's, and
+// Row what it is about, 0 for the whole device.
+type RunningBreakdown struct {
+	Name string `json:"name"`
+	Spot
 }
 
 type counters struct {
@@ -120,13 +130,13 @@ type Agent struct {
 	// notification reading it from another goroutine never sees one half-made.
 	tree atomic.Pointer[tree]
 	// swap is held by whatever replaces the tree from the one it read — a SET,
-	// from its Load to its Store — and by a rewire storing new trees, which
-	// comes from another goroutine than the SET's: without it, a SET that read
-	// the tree before a rewire stored a copy of the old one after it, and the
-	// device answered as it was cabled before.
+	// from its Load to its Store, and the tables made again (retree), which come
+	// from another goroutine than the SET's: without it, a SET that read the tree
+	// before a rewire stored a copy of the old one after it, and the device
+	// answered as it was cabled before.
 	swap sync.Mutex
 	// contexts are the other views, by context name (Config.Contexts). They
-	// are read-only, and replaced whole when the device is recabled (Rewire).
+	// are read-only, and replaced whole when the device's tables are (retree).
 	contexts atomic.Pointer[map[string]*tree]
 	// agentObjects are what the agent adds to every view: its own counters,
 	// and for v3 its engine.
@@ -136,7 +146,9 @@ type Agent struct {
 	writeCommunity []byte
 	rowStatus      func(string) (string, bool)
 	// notify sends the agent's notifications; nil when it has nowhere to.
-	notify *notifier
+	// catalogue are those it can send.
+	notify    *notifier
+	catalogue []Notification
 
 	mu   sync.Mutex
 	conn *net.UDPConn
@@ -151,6 +163,8 @@ type Agent struct {
 	// message; faultMu serialises changing it, which moves the counters' warp.
 	faults  atomic.Pointer[faultState]
 	faultMu sync.Mutex
+	// live is what the device can be set to, nil when nothing can.
+	live *live
 	// self tells the device from another, for the moments its outages come at.
 	self uint64
 }
@@ -211,8 +225,14 @@ func NewAgent(cfg Config) (*Agent, error) {
 	// What only the agent knows — its own counters, and for v3 its engine —
 	// beside what the device answers.
 	a.agentObjects = agentObjects(a.v3, a.engineID, a.boots, cfg.Traps.OnAuthFailure)
-	if err := a.load(cfg.Objects, cfg.Contexts); err != nil {
+	t, views, err := a.trees(cfg.Objects, cfg.Contexts)
+	if err != nil {
 		return nil, fmt.Errorf("simulator: %w", err)
+	}
+	a.tree.Store(t)
+	a.contexts.Store(&views)
+	if a.catalogue = cfg.Notifications; a.catalogue == nil {
+		a.catalogue = []Notification{coldStart, warmStart, authenticationFailure}
 	}
 	if a.notify, err = newNotifier(a, cfg); err != nil {
 		return nil, fmt.Errorf("simulator: %w", err)
@@ -220,34 +240,11 @@ func NewAgent(cfg Config) (*Agent, error) {
 	if err := cfg.Faults.Check(); err != nil {
 		return nil, fmt.Errorf("simulator: faults: %w", err)
 	}
-	a.faults.Store(&faultState{faults: cfg.Faults})
+	a.faults.Store(stateOf(cfg.Faults))
+	if a.live = cfg.live; a.live != nil {
+		a.live.send, a.live.agent = a.sendAbout, a
+	}
 	return a, nil
-}
-
-// load makes the trees the agent answers from: the default view and the other
-// contexts, each with the agent's own objects beside it. Nothing is replaced
-// unless every tree builds.
-func (a *Agent) load(objects []Object, contexts map[string][]Object) error {
-	t, err := newTree(slices.Concat(objects, a.agentObjects))
-	if err != nil {
-		return err
-	}
-	views := make(map[string]*tree, len(contexts))
-	for name, objs := range contexts {
-		if name == "" {
-			return errors.New("a context has a name; the default view is Objects")
-		}
-		ct, err := newTree(slices.Concat(objs, a.agentObjects))
-		if err != nil {
-			return fmt.Errorf("context %q: %w", name, err)
-		}
-		views[name] = ct
-	}
-	a.swap.Lock()
-	defer a.swap.Unlock()
-	a.tree.Store(t)
-	a.contexts.Store(&views)
-	return nil
 }
 
 // context is the view a context name answers from, or nil when the agent has
@@ -255,17 +252,6 @@ func (a *Agent) load(objects []Object, contexts map[string][]Object) error {
 func (a *Agent) context(name string) *tree {
 	if views := a.contexts.Load(); views != nil {
 		return (*views)[name]
-	}
-	return nil
-}
-
-// Rewire has a running agent answer from objects and contexts instead: a device
-// recabled on the bench, which a real one is without restarting — its uptime,
-// its counters and its engine's boots carry on. What a SET wrote is not carried
-// over: it was written to the model as it was cabled.
-func (a *Agent) Rewire(objects []Object, contexts map[string][]Object) error {
-	if err := a.load(objects, contexts); err != nil {
-		return fmt.Errorf("simulator: %w", err)
 	}
 	return nil
 }
@@ -306,6 +292,9 @@ func (a *Agent) Start() error {
 		a.setFaultsLocked(fs.faults, a.started, a.started)
 		a.faultMu.Unlock()
 	}
+	if a.live != nil {
+		a.live.begin(a.started, a.faults.Load().faults.speed())
+	}
 	go a.serve(conn, a.started, a.done)
 	if a.notify != nil {
 		a.notify.start()
@@ -324,9 +313,20 @@ func (a *Agent) Stop() {
 	}
 	conn.Close()
 	<-done
+	if a.live != nil {
+		a.live.end()
+	}
 	if a.notify != nil {
 		a.notify.stop()
 	}
+}
+
+// view is what the device is set to at t, for one that can be set to anything.
+func (a *Agent) view(t time.Time) *liveView {
+	if a.live == nil {
+		return nil
+	}
+	return a.live.state.Load().view(t)
 }
 
 // Addr is the address the agent answers on, with the port it was given when it
@@ -365,6 +365,9 @@ func (a *Agent) Stats() Stats {
 		st.Notifications = nt.stats()
 		st.Suppressed = nt.suppressed.Load()
 	}
+	if a.live != nil {
+		st.Breakdowns = a.live.running()
+	}
 	return st
 }
 
@@ -386,18 +389,22 @@ func (a *Agent) serve(conn *net.UDPConn, started time.Time, done chan struct{}) 
 			continue
 		}
 		fs := a.faults.Load()
-		if fs != nil && (fs.faults.drops(roll()) || fs.faults.out(time.Now(), a.self)) {
+		lost := fs != nil && (fs.faults.drops(roll()) || fs.faults.out(time.Now(), a.self))
+		if lost && fs.under == nil {
 			// Lost on the way: the agent never sees it, and counts nothing.
 			continue
 		}
 		c := clock{started: started, now: time.Now(), stats: &a.stats}
+		c.live = a.view(c.now)
 		if fs != nil {
 			c.warp = fs.warp
 		}
+		concerned := fs != nil && fs.under == nil
+		c.concerned = &concerned
 		out := a.handle(buf[:n], c)
 		switch {
-		case out == nil:
-		case fs != nil && (fs.faults.LatencyMs > 0 || fs.faults.JitterMs > 0):
+		case out == nil || lost && concerned:
+		case concerned && (fs.faults.LatencyMs > 0 || fs.faults.JitterMs > 0):
 			// Late, and without holding up the messages after it: a slow
 			// device, not a stuck one.
 			time.AfterFunc(fs.faults.delay(draw()), func() { _, _ = conn.WriteToUDPAddrPort(out, from) })

@@ -53,8 +53,11 @@ func (u *ui) filesArrived(gtx C, kinds map[library.Kind]bool) {
 			u.listPictures("")
 		}
 	}
-	if (kinds[library.Pictures] || kinds[library.Presets]) && u.settings.presets.read {
-		u.readPresets()
+	if kinds[library.Pictures] && u.settings.presets.read {
+		u.readBackgrounds()
+	}
+	if kinds[library.Presets] {
+		u.readModels()
 	}
 	switch {
 	case s.mibsAt.IsZero():

@@ -394,7 +394,7 @@ func readResources(a Answer) *Resources {
 			}
 			return v * unit
 		}
-		s := Store{Name: storeName(r.text(hrStorage + "3")), Size: count("5"), Used: count("6")}
+		s := Store{Name: StoreName(r.text(hrStorage + "3")), Size: count("5"), Used: count("6")}
 		if s.Size > 0 && !round {
 			// A formula reads the count as it is sent.
 			s.Formula = share(hrStorage+"6."+r.Instance, hrStorage+"5."+r.Instance)
@@ -512,9 +512,9 @@ func readResources(a Answer) *Resources {
 func share(used, size string) string  { return used + " / " + size + " * 100" }
 func ofBoth(used, free string) string { return share(used, "("+used+" + "+free+")") }
 
-// storeName is a store's name without the serial number Windows puts in it:
+// StoreName is a store's name without the serial number Windows puts in it:
 // "C:\ Label:System  Serial Number 7c2f9a10".
-func storeName(s string) string {
+func StoreName(s string) string {
 	s, _, _ = strings.Cut(s, "  Serial Number")
 	drive, label, labelled := strings.Cut(s, " Label:")
 	if !labelled {

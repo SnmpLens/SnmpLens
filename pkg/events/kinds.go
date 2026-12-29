@@ -48,6 +48,10 @@ const (
 	KindSystemScanFound  = "system.scan_found"
 	KindSystemScanFailed = "system.scan_failed"
 	KindSystemScanMissed = "system.scan_missed"
+	// A model given by itself to devices that were added, and devices that were given none
+	// because they never answered.
+	KindSystemModelGiven    = "system.model_given"
+	KindSystemModelNotGiven = "system.model_not_given"
 	// KindSystemInfo carries operational notices that are not failures:
 	// sessions resumed at startup, background mode degraded to foreground.
 	KindSystemInfo = "system.info"

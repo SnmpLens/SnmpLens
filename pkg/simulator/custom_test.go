@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -211,7 +212,7 @@ func TestCustomModelsAreRefusedForWhatIsWrong(t *testing.T) {
 		{name: "a file cut short", raw: `{"kind": `, want: "ends before the model does"},
 		{name: "a stray character", raw: "{\n  \"kind\": x\n}", want: "line 2, column"},
 		{name: "a preset", raw: `{"formatVersion": 1, "name": "Ports", "widgets": []}`, want: "not a simulator model"},
-		{name: "a later format", edit: func(m map[string]any) { m["formatVersion"] = 2 }, want: "format version 2"},
+		{name: "a later format", edit: func(m map[string]any) { m["formatVersion"] = 3 }, want: "format version 3"},
 		{name: "a misspelt field", edit: func(m map[string]any) {
 			m["objects"] = []any{object("oid", "1.3.6.1.4.1.32473.2.1.0", "type", "Integer32", "vaule", 7)}
 		}, want: `unknown field "vaule"`},
@@ -304,8 +305,9 @@ func mustJSON(t *testing.T, v any) []byte {
 // the alert that names them carries all eleven, in the MIB's order, with the
 // device's own service tag and name.
 func TestNotifyOnlyObjectsTravelOnlyInNotifications(t *testing.T) {
-	a := startAgent(t, Config{Versions: []string{"v2c"}, Community: "public",
-		Objects: dellIDRAC9.build(Identity{Name: "idrac-01", Seed: 3}), Notifications: dellIDRAC9.catalogue()})
+	m := modelOf(t, "dell-idrac9")
+	id := Identity{Name: "idrac-01", Seed: 3}
+	a := startAgent(t, Config{Versions: []string{"v2c"}, Community: "public", Objects: m.build(id), Notifications: m.catalogue()})
 	g := connect(t, manager(a, gosnmp.Version2c, "public"))
 	res, err := g.Get([]string{".1.3.6.1.4.1.674.10892.5.3.1.2.0"})
 	if err != nil {
@@ -314,12 +316,17 @@ func TestNotifyOnlyObjectsTravelOnlyInNotifications(t *testing.T) {
 	if res.Variables[0].Type != gosnmp.NoSuchObject {
 		t.Errorf("alertMessage answered a GET: %v", res.Variables[0].Value)
 	}
-	vars := a.varbinds(dellIDRAC9.notifications[0], clock{started: time.Now(), now: time.Now()})
+	tag, err := g.Get([]string{".1.3.6.1.4.1.674.10892.5.1.3.2.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	alert := m.notifications[slices.IndexFunc(m.notifications, func(n Notification) bool { return n.Name == "alertTemperatureProbeWarning" })]
+	vars := a.varbinds(alert, clock{started: time.Now(), now: time.Now()})
 	if len(vars) != 2+11 {
 		t.Fatalf("the alert carries %d varbinds", len(vars))
 	}
 	if asText(vars[2].Value) != "TMP0120" || asText(vars[len(vars)-1].Value) != "idrac-01" ||
-		asText(vars[5].Value) != serviceTag(3+5) {
+		asText(vars[5].Value) != asText(tag.Variables[0].Value) {
 		t.Errorf("the alert carries %v, %v, %v", vars[2].Value, vars[5].Value, vars[len(vars)-1].Value)
 	}
 }

@@ -300,7 +300,7 @@ func planNetwork(p agent.PlanProposal, plans []Plan, device func(string) (AgentD
 	}
 	ids := map[string]string{}
 	for _, d := range p.Devices {
-		n := PlanDevice{ID: NewPlanID(), Name: d.Name, Kind: strings.ToLower(strings.TrimSpace(d.Kind)), There: d.There, Vendor: d.Vendor, Model: d.Model,
+		n := PlanDevice{ID: NewPlanID(), Name: d.Name, Kind: strings.ToLower(strings.TrimSpace(d.Kind)), There: d.There, Vendor: d.Vendor, Model: d.Model, Asset: d.Asset,
 			Address: strings.TrimSpace(d.Address), Subnet: strings.TrimSpace(d.Subnet), VLAN: d.VLAN,
 			Place: TargetPlace{Site: d.Site, Building: d.Building, Floor: d.Floor, Room: d.Room, Rack: d.Rack, Unit: d.Unit}}
 		if !slices.Contains(PlanKinds, n.Kind) {

@@ -223,22 +223,27 @@ export function groupTargetsByConfig(settings) {
 }
 
 /**
- * Where the targets are (`targetLocations`, by address), which only the native
- * window shows and changes. This one carries them along: a target given another
- * address keeps its place, and one removed takes it with it, or the next target
- * at that address would be said to be there.
+ * Where the targets are (`targetLocations`, by address) and what a register of
+ * assets calls them (`targetAssets`), which only the native window shows and
+ * changes. This one carries them along: a target given another address keeps
+ * both, and one removed takes them with it, or the next target at that address
+ * would be said to be there.
  * @param {object} settings
  * @param {Record<string, string|null>} moves - from address to address, or null when it is removed
- * @returns {{ targetLocations?: object }} what to spread over the settings saved
+ * @returns {{ targetLocations?: object, targetAssets?: object }} what to spread over the settings saved
  */
 export function withPlaces(settings, moves) {
-  const places = settings.targetLocations;
-  if (!places || typeof places !== 'object' || Array.isArray(places)) return {};
-  const out = { ...places };
-  for (const [from, to] of Object.entries(moves)) {
-    if (!Object.hasOwn(places, from)) continue;
-    delete out[from];
-    if (to) out[to] = places[from];
+  const moved = {};
+  for (const field of ['targetLocations', 'targetAssets']) {
+    const said = settings[field];
+    if (!said || typeof said !== 'object' || Array.isArray(said)) continue;
+    const out = { ...said };
+    for (const [from, to] of Object.entries(moves)) {
+      if (!Object.hasOwn(said, from)) continue;
+      delete out[from];
+      if (to) out[to] = said[from];
+    }
+    moved[field] = out;
   }
-  return { targetLocations: out };
+  return moved;
 }

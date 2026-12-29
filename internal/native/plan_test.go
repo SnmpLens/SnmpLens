@@ -45,7 +45,7 @@ func (u *ui) showPlan(n *netPlan, spots map[string]mapSpot) {
 func aPlan() (*netPlan, map[string]mapSpot) {
 	lyon := app.TargetPlace{Site: "Lyon", Floor: "1"}
 	n := &netPlan{Made: 1, Devices: []planDevice{
-		{ID: "fw", Name: "fw-lyon-01", Kind: kindFirewall, Address: "10.20.0.1", VLAN: "10", Place: lyon, Vendor: "Fortinet", Model: "100F"},
+		{ID: "fw", Name: "fw-lyon-01", Kind: kindFirewall, Address: "10.20.0.1", VLAN: "10", Place: lyon, Vendor: "Fortinet", Model: "100F", Asset: "INV-7"},
 		{ID: "sw", Name: "sw-lyon-01", Kind: "switch", Address: "10.20.0.11", Subnet: "10.20.0.0/24", Place: lyon},
 		{ID: "core", Kind: "switch", Target: "10.0.0.1"},
 		{ID: "ap", Name: "ap-lyon-01", Kind: "ap", There: true, Place: app.TargetPlace{Site: "Lyon", Notes: "over the door"}},
@@ -519,7 +519,7 @@ func TestTargetsAreCreatedFromAPlan(t *testing.T) {
 		t.Fatalf("the targets are %v", got)
 	}
 	fw := s.app.book.List[len(was)]
-	if fw.Label != "fw-lyon-01" || s.app.book.Assignments["10.20.0.1"] != "g1" || s.app.book.Place("10.20.0.1").Site != "Lyon" {
+	if fw.Label != "fw-lyon-01" || s.app.book.Assignments["10.20.0.1"] != "g1" || s.app.book.Place("10.20.0.1").Site != "Lyon" || s.app.book.Asset("10.20.0.1") != "INV-7" {
 		t.Errorf("the firewall is %+v, in %v at %+v", fw, s.app.book.Assignments, s.app.book.Place("10.20.0.1"))
 	}
 	s.settle("the plan again", func() bool { return p.states()["fw"] == mapCreated && p.states()["sw"] == mapCreated })
@@ -624,7 +624,7 @@ func TestAPlanIsExported(t *testing.T) {
 	// What is written is what a plan is begun from.
 	again, left := s.u.readPlanList(string(data))
 	if len(again) != 4 || left != 0 || !slices.ContainsFunc(again, func(d planDevice) bool {
-		return d.Name == "fw-lyon-01" && d.Kind == kindFirewall && d.Address == "10.20.0.1" && d.Place.Floor == "1" && d.Model == "100F"
+		return d.Name == "fw-lyon-01" && d.Kind == kindFirewall && d.Address == "10.20.0.1" && d.Place.Floor == "1" && d.Model == "100F" && d.Asset == "INV-7"
 	}) {
 		t.Errorf("read again: %+v", again)
 	}
@@ -638,7 +638,7 @@ func TestAPlanIsExported(t *testing.T) {
 	s.u.anon.on = true
 	s.frame()
 	all := s.u.svgOf(s.u.th.C, "") + s.u.drawioOf() + fmt.Sprint(s.u.planDeviceTable(), s.u.planCableTable()) + s.drawn()
-	for _, real := range []string{"fw-lyon-01", "10.20.0.1", "Fortinet", "over the door", "Lyon / 1"} {
+	for _, real := range []string{"fw-lyon-01", "10.20.0.1", "Fortinet", "over the door", "Lyon / 1", "INV-7"} {
 		if strings.Contains(all, real) {
 			t.Errorf("Anonymous Mode names %q", real)
 		}

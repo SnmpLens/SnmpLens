@@ -3802,7 +3802,8 @@
       "notAsked": "Pas interrogée",
       "refused": "Elle parle SNMPv3 et n’accepte aucun de vos identifiants",
       "noAnswer": "Pas de réponse : absente, ou n’accepte aucun de vos identifiants",
-      "itsName": "nom donné par l’appareil"
+      "itsName": "nom donné par l’appareil",
+      "asset": "N° d'inventaire"
     },
     "trial": {
       "title": "Tester les règles",
@@ -4676,7 +4677,8 @@
         "places": "Emplacements",
         "identifiers": "Identifiants",
         "settings": "Réglages",
-        "plans": "Plans"
+        "plans": "Plans",
+        "assets": "N° d'inventaire"
       },
       "commandLine": "Le serveur lui-même",
       "mayMibs": "Peut modifier les MIB",

@@ -105,6 +105,7 @@ const (
 	colName
 	colAddress
 	colPlace
+	colAsset
 	colGroup
 	colAccess
 )
@@ -154,7 +155,7 @@ type targetsDialog struct {
 	// over says that the window is too narrow for three columns and the right
 	// one covers the table, and showing that it does now.
 	over, showing bool
-	openPane      widget.Clickable
+	openPane, csv widget.Clickable
 	back          widget.Clickable
 
 	one    targetDetail
@@ -613,10 +614,10 @@ func (u *ui) arrangeTargets() {
 }
 
 // targetColumns is each column's width in dp, in the order they are shown.
-var targetColumns = [...]int{colTick: 40, colState: 96, colName: 130, colAddress: 136, colPlace: 150, colGroup: 112, colAccess: 128}
+var targetColumns = [...]int{colTick: 40, colState: 96, colName: 130, colAddress: 136, colPlace: 150, colAsset: 112, colGroup: 112, colAccess: 128}
 
 // targetColumnIDs is what the width a person gives each is kept under.
-var targetColumnIDs = [...]string{colTick: "tick", colState: "state", colName: "name", colAddress: "address", colPlace: "place", colGroup: "group", colAccess: "access"}
+var targetColumnIDs = [...]string{colTick: "tick", colState: "state", colName: "name", colAddress: "address", colPlace: "place", colAsset: "asset", colGroup: "group", colAccess: "access"}
 
 // chooseColumns is the columns there is something to say in and room for:
 // width is what the table has, in dp. Those that do not fit go, the least
@@ -625,6 +626,9 @@ func (d *targetsDialog) chooseColumns(width int) {
 	cols := []int{colTick, colState, colName, colAddress}
 	if d.tally.placed(len(d.book.List)) {
 		cols = append(cols, colPlace)
+	}
+	if d.book.Assets() {
+		cols = append(cols, colAsset)
 	}
 	if len(d.book.Groups) > 1 {
 		cols = append(cols, colGroup)
@@ -643,7 +647,7 @@ func (d *targetsDialog) chooseColumns(width int) {
 	for _, c := range cols {
 		total += takes(c)
 	}
-	for _, c := range []int{colGroup, colAccess, colPlace} {
+	for _, c := range []int{colGroup, colAccess, colAsset, colPlace} {
 		if i := slices.Index(cols, c); width > 0 && total > width && i >= 0 {
 			cols, total = slices.Delete(cols, i, i+1), total-takes(c)
 		}
@@ -655,6 +659,29 @@ func (d *targetsDialog) chooseColumns(width int) {
 		d.table.Sort = kit.TableSort{On: true, Col: slices.Index(cols, colAddress)}
 	}
 	d.version++
+}
+
+// saveTargets writes the targets ticked, or else those the table shows, as CSV in the
+// order it shows them. Nothing of how they are asked is in it.
+func (u *ui) saveTargets() {
+	d, anon := &u.targets, &u.anon
+	lines := []string{"name,address,enabled,group,site,building,floor,room,rack,unit,asset,notes"}
+	for _, row := range d.table.Rows() {
+		t := d.rows[row]
+		if d.table.Ticks() > 0 && !d.table.Ticked(t.Address) {
+			continue
+		}
+		p := d.book.Place(t.Address)
+		cells := []string{t.Label, anon.shownAddr(t.Address), strconv.FormatBool(t.Enabled), u.groupName(t.Address)}
+		if anon.on {
+			cells[0] = cells[1]
+		}
+		for _, s := range []string{p.Site, p.Building, p.Floor, p.Room, p.Rack, p.Unit, d.book.Asset(t.Address), p.Notes} {
+			cells = append(cells, anon.shownSecret(s))
+		}
+		lines = append(lines, csvRow(cells...))
+	}
+	u.saveExport(export{name: "targets-" + fileStamp(time.Now()) + ".csv", filter: csvFilter, data: []byte(strings.Join(lines, "\n"))})
 }
 
 // addressOrder is an address as the table sorts it: IPv4, IPv6, then names,
@@ -803,6 +830,9 @@ func (u *ui) nameGroup() {
 // updateTargetsHead reads the title bar's buttons.
 func (u *ui) updateTargetsHead(gtx C, f frame) {
 	d := &u.targets
+	if d.csv.Clicked(gtx) {
+		u.saveTargets()
+	}
 	if d.testAll.Clicked(gtx) && f.started {
 		var on []string
 		for _, t := range d.book.List {

@@ -724,8 +724,33 @@ func (p *topoPage) toFollow() int {
 	return n
 }
 
+// assetOf is what a device is called in the register of assets of whoever looks after it:
+// what the target list says of it, or a plan of one that is not there yet.
+func (u *ui) assetOf(p *topoPage, id string) string {
+	at := p.asked[id]
+	if pl := p.shown().Plan; pl != nil {
+		d := pl.device(id)
+		if d == nil || !p.listed(d) {
+			if d != nil {
+				return d.Asset
+			}
+			return ""
+		}
+		at = []string{d.Target}
+	}
+	if b := u.network.book; b != nil {
+		for _, address := range at {
+			if s := b.Asset(address); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
 // matches says whether a device is one looked for: by its names, its
-// addresses, where it is, its network, its vendor or what it says it is.
+// addresses, its asset ID, where it is, its network, its vendor or what it says
+// it is.
 func (u *ui) matches(n *topology.Node, text string) bool {
 	return u.matchesOn(&u.network.topo, n, text)
 }
@@ -740,7 +765,7 @@ func (u *ui) matchesOn(p *topoPage, n *topology.Node, text string) bool {
 	}
 	net, in := p.netOf[n.ID], p.groupOf[n.ID]
 	return has(n.Name) || has(n.Vendor) || has(n.Descr) || slices.ContainsFunc(p.addresses[n.ID], has) || has(net) || has(p.doc.Names[net]) ||
-		has(n.Location) || in != net && in != "" && has(u.groupTitle(in))
+		has(n.Location) || has(u.assetOf(p, n.ID)) || in != net && in != "" && has(u.groupTitle(in))
 }
 
 // lookedFor is what is typed to find, and the devices it finds in the order of

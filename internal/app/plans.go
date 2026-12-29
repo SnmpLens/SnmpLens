@@ -57,6 +57,7 @@ type PlanDevice struct {
 	Group   string `json:"group,omitempty"`
 	Vendor  string `json:"vendor,omitempty"`
 	Model   string `json:"model,omitempty"`
+	Asset   string `json:"asset,omitempty"`
 	Address string `json:"address,omitempty"`
 	Subnet  string `json:"subnet,omitempty"`
 	VLAN    string `json:"vlan,omitempty"`
@@ -99,7 +100,7 @@ func planNotes(s string) string {
 // Tidy is a device as it is kept.
 func (d PlanDevice) Tidy() PlanDevice {
 	at := &d.Place
-	for _, f := range []*string{&d.Name, &d.Target, &d.Group, &d.Vendor, &d.Model, &d.Address, &d.Subnet, &d.VLAN,
+	for _, f := range []*string{&d.Name, &d.Target, &d.Group, &d.Vendor, &d.Model, &d.Asset, &d.Address, &d.Subnet, &d.VLAN,
 		&at.Site, &at.Building, &at.Floor, &at.Room, &at.Rack, &at.Unit} {
 		*f = PlanText(*f)
 	}

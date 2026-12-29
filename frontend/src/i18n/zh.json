@@ -3802,7 +3802,8 @@
       "notAsked": "未查询",
       "refused": "支持 SNMPv3，但不接受您保存的任何凭据",
       "noAnswer": "无响应：设备不在线，或不接受您的任何凭据",
-      "itsName": "名称来自设备"
+      "itsName": "名称来自设备",
+      "asset": "资产编号"
     },
     "trial": {
       "title": "试用规则",
@@ -4676,7 +4677,8 @@
         "places": "位置",
         "identifiers": "凭据",
         "settings": "设置",
-        "plans": "规划图"
+        "plans": "规划图",
+        "assets": "资产编号"
       },
       "commandLine": "服务器本机",
       "mayMibs": "可以更改 MIB",

@@ -212,6 +212,7 @@ func (u *ui) facts(masked bool) []fact {
 		{tr.T("native.sheet.name"), mask(u.anon.shownHost, f.Name)},
 		{tr.T("native.sheet.description"), mask(u.anon.shownDescr, f.Description)},
 		{tr.T("native.sheet.location"), secret(u.placeText(u.sheet.book.Place(u.sheet.device), true))},
+		{tr.T("native.targets.asset"), secret(u.sheet.book.Asset(u.sheet.device))},
 		{tr.T("native.sheet.declared"), secret(f.Location)},
 		{tr.T("native.sheet.contact"), secret(f.Contact)},
 		{tr.T("native.sheet.uptime"), up(f.Up)},

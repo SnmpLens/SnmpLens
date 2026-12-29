@@ -194,6 +194,7 @@ func TestSomebodyHeldToAGroupSeesNothingElse(t *testing.T) {
 	for what, change := range map[string][]any{
 		"another's name":     {"settings", []team.Edit{{Path: at("targets", "="+paris.Target()), Value: text(paris.Target() + " # hers")}}},
 		"another's place":    {"settings", []team.Edit{{Path: at("targetLocations", paris.Target()), Value: text(map[string]any{"site": "hers"})}}},
+		"another's asset":    {"settings", []team.Edit{{Path: at("targetAssets", paris.Target()), Value: text("hers")}}},
 		"another's group":    {"settings", []team.Edit{{Path: at("targetGroupAssignments", paris.Target()), Value: text("g-lyon")}}},
 		"her own to another": {"settings", []team.Edit{{Path: at("targetGroupAssignments", lyon.Target()), Value: text("g-paris")}}},
 		"a group":            {"settings", []team.Edit{{Path: at("targetGroups", "=g-lyon"), Value: text(map[string]any{"id": "g-lyon", "name": "hers"})}}},

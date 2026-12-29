@@ -46,6 +46,18 @@ The location the device declares (sysLocation) is shown apart, dashed, and can b
 is not SnmpLens's to correct. In a line, a location is its site and the two closest things known of it; in the device's
 sheet, the whole of it. Anonymous Mode masks it, and offers none.
 
+## What a register of assets calls it
+
+Asked for in [#429](https://github.com/SnmpLens/SnmpLens/issues/429), so that a device can be matched to its record elsewhere:
+one short text, with the fields of the location and apart from the notes. It has a column as soon as one target has one,
+is found by the search of the window and of the map, and is in the device's sheet, in the map's table of devices and in the
+list of targets saved as CSV. A device of a plan has one too, which its target is given.
+
+It is kept in a field of its own, `targetAssets`, by address. In `targetLocations` it would have been lost: a version that
+does not know a field of a location writes them all without it as soon as one target is changed, and in a team the windows
+are not all updated the same day. It lives as a location does otherwise: an operator's to write, moved with its target,
+gone with it, cut to the groups of whoever asks.
+
 ## Adding
 
 Addresses are pasted or read from a file, one a line with the name after it, and given together a group, identifiers, a

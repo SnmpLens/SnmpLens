@@ -369,6 +369,50 @@ func TestAPanelIsWrittenFieldByField(t *testing.T) {
 	}
 }
 
+// What a register of assets calls a target is written in its panel, then it has a column,
+// is found by it, and is in the list written out.
+func TestATargetIsFoundByItsAssetID(t *testing.T) {
+	s, d := openedTargets(t, 1500)
+	if slices.Contains(d.cols, colAsset) {
+		t.Error("a column nobody has anything in")
+	}
+	s.write(&d.one.asset, " INV-0042 ")
+	s.app.book.SetPlace("10.0.0.1", app.TargetPlace{Site: "Lyon", Notes: `=1+1`})
+	s.u.readTargets(s.app.book)
+	s.frame()
+	if s.app.book.Asset("10.0.0.1") != "INV-0042" || !slices.Contains(d.cols, colAsset) || !strings.Contains(s.drawn(), "INV-0042") {
+		t.Fatalf("written %q, columns %v", s.app.book.Asset("10.0.0.1"), d.cols)
+	}
+	fd := &fakeDialogs{path: filepath.Join(t.TempDir(), "targets.csv")}
+	s.u.files = fd
+	saved := func() string {
+		t.Helper()
+		_ = os.Remove(fd.path)
+		s.push(&d.csv)
+		var data []byte
+		s.settle("saved", func() bool { data, _ = os.ReadFile(fd.path); return len(data) > 0 })
+		return string(data)
+	}
+	if all := saved(); strings.Count(all, "\n") != 3 || !strings.HasPrefix(all, "name,address,enabled,") || !strings.Contains(all, ",Lyon,,,,,,INV-0042,'=1+1") {
+		t.Errorf("the whole list:\n%s", all)
+	}
+	d.table.Search.SetText("inv-0042")
+	s.frame()
+	if !slices.Equal(d.shown(), []string{"10.0.0.1"}) {
+		t.Errorf("found %v", d.shown())
+	}
+	if found := saved(); strings.Count(found, "\n") != 1 || !strings.Contains(found, "INV-0042") {
+		t.Errorf("what is found:\n%s", found)
+	}
+	s.u.anon.on = true
+	s.u.readTargets(s.app.book)
+	d.table.Search.SetText("")
+	s.frame()
+	if all := saved() + s.drawn(); strings.Contains(all, "INV-0042") || strings.Contains(all, "10.0.0.1,") || strings.Contains(all, "core") {
+		t.Errorf("Anonymous Mode names it:\n%s", all)
+	}
+}
+
 // The values other targets have are offered under the field being typed in:
 // those of the same site, and never in Anonymous Mode.
 func TestThePlacesOfOthersAreOffered(t *testing.T) {

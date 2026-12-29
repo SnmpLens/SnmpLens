@@ -3802,7 +3802,8 @@
       "notAsked": "Sin consultar",
       "refused": "Habla SNMPv3 y no acepta ninguna de sus credenciales",
       "noAnswer": "Sin respuesta: no está o no acepta ninguna de sus credenciales",
-      "itsName": "nombre dado por el dispositivo"
+      "itsName": "nombre dado por el dispositivo",
+      "asset": "N.º de inventario"
     },
     "trial": {
       "title": "Probar las reglas",
@@ -4676,7 +4677,8 @@
         "places": "Ubicaciones",
         "identifiers": "Credenciales",
         "settings": "Ajustes",
-        "plans": "Planos"
+        "plans": "Planos",
+        "assets": "N.º de inventario"
       },
       "commandLine": "El propio servidor",
       "mayMibs": "Puede modificar los MIB",

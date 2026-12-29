@@ -102,7 +102,7 @@ func (u *ui) planValues(d *planDevice) []string {
 		at := p.planAt(d)
 		notes := is.Place.Notes
 		is.Place.Site, is.Place.Building, is.Place.Floor, is.Place.Room, is.Place.Rack, is.Place.Unit = at.Site, at.Building, at.Floor, at.Room, at.Rack, at.Unit
-		is.Place.Notes = notes
+		is.Place.Notes, is.Asset = notes, u.assetOf(p, d.ID)
 	}
 	is.Group = u.planGroupName(p.planGroup(d))
 	out := make([]string, len(planColumns))

@@ -267,6 +267,7 @@ func (u *ui) makeTargets(rows []*planTargetRow) bool {
 				continue // somebody has just added it
 			}
 			b.SetPlace(at, d.Place)
+			b.SetAsset(at, d.Asset)
 			done = append(done, made{r.id, at})
 		}
 		return nil

@@ -494,6 +494,7 @@ func TestWhatWasChangedIsSaidInWords(t *testing.T) {
 	for about, want := range map[string]string{
 		"settings: targetLocations/10.0.0.1/site, targetLocations/10.0.0.1/room":                  "Places: 10.0.0.1",
 		"settings: targets/10.0.0.1, targets/[2001:db8::5]:1161, targetGroupAssignments/10.0.0.1": "Targets: 10.0.0.1, [2001:db8::5]:1161, Groups: 10.0.0.1",
+		"settings: targetAssets/10.0.0.1":                                                         "Asset IDs: 10.0.0.1",
 		"settings: targetGroups/grp-1/name":                                                       "Groups",
 		"settings: credentialProfiles/p1, retentionDays":                                          "Identifiers, Settings",
 		"settings: targets/10.0.0.1 and 41 more":                                                  "Targets: 10.0.0.1, …",

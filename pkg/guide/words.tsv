@@ -85,6 +85,7 @@ stop,cancel	abort,interrupt	arrêter,annuler,interrompre,stopper	stoppen,abbrech
 start,open,run	launch,begin	démarrer,lancer,ouvrir,commencer	starten,öffnen,beginnen	iniciar,abrir,empezar,comenzar	启动,打开,开始
 search,find	look up,lookup,locate	chercher,rechercher,recherche,trouver	suchen,finden	buscar,búsqueda,encontrar	搜索,查找
 group,groups,site,location	folder of targets,building,room,rack	groupe,groupes,lieu,emplacement physique,bâtiment,salle,baie	gruppe,gruppen,standort,gebäude,raum	grupo,grupos,ubicación física,edificio,sala	组,位置,站点,机房
+asset,inventory	register,cmdb,barcode	inventaire,immobilisation,parc	inventar,inventarnummer,anlagenverzeichnis	inventario,activo	资产,资产编号,盘点
 vendor,cisco	juniper,hp,aruba,mikrotik,fortinet	cisco	cisco	cisco	思科
 computed,formula,percentage	calculate,calculated,compute,percent	calculer,calculé,calculée,formule,pourcentage	berechnen,berechnet,formel,prozent	calcular,calculado,fórmula,porcentaje	计算,公式,百分比
 slow	performance,takes long,lag	lent,lente,lenteur,long	langsam,dauert	lento,lenta,tarda	慢,缓慢

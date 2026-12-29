@@ -104,6 +104,7 @@ type PlannedDevice struct {
 	There    bool   `json:"there,omitempty" jsonschema:"it is in place already"`
 	Vendor   string `json:"vendor,omitempty"`
 	Model    string `json:"model,omitempty"`
+	Asset    string `json:"asset,omitempty" jsonschema:"its ID in the person's register of assets"`
 	Address  string `json:"address,omitempty" jsonschema:"the IP address it is to have"`
 	Subnet   string `json:"subnet,omitempty" jsonschema:"its network: 10.1.20.0/24"`
 	VLAN     string `json:"vlan,omitempty"`

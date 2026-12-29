@@ -22,7 +22,8 @@ import (
 // tests read).
 //
 // A change writes the fields the targets are (targets, targetGroups,
-// targetGroupAssignments, targetOverrides, targetLocations) and nothing else.
+// targetGroupAssignments, targetOverrides, targetLocations, targetAssets) and nothing
+// else.
 // An override is kept as written — its community and passphrases are sealed —
 // except where a change is about it: moved with its target, removed with it, or
 // given a profile, which drops the credentials of its own as assignProfile
@@ -65,6 +66,7 @@ type TargetBook struct {
 	overrides map[string]json.RawMessage
 	// places are where the targets are (targetplace.go).
 	places map[string]TargetPlace
+	assets map[string]string
 	// base and profiles are the identifiers a target may be asked with,
 	// sealed: what Access is worked out from.
 	base     identity
@@ -132,7 +134,7 @@ func readTargetBook(d settingsDoc) *TargetBook {
 	if b.overrides == nil {
 		b.overrides = map[string]json.RawMessage{}
 	}
-	b.places = placesOf(d, b.List)
+	b.places, b.assets = placesOf(d, b.List), assetsOf(d, b.List)
 	b.base, b.profiles = defaultIdentity(d), profilesOf(d)
 	for _, p := range b.profiles {
 		b.Profiles = append(b.Profiles, ProfileRef{ID: p.ID, Name: p.Name, Version: p.Version})
@@ -144,6 +146,11 @@ func (b *TargetBook) write(d settingsDoc) error {
 	// A document that never held a place is not given an empty list of them.
 	if _, had := d["targetLocations"]; had || len(b.places) > 0 {
 		if err := d.set(b.places, "targetLocations"); err != nil {
+			return err
+		}
+	}
+	if _, had := d[assetsField]; had || len(b.assets) > 0 {
+		if err := d.set(b.assets, assetsField); err != nil {
 			return err
 		}
 	}
@@ -283,6 +290,7 @@ func (b *TargetBook) Remove(addresses ...string) {
 		delete(b.overrides, a)
 		delete(b.Assignments, a)
 		delete(b.places, a)
+		delete(b.assets, a)
 	}
 	b.List = slices.DeleteFunc(b.List, func(t Target) bool { return gone[t.Address] })
 }
@@ -341,6 +349,10 @@ func (b *TargetBook) Rename(from, to string) error {
 	if p, ok := b.places[from]; ok {
 		b.places[to] = p
 		delete(b.places, from)
+	}
+	if id, ok := b.assets[from]; ok {
+		b.assets[to] = id
+		delete(b.assets, from)
 	}
 	return nil
 }

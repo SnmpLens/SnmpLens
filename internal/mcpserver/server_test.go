@@ -79,6 +79,7 @@ func (b *bench) settings() []byte {
 		"credentialProfiles": []any{map[string]any{"id": "p-ops1", "name": "Operations", "version": "v3", "v3": map[string]any{
 			"user": "ops-user", "secLevel": "AuthPriv", "authProto": "SHA", "authPass": authPass, "privProto": "AES", "privPass": privPass}}},
 		"targetOverrides": map[string]any{b.linux.Target(): map[string]any{"profile": "p-ops1"}},
+		"targetAssets":    map[string]any{b.linux.Target(): "INV-0042", b.other.Target(): "INV-0043"},
 	})
 	return doc
 }
@@ -248,6 +249,12 @@ func testAnAgentReadsTheDevicesItIsGranted(t *testing.T, b *bench) {
 	b.must("targets", nil, &targets)
 	if len(targets.Targets) != 2 || targets.Targets[0].Label != "Core switch" || targets.Targets[1].Identifiers != "Operations" || targets.Targets[1].Version != "v3" {
 		t.Errorf("the targets: %+v", targets)
+	}
+
+	// By what the person's own register calls it.
+	b.must("targets", map[string]any{"search": "inv-00"}, &targets)
+	if len(targets.Targets) != 1 || targets.Targets[0].Address != linux || targets.Targets[0].Asset != "INV-0042" {
+		t.Errorf("by its asset ID: %+v", targets)
 	}
 
 	// By label and by name, and what the value means.

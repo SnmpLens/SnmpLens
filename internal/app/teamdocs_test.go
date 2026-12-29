@@ -87,6 +87,7 @@ func TestWhatArranges(t *testing.T) {
 	}{
 		"naming":        {`{"targets":"10.0.0.1 # the core\n10.0.0.3","targetGroups":[{"id":"default","name":"Default"}],"port":161}`, true},
 		"a place":       {`{"targets":"10.0.0.1 # core\n10.0.0.3","targetLocations":{"10.0.0.1":{"site":"Lyon"}},"targetGroups":[{"id":"default","name":"Default"}],"port":161}`, true},
+		"an asset":      {`{"targets":"10.0.0.1 # core\n10.0.0.3","targetAssets":{"10.0.0.1":"INV-1"},"targetGroups":[{"id":"default","name":"Default"}],"port":161}`, true},
 		"a group":       {`{"targets":"10.0.0.1 # core\n10.0.0.3","targetGroups":[{"id":"default","name":"Default"},{"id":"g","name":"Lyon"}],"port":161}`, true},
 		"the order":     {`{"targets":"10.0.0.3\n10.0.0.1 # core","targetGroups":[{"id":"default","name":"Default"}],"port":161}`, true},
 		"adding":        {`{"targets":"10.0.0.1 # core\n10.0.0.3\n10.0.0.9","targetGroups":[{"id":"default","name":"Default"}],"port":161}`, false},

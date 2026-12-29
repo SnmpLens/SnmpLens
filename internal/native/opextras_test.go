@@ -262,11 +262,11 @@ func TestTheRecentHistoryListsTheLastOperations(t *testing.T) {
 	if walk.found != "3" || walk.value != "" {
 		t.Errorf("a walk: %+v", walk)
 	}
-	s.frame()
-	s.push(&walk.click)
-	if tabs[s.u.tab.Selected].id != tabHistory {
-		t.Errorf("tab %d", s.u.tab.Selected)
-	}
+	// Pressed again while the list is read again under it, each operation having it read.
+	s.settle("the walk in the History tab", func() bool {
+		s.push(&o.recent.rows[1].click)
+		return tabs[s.u.tab.Selected].id == tabHistory
+	})
 	rows := recentRows([]map[string]any{{"operation": "SET", "oid": "1.3", "success": false, "timestamp": "bad"}})
 	if rows[0].ok || rows[0].when != "" || rows[0].value != "" {
 		t.Errorf("a failed SET: %+v", rows[0])

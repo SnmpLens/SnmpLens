@@ -438,7 +438,7 @@ func TestAnIncidentInATeam(t *testing.T) {
 		t.Errorf("said %q", s.said)
 	}
 	s.u.tab.Selected = indexOf(tabEvents)
-	s.settle("the panel", func() bool { return p.pane != nil && p.pane.d.Assignee == "ana" })
+	s.settle("the panel, and the journal read again", func() bool { return p.pane != nil && p.pane.d.Assignee == "ana" && e.shown && !e.loading })
 
 	s.ticked(0)
 	for _, role := range []accounts.Role{accounts.Reader, accounts.Operator, accounts.Admin} {

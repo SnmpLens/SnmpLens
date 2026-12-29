@@ -153,6 +153,7 @@ try {
         <a href="snmp-simulator.html" aria-current="page">Simulated devices</a>
         <a class="sub" href="#simulator">Simulated devices</a>
         <a class="sub" href="#simulator-models">Writing a simulator model</a>
+        <a class="sub" href="#simulator-live">A model that can be set and that breaks down</a>
         <a class="sub" href="#simulator-packages">Packages and recordings</a>
 
         <strong>AI agents</strong>
@@ -194,7 +195,7 @@ try {
       <p>
         The <strong data-ui="app.status.simulator">Simulator</strong> in the header runs SNMP agents on your own machine:
         devices answering v1, v2c and v3 — the whole USM, discovery, reports and time windows
-        included — from a catalogue of <span data-old>seventeen</span><span data-next hidden>thirty-six</span> models or from models of your own. Each answers a
+        included — from a catalogue of <span>thirty-six</span> models or from models of your own. Each answers a
         whole agent's walk — IF-MIB, IP, TCP, UDP, ENTITY, BRIDGE, LLDP, HOST-RESOURCES, UCD and
         the vendor's own MIBs — built from one description of the device, so that they agree with
         each other the way a real agent's do, with counters that move and wrap.
@@ -241,22 +242,35 @@ try {
         aside while it is stopped, and go with it. The window says how much memory it takes
         before you create it.
       </p>
-      <p data-next hidden>
+      <p>
         Its devices <a href="#simulated-autopilot">live by themselves</a> unless you say otherwise: traffic goes with the office hours, temperatures with the day
         and the night. The <strong data-ui="native.simpilot.title">Autopilot</strong> box on the network's card stops or starts that for all of them at once, and the list beside it says
         about how often something breaks down in the whole network, whichever device it is. The card counts the devices broken down, and a press on that
         lists them alone.
       </p>
 
-      <h3 id="simulated-device" data-for="simulator/device" data-find="slider temperature fan disk power supply failure alarm test an alert" data-next hidden>The page of a device</h3>
-      <p data-next hidden>
+      <h3 id="simulated-device" data-for="simulator/device" data-find="slider temperature fan disk power supply failure alarm test an alert">The page of a device</h3>
+      <p>
         In the native window, <strong data-ui="native.simpage.open">Adjust…</strong> on a device opens its page, where it is
         changed while it runs, without restarting it. What there is to set is its model's to say: on the HPE
         server, the temperatures, each fan, each power supply, the disks, the memory and the load. The states the device gives of
         itself are at the top, and nobody sets them: they follow from the rest, as they do on the real one.
         What is set is kept with the device, and <strong data-ui="native.simpage.restore">Put everything back</strong> undoes all of it.
       </p>
-      <p data-next hidden>
+      <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/native-simulated-device-light-1200.webp"
+             srcset="assets/img/native-simulated-device-light-1200.webp 1200w, assets/img/native-simulated-device-light-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The page of a simulated HPE server on autopilot: two breakdowns going on, sliders for its temperatures and its load with a curve beside each, and the breakdowns that can be started." width="2800" height="1800"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/native-simulated-device-dark-1200.webp"
+             srcset="assets/img/native-simulated-device-dark-1200.webp 1200w, assets/img/native-simulated-device-dark-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The page of a simulated HPE server on autopilot: two breakdowns going on, sliders for its temperatures and its load with a curve beside each, and the breakdowns that can be started." width="2800" height="1800"
+             loading="lazy" decoding="async" />
+        <figcaption>A server on autopilot, with a fan stopped and a power supply without the mains. The processor behind the fan is over its limit, and the server says that it is degraded.</figcaption>
+      </figure>
+      <p>
         <strong data-ui="native.simpage.breakdowns">Breakdowns</strong> change several things together, at once or little by
         little: a fan stops, and the processors heat up over five minutes. You choose which fan, start it, watch how far it
         is, and end it. The device sends the notifications the real one would, so a breakdown is how you
@@ -264,19 +278,19 @@ try {
         <strong data-ui="native.simpilot.changes">What just changed, and why</strong>, at the bottom, lists each object as a manager reads it, what it
         comes from, and where each notification was sent.
       </p>
-      <p data-next hidden>
+      <p>
         <strong data-ui="native.simpage.create">Create a breakdown…</strong> puts one together without writing a file: what changes,
         to what, when, and how it ends — when you end it, by itself, or by itself and then again every few hours. Try it on the
         device first, then keep it. A model that comes with SnmpLens is never changed: the breakdown goes into a copy of
         your own, a file you can export and share.
       </p>
-      <p data-next hidden>
+      <p>
         On a switch or a stack, the ports are a wall of small squares, one line for each member, coloured by their state: click
         one to pull its cable out, to shut it down, or to have it count errors. A device
         <a href="#simulated-network">cabled</a> to it loses its neighbour as it would in a rack, and what it had learnt behind that port.
         A manager that writes <code>ifAdminStatus</code> shuts the port down too, and the page shows it.
       </p>
-      <p data-next hidden>
+      <p>
         Every model has its page and its breakdowns. Nineteen are new: the <strong>HPE ProLiant DL380 Gen10</strong>, as its iLO 5 answers, a
         <strong>Juniper EX4300</strong> Virtual Chassis and a stack of <strong>Cisco Catalyst 9200L</strong> that power their ports, both of
         one to four members, a <strong>VMware ESXi 8</strong> host with its virtual machines, a <strong>pfSense</strong> and a
@@ -287,32 +301,32 @@ try {
         <strong>TrueNAS</strong> NAS, an <strong>Eaton 9PX</strong> UPS, an <strong>Axis Q1656</strong> camera, a <strong>Meinberg LANTIME M3000</strong> time server and a
         <strong>Ricoh IM C3000</strong> colour copier.
       </p>
-      <p data-next hidden>
+      <p>
         What stops is gone, as on a real machine: a service that is stopped is no longer in the list of processes, and a datastore
         whose storage network is lost is no longer among the disks. The page says it, and a manager that asks for it is answered that it does not exist.
       </p>
-      <h3 id="simulated-autopilot" data-find="autopilot automatic live values random curve cycle warm up temperature daily" data-next hidden>A device that lives by itself</h3>
-      <p data-next hidden>
+      <h3 id="simulated-autopilot" data-find="autopilot automatic live values random curve cycle warm up temperature daily">A device that lives by itself</h3>
+      <p>
         Tick <strong data-ui="native.simpilot.title">Autopilot</strong> at the top of the page and the device lives by itself: the work it does
         goes with the day, its air with the hours, and what follows from them comes after, each at its own pace. On the HPE server, more work heats up the
         processors in a few minutes, the fans turn faster because of that, and the server draws more power. Started with the box ticked, it begins
         cold and settles, as a machine that is switched on does.
       </p>
-      <p data-next hidden>
+      <p>
         <strong data-ui="native.simpilot.leads">What leads the rest</strong> and <strong data-ui="native.simpilot.goAfter">What follows</strong> are told apart,
         with where each value was over the last hundred minutes, and <strong data-ui="native.simpilot.links">What brings what</strong> says how long one takes to act on the
         other. A slider you move stays where you put it, and everything that depends on it goes after: hold the air intake at 45 °C and watch the
         server cope. <strong data-ui="native.simpilot.release">Give back</strong> lets it go by itself again. What follows
         something follows it with the box unticked too: only what moves by itself stops.
       </p>
-      <p data-next hidden>
+      <p>
         <strong data-ui="native.simpilot.rhythm">Rhythm</strong> is office days, busy day and night, or quiet. <strong data-ui="native.simpilot.time">Time</strong>
         makes the values live sixty or six hundred times faster, a day in under three minutes, to see a disk fill up or a week-end go by. The uptime and
         the counters a manager reads stay the real ones, so nothing it computes from them is wrong; the clock beside it is the one the values go by.
         With <strong data-ui="native.simpilot.mishaps">Breakdowns come by themselves</strong>, one happens now and then, about as often as you say, is
         mended after a while, and may bring another: a server room whose cooling stops ends up costing the server a power supply.
       </p>
-      <p data-next hidden>
+      <p>
         The button at the end of a line opens <strong data-ui="native.simshape.title">How this value goes</strong>: twelve shapes, each drawn as you set it.
         It may stay steady, rise and settle, go with the day, go round in a cycle, switch on and off, fill up and empty, peak at random, wander, drift, act at a set time,
         follow another value, or wait and then settle. Noise and random peaks may be laid over any of them. Your shape is kept with the device, and the line under it is what to
@@ -320,7 +334,7 @@ try {
         Every model of the catalogue already goes by itself: a switch's traffic and its processor by the activity of the day, a UPS's battery by its load,
         a printer's toner by the pages it prints.
       </p>
-      <p data-next hidden>
+      <p>
         The time server is the one to watch on a cold start. The oven of its oscillator warms up while its
         receiver looks for satellites, then the error of its time falls from milliseconds to nanoseconds as the
         oscillator is disciplined. Cut its antenna: it goes on by its oscillator, a little less exact every hour,
@@ -328,8 +342,7 @@ try {
       </p>
 
       <h3>The editor</h3>
-      <p data-old>Five tabs, and a tab holding something to fix is marked with a dot:</p>
-      <p data-next hidden>Four tabs, and a tab holding something to fix is marked with a dot:</p>
+      <p>Four tabs, and a tab holding something to fix is marked with a dot:</p>
       <ul>
         <li><strong data-ui="simulator.tab.identity">Device</strong> — the model, the name (its sysName), the address and the
           port, its own sysLocation and sysContact, and whether it starts with SnmpLens. A saved
@@ -340,8 +353,6 @@ try {
         <li><strong data-ui="settings.tabs.notify">Notifications</strong> — where it sends traps and INFORMs, and when.</li>
         <li><strong data-ui="simulator.tab.data">Data</strong> — the model's size, values of its own, and a preview of
           everything it answers.</li>
-        <li data-old><strong data-ui="simulator.tab.faults">Faults</strong> — what it is made to do wrong, applied at once to a saved
-          device.</li>
       </ul>
       <p>
         A running device that is saved restarts, so it answers as configured. Its communities
@@ -419,7 +430,7 @@ try {
       </figure>
 
       <h3 id="simulator-faults">Faults</h3>
-      <p data-next hidden>
+      <p>
         <strong data-ui="native.simpage.answers">SNMP answers</strong>, on the page of a device, makes it misbehave while it runs,
         without restarting it — its uptime and counters are what a fault is tested against: a latency
         that varies, a share of requests lost, a device silent for some seconds every few minutes or for good (it still sends its
@@ -428,16 +439,6 @@ try {
         be kept to one: the disks no longer answer and the rest does. They are what the reachability alerts, the
         <a href="snmp-monitoring.html#overrun">overload guardrail</a> and the counter-wrap arithmetic are tested
         against, and they are kept with the device. In the classic window they are behind the lightning button of the list.
-      </p>
-      <p data-old>
-        The lightning button in the list, or the <strong data-ui="simulator.tab.faults">Faults</strong> tab, makes a device
-        misbehave while it runs, without restarting it — its uptime and counters are what a fault
-        is tested against: a latency with jitter, a share of requests lost, a device that answers
-        nothing (and still sends its notifications), a share answered with <code>genErr</code> or
-        <code>tooBig</code>, and counters running 10, 100 or 1000 times faster, so that a
-        Counter32 wraps in minutes. They are what the reachability alerts, the
-        <a href="snmp-monitoring.html#overrun">overload guardrail</a> and the counter-wrap arithmetic are tested
-        against, and they are kept with the device.
       </p>
 
       <h3>Shaping its data</h3>
@@ -550,7 +551,7 @@ try {
       </p>
     </section>
 
-    <section id="simulator-live" data-find="formatVersion 2 parameters controls computed breakdowns formula" data-next hidden>
+    <section id="simulator-live" data-find="formatVersion 2 parameters controls computed breakdowns formula">
       <h2>A model that can be set and that breaks down</h2>
       <p>
         With <code>"formatVersion": 2</code>, a file also says what is adjusted on a device while it runs, what follows

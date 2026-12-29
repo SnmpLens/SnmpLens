@@ -27,7 +27,9 @@ func TestTheAssistantIsAskedAboutTheMap(t *testing.T) {
 	s, p := openFloor(t, floorVLANs)
 	s.allowed().withAgent()
 	p.setLayer(layers.Vlans, true)
-	s.settle("the VLANs", func() bool { return !p.stale && p.layers.stop == nil })
+	s.settle("the VLANs", func() bool {
+		return !p.stale && p.layers.stop == nil && !p.layers.read[layerOf{p.shown().ID, layers.Vlans}].IsZero()
+	})
 	sw := p.namedDevice("sw-a")
 	if sw == "" || p.namedDevice("SW-A") != sw || p.namedDevice("10.0.0.2") != sw || p.namedDevice("nobody") != "" || p.namedDevice(" ") != "" {
 		t.Fatalf("sw-a is %q", sw)

@@ -185,6 +185,7 @@ func TestTheMibSectionChangesTheFolders(t *testing.T) {
 	s.push(&f.clicks["system:/usr/share/snmp/mibs"].add)
 	s.settle("the system's added", func() bool { return len(f.folders) == 4 })
 	s.push(&f.clicks["/vendor"].off)
+	s.settle("switched off", func() bool { return slices.Contains(s.app.mibCalls(), "switch /vendor off") })
 	s.push(&f.clicks["/vendor"].remove)
 	if f.removing != "/vendor" {
 		t.Fatalf("asked to remove %q", f.removing)

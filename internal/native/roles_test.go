@@ -116,7 +116,7 @@ func TestAModelIsChangedByWhoeverMay(t *testing.T) {
 	s.u.tab.Selected = indexOf(tabMonitor)
 	s.u.openModels("switch.json")
 	p := s.u.watching.library
-	s.settle("the model", func() bool { return p.pane != nil && p.pane.ready })
+	s.settle("the model", func() bool { return p.read && p.pane != nil && p.pane.ready })
 	s.frame()
 	button, _ := limitIn(t, p.pane, "Load", "")
 	s.offers(

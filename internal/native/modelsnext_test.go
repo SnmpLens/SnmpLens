@@ -2,6 +2,7 @@ package native
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -58,13 +59,13 @@ func TestTheNextDevicesAreWatchedByThemselves(t *testing.T) {
 	}
 	s.settle("the group", func() bool { return len(s.u.targetGroups()) == 1 })
 	p.pane.gives.Choose(2)
-	s.settle("given to a group", func() bool { return s.u.app.NextModels()["switch.json"].Group == group })
-	s.frame()
-	s.wants("Those it recognises in Site B")
+	s.settle("given to a group", func() bool {
+		return s.u.app.NextModels()["switch.json"].Group == group && strings.Contains(s.drawn(), "Those it recognises in Site B")
+	})
 	p.pane.gives.Choose(0)
-	s.settle("given to nobody", func() bool { return len(s.u.app.NextModels()) == 0 })
-	s.frame()
-	s.wants("Give it to none of them")
+	s.settle("given to nobody", func() bool {
+		return len(s.u.app.NextModels()) == 0 && strings.Contains(s.drawn(), "Give it to none of them")
+	})
 }
 
 // What a tick would do depends on who is there, on what is chosen and on what is given
@@ -83,7 +84,7 @@ func TestWhatTheTickOfTheNextOnesDoes(t *testing.T) {
 	id := s.u.targetGroups()[0].ID
 	rows := func() []*modelRow { r, _, _, _ := a.modelRows(nil); return r }
 	a.of.chosen = []deviceSet{{key: allDevices, devices: []string{"10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.9"}}}
-	s.settle("recognised", func() bool { return len(a.known) == 4 })
+	s.settle("recognised", func() bool { return a.listed && len(a.known) == 4 })
 	files, to, group := s.u.nextOf(a, rows())
 	if len(files) == 0 || to != (app.NextModel{}) || group != "" {
 		t.Fatalf("%q, %v, %q", files, to, group)

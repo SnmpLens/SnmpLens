@@ -380,7 +380,7 @@ func TestASecurityKeyAnswersAtTheDoor(t *testing.T) {
 	s.size.Y = 1100
 	s.app.last = app.ServerLogin{Address: "nms.example", User: "ana", Keep: true}
 	answers := make(chan error)
-	s.app.key = func(ctx context.Context, ask team.Ask, name string) (*fido.Answer, error) {
+	s.app.answersKeysWith(func(ctx context.Context, ask team.Ask, name string) (*fido.Answer, error) {
 		if name != "ana" {
 			t.Errorf("for %q", name)
 		}
@@ -393,7 +393,7 @@ func TestASecurityKeyAnswersAtTheDoor(t *testing.T) {
 		case err := <-answers:
 			return &fido.Answer{ID: ask.Question}, err
 		}
-	}
+	})
 	d := &s.u.team.door
 	k := &d.asked.key
 	asks := func(ticket string, no *team.Refusal, with ...string) {
@@ -432,7 +432,7 @@ func TestASecurityKeyAnswersAtTheDoor(t *testing.T) {
 	s.press(key.NameReturn, 0)
 
 	// On a computer that uses none.
-	s.app.key = nil
+	s.app.answersKeysWith(nil)
 	asks("3", team.OneMore, accounts.ByKey)
 	s.wants("SnmpLens uses no security key on this computer")
 	if strings.Contains(s.drawn(), "Use my security key") {
@@ -447,9 +447,9 @@ func TestASecurityKeyAnswersAtTheDoor(t *testing.T) {
 func TestASecurityKeyIsAddedAndAskedAgain(t *testing.T) {
 	s := newMember(t, 1400, accounts.Reader)
 	s.app.people = []accounts.Account{{Name: "ana", Role: accounts.Reader, Recovery: 9, Factors: []accounts.Factor{{ID: "f1", Kind: accounts.ByKey}}}}
-	s.app.key = func(_ context.Context, ask team.Ask, _ string) (*fido.Answer, error) {
+	s.app.answersKeysWith(func(_ context.Context, ask team.Ask, _ string) (*fido.Answer, error) {
 		return &fido.Answer{ID: ask.Question}, nil
-	}
+	})
 	s.app.unsure, s.app.with = true, []string{accounts.ByKey}
 	f := s.openServer()
 	s.size.Y = 2200

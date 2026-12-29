@@ -39,6 +39,8 @@ func TestTheServicesLayer(t *testing.T) {
 	c := s.u.th.C
 	devices, cables := len(p.graph.Nodes), len(p.graph.Links)
 	s.withLayer(p, layers.Served)
+	s.settle("which addresses are this computer's", func() bool { return len(p.own) > 0 && !p.stale })
+	s.frame()
 	if len(p.graph.Nodes) != devices+2 || len(p.graph.Links) != cables || len(p.askedLines()) != 0 {
 		t.Fatalf("%d devices, %d links", len(p.graph.Nodes), len(p.graph.Links))
 	}

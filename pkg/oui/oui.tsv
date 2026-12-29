@@ -2,7 +2,7 @@
 # https://standards-oui.ieee.org/oui/oui.csv
 # https://standards-oui.ieee.org/oui28/mam.csv
 # https://standards-oui.ieee.org/oui36/oui36.csv
-# last updated 2026-12-28
+# last updated 2026-12-29
 # The prefix and the organisation, nothing else. Written by tools/oui.mjs: do not edit.
 000000	XEROX CORPORATION
 000001	XEROX CORPORATION
@@ -16897,6 +16897,7 @@
 24D51C	Zhongtian broadband technology co., LTD
 24D53B	Motorola Mobility LLC, a Lenovo Company
 24D5E4	Cisco Systems, Inc
+24D61B	SKG Health Technologies Co., Ltd.
 24D660	Silicon Laboratories
 24D76B	Syntronic AB
 24D79C	Cisco Systems, Inc
@@ -18366,6 +18367,7 @@
 343759	zte corporation
 343794	Hamee Corp.
 343839	NEC Platforms, Ltd.
+343898	Silicon Laboratories
 3438AF	Inlab Networks GmbH
 3438B7	HUMAX Co., Ltd.
 343916	Google, Inc.
@@ -21186,6 +21188,7 @@
 4CB199	Apple, Inc.
 4CB1CD	Ruckus Wireless
 4CB21C	Maxphotonics Co.,Ltd
+4CB42F	Espressif Systems (Singapore) Pte. Ltd
 4CB44A	NANOWAVE Technologies Inc.
 4CB4EA	HRD (S) PTE., LTD.
 4CB76D	Novi Security
@@ -22661,6 +22664,7 @@
 5C35DA	There Corporation Oy
 5C35FC	Actiontec Electronics Inc.
 5C36B8	TCL King Electrical Appliances (Huizhou) Co., Ltd
+5C38D5	Prolabs
 5C38E0	Shanghai Super Electronics Technology Co.,LTD
 5C3977	Juniper Networks
 5C3A3D	zte corporation
@@ -34010,6 +34014,7 @@ C45BAC	Apple, Inc.
 C45BBE	Espressif Inc.
 C45BF7	ants
 C45D83	Samsung Electronics Co.,Ltd
+C45D8A	Espressif Systems (Singapore) Pte. Ltd
 C45DD8	HDMI Forum
 C45E5C	HUAWEI TECHNOLOGIES CO.,LTD
 C4600A	Huaqin Technology Co.LTD
@@ -39606,6 +39611,7 @@ F88A5E	Texas Instruments
 F88B37	Commscope
 F88C1C	KAISHUN ELECTRONIC TECHNOLOGY CO., LTD. BEIJING
 F88C21	TP-LINK TECHNOLOGIES CO.,LTD.
+F88DA7	Silicon Laboratories
 F88DEF	Tenebraex
 F88E85	Comtrend Corporation
 F88EA1	Edgecore Networks Corporation
@@ -43362,7 +43368,12 @@ FCFEC2	Invensys Controls UK Limited
 743336C	Shenzhen Handheld-Wireless Technology Co., Ltd.
 743336D	ACTECK TECHNOLOGY Co., Ltd
 743336E	Ramon Space
+74546A1	Shenzhen Jumping-Spider Technology Co., Ltd.
+74546A2	Pontual.com LTDA
+74546A3	Meigao Innovation Technology (Shenzhen) Co., Ltd
 74546A5	Logic S.r.l.
+74546A7	Shanghai Hengnan Intelligent Technology Co., Ltd.
+74546AA	Flextroincs International (Taiwain Ltd
 74546AC	Bonsai Enterprises Private Limited
 745BC50	IRS Systementwicklung GmbH
 745BC51	Beijing Inspiry Technology Co., Ltd.
@@ -52934,6 +52945,7 @@ FCE498E	TIH Microelectronics Technology Co. Ltd.
 8C1F64906	YUYAMA MFG Co.,Ltd
 8C1F64907	Sicon srl
 8C1F64909	MATELEX
+8C1F6490A	NETRO NETWORKS PRIVATE LIMITED
 8C1F6490C	Cool Air Incorporated
 8C1F6490D	Algodue Elettronica Srl
 8C1F6490E	Xacti Corporation
@@ -53378,6 +53390,7 @@ FCE498E	TIH Microelectronics Technology Co. Ltd.
 8C1F64B61	Breas Medical AB
 8C1F64B64	Televic Rail GmbH
 8C1F64B65	HomyHub SL
+8C1F64B66	ElexonTech LLC
 8C1F64B67	M2M craft Co., Ltd.
 8C1F64B68	All-Systems Electronics Pty Ltd
 8C1F64B69	Quanxing Tech Co.,LTD
@@ -53980,6 +53993,7 @@ FCE498E	TIH Microelectronics Technology Co. Ltd.
 8C1F64E8A	Changzhou MITO electronics Technology Co;LTD
 8C1F64E8B	Televic Rail GmbH
 8C1F64E8D	Plura
+8C1F64E8E	Way Sine LLC
 8C1F64E8F	JieChuang HeYi(Beijing) Technology Co., Ltd.
 8C1F64E90	MHE Electronics
 8C1F64E91	RADIC Technologies, Inc.

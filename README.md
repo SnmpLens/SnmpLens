@@ -101,10 +101,10 @@ classic window, a choice away in *Settings › General › Interface*, whose Mon
   </tr>
   <tr>
     <td width="50%"><img src="docs/assets/img/simulator-dark-1200.webp" alt="Simulated devices" width="100%" /><br /><em>Simulated devices on this machine: a server sending traps, a switch made to misbehave, a UPS</em></td>
-    <td width="50%"><img src="docs/assets/img/simulator-data-dark-1200.webp" alt="A simulated device's data" width="100%" /><br /><em>A simulated switch given twelve ports and values of its own, and a live preview named from the MIBs</em></td>
+    <td width="50%"><img src="docs/assets/img/native-simulated-device-dark-1200.webp" alt="The page of a simulated device" width="100%" /><br /><em>A simulated server living by itself, with a fan stopped and a power supply without the mains</em></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/assets/img/simulator-access-dark-1200.webp" alt="Who may read and write a simulated device" width="100%" /><br /><em>Who may read and write a simulated device: communities, and SNMPv3 users allowed to SET or not</em></td>
+    <td width="50%"><img src="docs/assets/img/native-plan-dark-1200.webp" alt="The plan of a network" width="100%" /><br /><em>The plan of a network that is not there yet: what is to come in dashes, what is there already in full</em></td>
     <td width="50%"><img src="docs/assets/img/settings-profile-dark-1200.webp" alt="A credential profile" width="100%" /><br /><em>A credential profile: an SNMPv3 user, the targets given it, and a test</em></td>
   </tr>
 </table>

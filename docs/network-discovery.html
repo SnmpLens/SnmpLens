@@ -166,6 +166,7 @@ try {
         <a href="network-discovery.html" aria-current="page">Discovery and maps</a>
         <a class="sub" href="#discovery">Discovery and network tools</a>
         <a class="sub" href="#network-map">The network map</a>
+        <a class="sub" href="#network-plan">Draw a network to come</a>
         <a class="sub" href="#traffic">Traffic, routes and VPN</a>
         <a class="sub" href="#device-sheet">A device's sheet</a>
         <a href="network-tools.html">Network tools</a>
@@ -381,7 +382,7 @@ try {
 
     <hr />
 
-    <section id="network-plan" data-for="network/plan" data-find="design draw plan future planned network diagram before installation proposal sketch floor plan" data-toc="Draw a network to come" data-next hidden>
+    <section id="network-plan" data-for="network/plan" data-find="design draw plan future planned network diagram before installation proposal sketch floor plan" data-toc="Draw a network to come">
       <h2>Draw a network that is not there yet</h2>
       <p>
         A <strong>plan</strong> is a map you draw yourself: the switches you are about to install, the cables between them,
@@ -389,6 +390,19 @@ try {
         <strong data-ui="app.tabs.network network.topology">Network → Topology</strong>. It begins with a blank sheet, with a copy of the map shown, or
         with a list you paste from a spreadsheet. You need no target to draw one.
       </p>
+      <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/native-plan-light-1200.webp"
+             srcset="assets/img/native-plan-light-1200.webp 1200w, assets/img/native-plan-light-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="A plan of a site: a firewall, two switches, access points, a printer and a phone drawn in dashes, a server and a UPS already in place, the ports at both ends of the cables, and the form of the switch chosen." width="2800" height="1720"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/native-plan-dark-1200.webp"
+             srcset="assets/img/native-plan-dark-1200.webp 1200w, assets/img/native-plan-dark-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="A plan of a site: a firewall, two switches, access points, a printer and a phone drawn in dashes, a server and a UPS already in place, the ports at both ends of the cables, and the form of the switch chosen." width="2800" height="1720"
+             loading="lazy" decoding="async" />
+        <figcaption>What is planned is drawn in dashes, and what is there already in full. The form on the right is the switch chosen.</figcaption>
+      </figure>
       <p>
         Nothing on a plan is asked, watched or counted as wrong, and it holds no SNMP identifiers. What is planned is dashed, in blue; what is
         there already is grey. Green, orange and red say how a device answers, and never appear on a plan.
@@ -439,7 +453,7 @@ ap-lyon-01;ap;Lyon / 1 / Reception;;30</code></pre>
       </p>
     </section>
 
-    <hr data-next hidden />
+    <hr />
 
     <section id="traffic" data-for="network/traffic network/routes network/vpn" data-find="bandwidth throughput usage rate routing table tunnel ipsec" data-toc="Traffic, routes and VPN">
       <h2>Traffic, routes and VPN</h2>

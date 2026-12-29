@@ -1,6 +1,7 @@
 package native
 
 import (
+	"cmp"
 	"encoding/json"
 	"image"
 	"log"
@@ -41,12 +42,58 @@ type mapKeeping struct {
 	tip     kit.Tip
 }
 
-// mapWrite is one write of the documents: text is the maps', "" when they are not in it,
-// and err theirs, read once done is closed.
+// mapWrite is one write of the documents: text is the maps' and plans the plans', "" for
+// what is not in it, and err why one of the two was not written, read once done is closed.
 type mapWrite struct {
-	done chan struct{}
-	text string
-	err  error
+	done            chan struct{}
+	text, plans     string
+	kept, plansKept bool
+	err             error
+}
+
+// newWrite is a write of what is arranged now. The plans are in it when they changed:
+// they are not whoever only looks at them's to write.
+func (p *mapsState) newWrite() *mapWrite {
+	w := &mapWrite{done: make(chan struct{})}
+	var plans string
+	if w.text, plans, w.err = p.doc.texts(); plans != p.planWas {
+		w.plans = cmp.Or(plans, "{}")
+	}
+	return w
+}
+
+// save writes what a write holds, in the place of what was read or written last.
+func (w *mapWrite) save(src mapDocuments, was, plansWere string) {
+	if w.err != nil {
+		return
+	}
+	if w.err = src.SaveDocument(mapsKey, was, w.text); w.err == nil {
+		w.kept = true
+	}
+	if w.plans == "" {
+		return
+	}
+	err := src.SaveDocument(plansKey, plansWere, w.plans)
+	if w.plansKept = err == nil; w.err == nil {
+		w.err = err
+	}
+}
+
+type mapDocuments interface {
+	SaveDocument(key, was, is string) error
+}
+
+// kept takes what a write that is over has written.
+func (p *mapsState) kept(w *mapWrite) {
+	if w.kept {
+		p.text = w.text
+	}
+	if w.plansKept {
+		p.planText, p.planWas = w.plans, w.plans
+		if w.plans == "{}" {
+			p.planWas = ""
+		}
+	}
 }
 
 // touch has the maps written, once wait has passed without another change.
@@ -68,14 +115,13 @@ func (u *ui) keepMaps(gtx C) {
 	if !p.adopted || k.writing != nil {
 		return
 	}
-	var arranged, seen json.RawMessage
+	var w *mapWrite
 	if !p.dirtyAt.IsZero() {
 		if gtx.Now.Before(p.dirtyAt) {
 			gtx.Execute(op.InvalidateCmd{At: p.dirtyAt})
 		} else {
 			p.dirtyAt = time.Time{}
-			// Marshalled here: the maps go on changing.
-			arranged, _ = json.Marshal(p.doc)
+			w = p.newWrite() // marshalled here: the maps go on changing
 		}
 	}
 	var sightings map[string]*mapSeen
@@ -84,18 +130,21 @@ func (u *ui) keepMaps(gtx C) {
 			sightings = maps.Clone(p.seen) // each sighting is replaced, never written to
 		}
 	}
-	if arranged == nil && sightings == nil {
+	if w == nil && sightings == nil {
 		return
 	}
-	w := &mapWrite{done: make(chan struct{}), text: string(arranged)}
+	if w == nil {
+		w = &mapWrite{done: make(chan struct{})}
+	}
 	k.writing = w
-	src, was := u.app, p.text
+	src, was, plansWere := u.app, p.text, p.planText
 	go func() {
 		if w.text != "" {
-			w.err = src.SaveDocument(mapsKey, was, w.text)
+			w.save(src, was, plansWere)
 		}
 		var err error
 		if sightings != nil {
+			var seen []byte
 			if seen, err = json.Marshal(sightings); err == nil {
 				err = src.StateSave(mapSeenKey, string(seen))
 			}
@@ -117,6 +166,7 @@ func (u *ui) mapsKept(w *mapWrite) {
 		return
 	}
 	k.writing = nil
+	p.kept(w)
 	switch {
 	case w.text == "":
 	case w.err != nil:
@@ -128,7 +178,6 @@ func (u *ui) mapsKept(w *mapWrite) {
 		}
 		k.failed = u.reason(w.err)
 	default:
-		p.text = w.text
 		if k.failed = ""; p.dirtyAt.IsZero() {
 			k.changed = time.Time{}
 		}
@@ -146,23 +195,27 @@ func (u *ui) followMaps() {
 		return
 	}
 	p.others, p.following = false, true
-	src, was := u.app, p.text
+	src, was, plansWere := u.app, p.text, p.planText
 	go func() {
 		text, err := src.Document(mapsKey)
+		plans := ""
+		if err == nil {
+			plans, err = src.Document(plansKey)
+		}
 		if err != nil {
 			u.failed(err)
 		}
-		doc := readNetMaps(text)
+		doc := readAllMaps(text, plans)
 		// What is written here is told of as what others write is.
-		same := err != nil || text == was || reflect.DeepEqual(doc, readNetMaps(was))
+		same := err != nil || text == was && plans == plansWere || reflect.DeepEqual(doc, readAllMaps(was, plansWere))
 		u.m.post(func() {
 			p.following = false
 			switch {
 			case same:
-			case busy() || p.text != was:
+			case busy() || p.text != was || p.planText != plansWere:
 				p.others = true
 			default:
-				p.adoptOthers(doc, text)
+				p.adoptOthers(doc, text, plans)
 			}
 		})
 	}()
@@ -170,8 +223,8 @@ func (u *ui) followMaps() {
 
 // adoptOthers has the maps be as somebody else left them, and the page stay where it is.
 // What others arrange is written by them, so nothing is here.
-func (p *topoPage) adoptOthers(doc netMaps, text string) {
-	p.text = text
+func (p *topoPage) adoptOthers(doc netMaps, text, plans string) {
+	p.readFrom(doc, text, plans)
 	shown, was := p.shown(), *p.shown()
 	for i, m := range doc.Maps {
 		o := p.mapByID(m.ID)
@@ -180,6 +233,9 @@ func (p *topoPage) adoptOthers(doc netMaps, text string) {
 		}
 		if o.Some != m.Some || !slices.Equal(o.Devices, m.Devices) || o.Depth != m.Depth {
 			p.readAgain(m)
+		}
+		if !reflect.DeepEqual(o.Plan, m.Plan) || o.Plan != nil && !maps.Equal(o.Spots, m.Spots) {
+			p.plan.forget(m.ID) // a step back would undo what they drew
 		}
 		*o = *m // the page holds some of them
 		doc.Maps[i] = o
@@ -201,6 +257,9 @@ func (p *topoPage) adoptOthers(doc netMaps, text string) {
 		p.loadSetup()
 	}
 	p.stale, p.fresh = true, true
+	if p.planned() {
+		p.chooseLeft()
+	}
 }
 
 // keepMapsNow writes what is not written yet, before the window is gone: what was
@@ -218,26 +277,22 @@ func (u *ui) keepMapsNow() {
 		if p.keeping.writing = nil; w.err != nil {
 			p.touch(0)
 		} else {
-			if w.text != "" {
-				p.text = w.text
-			}
 			if p.dirtyAt.IsZero() {
 				p.keeping.changed = time.Time{}
 			}
 		}
+		p.kept(w)
 	}
 	if p.dirtyAt.IsZero() {
 		return
 	}
-	raw, err := json.Marshal(p.doc)
-	if err == nil {
-		err = u.app.SaveDocument(mapsKey, p.text, string(raw))
-	}
-	if err != nil {
-		log.Printf("native: the network maps are not kept: %v", err)
+	w := p.newWrite()
+	w.save(u.app, p.text, p.planText)
+	p.kept(w)
+	if w.err != nil {
+		log.Printf("native: the network maps are not kept: %v", w.err)
 		return
 	}
-	p.text = string(raw)
 	p.dirtyAt, p.keeping.changed, p.keeping.failed = time.Time{}, time.Time{}, ""
 }
 

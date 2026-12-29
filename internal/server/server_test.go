@@ -247,6 +247,9 @@ func TestComingIn(t *testing.T) {
 	if alice.Role != operator || alice.ID == "" || alice.Token == "" || alice.Until.IsZero() {
 		t.Errorf("alice is told %+v", alice.Welcome)
 	}
+	if !slices.Contains(alice.Shares, "settings") || !slices.Contains(alice.Shares, "snmplens_native_plans") {
+		t.Errorf("the documents the server keeps: %v", alice.Shares)
+	}
 	by := r.at("alice")
 	by.User, by.Password, by.Token = "", "", alice.Token
 	c, w, err := by.Come(t.Context(), "v2.0.0", nil, nil)

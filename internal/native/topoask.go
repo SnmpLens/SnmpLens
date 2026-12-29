@@ -84,6 +84,14 @@ func (u *ui) askChipUpdate(gtx C) {
 // askAboutMap attaches what the map knows of one of its parts, or of all of it.
 func (u *ui) askAboutMap(about chosen) {
 	p := &u.network.topo
+	if p.planned() {
+		label := u.mapName(p.shown())
+		if n := p.byID[about.node]; n != nil {
+			label = p.nameOf(n, &u.anon)
+		}
+		u.askWith(label, u.planAsked(about, askedMost), u.tr.T("native.assistant.reviewMap"))
+		return
+	}
 	head := "from SnmpLens's network map, as last read"
 	if at := p.readAt(); !at.IsZero() {
 		head += " at " + at.Format(time.RFC3339)

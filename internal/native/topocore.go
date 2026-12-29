@@ -179,6 +179,13 @@ func (p *topoPage) showView(core bool, by string) {
 	if m.Core == core && m.Group == by {
 		return
 	}
+	if m.Plan != nil {
+		// Its devices are where they were put whatever is drawn around them.
+		m.Group, p.net, p.hues, p.stale = by, "", nil, true
+		p.by.Selected = slices.Index(mapGatherings, by)
+		p.touch(0)
+		return
+	}
 	p.rest()
 	p.sway, p.before, p.only = nil, nil, nil
 	if m.Others == nil {
@@ -261,7 +268,7 @@ func shapeOf(kind string) deviceShape {
 	switch kind {
 	case "switch":
 		return shapeSquare
-	case "router":
+	case "router", kindFirewall:
 		return shapeDiamond
 	}
 	return shapeDisc

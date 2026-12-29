@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"gioui.org/gpu/headless"
@@ -136,7 +137,12 @@ func (u *ui) mapSpan(under bool) (low, high topoPoint) {
 		if half == 0 {
 			half = 3.4 * float64(utf8.RuneCountInString(p.nameOf(n, &u.anon)))
 		}
-		add(q.X, q.Y, max(half, r), r+8, r+nameUnder+8)
+		below := r + nameUnder + 8
+		if d := p.shown().Plan.device(n.ID); d != nil {
+			wide, more := u.planSpan(d)
+			half, below = max(half, wide), below+more
+		}
+		add(q.X, q.Y, max(half, r), r+8, below)
 	}
 	still := *p
 	still.motion = mapMotion{pos: p.pos}
@@ -156,6 +162,9 @@ func (u *ui) mapSpan(under bool) (low, high topoPoint) {
 	}
 	if low.X > high.X {
 		return topoPoint{}, topoPoint{p.w, p.h}
+	}
+	if p.planned() {
+		low.Y -= stampRoom
 	}
 	const room = 20
 	return topoPoint{low.X - room, low.Y - room}, topoPoint{high.X + room, high.Y + room}
@@ -237,6 +246,9 @@ func (u *ui) drawSheet(gtx C, s mapSheet) {
 		u.topoPicture(g)
 	}
 	u.topoDraw(g)
+	if p.planned() {
+		u.planStamp(g)
+	}
 }
 
 // exportColours has w drawn in the colours chosen for the file.
@@ -329,7 +341,11 @@ func (u *ui) exportTitle() (title, about string) {
 	p, tr := &u.network.topo, u.tr
 	m := p.shown()
 	parts := []string{}
-	if m.gathered() {
+	if m.Plan != nil {
+		now := time.Now() // which is all the time a plan has
+		parts = append(parts, localDate(tr.Locale(), now))
+	}
+	if m.gathered() && (m.Plan == nil || len(p.groups) > 0) {
 		parts = append(parts, tr.T("native.map.bar.group")+": "+u.gatherWords()[max(0, slices.Index(mapGatherings, m.Group))])
 	}
 	if m.Core {
@@ -357,7 +373,11 @@ func (u *ui) exportName() string {
 	if m.Part != nil {
 		name = u.mapName(m)
 	}
-	return cmp.Or(strings.Trim(notFileChars.ReplaceAllString(name, "-"), "-."), "network-map")
+	name = strings.Trim(notFileChars.ReplaceAllString(name, "-"), "-.")
+	if m.Plan != nil {
+		return planFile(name)
+	}
+	return cmp.Or(name, "network-map")
 }
 
 // exportMap writes the file asked for.

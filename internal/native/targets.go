@@ -486,6 +486,9 @@ func (u *ui) targetRenamed(from, to string) {
 	if u.ops.only == from {
 		u.ops.only = to
 	}
+	if u.mayPlan() {
+		u.network.topo.referTo(from, to)
+	}
 }
 
 // removeTargets deletes targets, with what is kept of them; the row under the

@@ -104,6 +104,11 @@ func (p *topoPage) farNet(i int) string {
 
 // widthsOf are how wide a link is at its two ends.
 func (p *topoPage) widthsOf(i int) (a, b float64) {
+	if p.graph != nil && p.planned() {
+		n := p.shown().Plan
+		k := planLook(n.cable(p.graph.Links[i].Key), kit.Colours{})
+		return k.first, k.last
+	}
 	if i >= len(p.ranks) {
 		return 2, 2
 	}

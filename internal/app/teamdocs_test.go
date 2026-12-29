@@ -42,6 +42,12 @@ func TestATeamsDocumentsAreDividedAndPutTogether(t *testing.T) {
 			own:   `{}`,
 			of:    `{"looks":{"1":{"core":true,"group":"site","layers":["vpn"]}},"shown":"2"}`,
 		},
+		plansKey: {
+			whole: `{"p1":{"group":"site","id":"p1","name":"Lyon","plan":{"cables":[{"a":"d1","b":"d2","id":"c1"}],"devices":[{"id":"d1","name":"fw"},{"id":"d2","target":"10.0.0.1"}]},"spots":{"d1":{"x":12.5,"y":7}},"w":1200},"p2":{"id":"p2"}}`,
+			team:  `{"p1":{"id":"p1","name":"Lyon","plan":{"cables":[{"a":"d1","b":"d2","id":"c1"}],"devices":[{"id":"d1","name":"fw"},{"id":"d2","target":"10.0.0.1"}]},"spots":{"d1":{"x":12.5,"y":7}},"w":1200},"p2":{"id":"p2"}}`,
+			own:   `{}`,
+			of:    `{"groups":{"p1":"site"}}`,
+		},
 	} {
 		p := divided(t, key, c.whole)
 		for what, got := range map[string][2]string{"the team's": {written(t, p.team), c.team}, "one's own": {written(t, p.own), c.own}, "one's own of the server": {written(t, p.of), c.of}} {
@@ -135,12 +141,53 @@ func TestWhatIsAPersons(t *testing.T) {
 		"settings theme": true, "settings monitor/alertSound": true, "settings updates/autoCheck": true,
 		"settings monitor": false, "settings traps/persist": false, "settings themes": false,
 		"maps shown": true, "maps maps/=1/group": true, "maps maps/=1/layers/=vpn": true, "maps maps/=1/spots/a": true,
+		"plans p1/group": true, "plans p1/plan/group": false, "plans p1/plan/devices/=d1/group": false, "plans p1/spots/d1": false, "plans p1": false,
 		"maps maps/=1/others/site/spots/a": false, "maps maps/=1/name": false, "maps names/x": false, "maps every": false,
 	} {
 		doc, p, _ := strings.Cut(at, " ")
-		key := map[string]string{"settings": settingsKey, "maps": mapsKey}[doc]
+		key := map[string]string{"settings": settingsKey, "maps": mapsKey, "plans": plansKey}[doc]
 		if got := personal(key, team.Edit{Path: path(p)}); got != want {
 			t.Errorf("%s: a person's is %v", at, got)
 		}
+	}
+}
+
+// Two people who draw on one plan each keep what they drew: a device, a field of one, a
+// place are changes of their own.
+func TestTwoPeopleDrawOnOnePlan(t *testing.T) {
+	shape := teamDocuments[plansKey].shape
+	was := `{"p1":{"name":"Lyon","plan":{"devices":[{"id":"a","name":"sw-1"},{"id":"b","name":"sw-2"}],"cables":[{"id":"c","a":"a","b":"b"}]},"spots":{"a":{"x":1,"y":1},"b":{"x":2,"y":2}}}}`
+	hers := `{"p1":{"name":"Lyon","plan":{"devices":[{"id":"a","name":"core","vlan":"10"},{"id":"b","name":"sw-2"},{"id":"d","name":"ap"}],"cables":[{"id":"c","a":"a","b":"b"}]},"spots":{"a":{"x":1,"y":1},"b":{"x":2,"y":2},"d":{"x":5,"y":5}}}}`
+	his := `{"p1":{"name":"Lyon","plan":{"devices":[{"id":"a","name":"sw-1"},{"id":"b","name":"sw-2","model":"C9200"}],"cables":[{"id":"c","a":"a","b":"b","media":"fibre"}]},"spots":{"a":{"x":1,"y":1},"b":{"x":9,"y":9}}}}`
+	both := `{"p1":{"name":"Lyon","plan":{"cables":[{"a":"a","b":"b","id":"c","media":"fibre"}],"devices":[{"id":"a","name":"core","vlan":"10"},{"id":"b","model":"C9200","name":"sw-2"},{"id":"d","name":"ap"}]},"spots":{"a":{"x":1,"y":1},"b":{"x":9,"y":9},"d":{"x":5,"y":5}}}}`
+	is := was
+	for _, one := range []string{hers, his} {
+		edits, err := shape.Diff(was, one)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if is, err = shape.Apply(is, edits); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if is != both {
+		t.Errorf("together they drew\n%s\nand not\n%s", is, both)
+	}
+}
+
+// Somebody held to some groups sees of a plan what is of theirs: their targets, and the
+// devices that are to be in one of their groups.
+func TestAPlanIsCutToGroups(t *testing.T) {
+	doc, err := team.Read(`{"p1":{"name":"Both","plan":{"devices":[{"id":"a","target":"10.0.0.1","name":"mine"},{"id":"b","group":"g1","name":"to come"},{"id":"c","group":"g2","name":"theirs"},
+		{"id":"d","name":"of nobody"},{"id":"e","target":"10.0.0.2","group":"g1","name":"another target"}],
+		"cables":[{"id":"1","a":"a","b":"b"},{"id":"2","a":"a","b":"c","notes":"theirs"}]},"spots":{"a":{"x":1},"c":{"x":2}}},
+		"p2":{"name":"theirs","plan":{"devices":[{"id":"c","group":"g2"}]}},"p3":{"name":"empty","plan":{}},"p4":{"name":"broken"},"p5":7}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cutPlans(doc, map[string]bool{"10.0.0.1": true}, []string{"g1"})
+	want := `{"p1":{"name":"Both","plan":{"cables":[{"a":"a","b":"b","id":"1"}],"devices":[{"id":"a","name":"mine","target":"10.0.0.1"},{"group":"g1","id":"b","name":"to come"}]},"spots":{"a":{"x":1}}}}`
+	if got := written(t, doc); got != want {
+		t.Errorf("left\n%s\nand not\n%s", got, want)
 	}
 }

@@ -314,6 +314,8 @@ func (t *TeamServer) see(key, text, settings string, s sight) (string, error) {
 		if theirs != nil {
 			cutSettings(doc, theirs, s.groups)
 		}
+	case theirs != nil && key == plansKey:
+		cutPlans(doc, theirs, s.groups)
 	case theirs != nil:
 		cutMaps(doc, theirs)
 	}
@@ -450,6 +452,37 @@ func cutSettings(doc map[string]any, theirs map[string]bool, groups []string) {
 			id, _ := m["id"].(string)
 			return used[id]
 		})
+	}
+}
+
+// cutPlans leaves of the plans the devices that are of their targets, or that are to be of
+// one of their groups, and the cables between those. A plan of nothing of theirs is not told
+// of.
+func cutPlans(doc map[string]any, theirs map[string]bool, groups []string) {
+	text := func(m map[string]any, k string) string { s, _ := m[k].(string); return s }
+	for id, m := range doc {
+		m, _ := m.(map[string]any)
+		plan, _ := m["plan"].(map[string]any)
+		is := map[string]bool{}
+		devices := filterList(plan["devices"], func(v any) bool {
+			d, _ := v.(map[string]any)
+			at, group := text(d, "target"), text(d, "group")
+			mine := theirs[at] || at == "" && group != "" && slices.Contains(groups, group)
+			if mine {
+				is[text(d, "id")] = true
+			}
+			return mine
+		})
+		if len(is) == 0 {
+			delete(doc, id)
+			continue
+		}
+		plan["devices"] = devices
+		plan["cables"] = filterList(plan["cables"], func(v any) bool {
+			c, _ := v.(map[string]any)
+			return is[text(c, "a")] && is[text(c, "b")]
+		})
+		keepOnly(m["spots"], func(id string) bool { return is[id] })
 	}
 }
 

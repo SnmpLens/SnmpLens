@@ -128,6 +128,8 @@ type teamWindow struct {
 	say    func(code string) string
 	// format is that of the dashboards its server keeps whole, 0 before it was reached.
 	format int
+	// shares are the documents it keeps (team.Welcome.Shares).
+	shares []string
 
 	// writing guards what the file says of the connection; naming has the last name
 	// read be the last one taken.
@@ -279,7 +281,7 @@ func (t *teamWindow) arrived(ctx context.Context, c *remote.Client, w team.Welco
 		return t.shared.Arrive(ctx)
 	}
 	t.mu.Lock()
-	t.client, t.own, t.format = c, nil, max(w.Format, formatBefore)
+	t.client, t.own, t.format, t.shares = c, nil, max(w.Format, formatBefore), w.Shares
 	t.at.ID, t.at.Name, t.at.User, t.at.Provider = w.ID, w.Server, w.Name, w.Provider
 	t.mu.Unlock()
 	_ = t.write()
@@ -482,10 +484,19 @@ func (d teamDocs) save(key, was, is string) error {
 		return err
 	}
 	to, err := team.Write(after.team)
-	if err != nil {
+	if err != nil || from == to {
 		return err
 	}
+	if key == plansKey && !d.t.keepsPlans() {
+		return team.Earlier // it would be shown, and gone once the server answered
+	}
 	return d.t.shared.Change(key, from, to)
+}
+
+func (t *teamWindow) keepsPlans() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Contains(t.shares, plansKey)
 }
 
 func splitText(doc teamDocument, text string) (parts, error) {
@@ -730,6 +741,10 @@ func (s TeamState) MayAgent() bool { return !s.Joined || s.Agent }
 
 // MayMibs says that they may change the MIBs.
 func (s TeamState) MayMibs() bool { return !s.Joined || s.Mibs }
+
+// KeepsPlans says that what is drawn of a network to come is kept: a server of an earlier
+// version does not know of it.
+func (s TeamState) KeepsPlans() bool { return !s.Joined || slices.Contains(s.Shares, plansKey) }
 
 // Team is where this window is with its server.
 func (l *Lifecycle) Team() TeamState {

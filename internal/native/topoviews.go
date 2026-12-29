@@ -467,7 +467,9 @@ func (u *ui) lookProposed() {
 			}
 		}
 	}
-	if change {
+	if change && p.planned() {
+		p.showView(false, v.Group) // a plan is laid out by a person, and has no layers
+	} else if change {
 		p.look(v)
 	}
 	pr.state = proposalApplied

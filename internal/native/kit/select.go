@@ -2,6 +2,8 @@ package kit
 
 import (
 	"image"
+	"image/color"
+	"maps"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -45,6 +47,9 @@ func (s *Select) option(i int) *widget.Clickable {
 
 // Open says whether its list is shown.
 func (s *Select) Open() bool { return s.open }
+
+// Close closes its list.
+func (s *Select) Close() { s.open = false }
 
 // Update reads the clicks and keys since the last frame and says whether the
 // choice changed. n is how many options there are. Layout reads them too, so
@@ -156,6 +161,17 @@ type SelectStyle struct {
 	// InBar is as high as what stands in a bar of one line, and Halved the second
 	// half of a button, whose list is as wide as it needs.
 	InBar, Halved bool
+	// Heads are written over some of the options, by the option they come before:
+	// what those that follow are. Acts end the list, each done and none chosen.
+	Heads map[int]string
+	Acts  []SelectAct
+}
+
+// SelectAct is what a list offers to do beside its options: "New map". The page reads
+// its click, and closes the list.
+type SelectAct struct {
+	Click       *widget.Clickable
+	Icon, Label string
 }
 
 func (th *Theme) Select(s *Select, options ...string) SelectStyle {
@@ -167,6 +183,17 @@ func (st SelectStyle) Off(disabled bool) SelectStyle { st.Disabled = disabled; r
 func (st SelectStyle) WithIcon(n string) SelectStyle { st.Icon = n; return st }
 func (st SelectStyle) Tall() SelectStyle             { st.InBar = true; return st }
 func (st SelectStyle) Half() SelectStyle             { st.Halved = true; return st }
+
+// Under writes a heading before option i, and Ending ends the list with what it offers
+// to do.
+func (st SelectStyle) Under(i int, head string) SelectStyle {
+	heads := map[int]string{i: head}
+	maps.Copy(heads, st.Heads)
+	st.Heads = heads
+	return st
+}
+
+func (st SelectStyle) Ending(acts ...SelectAct) SelectStyle { st.Acts = acts; return st }
 
 func (st SelectStyle) Layout(gtx C) D {
 	c := st.th.C
@@ -253,6 +280,40 @@ func (st SelectStyle) Layout(gtx C) D {
 	return dims
 }
 
+// row is a line of the list, with an icon before it or a mark at its end.
+func (st SelectStyle) row(gtx C, click *widget.Clickable, label, glyph string, fg color.NRGBA, mark string) D {
+	c := st.th.C
+	return click.Layout(gtx, func(gtx C) D {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		m := op.Record(gtx.Ops)
+		dims := layout.Inset{Left: 8, Right: 8, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx C) D {
+					if glyph == "" {
+						return D{}
+					}
+					return layout.Inset{Right: 8}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, glyph, 14, fg) })
+				}),
+				layout.Flexed(1, st.th.Label(unit.Sp(st.th.TextSize-1), fg, label).Layout),
+				layout.Rigid(func(gtx C) D {
+					if mark == "" {
+						return D{}
+					}
+					return icon.Layout(gtx, mark, 14, c.Accent)
+				}),
+			)
+		})
+		call := m.Stop()
+		if click.Hovered() {
+			Fill(gtx, c.Hover(), image.Rectangle{Max: dims.Size}, gtx.Dp(4))
+		}
+		call.Add(gtx.Ops)
+		pointer.CursorPointer.Add(gtx.Ops)
+		return dims
+	})
+}
+
 func (st SelectStyle) list(gtx C, field image.Point) {
 	c := st.th.C
 	s := st.s
@@ -278,39 +339,38 @@ func (st SelectStyle) list(gtx C, field image.Point) {
 	m := op.Record(gtx.Ops)
 	dims := layout.UniformInset(4).Layout(gtx, func(gtx C) D {
 		s.scroll.Axis = layout.Vertical
-		return s.scroll.Layout(gtx, len(st.Options), func(gtx C, i int) D {
-			label := st.Options[i]
-			{
-				click := s.option(i)
-				return click.Layout(gtx, func(gtx C) D {
-					gtx.Constraints.Min.X = gtx.Constraints.Max.X
-					on := i == s.Selected
-					m := op.Record(gtx.Ops)
-					dims := layout.Inset{Left: 8, Right: 8, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
-						gtx.Constraints.Min.X = gtx.Constraints.Max.X
-						fg := c.Text
-						if on {
-							fg = c.Accent
+		return s.scroll.Layout(gtx, len(st.Options)+len(st.Acts), func(gtx C, i int) D {
+			if i >= len(st.Options) {
+				a := st.Acts[i-len(st.Options)]
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx C) D {
+						if i > len(st.Options) {
+							return D{}
 						}
-						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-							layout.Flexed(1, st.th.Label(unit.Sp(st.th.TextSize-1), fg, label).Layout),
-							layout.Rigid(func(gtx C) D {
-								if !on {
-									return D{}
-								}
-								return icon.Layout(gtx, "check", 14, c.Accent)
-							}),
-						)
-					})
-					call := m.Stop()
-					if click.Hovered() {
-						Fill(gtx, c.Hover(), image.Rectangle{Max: dims.Size}, gtx.Dp(4))
-					}
-					call.Add(gtx.Ops)
-					pointer.CursorPointer.Add(gtx.Ops)
-					return dims
-				})
+						return layout.Inset{Top: 4, Bottom: 4}.Layout(gtx, st.th.Rule)
+					}),
+					layout.Rigid(func(gtx C) D { return st.row(gtx, a.Click, a.Label, a.Icon, c.Accent, "") }))
 			}
+			fg, mark := c.Text, ""
+			if i == s.Selected {
+				fg, mark = c.Accent, "check"
+			}
+			row := func(gtx C) D { return st.row(gtx, s.option(i), st.Options[i], "", fg, mark) }
+			head := st.Heads[i]
+			if head == "" {
+				return row(gtx)
+			}
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(func(gtx C) D {
+					if i == 0 {
+						return D{}
+					}
+					return layout.Inset{Top: 4, Bottom: 2}.Layout(gtx, st.th.Rule)
+				}),
+				layout.Rigid(func(gtx C) D {
+					return layout.Inset{Left: 8, Right: 8, Top: 6, Bottom: 2}.Layout(gtx, st.th.Label(12, c.Muted, head).Layout)
+				}),
+				layout.Rigid(row))
 		})
 	})
 	call := m.Stop()

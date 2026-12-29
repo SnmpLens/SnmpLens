@@ -88,7 +88,7 @@ func (u *ui) readMaps(gtx C) {
 			return
 		}
 		x.drawings, x.list = p.drawings, u.network.book
-		x.todo, x.reading = slices.Clone(p.doc.Maps), nil
+		x.todo, x.reading = slices.Clone(p.doc.Maps[:p.readMapsCount()]), nil // a plan has no device to go to
 		slices.SortStableFunc(x.todo, func(a, b *netMap) int { return len(p.lineage(a)) - len(p.lineage(b)) })
 	}
 	for began := time.Now(); len(x.todo) > 0 && time.Since(began) < indexSlice; x.todo = x.todo[1:] {

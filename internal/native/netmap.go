@@ -128,6 +128,9 @@ type netMap struct {
 	W     float64            `json:"w,omitempty"`
 	H     float64            `json:"h,omitempty"`
 	Spots map[string]mapSpot `json:"spots,omitempty"`
+	// Plan is what a person drew, for a map of a network that is not there yet, whose
+	// document is another one (netplan.go).
+	Plan *netPlan `json:"plan,omitempty"`
 }
 
 // netMaps is the document.
@@ -167,7 +170,7 @@ func readNetMaps(raw string) netMaps {
 	}
 	ids := map[string]bool{}
 	d.Maps = slices.DeleteFunc(d.Maps, func(m *netMap) bool {
-		if m == nil || m.ID == "" || ids[m.ID] {
+		if m == nil || m.ID == "" || ids[m.ID] || m.Plan != nil {
 			return true
 		}
 		ids[m.ID] = true
@@ -281,6 +284,10 @@ type mapsState struct {
 	// somebody else has changed it since; following is the reading of it.
 	text              string
 	others, following bool
+	// planText and planWas are the plans' document as it was last read or written here,
+	// and as it would be written had nothing changed since.
+	planText, planWas string
+	plan              planPage
 
 	// answers has the devices asked since the window opened, with "" or why
 	// each did not answer.
@@ -359,11 +366,12 @@ func (p *mapsState) adoptDoc(doc netMaps, seen map[string]*mapSeen) {
 }
 
 // adopt takes the documents read, on the window's goroutine: at start, and
-// again after a restore. text is what the maps were read from.
-func (p *topoPage) adopt(doc netMaps, seen map[string]*mapSeen, text string) {
+// again after a restore. text is what the maps were read from, and plans the plans.
+func (p *topoPage) adopt(doc netMaps, seen map[string]*mapSeen, text, plans string) {
 	p.ensure()
 	p.giveUp()
-	p.text = text
+	p.readFrom(doc, text, plans)
+	p.plan.forget("")
 	p.adoptDoc(doc, seen)
 	p.adopted, p.stale, p.fresh = true, true, true
 }
@@ -409,6 +417,9 @@ func (p *mapsState) loadPicture() {
 
 // devicesOf are the devices of a map, in the order of the targets.
 func (p *topoPage) devicesOf(m *netMap) []string {
+	if m.Plan != nil {
+		return nil // nothing is asked of a plan
+	}
 	if m.Part != nil {
 		return slices.Clone(p.partAsks) // the map shown: no other is asked about
 	}
@@ -439,8 +450,13 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 	p.takeBook(book)
 	u.barUpdate(gtx)
 	u.mapChoice(gtx)
+	u.planNewUpdate(gtx)
 	if p.open {
 		u.mapSetupUpdate(gtx)
+	}
+	if p.planned() {
+		u.planPageUpdate(gtx)
+		return
 	}
 	u.watchUpdate(gtx)
 	u.mapMenuUpdate(gtx)
@@ -513,12 +529,38 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 		p.before, p.fresh = nil, true
 		p.touch(0)
 	}
-	if p.out.toggle.Clicked(gtx) {
+	u.moreUpdate(gtx)
+}
+
+func (u *ui) moreUpdate(gtx C) {
+	if u.network.topo.out.toggle.Clicked(gtx) {
 		u.openExport()
 	}
 	if u.aside.detach.Clicked(gtx) {
 		u.m.post(u.detachMap) // this frame still draws it here
 	}
+}
+
+// planPageUpdate is topoUpdate for a plan: nothing on it is asked, nor watched.
+func (u *ui) planPageUpdate(gtx C) {
+	p := &u.network.topo
+	u.mapMenuUpdate(gtx)
+	u.focusUpdate(gtx)
+	u.planUpdate(gtx)
+	if p.stale || p.graph == nil {
+		p.redraw()
+	}
+	u.lookProposed()
+	if p.stale {
+		p.redraw()
+	}
+	p.lookOn(gtx.Now)
+	u.mapNetworkUpdate(gtx)
+	u.mapFindUpdate(gtx)
+	if p.stale {
+		p.redraw()
+	}
+	u.moreUpdate(gtx)
 }
 
 // layAnew lays the whole map out again, in the shape chosen.
@@ -552,7 +594,8 @@ func (p *topoPage) showMap(m *netMap) {
 	p.choose(chosen{})
 	p.only, p.falls, p.opened, p.partAsks = nil, "", nil, nil
 	p.drag, p.stale, p.fresh, p.placedIn = nil, true, true, nil
-	p.toFit = m.Part != nil // its drawing is as large as what shows it, however few they are
+	p.toFit = m.Part != nil || m.Plan != nil // its drawing is as large as what shows it, however few they are
+	p.plan.letGo()
 	p.touch(0)
 }
 
@@ -608,6 +651,7 @@ func (u *ui) listPictures(take string) {
 func (p *topoPage) takePicture(name string) {
 	if m := p.shown(); m.Picture != name {
 		m.Picture, p.fresh = name, true
+		p.toFit = p.toFit || m.Plan != nil
 		p.touch(0)
 	}
 }
@@ -620,6 +664,10 @@ func (u *ui) mapSetupUpdate(gtx C) {
 	if name := cutName(p.name.Text()); name != m.Name {
 		m.Name = name
 		p.touch(nameSettles)
+	}
+	if m.Plan != nil {
+		u.mapDrawingUpdate(gtx)
+		return
 	}
 	was := p.seeds.list(p.targets)
 	p.seeds.read(gtx, u.network.book, p.targets, false)
@@ -646,6 +694,16 @@ func (u *ui) mapSetupUpdate(gtx C) {
 		m.Told, p.stale = !p.tables.Value, true
 		p.touch(0)
 	}
+	u.mapDrawingUpdate(gtx)
+	if p.add.Clicked(gtx) && p.readMapsCount() < maxMaps {
+		u.addPlainMap()
+	}
+}
+
+// mapDrawingUpdate reads what the settings of a map and those of a plan have in common.
+func (u *ui) mapDrawingUpdate(gtx C) {
+	p := &u.network.topo
+	m := p.shown()
 	if p.moves.Update(gtx) {
 		p.doc.Still = !p.moves.Value
 		p.touch(0)
@@ -660,12 +718,6 @@ func (u *ui) mapSetupUpdate(gtx C) {
 	if p.addPicture.Clicked(gtx) && u.files != nil {
 		u.addMapPicture()
 	}
-	if p.add.Clicked(gtx) && len(p.doc.Maps) < maxMaps {
-		m := &netMap{ID: p.nextMapID(), Name: u.tr.T("native.map.numbered", "number", len(p.doc.Maps)+1)}
-		p.doc.Maps = append(p.doc.Maps, m)
-		p.showMap(m)
-		return
-	}
 	if p.remove.Clicked(gtx) {
 		p.removing = true
 	}
@@ -679,7 +731,7 @@ func (u *ui) mapSetupUpdate(gtx C) {
 
 // removable says that a map is left once one is taken away with those made from it.
 func (p *mapsState) removable(m *netMap) bool {
-	return len(p.doc.Maps) > 1+len(p.descendants(m))
+	return m.Plan != nil || p.readMapsCount() > 1+len(p.descendants(m))
 }
 
 func (p *mapsState) nextMapID() string {
@@ -774,6 +826,10 @@ func (p *topoPage) drawnFrom(from *netMap) (g topology.Graph, seen []topology.Si
 func (p *topoPage) redraw() {
 	p.stale = false
 	m := p.shown()
+	if m.Plan != nil {
+		p.redrawPlan(m)
+		return
+	}
 	g, seen, devices, at := p.drawnFrom(p.lineage(m)[0])
 	p.sortNetworks(g, seen, at)
 	p.part = p.partOf(m, g, devices, at)
@@ -861,6 +917,14 @@ func (u *ui) settle(w, h float64) {
 	}
 	if m.Spots == nil {
 		m.Spots = map[string]mapSpot{}
+	}
+	if m.Plan != nil {
+		if len(m.Spots) == 0 && len(p.graph.Nodes) > 0 {
+			p.layPlan(m, w, h)
+		} else {
+			p.settlePlan(m, w, h)
+		}
+		return
 	}
 	for _, n := range p.graph.Nodes {
 		if _, ok := m.Spots[n.ID]; ok {
@@ -1139,6 +1203,9 @@ func (p *topoPage) took(id string, r app.MapReading) {
 // round, when something is journalled, and when the map is come back to.
 func (u *ui) mapAlerts(gtx C) {
 	p := &u.network.topo
+	if p.planned() {
+		return
+	}
 	if gtx.Now.Sub(p.visited) > alertsPause {
 		p.alertsStale = true
 	}
@@ -1191,6 +1258,11 @@ type mapState int
 const (
 	mapHeard   mapState = iota // only named by a neighbour
 	mapUnasked                 // on the map, and not asked since the window opened
+	// Those of a plan, of which nothing is known: a device that is to come, one that is
+	// there, and one whose target was created from the plan.
+	mapPlanned
+	mapExisting
+	mapCreated
 	mapAnswers
 	mapAlerted // with an alert nobody acknowledged
 	mapSilent
@@ -1198,6 +1270,9 @@ const (
 )
 
 func (p *topoPage) stateOf(n *topology.Node) mapState {
+	if d := p.shown().Plan.device(n.ID); d != nil {
+		return p.planState(d)
+	}
 	if !n.Managed {
 		return mapHeard
 	}
@@ -1228,6 +1303,9 @@ func (p *topoPage) nameOf(n *topology.Node, a *anonymizer) string {
 		if label := p.labels[address]; label != "" {
 			return a.shownAs(address, label)
 		}
+	}
+	if d := p.shown().Plan.device(n.ID); d != nil && d.Target != "" && !d.Created {
+		return a.shownAs(d.Target, n.Name)
 	}
 	return a.shownHost(n.Name)
 }

@@ -40,6 +40,8 @@ func (u *ui) openMapMenu(about chosen) {
 	m := &p.menu
 	m.items, m.acts = nil, nil
 	switch {
+	case p.planned():
+		u.planMenu(about)
 	case about.node != "":
 		u.deviceMenu(p.byID[about.node])
 	case about.net != "":

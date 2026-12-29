@@ -381,6 +381,66 @@ try {
 
     <hr />
 
+    <section id="network-plan" data-for="network/plan" data-find="design draw plan future planned network diagram before installation proposal sketch floor plan" data-toc="Draw a network to come" data-next hidden>
+      <h2>Draw a network that is not there yet</h2>
+      <p>
+        A <strong>plan</strong> is a map you draw yourself: the switches you are about to install, the cables between them,
+        what is already in place. Choose <strong data-ui="native.plan.newPlan">New plan…</strong> in the list of maps, in
+        <strong data-ui="app.tabs.network network.topology">Network → Topology</strong>. It begins with a blank sheet, with a copy of the map shown, or
+        with a list you paste from a spreadsheet. You need no target to draw one.
+      </p>
+      <p>
+        Nothing on a plan is asked, watched or counted as wrong, and it holds no SNMP identifiers. What is planned is dashed, in blue; what is
+        there already is grey. Green, orange and red say how a device answers, and never appear on a plan.
+      </p>
+
+      <h3>Drawing</h3>
+      <ul>
+        <li><strong>Devices</strong>: choose a kind under the sheet, then click where it goes. Hold <kbd>Shift</kbd> to place several. Beside the sheet you
+          give it a name, a place, an address, a subnet, a VLAN, a make and a model, notes. None is required.</li>
+        <li><strong>Cables</strong>: choose <strong data-ui="native.plan.tool.cable">Cable</strong>, then click the two devices, or drag from one to the other. A cable can say the port at each
+          end, and whether it is copper, fibre or wireless.</li>
+        <li><strong data-ui="native.plan.tool.existing">Existing</strong> puts targets you already have on the plan. They are neither copied nor changed: the plan shows the name and the place they
+          have now.</li>
+        <li><strong data-ui="native.map.bar.look">View</strong> outlines the devices by site, floor, room, rack, subnet or group. Nothing moves:
+          <strong data-ui="native.plan.arrange">Lay out by itself</strong> does that, when you ask for it.</li>
+      </ul>
+      <p>
+        Each change is saved as you make it. <kbd>Ctrl Z</kbd> undoes and <kbd>Ctrl Y</kbd> does again, <kbd>Ctrl D</kbd> duplicates a device,
+        <kbd>Delete</kbd> takes it off, and the arrows move it by one square. Plans are part of a
+        <a href="settings-and-files.html#backup">backup</a>. They hold 500 devices and 1,500 cables each, and there can be 64 of them.
+      </p>
+
+      <h3 id="plan-list" data-find="import csv spreadsheet excel list of devices">Begin with a list</h3>
+      <p>
+        One device a line: its name, its kind, its place, its address and its VLAN, separated by semicolons, commas or tabs. A first line
+        that names the columns may put them in another order. Lines that name no device are counted, not hidden.
+      </p>
+      <pre><code>name;kind;place;address;vlan
+fw-lyon-01;firewall;Lyon / 0 / Comms room / Rack A;10.20.0.1;10
+sw-lyon-01;switch;Lyon / 0 / Comms room / Rack A;10.20.0.11;10
+ap-lyon-01;ap;Lyon / 1 / Reception;;30</code></pre>
+
+      <h3 id="plan-targets" data-find="create targets from plan deploy go live">When the devices are in place</h3>
+      <p>
+        <strong data-ui="native.plan.createTargets">Create targets…</strong> lists the devices that are no target yet. Tick those that are installed, type the addresses that are missing, and choose
+        their identifiers and their group. A device with no address, or whose address is a target already, says so. Nothing is written before you confirm.
+        The targets then have the name and the place the plan gave them, the plan shows which device each one is, and no monitoring starts by itself.
+      </p>
+
+      <h3>Give it to somebody</h3>
+      <p>
+        A plan is exported as a map is, to PNG, SVG, draw.io or CSV, and every picture says that it is a plan and not a live map. The CSV
+        of its devices can begin another plan. On a <a href="team-server.html">server</a>, everybody sees the plans, an operator who sees every target draws them, and
+        an administrator creates the targets.
+      </p>
+      <p class="muted small">
+        In the native window. Two things are not there yet: comparing a plan with the network once it is built, and making simulated devices of one.
+      </p>
+    </section>
+
+    <hr data-next hidden />
+
     <section id="traffic" data-for="network/traffic network/routes network/vpn" data-find="bandwidth throughput usage rate routing table tunnel ipsec" data-toc="Traffic, routes and VPN">
       <h2>Traffic, routes and VPN</h2>
       <p>Three views of the <span data-ui="app.tabs.network">Network</span> tab, in the native window. None of them writes to a device.</p>

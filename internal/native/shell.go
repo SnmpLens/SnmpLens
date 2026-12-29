@@ -152,6 +152,10 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.network.topo.out.escape()
 			}
+		case u.network.topo.plan.modal() && !u.aside.open:
+			if e.Name == key.NameEscape {
+				u.network.topo.plan.escape()
+			}
 		case u.sim.open:
 			// Escape steps back: the export's question, what the editor
 			// opened, the editor, then the dialog.
@@ -443,6 +447,7 @@ func (u *ui) layout(gtx C) D {
 	u.mapMenuOverlay(gtx)
 	if !u.aside.open {
 		u.exportOverlay(gtx)
+		u.planOverlays(gtx)
 	}
 	u.ruleTesterOverlay(gtx) // over the settings and the rule being written
 	u.finderOverlay(gtx)

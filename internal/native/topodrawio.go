@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
@@ -77,17 +78,26 @@ func (u *ui) drawioOf() string {
 				r-2, hex(kit.Mix(hue, c.Card, 0.22)), hex(hue), r*0.22, r*0.62, hex(c.Text), len(f.ids))
 		} else {
 			name = p.nameOf(n, anon)
-			ring := c.Muted
-			if p.core[n.ID] {
+			ring, dash := c.Muted, ""
+			d := p.shown().Plan.device(n.ID)
+			switch {
+			case d != nil:
+				if ring, _ = ringColours(p.planState(d), c); p.planState(d) == mapPlanned {
+					dash = ` stroke-dasharray="4 3"`
+				}
+			case p.core[n.ID]:
 				ring = c.Accent
 			}
 			glyph, _ := icon.SVG(topoKindIcon(n.Kind))
 			side := r * iconPart
-			picture = fmt.Sprintf(`<%s fill="%s" stroke="%s" stroke-width="2"/><svg x="%.1f" y="%.1f" width="%.1f" height="%.1f" viewBox="0 0 24 24" fill="none" stroke="%s" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">%s</svg>`,
-				svgShape(shapeOf(n.Kind), r-1.5), hex(c.Card), hex(ring), -side/2, -side/2, side, side, hex(c.Text), glyph)
+			picture = fmt.Sprintf(`<%s fill="%s" stroke="%s" stroke-width="2"%s/><svg x="%.1f" y="%.1f" width="%.1f" height="%.1f" viewBox="0 0 24 24" fill="none" stroke="%s" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">%s</svg>`,
+				svgShape(shapeOf(n.Kind), r-1.5), hex(c.Card), hex(ring), dash, -side/2, -side/2, side, side, hex(c.Text), glyph)
+			if d != nil {
+				said = u.drawioData(d)
+			}
 			for _, field := range [][2]string{{"address", anon.shownAddr(n.Address)}, {"kind", n.Kind}, {"vendor", anon.shownVendor(n.Vendor)},
 				{"description", anon.shownDescr(n.Descr)}, {"location", anon.shownDescr(n.Location)}} {
-				if field[1] != "" {
+				if field[1] != "" && d == nil {
 					said += fmt.Sprintf(` %s="%s"`, field[0], esc(field[1]))
 				}
 			}
@@ -113,6 +123,8 @@ func (u *ui) drawioOf() string {
 			col, width, dash, said = c.Accent, 3, "dashed=1;dashPattern=6 3;", "VPN"
 		case l.Session != nil:
 			col, width, dash, said = protocolColour(l.Session.Protocol, c), 1.5, "curved=1;dashed=1;dashPattern=2 3;", strings.ToUpper(l.Session.Protocol)
+		case p.planned() && look.dash > 0:
+			dash = fmt.Sprintf("dashed=1;dashPattern=%g %g;", look.dash, look.gap)
 		case l.Supposed || l.Lost || !l.Both:
 			dash = "dashed=1;"
 		}
@@ -128,6 +140,10 @@ func (u *ui) drawioOf() string {
 			}
 		}
 	}
+	if p.planned() {
+		fmt.Fprintf(&b, `<mxCell id="plan" value="%s" style="rounded=1;whiteSpace=nowrap;autosize=1;fontStyle=1;spacing=6;fillColor=%s;strokeColor=%s;fontColor=%s;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="%d" height="28" as="geometry"/></mxCell>`+"\n",
+			esc(u.planStampWords()), hex(kit.Mix(c.Accent, c.Card, 0.1)), hex(c.Accent), hex(c.Accent), 24+7*utf8.RuneCountInString(u.planStampWords()))
+	}
 	b.WriteString("</root></mxGraphModel></diagram></mxfile>\n")
 	return b.String()
 }
@@ -136,6 +152,9 @@ func (u *ui) drawioOf() string {
 // included: a line each, under a line of titles.
 func (u *ui) deviceTable() [][]string {
 	p, anon := &u.network.topo, &u.anon
+	if p.planned() {
+		return u.planDeviceTable()
+	}
 	was := p.book
 	if u.network.book != nil {
 		p.book = bookOf(u.network.book)
@@ -189,6 +208,8 @@ func stateID(s mapState) string {
 		return "silent"
 	case mapUnasked:
 		return "not-asked"
+	case mapPlanned, mapExisting, mapCreated:
+		return "plan"
 	}
 	return "heard"
 }
@@ -197,6 +218,9 @@ func stateID(s mapState) string {
 // have found included.
 func (u *ui) linkTable() [][]string {
 	p, anon := &u.network.topo, &u.anon
+	if p.planned() {
+		return u.planCableTable()
+	}
 	rows := [][]string{{"from", "from_port", "to", "to_port", "type", "protocol", "state", "mbps", "medium", "aggregate", "vlans", "native_vlan", "stp"}}
 	for i := range p.all.Links {
 		l := &p.all.Links[i]

@@ -16,6 +16,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"SnmpLens/pkg/datadir"
 )
 
 // FileName is the preference's name in the SnmpLens configuration directory.
@@ -110,7 +112,7 @@ func Change(dir string, with func(*Choice)) error {
 // window is the default: a broken preference must not keep the application
 // from opening, and the native window is the one every build carries.
 func Load(dir string) Choice {
-	raw, err := os.ReadFile(Path(dir))
+	raw, err := datadir.Read(Path(dir))
 	if err != nil {
 		return Defaults()
 	}
@@ -149,14 +151,6 @@ func Save(dir string, c Choice) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp.Name(), Path(dir)); err != nil {
-		// Windows refuses a rename over a file another process has open;
-		// there is no other reader of this one but a start, which retries
-		// nothing, so the plain write is the fallback.
-		if errors.Is(err, fs.ErrPermission) {
-			return os.WriteFile(Path(dir), append(raw, '\n'), 0o644)
-		}
-		return err
-	}
-	return nil
+	// An agent's process reads it at each of its questions.
+	return datadir.Replace(tmp.Name(), Path(dir))
 }

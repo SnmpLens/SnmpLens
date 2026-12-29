@@ -136,7 +136,7 @@ func newTeamFiles(dir string, owner filesOwner, changed func([]library.Kind)) *t
 
 // read is what the copy says it holds.
 func (c *teamFiles) read() (list library.List, err error) {
-	raw, err := os.ReadFile(filepath.Join(c.dir, copyFile))
+	raw, err := datadir.Read(filepath.Join(c.dir, copyFile))
 	if err == nil {
 		err = json.Unmarshal(raw, &list)
 	}

@@ -16,6 +16,7 @@ import (
 	"SnmpLens/internal/localctl"
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/scanplan"
 	"SnmpLens/pkg/simulator"
@@ -114,7 +115,7 @@ func (r *AgentReader) Simulated(ctx context.Context) (list []SimulatedDevice, op
 
 // keptSimulated are the simulated devices as their file has them.
 func (r *AgentReader) keptSimulated() ([]simulator.Device, error) {
-	body, err := os.ReadFile(filepath.Join(r.a.dataDir, simulatorFile))
+	body, err := datadir.Read(filepath.Join(r.a.dataDir, simulatorFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"SnmpLens/pkg/datadir"
 )
 
 // The interface's own documents — its settings with the targets, their
@@ -131,5 +133,5 @@ func readStateFile(path string) ([]byte, error) {
 	if info.Size() > maxStateBytes {
 		return nil, fmt.Errorf("%d bytes, more than %d", info.Size(), maxStateBytes)
 	}
-	return os.ReadFile(path)
+	return datadir.Read(path)
 }

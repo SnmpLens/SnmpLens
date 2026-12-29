@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func newStore(t *testing.T) (Store, string) {
@@ -398,5 +399,31 @@ func TestTheMachineStoreKeepsWhatItIsGiven(t *testing.T) {
 	}
 	if got, err := again.Get(SessionRef("s1")); err != nil || got != "community" {
 		t.Fatalf("read back %q, %v", got, err)
+	}
+}
+
+// An agent's process reads the file while the window writes it: Windows refused what was
+// written, and the agent of whoever had just changed their password was shut out.
+func TestASecretIsKeptWhileItsFileIsRead(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set("one", "first"); err != nil {
+		t.Fatal(err)
+	}
+	reading, err := os.Open(s.(*fileStore).path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(50*time.Millisecond, func() { reading.Close() })
+	if err := s.Set("one", "second"); err != nil {
+		t.Fatalf("written while it was read: %v", err)
+	}
+	if again, err := Open(dir); err != nil {
+		t.Error(err)
+	} else if got, err := again.Get("one"); err != nil || got != "second" {
+		t.Errorf("kept %q (%v)", got, err)
 	}
 }

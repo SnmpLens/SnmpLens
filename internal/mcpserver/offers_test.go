@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -352,16 +353,28 @@ func TestTheFileOfAModelIsOneStill(t *testing.T) {
 		if !ok {
 			continue
 		}
-		short := strings.Join(untranslated(string(raw)), "\n")
-		if strings.Contains(short, `"translations"`) {
-			t.Errorf("%s keeps its translations", m.ID)
+		lines := untranslated(string(raw))
+		short := strings.Join(lines, "\n")
+		// Whatever the system it was checked out on.
+		if plain := strings.ReplaceAll(string(raw), "\r\n", "\n"); !slices.Equal(lines, untranslated(strings.ReplaceAll(plain, "\n", "\r\n"))) || !slices.Equal(lines, untranslated(plain)) {
+			t.Errorf("%s is cut according to how its lines end", m.ID)
 		}
 		if len(short) < len(raw) {
 			cutShort++
 		}
-		var file map[string]any
+		var whole, file map[string]any
+		if err := json.Unmarshal(raw, &whole); err != nil {
+			t.Fatal(err)
+		}
 		if err := json.Unmarshal([]byte(short), &file); err != nil {
 			t.Fatalf("%s: %v", m.ID, err)
+		}
+		if delete(whole, "translations"); !reflect.DeepEqual(whole, file) {
+			t.Errorf("%s lost something else than its translations", m.ID)
+		}
+		// One is read again whole, as whoever starts from it has it read.
+		if m.ID != "environment-probe" {
+			continue
 		}
 		file["id"] = "copy"
 		again, _ := json.Marshal(file)

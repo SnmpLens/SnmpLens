@@ -401,11 +401,12 @@ func (t tools) simModels(ctx context.Context, in simulatorIn) (simulatorOut, err
 	return out, nil
 }
 
-// simModel is a model's file, a page of its lines at a time.
 // untranslated are the lines of a model's file, without what ends it as those that come with
 // SnmpLens are written: what it says in the other languages, which is a third of it.
 func untranslated(text string) []string {
-	lines := strings.Split(strings.TrimSpace(text), "\n")
+	// One made on Windows, SnmpLens's own in what is built there included, ends its lines
+	// that system's way.
+	lines := strings.Split(strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n")), "\n")
 	i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, `  "translations": {`) })
 	if i <= 0 {
 		return lines
@@ -423,6 +424,7 @@ func untranslated(text string) []string {
 	return lines
 }
 
+// simModel is a model's file, a page of its lines at a time.
 func (t tools) simModel(in simulatorIn) (simulatorOut, error) {
 	var out simulatorOut
 	text, err := t.r.SimulatorModelFile(strings.TrimSpace(in.Model))

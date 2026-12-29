@@ -314,7 +314,11 @@ func TestTheDevicesFoundAgainAndAgain(t *testing.T) {
 	}
 	b.list(true, "192.0.2.0/24")
 	var out discoveriesOut
-	b.must("discoveries", nil, &out)
+	// The window writes them a moment after it has them, and the agent reads the file.
+	eventually(t, "both are there", func() bool {
+		b.must("discoveries", nil, &out)
+		return len(out.Scans) == 1 && strings.Contains(out.Note, "1 other")
+	})
 	if len(out.Scans) != 1 || out.Scans[0].Name != "The lab" || out.Scans[0].When != "every Monday at 01:30" || !slices.Equal(out.Scans[0].Identifiers, []string{"the default identifiers", "Operations"}) ||
 		!strings.Contains(out.Note, "1 other") || strings.Contains(out.Note, "Elsewhere") {
 		t.Errorf("the scans: %+v", out)
@@ -464,8 +468,12 @@ func TestTheSimulatedDevicesAreRead(t *testing.T) {
 	}
 	b.allow(true, b.catalyst.Target(), target)
 	var list targetsOut
-	b.must("targets", map[string]any{"search": target}, &list)
-	if len(list.Targets) != 1 || list.Targets[0].Simulated != "running" {
+	// The window writes its settings a moment after it has them, and the agent reads the file.
+	eventually(t, "it is a target", func() bool {
+		b.must("targets", map[string]any{"search": target}, &list)
+		return len(list.Targets) == 1
+	})
+	if list.Targets[0].Simulated != "running" {
 		t.Errorf("as a target: %+v", list)
 	}
 	b.must("targets", map[string]any{"search": "core"}, &list)

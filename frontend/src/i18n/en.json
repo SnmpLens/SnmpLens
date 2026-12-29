@@ -2454,6 +2454,9 @@
     "oneSided": "reported by one end only"
   },
   "native": {
+    "mib": {
+      "byModule": "Divide by MIB module"
+    },
     "otherWindow": "SnmpLens is already open in another window: close it first.",
     "retention": {
       "alone": "Older readings are deleted when you press “Clean up now”, and only then. 0 keeps everything.",

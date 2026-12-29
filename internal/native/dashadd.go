@@ -644,7 +644,7 @@ func (u *ui) addUpdate(gtx C) {
 	}
 	a.chosen(gtx, d)
 	u.searchObjects(gtx, a)
-	if n := u.mib.sel; a.fromTree.Clicked(gtx) && n != nil {
+	if n := u.mib.sel; a.fromTree.Clicked(gtx) && n != nil && n.Oid != "" {
 		u.addNamed(a, n.Oid)
 	}
 	if a.compute.Clicked(gtx) {

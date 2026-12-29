@@ -1,6 +1,7 @@
 package native
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -57,11 +58,17 @@ var (
 )
 
 type mibTree struct {
-	roots  []*mib.Node
+	// roots is the tree shown: whole, the one the load returned, or modules,
+	// the same divided by module (mibmodules.go) while byModule.
+	roots, whole, modules []*mib.Node
+	byModule              bool
+	owner                 map[*mib.Node]string // the module of each of its copies
+	copies                map[string]*mib.Node // by copyKey
+
 	parent map[*mib.Node]*mib.Node
 	byOID  map[string]*mib.Node
 
-	// open is what is unfolded, by OID, so that it survives a reload.
+	// open is what is unfolded, by openKey, so that it survives a reload.
 	open    map[string]bool
 	sel     *mib.Node
 	compact bool
@@ -87,6 +94,8 @@ type mibTree struct {
 	expandAll   widget.Clickable
 	collapseAll widget.Clickable
 	compactBtn  widget.Clickable
+	modulesBtn  widget.Clickable
+	modulesTip  kit.Tip
 	finder      widget.Clickable
 	helpBtn     widget.Clickable
 	help        bool
@@ -133,10 +142,9 @@ func (t *mibTree) init() {
 // for the Library (mibDiagnostics), and loads counts the loads, which the
 // Library searches again after.
 func (t *mibTree) load(resp mib.MibLoadResponse) {
-	roots := resp.Tree
 	t.loads++
 	t.diagnostics = resp.Diagnostics
-	t.roots = roots
+	t.whole = resp.Tree
 	t.parent = map[*mib.Node]*mib.Node{}
 	t.byOID = map[string]*mib.Node{}
 	var walk func(n, p *mib.Node)
@@ -147,14 +155,21 @@ func (t *mibTree) load(resp mib.MibLoadResponse) {
 			walk(c, n)
 		}
 	}
-	for _, r := range roots {
+	for _, r := range t.whole {
 		walk(r, nil)
 	}
-	if t.sel != nil {
-		t.sel = t.byOID[t.sel.Oid]
+	sel, module := t.sel, ""
+	if sel != nil {
+		module, t.sel = t.owner[sel], t.byOID[sel.Oid]
 	}
-	t.tree.Forget()
-	t.refilter()
+	t.modules, t.owner, t.copies = nil, nil, nil
+	if t.byModule {
+		t.divide()
+	}
+	if module != "" {
+		t.sel = cmp.Or(t.copies[copyKey(module, sel.Oid)], t.sel)
+	}
+	t.show()
 }
 
 func (t *mibTree) filtering() bool {
@@ -315,7 +330,7 @@ func (t *mibTree) chainEnd(n *mib.Node) (*mib.Node, []string) {
 	var names []string
 	for {
 		ks := t.kidsOf(n)
-		if len(ks) != 1 {
+		if len(ks) != 1 || !t.folds(n, ks[0]) {
 			return n, names
 		}
 		names = append(names, n.Name)
@@ -335,9 +350,9 @@ func (t *mibTree) flatten() {
 			end, names := t.chainEnd(n)
 			ks := t.kidsOf(end)
 			row := kit.TreeRow{
-				Key: n, Depth: depth, Branch: len(ks) > 0, Open: t.open[n.Oid],
+				Key: n, Depth: depth, Branch: len(ks) > 0, Open: t.open[t.openKey(n)],
 				Selected: t.sel != nil && t.inChain(n, end, t.sel),
-				Icon:     kindIcon(end.MibType), Label: end.Name, Snippet: snippet(end, term),
+				Icon:     rowIcon(end), Label: end.Name, Snippet: snippet(end, term),
 			}
 			if len(names) > 0 {
 				row.Path = strings.Join(names, ".") + "."
@@ -382,8 +397,8 @@ func (t *mibTree) rowOf(x *mib.Node) int {
 // chain is, as expandCompactPath does.
 func (t *mibTree) toggle(i int) {
 	start := t.starts[i]
-	if t.open[start.Oid] {
-		delete(t.open, start.Oid)
+	if key := t.openKey(start); t.open[key] {
+		delete(t.open, key)
 	} else {
 		t.unfold(start)
 	}
@@ -391,18 +406,20 @@ func (t *mibTree) toggle(i int) {
 }
 
 func (t *mibTree) unfold(start *mib.Node) {
-	t.open[start.Oid] = true
+	t.open[t.openKey(start)] = true
 	if t.compact {
 		for n := start; len(t.kidsOf(n)) == 1; {
 			n = t.kidsOf(n)[0]
-			t.open[n.Oid] = true
+			t.open[t.openKey(n)] = true
 		}
 	}
 }
 
 // choose makes n the node chosen; revealed, every node above it is unfolded,
-// a filter hiding it is cleared, and the list scrolls to it.
+// a filter hiding it is cleared, and the list scrolls to it. A node of the
+// whole tree is chosen where the tree shown has it.
 func (t *mibTree) choose(n *mib.Node, reveal bool) {
+	n = t.inView(n)
 	t.sel, t.dirty = n, true
 	if !reveal {
 		return
@@ -415,7 +432,7 @@ func (t *mibTree) choose(n *mib.Node, reveal bool) {
 		t.refilter()
 	}
 	for p := t.parent[n]; p != nil; p = t.parent[p] {
-		t.open[p.Oid] = true
+		t.open[t.openKey(p)] = true
 	}
 	t.reveal = true
 }
@@ -435,8 +452,9 @@ func (t *mibTree) shown(n *mib.Node) bool {
 }
 
 // pathOf is a node's names from the root, as Copy path and a favourite
-// write it.
+// write it: the MIBs' path, whatever module it is shown under.
 func (t *mibTree) pathOf(n *mib.Node) string {
+	n = cmp.Or(t.byOID[n.Oid], n)
 	var names []string
 	for ; n != nil; n = t.parent[n] {
 		names = append(names, n.Name)
@@ -453,9 +471,9 @@ func (t *mibTree) setAll(open bool) {
 		for _, n := range nodes {
 			if ks := t.kidsOf(n); len(ks) > 0 {
 				if open {
-					t.open[n.Oid] = true
+					t.open[t.openKey(n)] = true
 				} else {
-					delete(t.open, n.Oid)
+					delete(t.open, t.openKey(n))
 				}
 				walk(ks)
 			}
@@ -497,6 +515,7 @@ const (
 	actAsk
 	actAddToGet // this window's own: an OID among several (addToGet)
 	actAddToBoard
+	actLibrary // a module's
 )
 
 // menuItems is buildContextMenuItems: copying, then what can be asked of a
@@ -512,6 +531,12 @@ func (u *ui) menuItems(n *mib.Node) ([]kit.MenuItem, []menuAction) {
 		if len(items) > 0 && !items[len(items)-1].Line {
 			items, acts = append(items, kit.MenuItem{Line: true}), append(acts, actLine)
 		}
+	}
+	if n.MibType == moduleKind {
+		add(actCopyName, tr.T("mib.contextMenu.copyName"), "tag", false)
+		line()
+		add(actLibrary, tr.T("mibFinder.openInLibrary"), "book-marked", false)
+		return items, acts
 	}
 	add(actCopyOID, tr.T("mib.contextMenu.copyOid"), "copy", false)
 	add(actCopyName, tr.T("mib.contextMenu.copyName"), "tag", false)
@@ -587,6 +612,8 @@ func (u *ui) act(gtx C, a menuAction, n *mib.Node) {
 			u.saveFavourites()
 		}
 		u.toasts.Add(u.tr.T("mib.addedFavorite", "name", n.Name), kit.StateGood, gtx.Now)
+	case actLibrary:
+		u.openInLibrary(n.Name, "", "", nil)
 	case actAsk:
 		u.askAboutNode(n)
 	case actRemoveFavourite:
@@ -658,6 +685,9 @@ func (u *ui) updateTree(gtx C) {
 	if t.compactBtn.Clicked(gtx) {
 		t.compact, t.dirty = !t.compact, true
 	}
+	if t.modulesBtn.Clicked(gtx) {
+		u.setByModule(!t.byModule)
+	}
 	if t.finder.Clicked(gtx) {
 		u.openFinder("")
 	}
@@ -667,7 +697,7 @@ func (u *ui) updateTree(gtx C) {
 	if t.detailsBtn.Clicked(gtx) {
 		t.details = !t.details
 	}
-	if t.copyOID.Clicked(gtx) && t.sel != nil {
+	if t.copyOID.Clicked(gtx) && t.sel != nil && t.sel.Oid != "" {
 		u.copy(gtx, t.sel.Oid, "mib.oidCopied")
 	}
 	for i, c := range t.crumbs {
@@ -755,7 +785,9 @@ func (u *ui) treeEvent(gtx C, ev kit.TreeEvent) {
 		// The second click of the two unfolded or folded the row again, as
 		// in the webview: a double click is the GET it asks for.
 		t.toggle(i)
-		u.operate(t.ends[i], opGet)
+		if t.ends[i].MibType != moduleKind {
+			u.operate(t.ends[i], opGet)
+		}
 	case kit.TreeMenu:
 		t.menuFor = t.ends[i]
 		t.menu.Open(u.th)
@@ -797,7 +829,7 @@ func (u *ui) treeKey(gtx C, name key.Name) {
 			return
 		}
 		if t.rows[i].Open && t.rows[i].Branch {
-			delete(t.open, t.starts[i].Oid)
+			delete(t.open, t.openKey(t.starts[i]))
 			t.dirty = true
 		} else if p := t.parent[t.starts[i]]; p != nil {
 			t.choose(p, true)

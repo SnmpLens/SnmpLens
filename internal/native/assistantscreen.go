@@ -135,7 +135,7 @@ func (u *ui) screenNow(whole bool) screenSaid {
 		s.say("in a window beside it: the network map")
 		u.mapSaid(&s, whole)
 	}
-	if n := u.mib.sel; n != nil {
+	if n := u.mib.sel; n != nil && n.MibType != moduleKind {
 		s.say("chosen in the MIB tree: %s, %s", n.Name, n.Oid)
 	}
 	return s

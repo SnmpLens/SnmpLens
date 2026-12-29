@@ -2454,6 +2454,9 @@
     "oneSided": "仅一端报告"
   },
   "native": {
+    "mib": {
+      "byModule": "按 MIB 模块划分"
+    },
     "otherWindow": "SnmpLens 已在另一个窗口中打开：请先关闭它。",
     "retention": {
       "alone": "较早的读数仅在点击“立即清理”时删除。0 表示全部保留。",

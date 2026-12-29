@@ -2454,6 +2454,9 @@
     "oneSided": "signalé par une seule extrémité"
   },
   "native": {
+    "mib": {
+      "byModule": "Diviser par module MIB"
+    },
     "otherWindow": "SnmpLens est déjà ouvert dans une autre fenêtre : fermez-la d’abord.",
     "retention": {
       "alone": "Les mesures plus anciennes ne sont supprimées que par « Nettoyer maintenant ». 0 conserve tout.",

@@ -2454,6 +2454,9 @@
     "oneSided": "nur von einer Seite gemeldet"
   },
   "native": {
+    "mib": {
+      "byModule": "Nach MIB-Modul aufteilen"
+    },
     "otherWindow": "SnmpLens ist bereits in einem anderen Fenster geöffnet: Schließen Sie es zuerst.",
     "retention": {
       "alone": "Ältere Messwerte werden nur mit „Jetzt bereinigen“ gelöscht. 0 behält alles.",

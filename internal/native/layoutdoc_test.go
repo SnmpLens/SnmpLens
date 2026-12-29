@@ -41,6 +41,7 @@ func TestTheSizesDraggedAreKeptOnceTheySettle(t *testing.T) {
 	s.u.panel.width, s.u.editor.table.height = 480, unit.Dp(260)
 	s.u.targets.left.width, s.u.targets.right.width = 260, 500
 	s.u.targets.table.SetWidths(map[string]unit.Dp{"name": 300})
+	s.u.setByModule(true)
 	s.frame()
 	s.app.stateMu.Lock()
 	_, early := s.app.state[nativeLayoutKey]
@@ -56,7 +57,7 @@ func TestTheSizesDraggedAreKeptOnceTheySettle(t *testing.T) {
 		defer s.app.stateMu.Unlock()
 		return json.Unmarshal([]byte(s.app.state[nativeLayoutKey]), &kept) == nil
 	})
-	if !kept.equal(nativeLayout{MibPanelWidth: 480, ProblemsHeight: 260, TargetsSide: 260, TargetsPane: 500, TargetsColumns: map[string]unit.Dp{"name": 300}}) {
+	if !kept.equal(nativeLayout{MibPanelWidth: 480, ProblemsHeight: 260, TargetsSide: 260, TargetsPane: 500, MibByModule: true, TargetsColumns: map[string]unit.Dp{"name": 300}}) {
 		t.Errorf("kept %+v", kept)
 	}
 }

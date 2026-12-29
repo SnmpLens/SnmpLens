@@ -206,7 +206,7 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 
 ### MIB Browser
 
-- **Hierarchical Tree** navigation with collapsible nodes
+- **Hierarchical Tree** navigation with collapsible nodes, in one piece or divided by MIB module
 - **Global Search** across name, OID, description, and syntax
 - **Filter Chips** for dynamic filtering
 - **Favorites** — bookmark frequently used OIDs

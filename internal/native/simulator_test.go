@@ -553,6 +553,18 @@ func TestEverySimulatorKeyBuiltIsTranslated(t *testing.T) {
 	for _, m := range simulator.Models() {
 		ask(simCategoryKey + m.Category)
 	}
+	for _, a := range simulator.AutoShapes {
+		ask(shapeNameKey + a)
+		ask(shapeLikeKey + a)
+		ask(shapeNoteKey + a)
+		for _, f := range simulator.AutoFields(a) {
+			ask(shapeSetKey + a + "." + f.Key)
+		}
+	}
+	for _, f := range overlaid {
+		ask(shapeSetKey + "spikes." + f.Key)
+	}
+	ask(shapeSetKey + "noise")
 	src, err := os.ReadFile("../../pkg/simulator/custom.go")
 	if err != nil {
 		t.Fatal(err)

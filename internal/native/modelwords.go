@@ -42,6 +42,7 @@ var modelNames = map[string]struct{ name, key string }{
 	"nas-truenas.json":               {"NAS (TrueNAS)", "native.model.nasTruenas"},
 	"camera-axis.json":               {"Camera (Axis)", "native.model.cameraAxis"},
 	"poe-tplink.json":                {"Power of the ports (TP-Link)", "native.model.poeTplink"},
+	"time-server-meinberg.json":      {"Time server (Meinberg)", "native.model.timeServerMeinberg"},
 }
 
 // exampleNames are those of the simpler ones to learn from, whose titles are left in the
@@ -164,6 +165,19 @@ var modelWords = map[string]string{
 	"forced offline":                     "native.word.is.forcedOffline",
 	"changes to send":                    "native.word.is.changesToSend",
 	"in sync":                            "native.word.is.inSync",
+	"Satellite receiver":                 "native.word.satelliteReceiver",
+	"Satellites received":                "native.word.satellitesReceived",
+	"Requests":                           "native.word.requests",
+	"PTP accuracy":                       "native.word.ptpAccuracy",
+	"PTP clock":                          "native.word.ptpClock",
+	"Network ports":                      "native.word.networkPorts",
+	"looking for satellites":             "native.word.is.lookingForSatellites",
+	"antenna disconnected":               "native.word.is.antennaDisconnected",
+	"antenna short-circuited":            "native.word.is.antennaShortCircuited",
+	"not synchronised":                   "native.word.is.notInSync",
+	"synchronised":                       "native.word.is.synchronised",
+	"on its oscillator":                  "native.word.is.onItsOscillator",
+	"more than 10 s":                     "native.word.is.moreThan10s",
 	"sync failed":                        "native.word.is.syncFailed",
 	"disconnected":                       "native.word.is.disconnected",
 	"alone":                              "native.word.is.alone",

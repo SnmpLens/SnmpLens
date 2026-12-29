@@ -63,6 +63,8 @@ const (
 var (
 	// ErrNotRunning is returned for a device that is not running.
 	ErrNotRunning = errors.New("simulator: the device is not running")
+	// ErrNothingToSet is returned for a device whose model has no control.
+	ErrNothingToSet = errors.New("the device's model has nothing to set")
 	// ErrNoDestination is returned for a notification from a device that has
 	// nowhere to send one.
 	ErrNoDestination = errors.New("simulator: the device has nowhere to send notifications")

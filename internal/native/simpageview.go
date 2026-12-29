@@ -38,22 +38,28 @@ func (u *ui) simPageBody(gtx C) D {
 	}
 	m := u.modelOf(dev.Model)
 	parts := []layout.Widget{func(gtx C) D { return u.simPageHead(gtx, dev, m) }}
+	if len(p.data.Controls) > 0 {
+		parts = append(parts, func(gtx C) D { return u.simPilot(gtx, dev) })
+	}
 	if p.failed != "" {
 		parts = append(parts, th.Label(13, th.C.Bad, p.failed).Wrapped(4).Layout)
 	}
 	if p.read && len(p.data.Controls) == 0 {
 		parts = append(parts, u.iconNote("circle-help", tr.T("native.simpage.nothingToSet")))
 	}
-	if len(p.data.Computed) > 0 || p.data.Changed {
+	if p.data.Changed || slices.ContainsFunc(p.data.Computed, func(x simulator.PageComputed) bool { return x.Group == "" || p.homeless(x) }) {
 		parts = append(parts, func(gtx C) D { return u.simStates(gtx, m) })
 	}
 	for _, r := range p.data.Runs {
 		parts = append(parts, func(gtx C) D { return u.simRun(gtx, m, r) })
 	}
 	parts = append(parts, func(gtx C) D {
-		main, side := u.simGroups(dev, m), []layout.Widget{}
+		main, side := slices.Concat(u.simRoles(m), u.simGroups(m)), []layout.Widget{}
 		if len(p.data.Controls) > 0 {
 			side = append(side, func(gtx C) D { return u.simBreakdowns(gtx, dev, m) })
+		}
+		if slices.ContainsFunc(p.data.Links, func(l simulator.PageLink) bool { return len(l.From) > 0 }) {
+			side = append(side, func(gtx C) D { return u.simLinks(gtx, m) })
 		}
 		side = append(side, func(gtx C) D { return u.faultsView(gtx, p, m) })
 		if gtx.Metric.PxToDp(gtx.Constraints.Max.X) < simPageWide || len(main) == 0 {
@@ -187,7 +193,7 @@ func (u *ui) simStates(gtx C, m *simulator.ModelInfo) D {
 	c := th.C
 	said := []func(C) D{}
 	for _, x := range p.data.Computed {
-		if x.Group != "" {
+		if x.Group != "" && !p.homeless(x) {
 			continue
 		}
 		said = append(said, u.simComputed(m, x))
@@ -209,7 +215,7 @@ func (u *ui) simStates(gtx C, m *simulator.ModelInfo) D {
 func (u *ui) simComputed(m *simulator.ModelInfo, x simulator.PageComputed) func(C) D {
 	th := u.th
 	c := th.C
-	text, col := levelSays(x.Value, x.Unit, 1), c.Text
+	text, col := u.levelSays(x.Value, x.Unit, 1), c.Text
 	if x.State != nil {
 		text, col = u.simText(m, x.State.Name, simulator.Spot{}), c.Kind(toneState(x.State.Tone))
 	}
@@ -234,26 +240,35 @@ func (u *ui) simRun(gtx C, m *simulator.ModelInfo, r simulator.PageRun) D {
 	th, tr := u.th, u.tr
 	c := th.C
 	name := u.simNamed(m, r.Name, r.Spot)
+	now := p.own(gtx.Now)
 	what := tr.T("native.simpage.untilStopped")
+	if r.Brought {
+		what = tr.T("native.simpilot.untilWell")
+	}
 	share := -1.0
 	switch {
 	case r.Resting:
-		what = tr.T("native.simpage.comesBack", "time", lastingText(r.Next.Sub(gtx.Now)))
+		what = tr.T("native.simpage.comesBack", "time", lastingText(r.Next.Sub(now)))
 	case len(r.Moves) > 0:
 		words := make([]string, len(r.Moves))
 		longest := r.Moves[0]
 		for i, x := range r.Moves {
-			words[i] = u.simText(m, x.Name, x.Spot) + " → " + levelSays(x.To, x.Unit, 1)
+			words[i] = u.simText(m, x.Name, x.Spot) + " → " + u.levelSays(x.To, x.Unit, 1)
 			if x.By.After(longest.By) {
 				longest = x
 			}
 		}
-		what = tr.T("native.simpage.moving", "what", strings.Join(words, ", "), "time", lastingText(longest.By.Sub(gtx.Now)))
+		what = tr.T("native.simpage.moving", "what", strings.Join(words, ", "), "time", lastingText(longest.By.Sub(now)))
 		if whole := longest.By.Sub(longest.From); whole > 0 {
-			share = min(max(float64(gtx.Now.Sub(longest.From))/float64(whole), 0), 1)
+			share = min(max(float64(now.Sub(longest.From))/float64(whole), 0), 1)
 		}
+	case r.Ends:
+		what = tr.T("native.simpilot.mendedIn", "time", lastingText(r.Next.Sub(now)))
 	case !r.Next.IsZero():
-		what = tr.T("native.simpage.goesOn", "time", lastingText(r.Next.Sub(gtx.Now)))
+		what = tr.T("native.simpage.goesOn", "time", lastingText(r.Next.Sub(now)))
+	}
+	if r.Ends && len(r.Moves) > 0 {
+		what += " · " + tr.T("native.simpilot.mendedIn", "time", lastingText(r.Next.Sub(now)))
 	}
 	rec := op.Record(gtx.Ops)
 	dims := layout.Inset{Left: 14, Right: 14, Top: 9, Bottom: 9}.Layout(gtx, func(gtx C) D {
@@ -337,12 +352,13 @@ func (u *ui) sliderRow(label string, name, value unit.Dp, slider layout.Widget, 
 }
 
 // simGroups is a section for each group of what can be set, in the file's order:
-// the levels one under another, then the states side by side.
-func (u *ui) simGroups(dev app.SimulatedDevice, m *simulator.ModelInfo) []layout.Widget {
+// the levels one under another, then the states side by side. The levels that are shown
+// by what they are to each other (simRoles) are left to that.
+func (u *ui) simGroups(m *simulator.ModelInfo) []layout.Widget {
 	p := u.sim.page
 	var names []string
-	for _, c := range p.data.Controls {
-		if !slices.Contains(names, c.Group) {
+	for i := range p.data.Controls {
+		if c := &p.data.Controls[i]; !p.inRole(c) && !slices.Contains(names, c.Group) {
 			names = append(names, c.Group)
 		}
 	}
@@ -353,7 +369,7 @@ func (u *ui) simGroups(dev app.SimulatedDevice, m *simulator.ModelInfo) []layout
 			var called []string
 			walls := map[string]bool{}
 			for i := range p.data.Controls {
-				if c := &p.data.Controls[i]; c.Group != g {
+				if c := &p.data.Controls[i]; c.Group != g || p.inRole(c) {
 					continue
 				} else if p.walled(c.Each, c.Rows, c.Spot) {
 					if !walls[c.Each] {
@@ -564,47 +580,6 @@ func (u *ui) filled(gtx C, least unit.Dp, gap unit.Dp, cells ...layout.Widget) D
 	return u.column(gtx, gap, rows...)
 }
 
-// simBack is the button that puts one setting back where the model starts it,
-// there only for one a person moved.
-func (u *ui) simBack(c *simulator.PageControl) layout.Widget {
-	p := u.sim.page
-	return u.fixed(26, func(gtx C) D {
-		if p.at(c) == c.Start || c.To == c.Start || c.Held != "" {
-			return D{}
-		}
-		return u.th.IconButton(made(p.resets, c.Key), "undo-2").Smaller().Layout(gtx)
-	})
-}
-
-func (u *ui) simLevel(m *simulator.ModelInfo, c *simulator.PageControl) layout.Widget {
-	p := u.sim.page
-	th := u.th
-	s := made(p.sliders, c.Key)
-	v := p.at(c)
-	if s.Held {
-		v = s.Value
-	}
-	st := levelState(c.Level, v)
-	style := th.Slider(s, levelRange(c.Level)).As(st)
-	limit := ""
-	for _, x := range []struct {
-		at  *float64
-		key string
-	}{{c.Level.High, "native.simpage.limit"}, {c.Level.Low, "native.simpage.least"}} {
-		if x.at != nil {
-			style.Marks = append(style.Marks, *x.at)
-			limit = u.tr.T(x.key, "value", levelSays(*x.at, c.Level.Unit, c.Level.Step))
-		}
-	}
-	return u.sliderRow(u.simText(m, c.Name, c.Spot), 130, 80, style.Layout, levelSays(v, c.Level.Unit, c.Level.Step), func(gtx C) D {
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(layout.Spacer{Width: 10}.Layout),
-			layout.Rigid(u.fixed(108, th.Label(12, th.C.Muted, limit).Layout)),
-			layout.Rigid(u.simBack(c)),
-		)
-	})
-}
-
 func (u *ui) simState(m *simulator.ModelInfo, c *simulator.PageControl) layout.Widget {
 	p := u.sim.page
 	th := u.th
@@ -623,6 +598,12 @@ func (u *ui) simState(m *simulator.ModelInfo, c *simulator.PageControl) layout.W
 					layout.Rigid(func(gtx C) D { return th.Mark(gtx, col, 8) }),
 					layout.Rigid(layout.Spacer{Width: 6}.Layout),
 					layout.Flexed(1, th.Label(12, th.C.TextLight, u.simText(m, c.Name, c.Spot)).Layout),
+					layout.Rigid(func(gtx C) D {
+						if !c.ByHand || c.Held != "" {
+							return D{}
+						}
+						return th.Tip(made(p.tips, c.Key), u.tr.T("native.simpilot.releaseHint")).Layout(gtx, th.IconButton(made(p.modes, c.Key), "undo-2").Smaller().Layout)
+					}),
 				)
 			},
 			func(gtx C) D {
@@ -681,6 +662,9 @@ func (u *ui) simBreakdowns(gtx C, dev app.SimulatedDevice, m *simulator.ModelInf
 			)
 		})
 	}
+	if len(p.data.Breakdowns) > 0 {
+		parts = append(parts, u.simMishaps)
+	}
 	return u.simSection(gtx, "zap", tr.T("native.simpage.breakdowns"),
 		th.Button(&p.create, kit.Tertiary, tr.T("native.simpage.create")).WithIcon("plus").Smaller().Layout, parts...)
 }
@@ -704,13 +688,27 @@ func (u *ui) simChanges(gtx C, dev app.SimulatedDevice, m *simulator.ModelInfo) 
 		x := list[len(list)-1-i]
 		parts = append(parts, func(gtx C) D {
 			kind, col, name, said := u.simChange(dev, m, x)
+			at := clockText(x.At, tr.Locale())
+			if now := p.own(gtx.Now); x.At.Local().YearDay() != now.Local().YearDay() {
+				at = u.dayAndTime(x.At)
+			}
+			why := u.simWhy(m, x.Why)
 			return layout.Flex{}.Layout(gtx,
-				layout.Rigid(u.fixed(86, th.Code(12, c.Muted, clockText(x.At, tr.Locale())).Layout)),
+				layout.Rigid(u.fixed(86, th.Code(12, c.Muted, at).Layout)),
 				layout.Rigid(u.fixed(104, th.Label(12, col, kind).Medium().Layout)),
-				layout.Flexed(1, name),
+				layout.Flexed(1, func(gtx C) D {
+					because := th.Label(12, c.Muted, why).Wrapped(2).Layout
+					if why == "" {
+						return name(gtx)
+					} else if gtx.Metric.PxToDp(gtx.Constraints.Max.X) < 520 {
+						return u.column(gtx, 1, name, because)
+					}
+					return layout.Flex{}.Layout(gtx, layout.Flexed(1, name), layout.Rigid(layout.Spacer{Width: 12}.Layout), layout.Flexed(1, because))
+				}),
 				layout.Rigid(layout.Spacer{Width: 12}.Layout),
 				layout.Rigid(func(gtx C) D {
-					gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(420))
+					gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(300))
+					gtx.Constraints.Min.X = gtx.Constraints.Max.X
 					return th.Label(12, c.TextLight, said).Aligned(text.End).Wrapped(2).Layout(gtx)
 				}),
 			)
@@ -724,7 +722,7 @@ func (u *ui) simChanges(gtx C, dev app.SimulatedDevice, m *simulator.ModelInfo) 
 		}
 		head = th.Button(&p.more, kit.Tertiary, label).Smaller().Layout
 	}
-	return u.simSection(gtx, "history", tr.T("native.simpage.changes"), head, parts...)
+	return u.simSection(gtx, "history", tr.T("native.simpilot.changes"), head, parts...)
 }
 
 // simChange is a line of what changed: its kind, what it is about, and what it says.
@@ -757,6 +755,9 @@ func (u *ui) simChange(dev app.SimulatedDevice, m *simulator.ModelInfo, x simula
 			kind, col = tr.T("native.simpage.over"), c.Good
 		}
 		return kind, col, th.Label(12, c.Text, what).Layout, ""
+	}
+	if x.Kind == simulator.ChangeStarted {
+		return tr.T("native.simpilot.started"), c.Accent, th.Label(12, c.Text, tr.T("native.simpilot.startedSays")).Wrapped(2).Layout, ""
 	}
 	if x.Kind == simulator.ChangeRefused {
 		return tr.T("native.simpage.refused"), c.Bad, th.Label(12, c.Text, x.Name).Wrapped(2).Layout, ""

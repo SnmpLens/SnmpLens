@@ -18,20 +18,23 @@
   ],
 
   "controls": [
+    { "id": "activity", "name": "Activity", "group": "System", "level": {"min": 0, "max": 300, "start": 100, "step": 1, "unit": "%"}, "auto": {"day": {"night": 15, "day": 125, "start": "08:00", "stop": "18:30", "days": "every-day"}, "noise": 6, "spikes": {"height": 90, "every": "6h", "lasts": "12m"}} },
     { "id": "disk", "name": "Disk {#}", "group": "Disks", "each": "disks", "states": {"good": 1, "warning": 2, "failed": 3, "removed": 4}, "warn": ["warning"], "bad": ["failed", "removed"], "notify": {"warning": "eventWarning-disk", "failed": "eventError-disk", "removed": "eventError-removed"} },
-    { "id": "diskTemp", "name": "Temperature of disk {#}", "group": "Disks", "each": "disks", "level": {"min": 0, "max": 90, "start": [33, 34, 35, 34, 33, 34, 35, 34], "swing": 1, "unit": "°C", "high": 55} },
+    { "id": "room", "name": "Room", "group": "Hardware", "level": {"min": 0, "max": 60, "start": 22, "swing": 0.2, "step": 0.5, "unit": "°C", "high": 35}, "auto": {"wave": {"low": 20.5, "high": 23.5, "every": "24h"}, "noise": 0.2} },
+    { "id": "diskTemp", "name": "Temperature of disk {#}", "group": "Disks", "each": "disks", "level": {"min": 0, "max": 90, "start": [33, 34, 35, 34, 33, 34, 35, 34], "swing": 1, "unit": "°C", "high": 55}, "follows": {"value": "start + room - 22 + (iops - 420) / 3000 + 23 * min(1, sum(is(fan, failed)))", "rise": "10m", "fall": "20m", "boot": "room + 1"} },
     { "id": "rebuild", "name": "Rebuild", "group": "Storage", "states": {"no": 1, "running": 2}, "warn": ["running"], "notify": {"running": "eventWarning-rebuild"} },
-    { "id": "space", "name": "Space used on {#}", "group": "Storage", "each": "volumes", "level": {"min": 0, "max": 100, "start": [61, 44], "unit": "%", "high": 90} },
-    { "id": "iops", "name": "Reads and writes", "group": "Storage", "level": {"min": 0, "max": 20000, "start": 420, "swing": 90, "unit": "/s"} },
-    { "id": "latency", "name": "Latency", "group": "Storage", "level": {"min": 0, "max": 1000, "start": 4, "swing": 1, "unit": "ms", "high": 50} },
+    { "id": "files", "name": "New files", "group": "Storage", "level": {"min": 0, "max": 60, "start": 0, "step": 0.1, "unit": "%"}, "auto": {"fill": {"from": 0, "to": 20, "every": "21d"}} },
+    { "id": "space", "name": "Space used on {#}", "group": "Storage", "each": "volumes", "level": {"min": 0, "max": 100, "start": [61, 44], "unit": "%", "high": 90}, "follows": {"value": "start + files", "rise": "10m"} },
+    { "id": "iops", "name": "Reads and writes", "group": "Storage", "level": {"min": 0, "max": 20000, "start": 420, "swing": 90, "unit": "/s"}, "follows": {"value": "start * activity / 100", "rise": "10s"} },
+    { "id": "latency", "name": "Latency", "group": "Storage", "level": {"min": 0, "max": 1000, "start": 4, "swing": 1, "unit": "ms", "high": 50}, "follows": {"value": "start + max(0, iops - 1500) / 53 + 13 * is(rebuild, running)", "rise": "10s"} },
     { "id": "supply", "name": "Power supply {#}", "group": "Hardware", "each": "supplies", "states": {"working": 1, "failed": 2}, "bad": ["failed"], "notify": {"failed": "eventError-supply"} },
     { "id": "fan", "name": "Fan {#}", "group": "Hardware", "each": "fans", "states": {"working": 1, "failed": 2}, "bad": ["failed"], "notify": {"failed": "eventError-fan"} },
-    { "id": "temp", "name": "Temperature of the NAS", "group": "Hardware", "level": {"min": 0, "max": 100, "start": 36, "swing": 1, "unit": "°C", "high": 60} },
-    { "id": "cpuTemp", "name": "Temperature of the processor", "group": "Hardware", "level": {"min": 0, "max": 110, "start": 51, "swing": 3, "unit": "°C", "high": 85} },
-    { "id": "cpu", "name": "Processors", "group": "System", "level": {"min": 0, "max": 100, "start": 12, "swing": 5, "unit": "%", "high": 90} },
-    { "id": "memory", "name": "Memory", "group": "System", "level": {"min": 0, "max": 100, "start": 41, "swing": 1, "unit": "%", "high": 95} },
+    { "id": "temp", "name": "Temperature of the NAS", "group": "Hardware", "level": {"min": 0, "max": 100, "start": 36, "swing": 1, "unit": "°C", "high": 60}, "follows": {"value": "start + room - 22 + (cpu - 12) / 12 + 16 * min(1, sum(is(fan, failed)))", "rise": "10m", "fall": "14m", "boot": "room + 2"} },
+    { "id": "cpuTemp", "name": "Temperature of the processor", "group": "Hardware", "level": {"min": 0, "max": 110, "start": 51, "swing": 3, "unit": "°C", "high": 85}, "follows": {"value": "start + temp - 36 + (cpu - 12) / 3", "rise": "1m", "fall": "2m", "boot": "room + 6"} },
+    { "id": "cpu", "name": "Processors", "group": "System", "level": {"min": 0, "max": 100, "start": 12, "swing": 5, "unit": "%", "high": 90}, "follows": {"value": "start + (iops - 420) / 230", "rise": "5s", "boot": "70"} },
+    { "id": "memory", "name": "Memory", "group": "System", "level": {"min": 0, "max": 100, "start": 41, "swing": 1, "unit": "%", "high": 95}, "follows": {"value": "start + (activity - 100) / 30", "rise": "5m"} },
     { "id": "port", "name": "Port {#}", "group": "Network", "each": "ports", "states": {"up": 1, "down": 2}, "start": ["up", "up", "down", "down"], "off": ["down"] },
-    { "id": "traffic", "name": "Traffic of port {#}", "group": "Network", "each": "ports", "level": {"min": 0, "max": 100, "start": [8, 3, 0, 0], "swing": 3, "unit": "%"} }
+    { "id": "traffic", "name": "Traffic of port {#}", "group": "Network", "each": "ports", "level": {"min": 0, "max": 100, "start": [8, 3, 0, 0], "swing": 3, "unit": "%"}, "follows": {"value": "start * activity / 100", "rise": "10s"} }
   ],
 
   "computed": [
@@ -42,16 +45,18 @@
   ],
 
   "breakdowns": [
-    { "id": "disk-fails", "name": "A disk fails", "note": "The RAID is degraded, and still answers", "choose": "disks", "steps": [{"set": {"disk": "failed"}}] },
-    { "id": "disk-wears", "name": "A disk wears out", "note": "S.M.A.R.T. warns, then the disk fails five minutes later", "choose": "disks", "steps": [{"set": {"disk": "warning"}}, {"after": "5m", "set": {"disk": "failed"}}] },
-    { "id": "disk-pulled", "name": "A disk is pulled out", "choose": "disks", "steps": [{"set": {"disk": "removed"}}] },
-    { "id": "rebuild-runs", "name": "The RAID is rebuilt", "note": "Ten minutes, with the disks busy", "steps": [{"set": {"rebuild": "running", "latency": 38, "iops": 2600}}], "for": "10m", "end": {"over": "20s"} },
-    { "id": "pool-lost", "name": "Three disks fail at once", "note": "One more than a RAID 6 bears: the pool is lost", "steps": [{"set": {"disk.1": "failed", "disk.2": "failed", "disk.3": "failed"}}] },
-    { "id": "fills", "name": "A volume fills up", "note": "To 97 % in ten minutes", "choose": "volumes", "steps": [{"set": {"space": 97}, "over": "10m"}] },
-    { "id": "supply-fails", "name": "A power supply fails", "choose": "supplies", "steps": [{"set": {"supply": "failed"}}] },
-    { "id": "fan-fails", "name": "A fan stops", "note": "The others go faster, and the disks heat up in ten minutes", "choose": "fans", "steps": [{"set": {"fan": "failed"}}, {"set": {"diskTemp": 58, "temp": 52}, "over": "10m"}], "end": {"over": "3m"} },
-    { "id": "slow", "name": "The disks are too busy", "note": "Every read and write waits", "steps": [{"set": {"iops": 14000, "latency": 240, "cpu": 71}, "over": "30s"}], "end": {"over": "20s"} },
-    { "id": "cable-out", "name": "A network cable is unplugged", "choose": "ports", "steps": [{"set": {"port": "down"}}] }
+    { "id": "disk-fails", "name": "A disk fails", "note": "The RAID is degraded, and still answers", "choose": "disks", "chance": "200d", "repair": "2h", "steps": [{"set": {"disk": "failed"}}] },
+    { "id": "disk-wears", "name": "A disk wears out", "note": "S.M.A.R.T. warns, then the disk fails five minutes later", "choose": "disks", "chance": "200d", "repair": "3h", "steps": [{"set": {"disk": "warning"}}, {"after": "5m", "set": {"disk": "failed"}}] },
+    { "id": "disk-pulled", "name": "A disk is pulled out", "choose": "disks", "chance": "never", "steps": [{"set": {"disk": "removed"}}] },
+    { "id": "rebuild-runs", "name": "The RAID is rebuilt", "note": "Ten minutes, with the disks busy", "chance": "never", "steps": [{"set": {"rebuild": "running", "iops": 2600}}], "for": "10m", "end": {"over": "20s"} },
+    { "id": "pool-lost", "name": "Three disks fail at once", "note": "One more than a RAID 6 bears: the pool is lost", "chance": "never", "steps": [{"set": {"disk.1": "failed", "disk.2": "failed", "disk.3": "failed"}}] },
+    { "id": "fills", "name": "A volume fills up", "note": "To 97 % in ten minutes", "choose": "volumes", "chance": "90d", "repair": "40m", "steps": [{"set": {"space": 97}, "over": "10m"}] },
+    { "id": "supply-fails", "name": "A power supply fails", "choose": "supplies", "chance": "200d", "repair": "3h", "steps": [{"set": {"supply": "failed"}}] },
+    { "id": "fan-fails", "name": "A fan stops", "note": "The others go faster, and the disks heat up in ten minutes", "choose": "fans", "chance": "180d", "repair": "3h", "steps": [{"set": {"fan": "failed"}}] },
+    { "id": "slow", "name": "The disks are too busy", "note": "Every read and write waits", "chance": "60d", "repair": "15m", "steps": [{"set": {"iops": 14000}, "over": "30s"}], "end": {"over": "20s"} },
+    { "id": "cable-out", "name": "A network cable is unplugged", "choose": "ports", "chance": "90d", "repair": "15m", "steps": [{"set": {"port": "down"}}] },
+    { "id": "air-conditioning-stops", "name": "The air conditioning stops", "note": "The room goes to 38 °C in ten minutes", "chance": "120d", "repair": "70m", "steps": [{"set": {"room": 38}, "over": "10m"}], "end": {"over": "15m"} },
+    { "id": "disk-overheats", "name": "A disk that stays too hot wears out", "note": "After two hours past its limit", "choose": "disks", "when": "(diskTemp > 56) * ({#} < 2)", "lasting": "2h", "steps": [{"set": {"disk": "warning"}}] }
   ],
 
   "interfaces": [
@@ -300,7 +305,14 @@
       "A network cable is unplugged": "Un câble réseau est débranché",
       "Its disks and volumes (NAS-MIB)": "Ses disques et ses volumes (NAS-MIB)",
       "Processors, memory and space (HOST-RESOURCES-MIB)": "Processeurs, mémoire et espace (HOST-RESOURCES-MIB)",
-      "Its ports": "Ses ports"
+      "Its ports": "Ses ports",
+      "Activity": "Activité",
+      "New files": "Nouveaux fichiers",
+      "Room": "Salle",
+      "The air conditioning stops": "La climatisation s’arrête",
+      "The room goes to 38 °C in ten minutes": "La salle monte à 38 °C en dix minutes",
+      "A disk that stays too hot wears out": "Un disque resté trop chaud s’use",
+      "After two hours past its limit": "Après deux heures au-delà de sa limite"
     },
     "de": {
       "QNAP NAS, 8 bays": "QNAP-NAS, 8 Einschübe",
@@ -363,7 +375,14 @@
       "A network cable is unplugged": "Ein Netzwerkkabel wird abgezogen",
       "Its disks and volumes (NAS-MIB)": "Seine Platten und Volumes (NAS-MIB)",
       "Processors, memory and space (HOST-RESOURCES-MIB)": "Prozessoren, Speicher und Platz (HOST-RESOURCES-MIB)",
-      "Its ports": "Seine Ports"
+      "Its ports": "Seine Ports",
+      "Activity": "Aktivität",
+      "New files": "Neue Dateien",
+      "Room": "Raum",
+      "The air conditioning stops": "Die Klimaanlage fällt aus",
+      "The room goes to 38 °C in ten minutes": "Der Raum erreicht in zehn Minuten 38 °C",
+      "A disk that stays too hot wears out": "Eine zu heiße Festplatte verschleißt",
+      "After two hours past its limit": "Nach zwei Stunden über seinem Grenzwert"
     },
     "es": {
       "QNAP NAS, 8 bays": "NAS QNAP, 8 bahías",
@@ -426,7 +445,14 @@
       "A network cable is unplugged": "Se desconecta un cable de red",
       "Its disks and volumes (NAS-MIB)": "Sus discos y volúmenes (NAS-MIB)",
       "Processors, memory and space (HOST-RESOURCES-MIB)": "Procesadores, memoria y espacio (HOST-RESOURCES-MIB)",
-      "Its ports": "Sus puertos"
+      "Its ports": "Sus puertos",
+      "Activity": "Actividad",
+      "New files": "Archivos nuevos",
+      "Room": "Sala",
+      "The air conditioning stops": "Se para el aire acondicionado",
+      "The room goes to 38 °C in ten minutes": "La sala llega a 38 °C en diez minutos",
+      "A disk that stays too hot wears out": "Un disco demasiado caliente se desgasta",
+      "After two hours past its limit": "Tras dos horas por encima de su límite"
     },
     "zh": {
       "QNAP NAS, 8 bays": "QNAP NAS，8 盘位",
@@ -489,7 +515,14 @@
       "A network cable is unplugged": "一根网线被拔掉",
       "Its disks and volumes (NAS-MIB)": "硬盘和卷（NAS-MIB）",
       "Processors, memory and space (HOST-RESOURCES-MIB)": "处理器、内存和空间（HOST-RESOURCES-MIB）",
-      "Its ports": "端口"
+      "Its ports": "端口",
+      "Activity": "活动",
+      "New files": "新文件",
+      "Room": "机房",
+      "The air conditioning stops": "空调停止",
+      "The room goes to 38 °C in ten minutes": "机房在十分钟内升至 38 °C",
+      "A disk that stays too hot wears out": "过热的硬盘会损坏",
+      "After two hours past its limit": "超过限值两小时后"
     }
   }
 }

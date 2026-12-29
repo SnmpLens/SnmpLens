@@ -17,21 +17,23 @@
   ],
 
   "controls": [
+    { "id": "activity", "name": "Activity", "group": "Traffic", "level": {"min": 0, "max": 300, "start": 100, "step": 1, "unit": "%"}, "auto": {"day": {"night": 14, "day": 135, "start": "08:00", "stop": "18:30", "days": "mon-fri"}, "noise": 5, "spikes": {"height": 45, "every": "3h", "lasts": "5m"}} },
     { "id": "role", "name": "Role in the pair", "group": "High availability", "states": {"active": 1, "passive": 2, "suspended": 3}, "off": ["passive"], "warn": ["suspended"] },
     { "id": "peer", "name": "The other firewall", "group": "High availability", "states": {"there": 1, "lost": 2}, "bad": ["lost"], "notify": {"lost": "panHAConnectChangeTrap"} },
-    { "id": "sessions", "name": "Sessions", "group": "Traffic", "level": {"min": 0, "max": 100, "start": 6, "swing": 1, "step": 0.1, "unit": "%", "high": 80} },
-    { "id": "cps", "name": "New sessions", "group": "Traffic", "level": {"min": 0, "max": 100000, "start": 900, "swing": 200, "unit": "/s"} },
-    { "id": "denied", "name": "Packets denied", "group": "Traffic", "level": {"min": 0, "max": 100000, "start": 25, "swing": 10, "unit": "/s"} },
-    { "id": "users", "name": "GlobalProtect users", "group": "Traffic", "level": {"min": 0, "max": 2500, "start": 180, "swing": 6, "step": 1, "high": 2375} },
+    { "id": "sessions", "name": "Sessions", "group": "Traffic", "level": {"min": 0, "max": 100, "start": 6, "swing": 1, "step": 0.1, "unit": "%", "high": 80}, "follows": {"value": "start * activity / 100", "rise": "1m"} },
+    { "id": "cps", "name": "New sessions", "group": "Traffic", "level": {"min": 0, "max": 100000, "start": 900, "swing": 200, "unit": "/s"}, "follows": {"value": "start * activity / 100", "rise": "10s"} },
+    { "id": "denied", "name": "Packets denied", "group": "Traffic", "level": {"min": 0, "max": 100000, "start": 25, "swing": 10, "unit": "/s"}, "auto": {"wander": {"low": 8, "high": 60, "every": "20m"}, "noise": 4} },
+    { "id": "users", "name": "GlobalProtect users", "group": "Traffic", "level": {"min": 0, "max": 2500, "start": 180, "swing": 6, "step": 1, "high": 2375}, "follows": {"value": "start * activity / 100", "rise": "3m"} },
     { "id": "tunnel", "name": "Tunnel {#}", "group": "Tunnels", "each": "tunnels", "states": {"up": 1, "down": 2}, "bad": ["down"], "notify": {"down": "panVPNIkev2NegoIkeDpdDnTrap"} },
     { "id": "port", "name": "ethernet1/{#}", "group": "Ports", "each": "ports", "states": {"up": 1, "empty": 2, "shut": 3}, "start": ["up", "up", "up", "up", "empty", "empty", "empty", "empty", "empty", "empty", "empty", "empty"], "off": ["empty", "shut"], "notify": {"empty": "panPORTLinkChangeTrap"} },
-    { "id": "load", "name": "Traffic of ethernet1/{#}", "group": "Ports", "each": "ports", "level": {"min": 0, "max": 100, "start": [22, 21, 8, 3], "swing": 4, "unit": "%"} },
-    { "id": "mgmt", "name": "Management processor", "group": "System", "level": {"min": 0, "max": 100, "start": 14, "swing": 5, "unit": "%", "high": 90} },
-    { "id": "data", "name": "Data processor", "group": "System", "level": {"min": 0, "max": 100, "start": 11, "swing": 3, "unit": "%", "high": 80} },
-    { "id": "buffers", "name": "Packet buffers", "group": "System", "level": {"min": 0, "max": 100, "start": 3, "swing": 1, "unit": "%", "high": 80} },
-    { "id": "memory", "name": "Management memory", "group": "System", "level": {"min": 0, "max": 100, "start": 57, "swing": 1, "unit": "%", "high": 95} },
-    { "id": "logs", "name": "Log partition", "group": "System", "level": {"min": 0, "max": 100, "start": 63, "unit": "%", "high": 95} },
-    { "id": "temp", "name": "Temperature", "group": "Hardware", "level": {"min": 0, "max": 100, "start": 34, "swing": 1, "unit": "°C", "high": 60} },
+    { "id": "load", "name": "Traffic of ethernet1/{#}", "group": "Ports", "each": "ports", "level": {"min": 0, "max": 100, "start": [22, 21, 8, 3], "swing": 4, "unit": "%"}, "follows": {"value": "start * activity / 100", "rise": "20s"} },
+    { "id": "mgmt", "name": "Management processor", "group": "System", "level": {"min": 0, "max": 100, "start": 14, "swing": 5, "unit": "%", "high": 90}, "auto": {"wander": {"low": 8, "high": 24, "every": "20m"}, "noise": 3, "spikes": {"height": 50, "every": "1d", "lasts": "2m"}} },
+    { "id": "data", "name": "Data processor", "group": "System", "level": {"min": 0, "max": 100, "start": 11, "swing": 3, "unit": "%", "high": 80}, "follows": {"value": "start + (activity - 100) / 25 + (cps - 900) / 1050", "rise": "5s", "boot": "60"} },
+    { "id": "buffers", "name": "Packet buffers", "group": "System", "level": {"min": 0, "max": 100, "start": 3, "swing": 1, "unit": "%", "high": 80}, "follows": {"value": "start + 3.4 * max(0, data - 70)", "rise": "2s"} },
+    { "id": "memory", "name": "Management memory", "group": "System", "level": {"min": 0, "max": 100, "start": 57, "swing": 1, "unit": "%", "high": 95}, "follows": {"value": "start + (sessions - 6) / 8", "rise": "5m"} },
+    { "id": "logs", "name": "Log partition", "group": "System", "level": {"min": 0, "max": 100, "start": 63, "unit": "%", "high": 95}, "auto": {"fill": {"from": 40, "to": 90, "every": "9d"}} },
+    { "id": "room", "name": "Room", "group": "Hardware", "level": {"min": 0, "max": 60, "start": 22, "swing": 0.2, "step": 0.5, "unit": "°C", "high": 35}, "auto": {"wave": {"low": 20.5, "high": 23.5, "every": "24h"}, "noise": 0.2} },
+    { "id": "temp", "name": "Temperature", "group": "Hardware", "level": {"min": 0, "max": 100, "start": 34, "swing": 1, "unit": "°C", "high": 60}, "follows": {"value": "start + room - 22 + (data - 11) / 8 + 29 * min(1, sum(is(fan, failed)))", "rise": "5m", "fall": "8m", "boot": "room + 2"} },
     { "id": "psu", "name": "Power supply {#}", "group": "Hardware", "each": "psus", "states": {"working": 3, "failed": 2}, "bad": ["failed"], "notify": {"failed": "panHWPsFailureTrap"} },
     { "id": "fan", "name": "Fan {#}", "group": "Hardware", "each": "fans", "states": {"working": 3, "failed": 2}, "bad": ["failed"], "notify": {"failed": "panHWFanFailureTrap"} }
   ],
@@ -44,18 +46,19 @@
   ],
 
   "breakdowns": [
-    { "id": "failover", "name": "It hands over to the other", "note": "This one becomes passive, and the traffic goes through the other", "steps": [{"set": {"role": "passive"}}] },
-    { "id": "link-lost", "name": "A link it needs goes down", "note": "It is no longer functional, and the other takes over", "steps": [{"set": {"port.1": "empty"}}] },
-    { "id": "peer-lost", "name": "The other firewall is lost", "note": "Nobody takes over if this one stops", "steps": [{"set": {"peer": "lost"}}] },
-    { "id": "sessions-full", "name": "The sessions run out", "note": "To 98 % in three minutes", "steps": [{"set": {"sessions": 98, "cps": 12000}, "over": "3m"}], "end": {"over": "30s"} },
-    { "id": "flood", "name": "A flood of new connections", "note": "The data processor and the packet buffers saturate, for two minutes", "steps": [{"set": {"cps": 90000, "denied": 60000, "data": 97, "buffers": 91}, "over": "20s"}], "for": "2m", "end": {"over": "20s"} },
-    { "id": "tunnel-lost", "name": "A tunnel goes down", "choose": "tunnels", "steps": [{"set": {"tunnel": "down"}}] },
-    { "id": "users-full", "name": "GlobalProtect is full", "note": "To its limit in three minutes: nobody else can connect", "steps": [{"set": {"users": 2500}, "over": "3m"}], "end": {"over": "30s"} },
-    { "id": "port-lost", "name": "A port loses its cable", "choose": "ports", "steps": [{"set": {"port": "empty"}}] },
-    { "id": "mgmt-busy", "name": "The management processor is saturated", "note": "As while a large configuration is committed, for three minutes", "steps": [{"set": {"mgmt": 99}, "over": "15s"}], "for": "3m", "end": {"over": "15s"} },
-    { "id": "logs-full", "name": "The log partition fills up", "note": "To 99 % in five minutes", "steps": [{"set": {"logs": 99}, "over": "5m"}], "end": {"over": "30s"} },
-    { "id": "psu-fails", "name": "A power supply fails", "choose": "psus", "steps": [{"set": {"psu": "failed"}}] },
-    { "id": "fan-fails", "name": "A fan stops", "note": "The temperature rises over five minutes", "choose": "fans", "steps": [{"set": {"fan": "failed"}}, {"set": {"temp": 63}, "over": "5m"}], "end": {"over": "2m"} }
+    { "id": "failover", "name": "It hands over to the other", "note": "This one becomes passive, and the traffic goes through the other", "chance": "200d", "repair": "20m", "steps": [{"set": {"role": "passive"}}] },
+    { "id": "link-lost", "name": "A link it needs goes down", "note": "It is no longer functional, and the other takes over", "chance": "200d", "repair": "20m", "steps": [{"set": {"port.1": "empty"}}] },
+    { "id": "peer-lost", "name": "The other firewall is lost", "note": "Nobody takes over if this one stops", "chance": "200d", "repair": "20m", "steps": [{"set": {"peer": "lost"}}] },
+    { "id": "sessions-full", "name": "The sessions run out", "note": "To 98 % in three minutes", "chance": "120d", "repair": "10m", "steps": [{"set": {"sessions": 98, "cps": 12000}, "over": "3m"}], "end": {"over": "30s"} },
+    { "id": "flood", "name": "A flood of new connections", "note": "The data processor and the packet buffers saturate, for two minutes", "chance": "60d", "steps": [{"set": {"cps": 90000, "denied": 60000}, "over": "20s"}], "for": "2m", "end": {"over": "20s"} },
+    { "id": "tunnel-lost", "name": "A tunnel goes down", "choose": "tunnels", "chance": "60d", "repair": "20m", "steps": [{"set": {"tunnel": "down"}}] },
+    { "id": "users-full", "name": "GlobalProtect is full", "note": "To its limit in three minutes: nobody else can connect", "chance": "120d", "repair": "20m", "steps": [{"set": {"users": 2500}, "over": "3m"}], "end": {"over": "30s"} },
+    { "id": "port-lost", "name": "A port loses its cable", "choose": "ports", "chance": "45d", "repair": "20m", "steps": [{"set": {"port": "empty"}}] },
+    { "id": "mgmt-busy", "name": "The management processor is saturated", "note": "As while a large configuration is committed, for three minutes", "chance": "7d", "steps": [{"set": {"mgmt": 99}, "over": "15s"}], "for": "3m", "end": {"over": "15s"} },
+    { "id": "logs-full", "name": "The log partition fills up", "note": "To 99 % in five minutes", "chance": "120d", "repair": "20m", "steps": [{"set": {"logs": 99}, "over": "5m"}], "end": {"over": "30s"} },
+    { "id": "psu-fails", "name": "A power supply fails", "choose": "psus", "chance": "200d", "repair": "3h", "steps": [{"set": {"psu": "failed"}}] },
+    { "id": "fan-fails", "name": "A fan stops", "note": "The temperature rises over five minutes", "choose": "fans", "chance": "180d", "repair": "3h", "steps": [{"set": {"fan": "failed"}}] },
+    { "id": "air-conditioning-stops", "name": "The air conditioning stops", "note": "The room goes to 38 °C in ten minutes", "chance": "120d", "repair": "70m", "steps": [{"set": {"room": 38}, "over": "10m"}], "end": {"over": "15m"} }
   ],
 
   "interfaces": [
@@ -339,7 +342,11 @@
       "A power supply fails": "Une alimentation tombe en panne",
       "A fan stops": "Un ventilateur s’arrête",
       "The temperature rises over five minutes": "La température monte en cinq minutes",
-      "Processors and memory": "Processeurs et mémoire"
+      "Processors and memory": "Processeurs et mémoire",
+      "Activity": "Activité",
+      "Room": "Salle",
+      "The air conditioning stops": "La climatisation s’arrête",
+      "The room goes to 38 °C in ten minutes": "La salle monte à 38 °C en dix minutes"
     },
     "de": {
       "Palo Alto PA-3410 firewall": "Firewall Palo Alto PA-3410",
@@ -409,7 +416,11 @@
       "A power supply fails": "Ein Netzteil fällt aus",
       "A fan stops": "Ein Lüfter bleibt stehen",
       "The temperature rises over five minutes": "Die Temperatur steigt über fünf Minuten",
-      "Processors and memory": "Prozessoren und Speicher"
+      "Processors and memory": "Prozessoren und Speicher",
+      "Activity": "Aktivität",
+      "Room": "Raum",
+      "The air conditioning stops": "Die Klimaanlage fällt aus",
+      "The room goes to 38 °C in ten minutes": "Der Raum erreicht in zehn Minuten 38 °C"
     },
     "es": {
       "Palo Alto PA-3410 firewall": "Cortafuegos Palo Alto PA-3410",
@@ -479,7 +490,11 @@
       "A power supply fails": "Falla una fuente de alimentación",
       "A fan stops": "Un ventilador se detiene",
       "The temperature rises over five minutes": "La temperatura sube en cinco minutos",
-      "Processors and memory": "Procesadores y memoria"
+      "Processors and memory": "Procesadores y memoria",
+      "Activity": "Actividad",
+      "Room": "Sala",
+      "The air conditioning stops": "Se para el aire acondicionado",
+      "The room goes to 38 °C in ten minutes": "La sala llega a 38 °C en diez minutos"
     },
     "zh": {
       "Palo Alto PA-3410 firewall": "Palo Alto PA-3410 防火墙",
@@ -549,7 +564,11 @@
       "A power supply fails": "一个电源故障",
       "A fan stops": "一个风扇停转",
       "The temperature rises over five minutes": "温度在五分钟内上升",
-      "Processors and memory": "处理器和内存"
+      "Processors and memory": "处理器和内存",
+      "Activity": "活动",
+      "Room": "机房",
+      "The air conditioning stops": "空调停止",
+      "The room goes to 38 °C in ten minutes": "机房在十分钟内升至 38 °C"
     }
   }
 }

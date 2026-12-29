@@ -33,6 +33,22 @@ is refused in what a counter counts by (`rateFormula`), and allowed anywhere els
 - **A formula is a stranger's** and bounded: its length, its brackets, and what it costs over the rows it reads.
 - What needs a restart (address, identifiers, parameters) is the editor's, and nothing of the page restarts the device.
 
+**The autopilot** (`pilot.go`, `curves.go`, `cause.go`; `design/simulated-devices.md`, The autopilot).
+
+- `follows` always works; `auto`, `chance` and the shapes a person gave only while `Pilot.On`. Ticking the box gives back
+  every held row that has a law, unticking leaves what went by itself where it is, set by hand.
+- Two times: the device's OWN (`ownAt`, faster when asked) for the curves, the noise, the breakdowns' delays and what the page
+  says; the real one for `since`, the uptime and the counters. A time compared with `gtx.Now` in the page goes through `simPage.own`.
+- Followers are stepped (`pilotTick`, `liveTick` while the page is open or time goes faster), a step ahead, so that a request between
+  two steps reads a value on its way. Nothing ticks once `still`. `beginAt` is a live with no goroutine, for the tests.
+- Why something changed is found in the formula (`asked.because`). One compared by its number and that has states is said
+  by its state. In a `when`, "and" is a product, and the first comparison is the reason given: `(inlet > 38) * ({#} > 1)`.
+- A threshold on what trembles needs its way back, `over(x, 70, 67)`: without it the device sent a trap a minute.
+- `laws_test.go` holds every shipped file: at rest what follows is where the file starts it (`start` in its formula says so,
+  row by row), and a week alone brings no alert.
+- What a formula is made of is said by `formula.said`: a computed value by its name, without what it is itself made of.
+- A network's box (`pilotSimulatedNetwork`) shares its breakdowns out: each device's `Every` is the network's times their number.
+
 **The blocks** (`blocks.go`, `netblock.go`, `bgpblock.go`, `ipsec.go`, `hostblock.go`, `ports.go`, `template.go`,
 `retable.go`) give a file ports, VLANs, neighbours, hardware, addresses and routes, BGP, tunnels and a machine's own (disks,
 processes), answered by `stack.go`, `hostres.go` and `ucd.go`. A row of a parameter `per` another is a `Spot`, its place and its member's, and a text
@@ -56,7 +72,7 @@ with the chosen one (`meant`).
 **A shipped model is never changed** (`modeledit.go`): a breakdown made in the window goes into the person's own copy,
 `custom:<slug>`, found again when it is a copy of the same device, and the device passes to it without a restart.
 
-**The page** (`internal/native/simpage.go`, `simpageview.go`, `simbreak.go`) is drawn from `Page` and knows no device. A
+**The page** (`internal/native/simpage.go`, `simpageview.go`, `simbreak.go`, `simpilot.go`, `simshape.go`) is drawn from `Page` and knows no device. A
 slider dragged gives a value a frame: one call is under way at a time and only the latest value of each control waits.
 The classic window has no page, shows the file's names, and sends back what it does not show (`under`).
 

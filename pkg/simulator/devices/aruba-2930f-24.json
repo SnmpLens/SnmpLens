@@ -13,14 +13,16 @@
   ],
 
   "controls": [
+    {"id": "activity", "name": "Activity", "group": "System", "level": {"min": 0, "max": 300, "start": 100, "step": 1, "unit": "%"}, "auto": {"day": {"night": 15, "day": 130, "start": "08:00", "stop": "18:30", "days": "mon-fri"}, "noise": 6, "spikes": {"height": 50, "every": "3h", "lasts": "6m"}}},
     {"id": "port", "name": "Port {#}", "group": "Ports", "each": "ports", "states": {"up": 1, "empty": 2, "shut": 3}, "start": ["up", "up", "empty", "up", "up", "up", "empty", "up", "up", "shut", "up", "empty", "up", "up", "empty", "up", "up", "up", "empty", "up", "up", "empty", "up", "empty"], "off": ["empty", "shut"]},
-    {"id": "load", "name": "Traffic of port {#}", "group": "Ports", "each": "ports", "level": {"min": 0, "max": 100, "start": [2, 0.6, 0.2, 1.4, 0.3, 4, 0.8], "swing": 0.2, "unit": "%"}},
+    {"id": "load", "name": "Traffic of port {#}", "group": "Ports", "each": "ports", "level": {"min": 0, "max": 100, "start": [2, 0.6, 0.2, 1.4, 0.3, 4, 0.8], "swing": 0.2, "unit": "%"}, "follows": {"value": "start * activity / 100", "rise": "20s"}},
     {"id": "errors", "name": "Errors of port {#}", "group": "Ports", "each": "ports", "level": {"min": 0, "max": 1000, "start": 0, "unit": "/s"}},
     {"id": "uplink", "name": "Port {#+24}", "group": "Uplinks", "each": "uplinks", "states": {"up": 1, "empty": 2, "shut": 3}, "start": ["up", "empty", "empty", "empty"], "off": ["empty", "shut"]},
-    {"id": "uplinkLoad", "name": "Traffic of port {#+24}", "group": "Uplinks", "each": "uplinks", "level": {"min": 0, "max": 100, "start": 5, "swing": 1.5, "unit": "%"}},
-    {"id": "cpu", "name": "Processor", "group": "System", "level": {"min": 0, "max": 100, "start": 12, "swing": 5, "unit": "%", "high": 90}},
-    {"id": "memory", "name": "Memory", "group": "System", "level": {"min": 0, "max": 100, "start": 39, "swing": 1, "unit": "%", "high": 90}},
-    {"id": "temp", "name": "Temperature", "group": "Hardware", "level": {"min": 10, "max": 100, "start": 41, "swing": 1.5, "unit": "°C", "high": 70}},
+    {"id": "uplinkLoad", "name": "Traffic of port {#+24}", "group": "Uplinks", "each": "uplinks", "level": {"min": 0, "max": 100, "start": 5, "swing": 1.5, "unit": "%"}, "follows": {"value": "start * activity / 100", "rise": "20s"}},
+    {"id": "cpu", "name": "Processor", "group": "System", "level": {"min": 0, "max": 100, "start": 12, "swing": 5, "unit": "%", "high": 90}, "follows": {"value": "start + (activity - 100) / 25", "rise": "15s", "boot": "60"}},
+    {"id": "memory", "name": "Memory", "group": "System", "level": {"min": 0, "max": 100, "start": 39, "swing": 1, "unit": "%", "high": 90}, "follows": {"value": "start + (activity - 100) / 40", "rise": "10m"}},
+    {"id": "room", "name": "Room", "group": "Hardware", "level": {"min": 0, "max": 60, "start": 22, "swing": 0.2, "step": 0.5, "unit": "°C", "high": 35}, "auto": {"wave": {"low": 20.5, "high": 23.5, "every": "24h"}, "noise": 0.2}},
+    {"id": "temp", "name": "Temperature", "group": "Hardware", "level": {"min": 10, "max": 100, "start": 41, "swing": 1.5, "unit": "°C", "high": 70}, "follows": {"value": "start + room - 22 + (cpu - 12) / 6 + 35 * is(fan, bad) + 8 * is(fan, warning)", "rise": "10m", "fall": "14m", "boot": "room + 2"}},
     {"id": "fan", "name": "Fan", "group": "Hardware", "states": {"good": 4, "warning": 3, "bad": 2}, "warn": ["warning"], "bad": ["bad"], "notify": {"good": "hpicfSensorTrap", "warning": "hpicfSensorTrap", "bad": "hpicfSensorTrap"}},
     {"id": "psu", "name": "Power supply", "group": "Hardware", "states": {"good": 4, "bad": 2}, "bad": ["bad"]}
   ],
@@ -30,13 +32,14 @@
   ],
 
   "breakdowns": [
-    {"id": "cable-out", "name": "A cable is pulled out", "note": "The port goes down, and what was behind it is gone", "choose": "ports", "steps": [{"set": {"port": "empty"}}]},
-    {"id": "port-flaps", "name": "A port goes up and down", "note": "Five seconds out of twenty", "choose": "ports", "steps": [{"set": {"port": "empty"}}], "for": "5s", "every": "20s"},
-    {"id": "bad-cable", "name": "A bad cable", "note": "The port stays up and its errors rise", "choose": "ports", "steps": [{"set": {"errors": 120}, "over": "1m"}]},
-    {"id": "uplink-full", "name": "An uplink fills up", "note": "Up to 97 % in a minute", "choose": "uplinks", "steps": [{"set": {"uplink": "up", "uplinkLoad": 97}, "over": "1m"}], "end": {"over": "30s"}},
-    {"id": "uplink-lost", "name": "The uplink is lost", "note": "Nothing is learnt through it any more", "steps": [{"set": {"uplink.1": "empty"}}]},
-    {"id": "fan-stopped", "name": "A fan stops", "note": "It heats up over ten minutes", "steps": [{"set": {"fan": "bad"}}, {"set": {"temp": 76}, "over": "10m"}], "end": {"over": "3m"}},
-    {"id": "processor-busy", "name": "The processor is busy", "note": "98 % for five minutes, as with a loop in the network", "steps": [{"set": {"cpu": 98}, "over": "20s"}], "for": "5m", "end": {"over": "30s"}}
+    {"id": "cable-out", "name": "A cable is pulled out", "note": "The port goes down, and what was behind it is gone", "choose": "ports", "chance": "30d", "repair": "20m", "steps": [{"set": {"port": "empty"}}]},
+    {"id": "port-flaps", "name": "A port goes up and down", "note": "Five seconds out of twenty", "choose": "ports", "chance": "60d", "repair": "12m", "steps": [{"set": {"port": "empty"}}], "for": "5s", "every": "20s"},
+    {"id": "bad-cable", "name": "A bad cable", "note": "The port stays up and its errors rise", "choose": "ports", "chance": "60d", "repair": "2h", "steps": [{"set": {"errors": 120}, "over": "1m"}]},
+    {"id": "uplink-full", "name": "An uplink fills up", "note": "Up to 97 % in a minute", "choose": "uplinks", "chance": "30d", "repair": "15m", "steps": [{"set": {"uplink": "up", "uplinkLoad": 97}, "over": "1m"}], "end": {"over": "30s"}},
+    {"id": "uplink-lost", "name": "The uplink is lost", "note": "Nothing is learnt through it any more", "chance": "120d", "repair": "25m", "steps": [{"set": {"uplink.1": "empty"}}]},
+    {"id": "fan-stopped", "name": "A fan stops", "note": "It heats up over ten minutes", "chance": "180d", "repair": "3h", "steps": [{"set": {"fan": "bad"}}]},
+    {"id": "processor-busy", "name": "The processor is busy", "note": "98 % for five minutes, as with a loop in the network", "chance": "60d", "steps": [{"set": {"cpu": 98}, "over": "20s"}], "for": "5m", "end": {"over": "30s"}},
+    {"id": "air-conditioning-stops", "name": "The air conditioning stops", "note": "The room goes to 38 °C in ten minutes", "chance": "120d", "repair": "70m", "steps": [{"set": {"room": 38}, "over": "10m"}], "end": {"over": "15m"}}
   ],
 
   "interfaces": [
@@ -130,7 +133,11 @@
       "Fans, power supplies and temperature": "Ventilateurs, alimentations et température",
       "Processor and memory": "Processeur et mémoire",
       "Interfaces": "Interfaces",
-      "MAC addresses": "Adresses MAC"
+      "MAC addresses": "Adresses MAC",
+      "Activity": "Activité",
+      "Room": "Salle",
+      "The air conditioning stops": "La climatisation s’arrête",
+      "The room goes to 38 °C in ten minutes": "La salle monte à 38 °C en dix minutes"
     },
     "de": {
       "An access switch that is not a Cisco: 24 ports named by their number, four SFP+ uplinks, a VLAN for users and one for voice with a telephone on it. Q-BRIDGE-MIB gives the VLAN of each MAC address, and it speaks LLDP but no CDP.": "Ein Access-Switch, der kein Cisco ist: 24 nach ihrer Nummer benannte Ports, vier SFP+-Uplinks, ein VLAN für Benutzer und eines für Sprache mit einem Telefon. Q-BRIDGE-MIB nennt das VLAN jeder MAC-Adresse; er spricht LLDP, aber kein CDP.",
@@ -173,7 +180,11 @@
       "Fans, power supplies and temperature": "Lüfter, Netzteile und Temperatur",
       "Processor and memory": "Prozessor und Speicher",
       "Interfaces": "Schnittstellen",
-      "MAC addresses": "MAC-Adressen"
+      "MAC addresses": "MAC-Adressen",
+      "Activity": "Aktivität",
+      "Room": "Raum",
+      "The air conditioning stops": "Die Klimaanlage fällt aus",
+      "The room goes to 38 °C in ten minutes": "Der Raum erreicht in zehn Minuten 38 °C"
     },
     "es": {
       "An access switch that is not a Cisco: 24 ports named by their number, four SFP+ uplinks, a VLAN for users and one for voice with a telephone on it. Q-BRIDGE-MIB gives the VLAN of each MAC address, and it speaks LLDP but no CDP.": "Un conmutador de acceso que no es un Cisco: 24 puertos nombrados por su número, cuatro enlaces ascendentes SFP+, una VLAN para usuarios y otra para voz con un teléfono. Q-BRIDGE-MIB da la VLAN de cada dirección MAC; habla LLDP pero no CDP.",
@@ -216,7 +227,11 @@
       "Fans, power supplies and temperature": "Ventiladores, fuentes y temperatura",
       "Processor and memory": "Procesador y memoria",
       "Interfaces": "Interfaces",
-      "MAC addresses": "Direcciones MAC"
+      "MAC addresses": "Direcciones MAC",
+      "Activity": "Actividad",
+      "Room": "Sala",
+      "The air conditioning stops": "Se para el aire acondicionado",
+      "The room goes to 38 °C in ten minutes": "La sala llega a 38 °C en diez minutos"
     },
     "zh": {
       "An access switch that is not a Cisco: 24 ports named by their number, four SFP+ uplinks, a VLAN for users and one for voice with a telephone on it. Q-BRIDGE-MIB gives the VLAN of each MAC address, and it speaks LLDP but no CDP.": "一台非 Cisco 的接入交换机：24 个以编号命名的端口、四个 SFP+ 上联口、一个用户 VLAN 和一个接有电话的语音 VLAN。Q-BRIDGE-MIB 给出每个 MAC 地址所在的 VLAN；支持 LLDP，不支持 CDP。",
@@ -259,7 +274,11 @@
       "Fans, power supplies and temperature": "风扇、电源和温度",
       "Processor and memory": "处理器和内存",
       "Interfaces": "接口",
-      "MAC addresses": "MAC 地址"
+      "MAC addresses": "MAC 地址",
+      "Activity": "活动",
+      "Room": "机房",
+      "The air conditioning stops": "空调停止",
+      "The room goes to 38 °C in ten minutes": "机房在十分钟内升至 38 °C"
     }
   }
 }

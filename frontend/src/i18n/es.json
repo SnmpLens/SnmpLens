@@ -3641,7 +3641,17 @@
         "devices": "equipos de red"
       },
       "vpn": "Algunos sitios unidos por VPN",
-      "vpnHint": "Túneles IPsec entre el cortafuegos de la sede y los routers de otros sitios: uno de cada tres solo se alcanza así, lo que muestra la capa VPN del mapa."
+      "vpnHint": "Túneles IPsec entre el cortafuegos de la sede y los routers de otros sitios: uno de cada tres solo se alcanza así, lo que muestra la capa VPN del mapa.",
+      "live": "Sus dispositivos viven por sí mismos",
+      "liveHint": "El piloto automático de cada uno: el tráfico sigue el horario de oficina, las temperaturas el día y la noche. Con averías de vez en cuando, además algo falla más o menos una vez por hora en toda la red, y se repara.",
+      "mishaps": {
+        "never": "nada falla por sí solo",
+        "tenMinutes": "una avería cada 10 minutos aproximadamente",
+        "hour": "una avería por hora aproximadamente",
+        "sixHours": "una avería cada 6 horas aproximadamente",
+        "day": "una avería al día aproximadamente"
+      },
+      "broken": "{count, plural, one {# dispositivo averiado} other {# dispositivos averiados}}"
     },
     "pick": {
       "of": "{count} de {total}",
@@ -6355,7 +6365,8 @@
       "loadBalancerF5": "Balanceador de carga (F5 BIG-IP)",
       "nasTruenas": "NAS (TrueNAS)",
       "cameraAxis": "Cámara (Axis)",
-      "poeTplink": "Alimentación por los puertos (TP-Link)"
+      "poeTplink": "Alimentación por los puertos (TP-Link)",
+      "timeServerMeinberg": "Servidor de tiempo (Meinberg)"
     },
     "word": {
       "availability": "Disponibilidad",
@@ -6583,7 +6594,14 @@
         "notRedundant": "sin redundancia",
         "mixedInputs": "entradas distintas",
         "voltageTooHigh": "tensión demasiado alta",
-        "voltageTooLow": "tensión demasiado baja"
+        "voltageTooLow": "tensión demasiado baja",
+        "lookingForSatellites": "busca satélites",
+        "antennaDisconnected": "antena desconectada",
+        "antennaShortCircuited": "antena en cortocircuito",
+        "notInSync": "no sincronizado",
+        "onItsOscillator": "por su oscilador",
+        "moreThan10s": "más de 10 s",
+        "synchronised": "sincronizado"
       },
       "storage": "Almacenamiento",
       "place": "Ubicación",
@@ -6648,7 +6666,13 @@
       "sound": "Sonido",
       "casing": "Carcasa",
       "memoryCard": "Tarjeta de memoria",
-      "temperatureState": "Estado de la temperatura"
+      "temperatureState": "Estado de la temperatura",
+      "satelliteReceiver": "Receptor de satélite",
+      "satellitesReceived": "Satélites recibidos",
+      "requests": "Peticiones",
+      "ptpAccuracy": "Exactitud PTP",
+      "ptpClock": "Reloj PTP",
+      "networkPorts": "Puertos de red"
     },
     "models": {
       "title": "Modelos",
@@ -6748,7 +6772,6 @@
       "silent": "Mudo durante",
       "under": "Solo en",
       "allOfIt": "todo el dispositivo",
-      "changes": "Lo que acaba de cambiar",
       "noChange": "Nada por ahora. Aquí aparecen sus ajustes, lo que hace una avería y las notificaciones enviadas.",
       "allChanges": "Ver los {count}",
       "lastChanges": "Ver los últimos",
@@ -6802,6 +6825,209 @@
       "badTime": "Una duración es mayor que 0 y de 24 horas como máximo.",
       "tooLate": "Un cambio llega después del fin de la avería.",
       "tooSoon": "Vuelve antes de haber terminado."
+    },
+    "simpilot": {
+      "title": "Piloto automático",
+      "off": "Nada se mueve por sí solo. Lo que sigue a otro valor lo sigue siempre.",
+      "lives": "El equipo vive solo. Un control que usted mueve se queda donde lo dejó.",
+      "held": "El equipo vive solo, salvo {count, plural, one {# valor que usted mantiene} other {# valores que usted mantiene}}.",
+      "nothing": "Este modelo aún no dice cómo evolucionan sus valores. Dé una forma a uno de ellos con el botón al final de su línea.",
+      "rhythm": "Ritmo",
+      "office": "Jornadas de oficina",
+      "always": "Ocupado día y noche",
+      "quiet": "Tranquilo",
+      "time": "Tiempo",
+      "timeHint": "La velocidad a la que evolucionan sus valores. El tiempo de actividad y los contadores siguen siendo los reales.",
+      "weekdays": "lun mar mié jue vie sáb dom",
+      "byHand": "mantenido a mano",
+      "follows": "sigue: {what}",
+      "goesOn": "evoluciona por sí solo",
+      "withPeaks": "{how}, con picos",
+      "stays": "no se mueve",
+      "release": "Soltar",
+      "releaseHint": "Lo deja evolucionar solo de nuevo",
+      "after": "Sigue",
+      "alone": "Auto",
+      "holdHint": "Mantenerlo donde está",
+      "backHint": "Volver a su primer valor",
+      "leads": "Lo que mueve al resto",
+      "goAfter": "Lo que se deriva",
+      "ownWay": "Lo que va por su lado",
+      "links": "Qué provoca qué",
+      "atOnce": "enseguida",
+      "afterTime": "tras {time}",
+      "inTime": "en {time}",
+      "mishaps": "Las averías llegan solas",
+      "mishapsOff": "Solo con el piloto automático encendido.",
+      "every6h": "cada 6 horas más o menos",
+      "everyDay": "una al día más o menos",
+      "everyWeek": "una a la semana más o menos",
+      "everyTime": "cada {time} más o menos",
+      "untilWell": "hasta que desaparezca su causa",
+      "mendedIn": "reparada en {time}",
+      "changes": "Lo que acaba de cambiar, y por qué",
+      "started": "arranque",
+      "startedSays": "El equipo se ha encendido: sus valores suben y luego se estabilizan.",
+      "why": {
+        "over": "{name}: {value}, por encima de {limit}",
+        "under": "{name}: {value}, por debajo de {limit}",
+        "state": "{name}: {state}",
+        "breakdown": "avería: {name}",
+        "hand": "ajustado por usted",
+        "written": "escrito por un gestor (SET)",
+        "chance": "llegó sola",
+        "time": "se cumplió su tiempo",
+        "pilot": "el piloto automático"
+      },
+      "littleByLittle": "poco a poco"
+    },
+    "simshape": {
+      "title": "Cómo evoluciona este valor",
+      "open": "Cómo evoluciona este valor…",
+      "hint": "elija una forma, ajústela y vea el resultado",
+      "stays": "Su modelo no le da ningún movimiento. Elija una forma para darle uno.",
+      "follows": "Su modelo hace que siga: {what}. Elija una forma para que evolucione de otra manera.",
+      "span": "en {time}",
+      "days": "{count, plural, one {# día} other {# días}}",
+      "noise": "Añadir un poco de ruido",
+      "spikes": "Añadir picos al azar",
+      "all": "La misma para los {count}",
+      "pilotOff": "El piloto automático está apagado: esta forma empezará cuando se encienda.",
+      "inFile": "Lo que se escribe en el archivo de un equipo",
+      "asModel": "Volver a lo que dice el modelo",
+      "everyDay": "todos los días",
+      "workDays": "de lunes a viernes",
+      "said": {
+        "steady": "estable",
+        "rise": "sube y luego se estabiliza",
+        "day": "jornadas de oficina",
+        "wave": "un ciclo de {time}",
+        "switch": "marcha y paro",
+        "fill": "se llena en {time}",
+        "peaks": "picos al azar",
+        "wander": "varía sin rumbo",
+        "drift": "deriva lentamente",
+        "timed": "cada día a las {time}",
+        "settle": "espera y luego se ajusta"
+      },
+      "name": {
+        "steady": "Estable",
+        "rise": "Sube y se estabiliza",
+        "day": "Sigue el día",
+        "wave": "Ciclo regular",
+        "switch": "Marcha, paro",
+        "fill": "Se llena y se vacía",
+        "peaks": "Picos al azar",
+        "wander": "Varía sin rumbo",
+        "drift": "Deriva lentamente",
+        "timed": "A hora fija",
+        "follow": "Sigue a otro valor",
+        "settle": "Espera y se ajusta"
+      },
+      "like": {
+        "steady": "una tensión, una presión",
+        "rise": "una pieza que se calienta",
+        "day": "la actividad de una oficina",
+        "wave": "el aire de una sala",
+        "switch": "un compresor, una bomba",
+        "fill": "registros, una cola",
+        "peaks": "llamadas, informes",
+        "wander": "humedad, una señal Wi-Fi",
+        "drift": "una batería que se gasta, un láser",
+        "timed": "una copia nocturna",
+        "follow": "un procesador que se calienta",
+        "settle": "un reloj que se ajusta"
+      },
+      "note": {
+        "steady": "Apenas se mueve alrededor de su valor.",
+        "rise": "Vuelve a empezar desde su primer valor en cada arranque del equipo.",
+        "day": "A mediodía hay menos actividad; los sábados y domingos también puede haberla.",
+        "wave": "Sube y baja suavemente, siempre al mismo ritmo.",
+        "switch": "Pasa de un nivel al otro de golpe.",
+        "fill": "Lo que se vacía despacio, como un tóner, va de arriba abajo.",
+        "peaks": "Nunca a las mismas horas.",
+        "wander": "Al azar y sin saltos, entre dos límites.",
+        "drift": "Acelere el tiempo para ver meses en unos minutos.",
+        "timed": "Todos los días, o solo los laborables.",
+        "follow": "En línea discontinua, el valor seguido.",
+        "settle": "Se queda en su primer valor y luego llega al último: de nuevo en cada arranque del equipo."
+      },
+      "set": {
+        "noise": "Oscila en",
+        "spikes": {
+          "height": "Un pico añade",
+          "every": "Cada",
+          "lasts": "Dura"
+        },
+        "steady": {
+          "at": "Valor"
+        },
+        "rise": {
+          "from": "Al principio",
+          "to": "Una vez estable",
+          "within": "Estable al cabo de",
+          "past": "Primero lo supera en"
+        },
+        "day": {
+          "night": "De noche",
+          "day": "De día",
+          "start": "Empieza a las",
+          "stop": "Termina a las",
+          "days": "Activo"
+        },
+        "wave": {
+          "low": "Como mínimo",
+          "high": "Como máximo",
+          "every": "Un ciclo dura"
+        },
+        "switch": {
+          "low": "Parado",
+          "high": "En marcha",
+          "every": "Una vuelta dura",
+          "share": "En marcha durante"
+        },
+        "fill": {
+          "from": "Desde",
+          "to": "Hasta",
+          "every": "En"
+        },
+        "peaks": {
+          "base": "El resto del tiempo",
+          "high": "En lo más alto",
+          "every": "Cada",
+          "lasts": "Dura"
+        },
+        "wander": {
+          "low": "Nunca por debajo de",
+          "high": "Nunca por encima de",
+          "every": "Cambia en"
+        },
+        "drift": {
+          "from": "Al principio",
+          "by": "Cambia en",
+          "every": "Cada"
+        },
+        "timed": {
+          "base": "El resto del tiempo",
+          "high": "Mientras tanto",
+          "at": "A las",
+          "lasts": "Dura",
+          "days": "Días"
+        },
+        "follow": {
+          "of": "Sigue a",
+          "base": "Cuando ese está en su mínimo",
+          "adds": "Añade como máximo",
+          "rise": "Sube en",
+          "fall": "Baja en"
+        },
+        "settle": {
+          "from": "Al principio",
+          "to": "Una vez ajustado",
+          "wait": "Espera primero",
+          "within": "Luego se ajusta en"
+        }
+      }
     }
   }
 }

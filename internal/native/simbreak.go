@@ -83,7 +83,7 @@ func breakTargets(controls []simulator.PageControl, lines ...*breakLine) []break
 			id, _, _ := strings.Cut(c.Key, ".")
 			out = append(out, breakTarget{key: id, of: c, pick: true})
 		}
-		if c.Rows > simWallFrom && c.To == c.Start && !slices.ContainsFunc(lines, func(l *breakLine) bool { return l.key == c.Key }) {
+		if c.Rows > simWallFrom && !moved(c) && !slices.ContainsFunc(lines, func(l *breakLine) bool { return l.key == c.Key }) {
 			continue
 		}
 		out = append(out, breakTarget{key: c.Key, of: c})
@@ -321,8 +321,8 @@ func (u *ui) updateBreakForm(gtx C, p *simPage, dev app.SimulatedDevice) {
 	}
 	if f.asIs.Clicked(gtx) {
 		f.lines = nil
-		for _, c := range controls {
-			if c.To != c.Start {
+		for i := range controls {
+			if c := &controls[i]; moved(c) {
 				f.addLine(controls, c.Key, c.To)
 			}
 		}
@@ -436,13 +436,30 @@ func (u *ui) breakFormBody(gtx C) D {
 }
 
 // kindOf is what a control is called when it is about none in particular: "Fan"
-// for "Fan {#}".
+// for "Fan {#}", "Power on 1/0/…" for "Power on 1/0/{#}".
 func (u *ui) kindOf(m *simulator.ModelInfo, name string) string {
-	return strings.Join(strings.Fields(simulator.NameAt(u.simText(m, name, simulator.Spot{}), simulator.Spot{Row: 1, Of: 1, Place: 1})), " ")
+	words := strings.Fields(u.simText(m, name, simulator.Spot{}))
+	var out []string
+	for i, w := range words {
+		if !simulator.Numbered(w) {
+			out = append(out, w)
+			continue
+		}
+		// What is before a number is what it is a number of, unless it is a word as short
+		// as "of", which would be left with nothing after it.
+		last := ""
+		if len(out) > 0 {
+			last = out[len(out)-1]
+		}
+		if after := w[strings.LastIndex(w, "}")+1:]; i < len(words)-1 || last == "" || len(last) <= 3 && last == strings.ToLower(last) {
+			out = append(out, w[:strings.Index(w, "{")]+"…"+after)
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 func anySet(controls []simulator.PageControl) bool {
-	return slices.ContainsFunc(controls, func(c simulator.PageControl) bool { return c.To != c.Start })
+	return slices.ContainsFunc(controls, func(c simulator.PageControl) bool { return moved(&c) })
 }
 
 func (u *ui) breakLineView(gtx C, m *simulator.ModelInfo, l *breakLine, list []breakTarget, names []string) D {
@@ -457,7 +474,7 @@ func (u *ui) breakLineView(gtx C, m *simulator.ModelInfo, l *breakLine, list []b
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, th.Slider(&l.level, levelRange(c.Level)).As(levelState(c.Level, l.value)).Layout),
 				layout.Rigid(layout.Spacer{Width: 8}.Layout),
-				layout.Rigid(u.fixed(56, th.Code(12, th.C.Text, levelSays(l.value, c.Level.Unit, c.Level.Step)).Layout)),
+				layout.Rigid(u.fixed(56, th.Code(12, th.C.Text, u.levelSays(l.value, c.Level.Unit, c.Level.Step)).Layout)),
 			)
 		}
 		states := make([]string, len(c.States))

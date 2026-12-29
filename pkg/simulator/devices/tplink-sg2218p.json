@@ -14,15 +14,16 @@
   ],
 
   "controls": [
+    { "id": "activity", "name": "Activity", "group": "System", "level": {"min": 0, "max": 300, "start": 100, "step": 1, "unit": "%"}, "auto": {"day": {"night": 15, "day": 130, "start": "08:00", "stop": "18:30", "days": "mon-fri"}, "noise": 6, "spikes": {"height": 50, "every": "3h", "lasts": "6m"}} },
     { "id": "port", "name": "1/0/{#}", "group": "Ports", "each": "ports", "states": {"up": 1, "empty": 2, "shut": 3}, "start": ["up", "up", "up", "empty", "up", "empty"], "off": ["empty", "shut"] },
-    { "id": "load", "name": "Traffic of 1/0/{#}", "group": "Ports", "each": "ports", "level": {"min": 0, "max": 100, "start": [8, 2, 0.6, 0, 5, 0], "swing": 0.8, "unit": "%"} },
+    { "id": "load", "name": "Traffic of 1/0/{#}", "group": "Ports", "each": "ports", "level": {"min": 0, "max": 100, "start": [8, 2, 0.6, 0, 5, 0], "swing": 0.8, "unit": "%"}, "follows": {"value": "start * activity / 100", "rise": "20s"} },
     { "id": "errors", "name": "Errors of 1/0/{#}", "group": "Ports", "each": "ports", "level": {"min": 0, "max": 1000, "start": 0, "unit": "/s"} },
     { "id": "poe", "name": "Power on 1/0/{#}", "group": "PoE", "each": "ports", "states": {"delivering": 2, "searching": 0, "overloaded": 3, "shortCircuit": 4, "tooHot": 9}, "start": ["delivering", "delivering", "searching", "searching", "delivering", "searching"], "bad": ["overloaded", "shortCircuit", "tooHot"], "off": ["searching"], "notify": {"overloaded": "tpPoePortPowerOverLoading", "shortCircuit": "tpPoePortShortCircuit", "tooHot": "tpPoeThermalShutdown"} },
-    { "id": "power", "name": "Watts on 1/0/{#}", "group": "PoE", "each": "ports", "level": {"min": 0, "max": 30, "start": [11.4, 5.2, 4, 4, 7.8, 4], "swing": 0.3, "step": 0.1, "unit": "W"} },
+    { "id": "power", "name": "Watts on 1/0/{#}", "group": "PoE", "each": "ports", "level": {"min": 0, "max": 30, "start": [11.4, 5.2, 4, 4, 7.8, 4], "swing": 0.3, "step": 0.1, "unit": "W"}, "follows": {"value": "start * (0.9 + activity / 1000)", "rise": "1m"} },
     { "id": "uplink", "name": "1/0/{#+16}", "group": "Uplinks", "each": "uplinks", "states": {"up": 1, "empty": 2}, "start": ["up", "empty"], "off": ["empty"] },
-    { "id": "uplinkLoad", "name": "Traffic of 1/0/{#+16}", "group": "Uplinks", "each": "uplinks", "level": {"min": 0, "max": 100, "start": [14, 0], "swing": 3, "unit": "%"} },
-    { "id": "cpu", "name": "Processor", "group": "System", "level": {"min": 0, "max": 100, "start": 17, "swing": 5, "unit": "%", "high": 80} },
-    { "id": "memory", "name": "Memory", "group": "System", "level": {"min": 0, "max": 100, "start": 41, "swing": 1, "unit": "%", "high": 80} }
+    { "id": "uplinkLoad", "name": "Traffic of 1/0/{#+16}", "group": "Uplinks", "each": "uplinks", "level": {"min": 0, "max": 100, "start": [14, 0], "swing": 3, "unit": "%"}, "follows": {"value": "start * activity / 100", "rise": "20s"} },
+    { "id": "cpu", "name": "Processor", "group": "System", "level": {"min": 0, "max": 100, "start": 17, "swing": 5, "unit": "%", "high": 80}, "follows": {"value": "start + (activity - 100) / 25", "rise": "15s", "boot": "60"} },
+    { "id": "memory", "name": "Memory", "group": "System", "level": {"min": 0, "max": 100, "start": 41, "swing": 1, "unit": "%", "high": 80}, "follows": {"value": "start + (activity - 100) / 40", "rise": "10m"} }
   ],
 
   "computed": [
@@ -36,15 +37,15 @@
   ],
 
   "breakdowns": [
-    { "id": "cable-out", "name": "A cable is pulled out", "note": "The port goes down, and what was behind it is gone", "choose": "ports", "steps": [{"set": {"port": "empty"}}] },
-    { "id": "port-flaps", "name": "A port goes up and down", "note": "Five seconds out of twenty", "choose": "ports", "steps": [{"set": {"port": "empty"}}], "for": "5s", "every": "20s" },
-    { "id": "bad-cable", "name": "A bad cable", "note": "The port stays up and its errors rise", "choose": "ports", "steps": [{"set": {"errors": 90}, "over": "1m"}] },
-    { "id": "poe-overload", "name": "A device draws too much", "note": "Its port no longer powers it", "choose": "ports", "steps": [{"set": {"poe": "overloaded", "port": "empty"}}] },
-    { "id": "poe-short", "name": "A short circuit on a port", "note": "It is no longer powered", "choose": "ports", "steps": [{"set": {"poe": "shortCircuit", "port": "empty"}}] },
-    { "id": "budget", "name": "The power runs short", "note": "Every port asks for 14 W, in two minutes", "steps": [{"set": {"poe": "delivering", "port": "up", "power": 14}, "over": "2m"}], "end": {"over": "1m"} },
-    { "id": "uplink-lost", "name": "An uplink is lost", "choose": "uplinks", "steps": [{"set": {"uplink": "empty"}}] },
-    { "id": "loop", "name": "A loop in the network", "note": "Every port that is up floods, and the processor saturates, for two minutes", "steps": [{"set": {"load": 95, "cpu": 98}, "over": "10s"}], "for": "2m", "end": {"over": "10s"} },
-    { "id": "memory-short", "name": "The memory runs short", "note": "To 94 % in three minutes", "steps": [{"set": {"memory": 94}, "over": "3m"}], "end": {"over": "30s"} }
+    { "id": "cable-out", "name": "A cable is pulled out", "note": "The port goes down, and what was behind it is gone", "choose": "ports", "chance": "30d", "repair": "20m", "steps": [{"set": {"port": "empty"}}] },
+    { "id": "port-flaps", "name": "A port goes up and down", "note": "Five seconds out of twenty", "choose": "ports", "chance": "60d", "repair": "12m", "steps": [{"set": {"port": "empty"}}], "for": "5s", "every": "20s" },
+    { "id": "bad-cable", "name": "A bad cable", "note": "The port stays up and its errors rise", "choose": "ports", "chance": "60d", "repair": "2h", "steps": [{"set": {"errors": 90}, "over": "1m"}] },
+    { "id": "poe-overload", "name": "A device draws too much", "note": "Its port no longer powers it", "choose": "ports", "chance": "120d", "repair": "1h", "steps": [{"set": {"poe": "overloaded", "port": "empty"}}] },
+    { "id": "poe-short", "name": "A short circuit on a port", "note": "It is no longer powered", "choose": "ports", "chance": "180d", "repair": "15m", "steps": [{"set": {"poe": "shortCircuit", "port": "empty"}}] },
+    { "id": "budget", "name": "The power runs short", "note": "Every port asks for 14 W, in two minutes", "chance": "180d", "repair": "15m", "steps": [{"set": {"poe": "delivering", "port": "up", "power": 14}, "over": "2m"}], "end": {"over": "1m"} },
+    { "id": "uplink-lost", "name": "An uplink is lost", "choose": "uplinks", "chance": "120d", "repair": "25m", "steps": [{"set": {"uplink": "empty"}}] },
+    { "id": "loop", "name": "A loop in the network", "note": "Every port that is up floods, and the processor saturates, for two minutes", "chance": "150d", "steps": [{"set": {"load": 95, "cpu": 98}, "over": "10s"}], "for": "2m", "end": {"over": "10s"} },
+    { "id": "memory-short", "name": "The memory runs short", "note": "To 94 % in three minutes", "chance": "90d", "repair": "20m", "steps": [{"set": {"memory": 94}, "over": "3m"}], "end": {"over": "30s"} }
   ],
 
   "interfaces": [
@@ -169,7 +170,8 @@
       "To 94 % in three minutes": "À 94 % en trois minutes",
       "Power of the ports": "Alimentation des ports",
       "Interfaces": "Interfaces",
-      "MAC addresses": "Adresses MAC"
+      "MAC addresses": "Adresses MAC",
+      "Activity": "Activité"
     },
     "de": {
       "TP-Link Omada SG2218P (16 PoE ports)": "TP-Link Omada SG2218P (16 PoE-Ports)",
@@ -220,7 +222,8 @@
       "To 94 % in three minutes": "Auf 94 % in drei Minuten",
       "Power of the ports": "Stromversorgung der Ports",
       "Interfaces": "Schnittstellen",
-      "MAC addresses": "MAC-Adressen"
+      "MAC addresses": "MAC-Adressen",
+      "Activity": "Aktivität"
     },
     "es": {
       "TP-Link Omada SG2218P (16 PoE ports)": "TP-Link Omada SG2218P (16 puertos PoE)",
@@ -271,7 +274,8 @@
       "To 94 % in three minutes": "Al 94 % en tres minutos",
       "Power of the ports": "Alimentación de los puertos",
       "Interfaces": "Interfaces",
-      "MAC addresses": "Direcciones MAC"
+      "MAC addresses": "Direcciones MAC",
+      "Activity": "Actividad"
     },
     "zh": {
       "TP-Link Omada SG2218P (16 PoE ports)": "TP-Link Omada SG2218P（16 个 PoE 端口）",
@@ -322,7 +326,8 @@
       "To 94 % in three minutes": "三分钟内达到 94 %",
       "Power of the ports": "端口供电",
       "Interfaces": "接口",
-      "MAC addresses": "MAC 地址"
+      "MAC addresses": "MAC 地址",
+      "Activity": "活动"
     }
   }
 }

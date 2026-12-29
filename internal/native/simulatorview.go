@@ -35,6 +35,10 @@ func (u *ui) simulatorOverlay(gtx C) {
 			u.th.Dialog(&d.dlg, u.tr.T("native.simbreak.title")).WithIcon("zap").Wide(800).Layout(gtx, u.breakFormBody, u.breakFormActions)
 			return
 		}
+		if p.shaping != nil {
+			u.th.Dialog(&d.dlg, u.tr.T("native.simshape.title")).WithIcon("activity").Wide(1080).Layout(gtx, u.shapeFormBody, u.shapeFormActions)
+			return
+		}
 		u.th.Dialog(&d.dlg, title).WithIcon("server-cog").Wide(1180).Layout(gtx, u.simPageBody, nil)
 		return
 	}
@@ -266,6 +270,9 @@ func (u *ui) simDeviceRow(gtx C, dev app.SimulatedDevice) D {
 	}
 	if dev.Adjusted > 0 {
 		second = append(second, func(gtx C) D { return u.simChip(gtx, tr.T("native.simpage.adjusted", "count", dev.Adjusted), false) })
+	}
+	if dev.Pilot {
+		second = append(second, func(gtx C) D { return u.simChip(gtx, tr.T("native.simpilot.title"), false) })
 	}
 	if dev.Quiet {
 		second = append(second, func(gtx C) D { return u.simChip(gtx, tr.T("native.simnet.quietChip"), false) })

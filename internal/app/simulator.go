@@ -175,7 +175,11 @@ type SimulatedDevice struct {
 	Overrides []simulator.Override `json:"overrides"`
 	// Adjusted is how much of it a person set on its page, and Breakdowns those
 	// under way.
-	Adjusted   int                          `json:"adjusted"`
+	Adjusted int `json:"adjusted"`
+	// Pilot says that its values live by themselves, and Mishaps about how often it breaks
+	// down then, empty for never.
+	Pilot      bool                         `json:"autopilot"`
+	Mishaps    string                       `json:"mishaps"`
 	Breakdowns []simulator.RunningBreakdown `json:"breakdowns"`
 	// Network is the generated network it is of, if any (simnetwork.go), and
 	// Quiet a device that says nothing to its neighbours.
@@ -254,7 +258,7 @@ func (s *simulatorService) view(d simulator.Device) SimulatedDevice {
 		Running: running, Packets: stats.Packets, Traps: traps,
 		Location: d.Location, Contact: d.Contact, AutoStart: d.AutoStart, Faults: d.Faults,
 		Params: maps.Clone(d.Params), Overrides: append([]simulator.Override{}, d.Overrides...),
-		Adjusted: len(d.Controls), Breakdowns: append([]simulator.RunningBreakdown{}, stats.Breakdowns...),
+		Adjusted: len(d.Controls), Pilot: d.Pilot.On, Mishaps: d.Pilot.Every, Breakdowns: append([]simulator.RunningBreakdown{}, stats.Breakdowns...),
 		Network: d.Network, Site: d.Site, Quiet: d.Quiet, VPN: d.VPN,
 	}
 }
@@ -396,9 +400,11 @@ func (a *App) SimulatorSaveDevice(d simulator.Device) (SimulatedDevice, error) {
 		// The faults too: they are set while the device runs, never in the editor,
 		// which does not know of a generated network either.
 		was := s.devices[i]
-		d.EngineID, d.EngineBoots, d.Faults = was.EngineID, was.EngineBoots, was.Faults
+		d.EngineID, d.EngineBoots, d.Faults, d.Pilot = was.EngineID, was.EngineBoots, was.Faults, was.Pilot
 		if d.Controls = nil; d.Model == was.Model {
 			d.Controls = was.Controls
+		} else {
+			d.Pilot.Shapes = nil // another model has other values
 		}
 		d.Network, d.Site, d.Quiet, d.VPN, d.Old = was.Network, was.Site, was.Quiet, was.VPN, was.Old
 	}

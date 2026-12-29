@@ -14,20 +14,21 @@
   ],
 
   "controls": [
+    { "id": "activity", "name": "Activity", "group": "Firewall", "level": {"min": 0, "max": 300, "start": 100, "step": 1, "unit": "%"}, "auto": {"day": {"night": 14, "day": 135, "start": "08:00", "stop": "18:30", "days": "mon-fri"}, "noise": 5, "spikes": {"height": 45, "every": "3h", "lasts": "5m"}} },
     { "id": "filter", "name": "Packet filter", "group": "Firewall", "states": {"filtering": 1, "off": 2}, "bad": ["off"] },
-    { "id": "states", "name": "Table of states", "group": "Firewall", "level": {"min": 0, "max": 100, "start": 4.2, "swing": 0.6, "step": 0.1, "unit": "%", "high": 80} },
-    { "id": "flows", "name": "New connections", "group": "Firewall", "level": {"min": 0, "max": 20000, "start": 140, "swing": 40, "unit": "/s"} },
-    { "id": "blocked", "name": "Packets blocked", "group": "Firewall", "level": {"min": 0, "max": 100000, "start": 6, "swing": 3, "unit": "/s"} },
+    { "id": "states", "name": "Table of states", "group": "Firewall", "level": {"min": 0, "max": 100, "start": 4.2, "swing": 0.6, "step": 0.1, "unit": "%", "high": 80}, "follows": {"value": "start * flows / 140", "rise": "1m", "fall": "2m"} },
+    { "id": "flows", "name": "New connections", "group": "Firewall", "level": {"min": 0, "max": 20000, "start": 140, "swing": 40, "unit": "/s"}, "follows": {"value": "start * activity / 100", "rise": "10s"} },
+    { "id": "blocked", "name": "Packets blocked", "group": "Firewall", "level": {"min": 0, "max": 100000, "start": 6, "swing": 3, "unit": "/s"}, "auto": {"wander": {"low": 2, "high": 16, "every": "15m"}, "noise": 1} },
     { "id": "port", "name": "Port igc{#-1}", "group": "Ports", "each": "ports", "states": {"up": 1, "empty": 2, "shut": 3}, "start": ["up", "up", "up", "empty"], "off": ["empty", "shut"] },
-    { "id": "load", "name": "Traffic of igc{#-1}", "group": "Ports", "each": "ports", "level": {"min": 0, "max": 100, "start": [18, 17, 2, 0], "swing": 4, "unit": "%"} },
+    { "id": "load", "name": "Traffic of igc{#-1}", "group": "Ports", "each": "ports", "level": {"min": 0, "max": 100, "start": [18, 17, 2, 0], "swing": 4, "unit": "%"}, "follows": {"value": "start * activity / 100", "rise": "20s"} },
     { "id": "errors", "name": "Errors of igc{#-1}", "group": "Ports", "each": "ports", "level": {"min": 0, "max": 1000, "start": 0, "unit": "/s"} },
     { "id": "dns", "name": "DNS resolver (unbound)", "group": "Services", "states": {"running": 1, "stopped": 2}, "bad": ["stopped"] },
     { "id": "dhcp", "name": "DHCP server (dhcpd)", "group": "Services", "states": {"running": 1, "stopped": 2}, "bad": ["stopped"] },
     { "id": "vpn", "name": "VPN server (openvpn)", "group": "Services", "states": {"running": 1, "stopped": 2}, "bad": ["stopped"] },
     { "id": "gateway", "name": "Gateway monitor (dpinger)", "group": "Services", "states": {"running": 1, "stopped": 2}, "bad": ["stopped"] },
-    { "id": "cpu", "name": "Processors", "group": "System", "level": {"min": 0, "max": 100, "start": 11, "swing": 4, "unit": "%", "high": 90} },
-    { "id": "memory", "name": "Memory", "group": "System", "level": {"min": 0, "max": 100, "start": 27, "swing": 1, "unit": "%", "high": 95} },
-    { "id": "disk", "name": "Disk", "group": "System", "level": {"min": 0, "max": 100, "start": 9, "unit": "%", "high": 90} }
+    { "id": "cpu", "name": "Processors", "group": "System", "level": {"min": 0, "max": 100, "start": 11, "swing": 4, "unit": "%", "high": 90}, "follows": {"value": "start + (flows - 140) / 400 + (blocked - 6) / 755", "rise": "5s", "boot": "70"} },
+    { "id": "memory", "name": "Memory", "group": "System", "level": {"min": 0, "max": 100, "start": 27, "swing": 1, "unit": "%", "high": 95}, "follows": {"value": "start + (states - 4.2) / 8", "rise": "2m"} },
+    { "id": "disk", "name": "Disk", "group": "System", "level": {"min": 0, "max": 100, "start": 9, "unit": "%", "high": 90}, "auto": {"fill": {"from": 7, "to": 34, "every": "30d"}} }
   ],
 
   "computed": [
@@ -39,19 +40,19 @@
   ],
 
   "breakdowns": [
-    { "id": "wan-lost", "name": "The Internet link is lost", "note": "igc0 goes down, and almost no connection is opened any more", "steps": [{"set": {"port.1": "empty"}}] },
-    { "id": "wan-flaps", "name": "The Internet link goes up and down", "note": "Ten seconds out of forty", "steps": [{"set": {"port.1": "empty"}}], "for": "10s", "every": "40s" },
-    { "id": "port-lost", "name": "A port loses its cable", "choose": "ports", "steps": [{"set": {"port": "empty"}}] },
-    { "id": "bad-cable", "name": "A bad cable", "note": "The port stays up and its errors rise", "choose": "ports", "steps": [{"set": {"errors": 120}, "over": "1m"}] },
-    { "id": "states-full", "name": "The table of states fills up", "note": "In three minutes. Full, no new connection goes through", "steps": [{"set": {"flows": 6000, "states": 100}, "over": "3m"}], "end": {"over": "30s"} },
-    { "id": "scan", "name": "Somebody scans the network", "note": "Forty thousand packets a second blocked, for two minutes", "steps": [{"set": {"blocked": 40000, "cpu": 64}, "over": "10s"}], "for": "2m", "end": {"over": "10s"} },
-    { "id": "filter-off", "name": "The filter is switched off", "note": "Everything goes through, and nothing is blocked", "steps": [{"set": {"filter": "off"}}] },
-    { "id": "dns-stops", "name": "The DNS resolver stops", "steps": [{"set": {"dns": "stopped"}}] },
-    { "id": "dhcp-stops", "name": "The DHCP server stops", "steps": [{"set": {"dhcp": "stopped"}}] },
-    { "id": "vpn-stops", "name": "The VPN server stops", "note": "Its interface goes down with it", "steps": [{"set": {"vpn": "stopped"}}] },
-    { "id": "cpu-full", "name": "The processors are saturated", "steps": [{"set": {"cpu": 98}, "over": "1m"}], "end": {"over": "30s"} },
-    { "id": "memory-short", "name": "Memory runs short", "note": "To 97 % in three minutes", "steps": [{"set": {"memory": 97}, "over": "3m"}], "end": {"over": "30s"} },
-    { "id": "disk-full", "name": "The logs fill the disk", "note": "To 99 % in five minutes", "steps": [{"set": {"disk": 99}, "over": "5m"}], "end": {"over": "30s"} }
+    { "id": "wan-lost", "name": "The Internet link is lost", "note": "igc0 goes down, and almost no connection is opened any more", "chance": "60d", "repair": "25m", "steps": [{"set": {"port.1": "empty"}}] },
+    { "id": "wan-flaps", "name": "The Internet link goes up and down", "note": "Ten seconds out of forty", "chance": "90d", "repair": "10m", "steps": [{"set": {"port.1": "empty"}}], "for": "10s", "every": "40s" },
+    { "id": "port-lost", "name": "A port loses its cable", "choose": "ports", "chance": "45d", "repair": "20m", "steps": [{"set": {"port": "empty"}}] },
+    { "id": "bad-cable", "name": "A bad cable", "note": "The port stays up and its errors rise", "choose": "ports", "chance": "60d", "repair": "2h", "steps": [{"set": {"errors": 120}, "over": "1m"}] },
+    { "id": "states-full", "name": "The table of states fills up", "note": "In three minutes. Full, no new connection goes through", "chance": "90d", "repair": "10m", "steps": [{"set": {"flows": 6000}, "over": "3m"}], "end": {"over": "30s"} },
+    { "id": "scan", "name": "Somebody scans the network", "note": "Forty thousand packets a second blocked, for two minutes", "chance": "20d", "steps": [{"set": {"blocked": 40000}, "over": "10s"}], "for": "2m", "end": {"over": "10s"} },
+    { "id": "filter-off", "name": "The filter is switched off", "note": "Everything goes through, and nothing is blocked", "chance": "never", "steps": [{"set": {"filter": "off"}}] },
+    { "id": "dns-stops", "name": "The DNS resolver stops", "chance": "90d", "repair": "10m", "steps": [{"set": {"dns": "stopped"}}] },
+    { "id": "dhcp-stops", "name": "The DHCP server stops", "chance": "90d", "repair": "15m", "steps": [{"set": {"dhcp": "stopped"}}] },
+    { "id": "vpn-stops", "name": "The VPN server stops", "note": "Its interface goes down with it", "chance": "60d", "repair": "15m", "steps": [{"set": {"vpn": "stopped"}}] },
+    { "id": "cpu-full", "name": "The processors are saturated", "chance": "60d", "repair": "10m", "steps": [{"set": {"cpu": 98}, "over": "1m"}], "end": {"over": "30s"} },
+    { "id": "memory-short", "name": "Memory runs short", "note": "To 97 % in three minutes", "chance": "90d", "repair": "20m", "steps": [{"set": {"memory": 97}, "over": "3m"}], "end": {"over": "30s"} },
+    { "id": "disk-full", "name": "The logs fill the disk", "note": "To 99 % in five minutes", "chance": "150d", "repair": "30m", "steps": [{"set": {"disk": 99}, "over": "5m"}], "end": {"over": "30s"} }
   ],
 
   "interfaces": [
@@ -464,7 +465,8 @@
       "To 97 % in three minutes": "À 97 % en trois minutes",
       "The logs fill the disk": "Les journaux remplissent le disque",
       "To 99 % in five minutes": "À 99 % en cinq minutes",
-      "Processors, storage and processes": "Processeurs, stockage et processus"
+      "Processors, storage and processes": "Processeurs, stockage et processus",
+      "Activity": "Activité"
     },
     "de": {
       "pfSense firewall": "pfSense-Firewall",
@@ -521,7 +523,8 @@
       "To 97 % in three minutes": "Auf 97 % in drei Minuten",
       "The logs fill the disk": "Die Protokolle füllen die Festplatte",
       "To 99 % in five minutes": "Auf 99 % in fünf Minuten",
-      "Processors, storage and processes": "Prozessoren, Speicher und Prozesse"
+      "Processors, storage and processes": "Prozessoren, Speicher und Prozesse",
+      "Activity": "Aktivität"
     },
     "es": {
       "pfSense firewall": "Cortafuegos pfSense",
@@ -578,7 +581,8 @@
       "To 97 % in three minutes": "Al 97 % en tres minutos",
       "The logs fill the disk": "Los registros llenan el disco",
       "To 99 % in five minutes": "Al 99 % en cinco minutos",
-      "Processors, storage and processes": "Procesadores, almacenamiento y procesos"
+      "Processors, storage and processes": "Procesadores, almacenamiento y procesos",
+      "Activity": "Actividad"
     },
     "zh": {
       "pfSense firewall": "pfSense 防火墙",
@@ -635,7 +639,8 @@
       "To 97 % in three minutes": "三分钟内达到 97 %",
       "The logs fill the disk": "日志占满磁盘",
       "To 99 % in five minutes": "五分钟内达到 99 %",
-      "Processors, storage and processes": "处理器、存储和进程"
+      "Processors, storage and processes": "处理器、存储和进程",
+      "Activity": "活动"
     }
   }
 }

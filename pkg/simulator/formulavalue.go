@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"time"
 
 	"github.com/gosnmp/gosnmp"
 )
@@ -132,6 +133,19 @@ func (r *rateReading) follows(which []bool) bool {
 		}
 	}
 	return false
+}
+
+// arrives is when the last of the controls its rate depends on does, zero when none
+// is on its way.
+func (r *rateReading) arrives(ends []time.Time) (last time.Time) {
+	for _, a := range r.sum {
+		for i := range a.f.controls {
+			if ends[i].After(last) {
+				last = ends[i]
+			}
+		}
+	}
+	return last
 }
 
 func (r *rateReading) read(c clock) any {

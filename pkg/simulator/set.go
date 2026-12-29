@@ -106,6 +106,10 @@ func (l *live) wrote(s settingAt, now time.Time) {
 		at, ok = r.f.setting(r.row)
 	}
 	if ok {
+		if l.written == nil {
+			l.written = map[[2]int]bool{}
+		}
+		l.written[at] = true
 		l.setLocked(at, v, now)
 	}
 }

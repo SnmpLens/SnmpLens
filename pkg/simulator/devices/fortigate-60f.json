@@ -16,15 +16,15 @@
     { "id": "backupLine", "name": "Backup line", "group": "Interfaces", "states": {"up": 1, "empty": 2}, "start": "empty", "off": ["empty"] },
     { "id": "lan", "name": "LAN port", "group": "Interfaces", "states": {"up": 1, "cut": 2}, "bad": ["cut"] },
     { "id": "dmz", "name": "DMZ port", "group": "Interfaces", "states": {"up": 1, "cut": 2}, "bad": ["cut"] },
-    { "id": "traffic", "name": "Traffic of the line", "group": "Interfaces", "level": {"min": 0, "max": 100, "start": 3.8, "swing": 1.4, "step": 0.1, "unit": "%"} },
+    { "id": "traffic", "name": "Traffic of the line", "group": "Interfaces", "level": {"min": 0, "max": 100, "start": 3.8, "swing": 1.4, "step": 0.1, "unit": "%"}, "auto": {"day": {"night": 0.8, "day": 7, "start": "08:00", "stop": "18:30", "days": "mon-fri"}, "noise": 0.5, "spikes": {"height": 18, "every": "2h", "lasts": "4m"}} },
     { "id": "errors", "name": "Errors of the line", "group": "Interfaces", "level": {"min": 0, "max": 1000, "start": 0, "unit": "/s"} },
     { "id": "hq", "name": "Tunnel to the head office", "group": "Tunnels", "states": {"up": 1, "down": 2}, "bad": ["down"] },
     { "id": "store", "name": "Tunnel to the store", "group": "Tunnels", "states": {"up": 1, "down": 2}, "start": "down", "bad": ["down"] },
-    { "id": "cpu", "name": "Processor", "group": "System", "level": {"min": 0, "max": 100, "start": 18, "swing": 10, "unit": "%", "high": 80} },
-    { "id": "memory", "name": "Memory", "group": "System", "level": {"min": 0, "max": 100, "start": 53, "swing": 3, "unit": "%", "high": 82} },
-    { "id": "disk", "name": "Disk", "group": "System", "level": {"min": 0, "max": 100, "start": 11.8, "swing": 0.3, "step": 0.1, "unit": "%", "high": 90} },
-    { "id": "sessions", "name": "Sessions", "group": "System", "level": {"min": 0, "max": 700000, "start": 2400, "swing": 900, "high": 600000} },
-    { "id": "opened", "name": "New sessions", "group": "System", "level": {"min": 0, "max": 35000, "start": 28, "swing": 14, "unit": "/s", "high": 20000} }
+    { "id": "cpu", "name": "Processor", "group": "System", "level": {"min": 0, "max": 100, "start": 18, "swing": 10, "unit": "%", "high": 80}, "follows": {"value": "start + (traffic - 3.8) * 0.4 + (opened - 28) / 325", "rise": "10s", "boot": "70"} },
+    { "id": "memory", "name": "Memory", "group": "System", "level": {"min": 0, "max": 100, "start": 53, "swing": 3, "unit": "%", "high": 82}, "follows": {"value": "start + (sessions - 2400) / 16000", "rise": "1m"} },
+    { "id": "disk", "name": "Disk", "group": "System", "level": {"min": 0, "max": 100, "start": 11.8, "swing": 0.3, "step": 0.1, "unit": "%", "high": 90}, "auto": {"fill": {"from": 10, "to": 42, "every": "30d"}} },
+    { "id": "sessions", "name": "Sessions", "group": "System", "level": {"min": 0, "max": 700000, "start": 2400, "swing": 900, "high": 600000}, "follows": {"value": "start * (0.3 + 0.7 * traffic / 3.8)", "rise": "1m"} },
+    { "id": "opened", "name": "New sessions", "group": "System", "level": {"min": 0, "max": 35000, "start": 28, "swing": 14, "unit": "/s", "high": 20000}, "follows": {"value": "start * traffic / 3.8", "rise": "5s"} }
   ],
   "computed": [
     { "id": "cpuState", "name": "Threshold of the processor", "group": "System", "formula": "over(cpu, 80)", "states": {"normal": 0, "crossed": 1}, "bad": ["crossed"], "notify": {"crossed": "fnTrapCpuThreshold"} },
@@ -34,13 +34,13 @@
   ],
 
   "breakdowns": [
-    { "id": "line-cut", "name": "The line is cut", "note": "The tunnels go with it", "steps": [{"set": {"line": "cut"}}] },
-    { "id": "line-flaps", "name": "The line comes and goes", "note": "Ten seconds out of every minute", "steps": [{"set": {"line": "cut"}}], "for": "10s", "every": "1m" },
-    { "id": "line-full", "name": "The line fills up", "note": "Up to 97 % in a minute", "steps": [{"set": {"traffic": 97}, "over": "1m"}], "end": {"over": "30s"} },
-    { "id": "tunnel-down", "name": "The tunnel to the head office goes down", "note": "The line stays up, and the tunnel says so", "steps": [{"set": {"hq": "down"}}] },
-    { "id": "session-flood", "name": "A flood of sessions", "note": "Half a million in a minute, and the processor with them", "steps": [{"set": {"sessions": 520000, "opened": 24000, "cpu": 92}, "over": "1m"}], "end": {"over": "2m"} },
-    { "id": "memory-fills", "name": "The memory fills up", "note": "Up to 90 % in ten minutes, past the point where it sheds work", "steps": [{"set": {"memory": 90}, "over": "10m"}], "end": {"over": "1m"} },
-    { "id": "processor-busy", "name": "The processor is busy", "note": "98 % for five minutes", "steps": [{"set": {"cpu": 98}, "over": "20s"}], "for": "5m", "end": {"over": "30s"} }
+    { "id": "line-cut", "name": "The line is cut", "note": "The tunnels go with it", "chance": "60d", "repair": "25m", "steps": [{"set": {"line": "cut"}}] },
+    { "id": "line-flaps", "name": "The line comes and goes", "note": "Ten seconds out of every minute", "chance": "90d", "repair": "10m", "steps": [{"set": {"line": "cut"}}], "for": "10s", "every": "1m" },
+    { "id": "line-full", "name": "The line fills up", "note": "Up to 97 % in a minute", "chance": "30d", "repair": "15m", "steps": [{"set": {"traffic": 97}, "over": "1m"}], "end": {"over": "30s"} },
+    { "id": "tunnel-down", "name": "The tunnel to the head office goes down", "note": "The line stays up, and the tunnel says so", "chance": "60d", "repair": "20m", "steps": [{"set": {"hq": "down"}}] },
+    { "id": "session-flood", "name": "A flood of sessions", "note": "Half a million in a minute, and the processor with them", "chance": "90d", "repair": "10m", "steps": [{"set": {"sessions": 520000, "opened": 24000}, "over": "1m"}], "end": {"over": "2m"} },
+    { "id": "memory-fills", "name": "The memory fills up", "note": "Up to 90 % in ten minutes, past the point where it sheds work", "chance": "90d", "repair": "15m", "steps": [{"set": {"memory": 90}, "over": "10m"}], "end": {"over": "1m"} },
+    { "id": "processor-busy", "name": "The processor is busy", "note": "98 % for five minutes", "chance": "60d", "steps": [{"set": {"cpu": 98}, "over": "20s"}], "for": "5m", "end": {"over": "30s"} }
   ],
 
   "interfaces": [

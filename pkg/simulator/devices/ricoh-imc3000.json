@@ -13,15 +13,16 @@
   ],
 
   "controls": [
-    { "id": "doing", "name": "Printer", "group": "Printing", "states": {"idle": 3, "printing": 4, "warmup": 5} },
+    { "id": "activity", "name": "Activity", "group": "Printing", "level": {"min": 0, "max": 100, "start": 100, "step": 1, "unit": "%"}, "auto": {"day": {"night": 0, "day": 100, "start": "08:00", "stop": "18:30", "days": "mon-fri"}, "noise": 0} },
+    { "id": "doing", "name": "Printer", "group": "Printing", "states": {"idle": 3, "printing": 4, "warmup": 5}, "auto": {"steps": [{"state": "idle", "until": "activity > 30"}, {"state": "warmup", "for": "15s-30s"}, {"state": "printing", "for": "1m-8m"}, {"state": "idle", "for": "3m-25m"}]} },
     { "id": "rate", "name": "Pages a minute", "group": "Printing", "level": {"min": 1, "max": 30, "start": 24, "unit": "/min"} },
     { "id": "path", "name": "Paper path", "group": "Printing", "states": {"clear": 0, "jammed": 1}, "bad": ["jammed"] },
-    { "id": "black", "name": "Black toner", "group": "Supplies", "level": {"min": 0, "max": 100, "start": 64, "unit": "%", "low": 10} },
-    { "id": "cyan", "name": "Cyan toner", "group": "Supplies", "level": {"min": 0, "max": 100, "start": 41, "unit": "%", "low": 10} },
-    { "id": "magenta", "name": "Magenta toner", "group": "Supplies", "level": {"min": 0, "max": 100, "start": 38, "unit": "%", "low": 10} },
-    { "id": "yellow", "name": "Yellow toner", "group": "Supplies", "level": {"min": 0, "max": 100, "start": 57, "unit": "%", "low": 10} },
-    { "id": "waste", "name": "Waste toner bottle", "group": "Supplies", "level": {"min": 0, "max": 100, "start": 32, "unit": "%", "high": 90} },
-    { "id": "tray", "name": "Tray {#}", "group": "Paper", "each": "trays", "level": {"min": 0, "max": 100, "start": [75, 100, 50, 22], "unit": "%", "low": 10} },
+    { "id": "black", "name": "Black toner", "group": "Supplies", "level": {"min": 0, "max": 100, "start": 64, "unit": "%", "low": 10}, "follows": {"rate": "if(black < 2, 100000, -prints * rate / 170)", "per": "1m"} },
+    { "id": "cyan", "name": "Cyan toner", "group": "Supplies", "level": {"min": 0, "max": 100, "start": 41, "unit": "%", "low": 10}, "follows": {"rate": "if(cyan < 2, 100000, -prints * rate / 260)", "per": "1m"} },
+    { "id": "magenta", "name": "Magenta toner", "group": "Supplies", "level": {"min": 0, "max": 100, "start": 38, "unit": "%", "low": 10}, "follows": {"rate": "if(magenta < 2, 100000, -prints * rate / 260)", "per": "1m"} },
+    { "id": "yellow", "name": "Yellow toner", "group": "Supplies", "level": {"min": 0, "max": 100, "start": 57, "unit": "%", "low": 10}, "follows": {"rate": "if(yellow < 2, 100000, -prints * rate / 260)", "per": "1m"} },
+    { "id": "waste", "name": "Waste toner bottle", "group": "Supplies", "level": {"min": 0, "max": 100, "start": 32, "unit": "%", "high": 90}, "follows": {"rate": "if(waste > 97, -100000, prints * rate / 600)", "per": "1m"} },
+    { "id": "tray", "name": "Tray {#}", "group": "Paper", "each": "trays", "level": {"min": 0, "max": 100, "start": [75, 100, 50, 22], "unit": "%", "low": 10}, "follows": {"rate": "if(tray < 1, 100000, -prints * rate / 5 / trays)", "per": "1m"} },
     { "id": "front", "name": "Front cover", "group": "Covers", "states": {"closed": 4, "open": 3}, "bad": ["open"] },
     { "id": "duplex", "name": "Duplex cover", "group": "Covers", "states": {"closed": 4, "open": 3}, "bad": ["open"] },
     { "id": "feeder", "name": "Document feeder", "group": "Covers", "states": {"closed": 4, "open": 3}, "bad": ["open"] }
@@ -42,14 +43,14 @@
   ],
 
   "breakdowns": [
-    { "id": "jam", "name": "A paper jam", "note": "It prints nothing until somebody clears it", "steps": [{"set": {"path": "jammed"}}] },
-    { "id": "tray-empty", "name": "A tray runs out", "note": "It prints from another one", "choose": "trays", "steps": [{"set": {"tray": 0}}] },
-    { "id": "no-paper", "name": "There is no paper left", "note": "Every tray is empty: it stops", "steps": [{"set": {"tray": 0}}] },
-    { "id": "black-out", "name": "The black toner runs out", "note": "It empties in five minutes, then the printer stops", "steps": [{"set": {"black": 0}, "over": "5m"}] },
-    { "id": "cyan-out", "name": "The cyan toner runs out", "note": "It empties in five minutes, then the printer stops", "steps": [{"set": {"cyan": 0}, "over": "5m"}] },
-    { "id": "waste-full", "name": "The waste toner bottle fills up", "note": "In five minutes: it stops once it is full", "steps": [{"set": {"waste": 100}, "over": "5m"}] },
-    { "id": "cover-open", "name": "The front cover is left open", "steps": [{"set": {"front": "open"}}] },
-    { "id": "big-job", "name": "A big job", "note": "Thirty pages a minute, and a tray empties in ten", "steps": [{"set": {"doing": "printing", "rate": 30}}, {"set": {"tray.1": 0}, "over": "10m"}], "end": {"over": "5s"} }
+    { "id": "jam", "name": "A paper jam", "note": "It prints nothing until somebody clears it", "chance": "5d", "repair": "6m", "steps": [{"set": {"path": "jammed"}}] },
+    { "id": "tray-empty", "name": "A tray runs out", "note": "It prints from another one", "choose": "trays", "chance": "10d", "repair": "15m", "steps": [{"set": {"tray": 0}}] },
+    { "id": "no-paper", "name": "There is no paper left", "note": "Every tray is empty: it stops", "chance": "30d", "repair": "12m", "steps": [{"set": {"tray": 0}}] },
+    { "id": "black-out", "name": "The black toner runs out", "note": "It empties in five minutes, then the printer stops", "chance": "60d", "repair": "20m", "steps": [{"set": {"black": 0}, "over": "5m"}] },
+    { "id": "cyan-out", "name": "The cyan toner runs out", "note": "It empties in five minutes, then the printer stops", "chance": "60d", "repair": "20m", "steps": [{"set": {"cyan": 0}, "over": "5m"}] },
+    { "id": "waste-full", "name": "The waste toner bottle fills up", "note": "In five minutes: it stops once it is full", "chance": "120d", "repair": "30m", "steps": [{"set": {"waste": 100}, "over": "5m"}] },
+    { "id": "cover-open", "name": "The front cover is left open", "chance": "10d", "repair": "2m", "steps": [{"set": {"front": "open"}}] },
+    { "id": "big-job", "name": "A big job", "note": "Thirty pages a minute, and a tray empties in ten", "chance": "10d", "repair": "6m", "steps": [{"set": {"doing": "printing", "rate": 30}}, {"set": {"tray.1": 0}, "over": "10m"}], "end": {"over": "5s"} }
   ],
 
   "interfaces": [
@@ -312,7 +313,8 @@
       "A big job": "Un gros travail",
       "Thirty pages a minute, and a tray empties in ten": "Trente pages par minute, et un magasin se vide en dix",
       "Toners, trays and pages": "Toners, magasins et pages",
-      "Interfaces": "Interfaces"
+      "Interfaces": "Interfaces",
+      "Activity": "Activité"
     },
     "de": {
       "Ricoh IM C3000 colour copier": "Farbkopierer Ricoh IM C3000",
@@ -363,7 +365,8 @@
       "A big job": "Ein großer Auftrag",
       "Thirty pages a minute, and a tray empties in ten": "Dreißig Seiten pro Minute, ein Fach leert sich in zehn",
       "Toners, trays and pages": "Toner, Fächer und Seiten",
-      "Interfaces": "Schnittstellen"
+      "Interfaces": "Schnittstellen",
+      "Activity": "Aktivität"
     },
     "es": {
       "Ricoh IM C3000 colour copier": "Copiadora en color Ricoh IM C3000",
@@ -414,7 +417,8 @@
       "A big job": "Un trabajo grande",
       "Thirty pages a minute, and a tray empties in ten": "Treinta páginas por minuto, y una bandeja se vacía en diez",
       "Toners, trays and pages": "Tóneres, bandejas y páginas",
-      "Interfaces": "Interfaces"
+      "Interfaces": "Interfaces",
+      "Activity": "Actividad"
     },
     "zh": {
       "Ricoh IM C3000 colour copier": "Ricoh IM C3000 彩色复印机",
@@ -465,7 +469,8 @@
       "A big job": "大型打印任务",
       "Thirty pages a minute, and a tray empties in ten": "每分钟三十页，一个纸盒十分钟用空",
       "Toners, trays and pages": "墨粉、纸盒与页数",
-      "Interfaces": "接口"
+      "Interfaces": "接口",
+      "Activity": "活动"
     }
   }
 }

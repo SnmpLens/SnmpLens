@@ -40,6 +40,17 @@ func (f *fakeSimulator) SetSimulatedControl(id, key string, v float64, keep bool
 	return f.simFleet.SetControl(id, key, v)
 }
 
+func (f *fakeSimulator) ReleaseSimulatedControl(id, key string) error {
+	f.noteSim("release " + id + " " + key)
+	return f.simFleet.Release(id, key)
+}
+
+func (f *fakeSimulator) PilotSimulated(id string, p simulator.Pilot) error {
+	raw, _ := json.Marshal(p)
+	f.noteSim("pilot " + id + " " + string(raw))
+	return f.simFleet.SetPilot(id, p)
+}
+
 func (f *fakeSimulator) RestoreSimulated(id string) error { return f.simFleet.Restore(id) }
 
 func (f *fakeSimulator) BreakSimulated(id, breakdown string, row int) error {
@@ -152,15 +163,15 @@ func TestASimulatedDeviceIsAdjustedFromItsPage(t *testing.T) {
 	if !slices.Contains(s.app.simCalls(), "set ilo cpu1 kept") {
 		t.Error("let go, the slider was not kept")
 	}
-	s.push(p.resets["cpu1"])
-	s.settle("back to its start", func() bool { return p.control("cpu1").Value == p.control("cpu1").Start })
+	s.push(p.modes["cpu1"])
+	s.settle("given back to what it follows", func() bool { return !p.control("cpu1").ByHand && p.control("cpu1").Value < 90 })
 
 	// A breakdown about one fan among several.
 	p.breaks["fan-stopped"].which.Choose(1)
 	s.frame()
 	s.push(&p.breaks["fan-stopped"].run)
 	s.settle("a fan stops", func() bool { return len(p.data.Runs) == 1 && p.control("fan.2").Value == float64(fan.States[at].Value) })
-	if r := p.data.Runs[0]; r.Row != 2 || len(r.Moves) != 2 {
+	if r := p.data.Runs[0]; r.Row != 2 || !r.Next.IsZero() {
 		t.Errorf("under way: %+v", r)
 	}
 	s.push(p.mends[runKey(p.data.Runs[0])])

@@ -13,7 +13,8 @@
   ],
 
   "controls": [
-    { "id": "current", "name": "Current drawn", "group": "Load", "level": {"min": 0, "max": 20, "start": 5.5, "swing": 1.3, "step": 0.1, "unit": "A", "high": 12.8} },
+    { "id": "activity", "name": "Activity", "group": "Load", "level": {"min": 0, "max": 300, "start": 100, "step": 1, "unit": "%"}, "auto": {"day": {"night": 86, "day": 114, "start": "08:00", "stop": "18:30", "days": "mon-fri"}, "noise": 2, "spikes": {"height": 12, "every": "4h", "lasts": "10m"}} },
+    { "id": "current", "name": "Current drawn", "group": "Load", "level": {"min": 0, "max": 20, "start": 5.5, "swing": 1.3, "step": 0.1, "unit": "A", "high": 12.8}, "follows": {"value": "start * activity / 100 * sum(is(outlet, on)) / (outlets - 1)", "rise": "5s"} },
     { "id": "supply", "name": "Supply of its electronics", "group": "Load", "states": {"ok": 1, "failed": 2}, "bad": ["failed"], "notify": {"failed": "rPDUPowerSupply1Fail", "ok": "rPDUPowerSupply1Ok"} },
     { "id": "outlet", "name": "Outlet {#}", "group": "Outlets", "each": "outlets", "states": {"on": 1, "off": 2}, "start": ["on", "on", "on", "on", "on", "on", "on", "off", "on", "on", "on", "on", "on", "on", "on", "on", "on", "on", "on", "on", "on", "on", "on", "on"], "off": ["off"], "notify": {"on": "rPDUOutletOn", "off": "rPDUOutletOff"} }
   ],
@@ -24,11 +25,11 @@
   ],
 
   "breakdowns": [
-    { "id": "load-rises", "name": "The load rises", "note": "To 13.5 A in two minutes: close to the 16 A of the phase", "steps": [{"set": {"current": 13.5}, "over": "2m"}], "end": {"over": "30s"} },
-    { "id": "overload", "name": "The phase is overloaded", "note": "To 17.5 A in a minute", "steps": [{"set": {"current": 17.5}, "over": "1m"}], "end": {"over": "30s"} },
-    { "id": "outlet-off", "name": "An outlet is switched off", "note": "What it feeds stops", "choose": "outlets", "steps": [{"set": {"outlet": "off"}}] },
-    { "id": "outlet-reboots", "name": "An outlet restarts", "note": "Off for thirty seconds", "choose": "outlets", "steps": [{"set": {"outlet": "off"}}], "for": "30s" },
-    { "id": "supply-fails", "name": "Its electronics lose their supply", "note": "The outlets stay as they are", "steps": [{"set": {"supply": "failed"}}] }
+    { "id": "load-rises", "name": "The load rises", "note": "To 13.5 A in two minutes: close to the 16 A of the phase", "chance": "60d", "repair": "25m", "steps": [{"set": {"current": 13.5}, "over": "2m"}], "end": {"over": "30s"} },
+    { "id": "overload", "name": "The phase is overloaded", "note": "To 17.5 A in a minute", "chance": "120d", "repair": "12m", "steps": [{"set": {"current": 17.5}, "over": "1m"}], "end": {"over": "30s"} },
+    { "id": "outlet-off", "name": "An outlet is switched off", "note": "What it feeds stops", "choose": "outlets", "chance": "180d", "repair": "20m", "steps": [{"set": {"outlet": "off"}}] },
+    { "id": "outlet-reboots", "name": "An outlet restarts", "note": "Off for thirty seconds", "choose": "outlets", "chance": "60d", "steps": [{"set": {"outlet": "off"}}], "for": "30s" },
+    { "id": "supply-fails", "name": "Its electronics lose their supply", "note": "The outlets stay as they are", "chance": "200d", "repair": "3h", "steps": [{"set": {"supply": "failed"}}] }
   ],
 
   "interfaces": [
@@ -114,7 +115,8 @@
       "An outlet restarts": "Une prise redémarre",
       "Off for thirty seconds": "Coupée pendant trente secondes",
       "Its electronics lose their supply": "Son électronique perd son alimentation",
-      "The outlets stay as they are": "Les prises restent dans leur état"
+      "The outlets stay as they are": "Les prises restent dans leur état",
+      "Activity": "Activité"
     },
     "de": {
       "APC AP7921B switched rack PDU": "Schaltbare Rack-PDU APC AP7921B",
@@ -141,7 +143,8 @@
       "An outlet restarts": "Eine Steckdose startet neu",
       "Off for thirty seconds": "Dreißig Sekunden lang aus",
       "Its electronics lose their supply": "Ihre Elektronik verliert die Versorgung",
-      "The outlets stay as they are": "Die Steckdosen bleiben, wie sie sind"
+      "The outlets stay as they are": "Die Steckdosen bleiben, wie sie sind",
+      "Activity": "Aktivität"
     },
     "es": {
       "APC AP7921B switched rack PDU": "PDU de rack conmutable APC AP7921B",
@@ -168,7 +171,8 @@
       "An outlet restarts": "Una toma se reinicia",
       "Off for thirty seconds": "Apagada durante treinta segundos",
       "Its electronics lose their supply": "Su electrónica pierde la alimentación",
-      "The outlets stay as they are": "Las tomas quedan como están"
+      "The outlets stay as they are": "Las tomas quedan como están",
+      "Activity": "Actividad"
     },
     "zh": {
       "APC AP7921B switched rack PDU": "APC AP7921B 可开关机架 PDU",
@@ -195,7 +199,8 @@
       "An outlet restarts": "一个插座重启",
       "Off for thirty seconds": "断电三十秒",
       "Its electronics lose their supply": "其控制电路失去供电",
-      "The outlets stay as they are": "插座保持原状"
+      "The outlets stay as they are": "插座保持原状",
+      "Activity": "活动"
     }
   }
 }

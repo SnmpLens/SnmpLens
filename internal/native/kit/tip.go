@@ -85,6 +85,11 @@ func (s TipStyle) Layout(gtx C, w layout.Widget) D {
 	return dims
 }
 
+// Of is w with its tip, to be laid out later.
+func (s TipStyle) Of(w layout.Widget) layout.Widget {
+	return func(gtx C) D { return s.Layout(gtx, w) }
+}
+
 func (s TipStyle) draw(gtx C) {
 	c, win := s.th.C, s.th.window
 	g := gtx

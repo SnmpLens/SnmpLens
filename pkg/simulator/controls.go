@@ -101,6 +101,10 @@ type customControl struct {
 	Bad    []string          `json:"bad"`
 	Off    []string          `json:"off"`
 	Notify map[string]string `json:"notify"`
+	// Follows is what it always goes after, and Auto how it goes while the autopilot is on:
+	// a shape for a level (curves.go), steps for something that has states.
+	Follows *customFollows  `json:"follows"`
+	Auto    json.RawMessage `json:"auto"`
 }
 
 type customLevel struct {
@@ -138,6 +142,13 @@ type customBreakdown struct {
 	For    string           `json:"for,omitempty"`
 	Every  string           `json:"every,omitempty"`
 	End    *customBreakdEnd `json:"end,omitempty"`
+	// Chance is about how often it comes by itself, "90d" when nothing says, or
+	// "never", and Repair how long it then stays so.
+	Chance string `json:"chance,omitempty"`
+	Repair string `json:"repair,omitempty"`
+	// When is a formula that brings it once it has been so for Lasting.
+	When    string `json:"when,omitempty"`
+	Lasting string `json:"lasting,omitempty"`
 }
 
 type customStep struct {
@@ -207,6 +218,11 @@ type control struct {
 	starts []float64
 	// notify names the notification sent on coming into a state, by its number.
 	notify map[int]string
+	// follows is what it always goes after, and auto and turns how it goes while the
+	// autopilot is on: a level by a shape, states by turns.
+	follows *law
+	auto    *Auto
+	turns   *law
 }
 
 func (c *control) start(row int) float64 { return c.starts[(row-1)%len(c.starts)] }
@@ -231,6 +247,13 @@ type breakdown struct {
 	every     time.Duration
 	endOver   time.Duration
 	endNotify string
+	// chance is about how often it comes by itself, 0 when nothing says, never that it
+	// does not, and repair how long it then stays so.
+	chance, repair time.Duration
+	never          bool
+	// when brings it once it has been so for lasting.
+	when    *formula
+	lasting time.Duration
 }
 
 type breakStep struct {
@@ -266,8 +289,10 @@ type liveModel struct {
 	catalogue []Notification
 	// work is what its formulas take (maxFormulaWork).
 	work int
-	// draws is how many numbers its formulas draw.
-	draws int
+	// draws is how many numbers its formulas draw, and latches the limits they come back
+	// from later than they go past them.
+	draws   int
+	latches []latch
 	// box is what the file says of the interfaces and of what goes with them.
 	box *box
 	// present are the formulas that say whether rows are there.
@@ -365,7 +390,7 @@ func (m *liveModel) declare(at, id string, s symbol) error {
 	if _, taken := m.symbols[id]; taken {
 		return fmt.Errorf("%s: %q is already the id of a parameter, a control or a computed value", at, id)
 	}
-	if _, taken := formulaFunctions[id]; taken {
+	if _, taken := formulaFunctions[id]; taken || id == startWord {
 		return fmt.Errorf("%s: %q is a function of the formulas", at, id)
 	}
 	m.symbols[id] = s
@@ -680,6 +705,30 @@ func (m *liveModel) compileBreakdown(b customBreakdown) (breakdown, error) {
 	}
 	if out.every, err = lasting("\"every\"", b.Every); err != nil {
 		return fail(err)
+	}
+	if b.Chance == "never" {
+		out.never = true
+	} else if b.Chance != "" {
+		if out.chance, err = readSpan(b.Chance); err != nil || out.chance < time.Minute {
+			return fail(fmt.Errorf("\"chance\" is about how often it comes by itself, \"90d\", or \"never\", not %q", b.Chance))
+		}
+	}
+	if b.Repair != "" {
+		if out.repair, err = readSpan(b.Repair); err != nil || out.repair < minSpan {
+			return fail(fmt.Errorf("\"repair\" is a length of time, as \"2h\", not %q", b.Repair))
+		}
+	}
+	if (b.When == "") != (b.Lasting == "") && b.When == "" {
+		return fail(errors.New("\"lasting\" is for how long \"when\" has to be so"))
+	}
+	if b.When != "" {
+		if out.when, err = m.readFormula(b.When, formulaParser{each: out.choose, plain: true}); err != nil {
+			return fail(fmt.Errorf("\"when\": %w", err))
+		}
+		if out.lasting, err = readSpan(cmp.Or(b.Lasting, "1s")); err != nil {
+			return fail(fmt.Errorf("\"lasting\": %w", err))
+		}
+		out.lasting = max(out.lasting, minSpan)
 	}
 	if out.every > 0 && (out.last == 0 || out.every <= out.last) {
 		return fail(errors.New("\"every\" is longer than the \"for\" it needs"))

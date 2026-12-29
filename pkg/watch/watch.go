@@ -202,6 +202,12 @@ var objects = []object{
 	{oid: private + "3375.2.2.10.2.3.1", family: System, table: true, row: "v"},
 	{oid: private + "3375.2.2.10.13.2.1", family: System, table: true, row: "v", quantities: map[string]Quantity{"2": State}},
 
+	{oid: private + "5597.30.0", family: System}, // Meinberg: a time server, its satellites and what it serves
+	{oid: private + "5597.30.0.5.0.2.1", family: Sensor, table: true, row: "p", quantities: map[string]Quantity{"2": State}},
+	{oid: private + "5597.30.0.5.1.2.1", family: Sensor, table: true, row: "f", quantities: map[string]Quantity{"3": State}},
+	{oid: private + "5597.30.0.5.2", family: Sensor, quantities: map[string]Quantity{"1.0": Temperature}},
+	{oid: private + "5597.30.0.7.1.1", family: Port, table: true},
+
 	{oid: private + "368.4.1", family: Sensor}, // Axis's cameras
 	{oid: private + "368.4.1.3.1", family: Sensor, table: true, row: "t", quantities: map[string]Quantity{"3": State, "4": Temperature}},
 	{oid: private + "368.4.1.8.1", family: Disk, table: true, row: "c", quantities: map[string]Quantity{"3": State}},

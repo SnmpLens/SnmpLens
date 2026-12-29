@@ -8,19 +8,19 @@
   "system": { "descr": "Environment monitor, 2 sensors (temperature, humidity), firmware 2.4.1", "objectId": "1.3.6.1.4.1.8072.3.2.10", "contact": "facilities@example.com", "location": "Server room, cold aisle", "services": 72 },
 
   "controls": [
-    { "id": "temperature", "name": "Temperature", "group": "Room", "level": {"min": -20, "max": 70, "start": 23, "swing": 1.5, "step": 0.1, "unit": "°C", "high": 28} },
-    { "id": "humidity", "name": "Humidity", "group": "Room", "level": {"min": 0, "max": 100, "start": 42, "swing": 4, "step": 0.1, "unit": "%", "low": 20, "high": 70} },
+    { "id": "temperature", "name": "Temperature", "group": "Room", "level": {"min": -20, "max": 70, "start": 23, "swing": 1.5, "step": 0.1, "unit": "°C", "high": 28}, "auto": {"wave": {"low": 21.6, "high": 24.6, "every": "24h"}, "noise": 0.15} },
+    { "id": "humidity", "name": "Humidity", "group": "Room", "level": {"min": 0, "max": 100, "start": 42, "swing": 4, "step": 0.1, "unit": "%", "low": 20, "high": 70}, "follows": {"value": "start - (temperature - 23) * 0.73", "rise": "5m"} },
     { "id": "heat", "name": "Temperature sensor", "group": "Sensors", "states": {"ok": 1, "unavailable": 2, "outOfOrder": 3}, "warn": ["unavailable"], "bad": ["outOfOrder"] },
     { "id": "damp", "name": "Humidity sensor", "group": "Sensors", "states": {"ok": 1, "unavailable": 2, "outOfOrder": 3}, "warn": ["unavailable"], "bad": ["outOfOrder"] }
   ],
 
   "breakdowns": [
-    { "id": "air-conditioning-stops", "name": "The air conditioning stops", "note": "The room goes to 38 °C in ten minutes", "steps": [{"set": {"temperature": 38, "humidity": 31}, "over": "10m"}], "end": {"over": "5m"} },
-    { "id": "too-humid", "name": "Water gets in", "note": "The humidity goes to 88 % in five minutes", "steps": [{"set": {"humidity": 88}, "over": "5m"}], "end": {"over": "5m"} },
-    { "id": "too-dry", "name": "The air becomes too dry", "note": "12 % in ten minutes: static electricity", "steps": [{"set": {"humidity": 12}, "over": "10m"}], "end": {"over": "5m"} },
-    { "id": "sensor-lost", "name": "The temperature sensor is unplugged", "note": "It says that it cannot be read, and the value stays", "steps": [{"set": {"heat": "unavailable"}}] },
-    { "id": "sensor-dead", "name": "The temperature sensor is out of order", "steps": [{"set": {"heat": "outOfOrder"}}] },
-    { "id": "sensor-wavers", "name": "A bad contact", "note": "The humidity sensor is lost for ten seconds, every minute", "steps": [{"set": {"damp": "unavailable"}}], "for": "10s", "every": "1m" }
+    { "id": "air-conditioning-stops", "name": "The air conditioning stops", "note": "The room goes to 38 °C in ten minutes", "chance": "60d", "repair": "70m", "steps": [{"set": {"temperature": 38}, "over": "10m"}], "end": {"over": "5m"} },
+    { "id": "too-humid", "name": "Water gets in", "note": "The humidity goes to 88 % in five minutes", "chance": "60d", "repair": "1h", "steps": [{"set": {"humidity": 88}, "over": "5m"}], "end": {"over": "5m"} },
+    { "id": "too-dry", "name": "The air becomes too dry", "note": "12 % in ten minutes: static electricity", "chance": "90d", "repair": "2h", "steps": [{"set": {"humidity": 12}, "over": "10m"}], "end": {"over": "5m"} },
+    { "id": "sensor-lost", "name": "The temperature sensor is unplugged", "note": "It says that it cannot be read, and the value stays", "chance": "90d", "repair": "20m", "steps": [{"set": {"heat": "unavailable"}}] },
+    { "id": "sensor-dead", "name": "The temperature sensor is out of order", "chance": "200d", "repair": "2h", "steps": [{"set": {"heat": "outOfOrder"}}] },
+    { "id": "sensor-wavers", "name": "A bad contact", "note": "The humidity sensor is lost for ten seconds, every minute", "chance": "90d", "repair": "10m", "steps": [{"set": {"damp": "unavailable"}}], "for": "10s", "every": "1m" }
   ],
 
   "interfaces": [

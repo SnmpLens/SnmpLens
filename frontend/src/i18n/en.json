@@ -3641,7 +3641,17 @@
         "devices": "network devices"
       },
       "vpn": "Some sites joined by a VPN",
-      "vpnHint": "IPsec tunnels between the head office's firewall and the routers of other sites: one site in three is reached by nothing else, which the VPN layer of the map shows."
+      "vpnHint": "IPsec tunnels between the head office's firewall and the routers of other sites: one site in three is reached by nothing else, which the VPN layer of the map shows.",
+      "live": "Its devices live by themselves",
+      "liveHint": "The autopilot of each one: traffic goes with the office hours, temperatures with the day and the night. With outages now and then, something also breaks down about once an hour in the whole network, and is mended.",
+      "mishaps": {
+        "never": "nothing breaks down by itself",
+        "tenMinutes": "a breakdown about every 10 minutes",
+        "hour": "a breakdown about every hour",
+        "sixHours": "a breakdown about every 6 hours",
+        "day": "a breakdown about every day"
+      },
+      "broken": "{count, plural, one {# device broken down} other {# devices broken down}}"
     },
     "pick": {
       "of": "{count} of {total}",
@@ -6355,7 +6365,8 @@
       "loadBalancerF5": "Load balancer (F5 BIG-IP)",
       "nasTruenas": "NAS (TrueNAS)",
       "cameraAxis": "Camera (Axis)",
-      "poeTplink": "Power of the ports (TP-Link)"
+      "poeTplink": "Power of the ports (TP-Link)",
+      "timeServerMeinberg": "Time server (Meinberg)"
     },
     "word": {
       "availability": "Availability",
@@ -6583,7 +6594,14 @@
         "notRedundant": "not redundant",
         "mixedInputs": "mixed inputs",
         "voltageTooHigh": "voltage too high",
-        "voltageTooLow": "voltage too low"
+        "voltageTooLow": "voltage too low",
+        "lookingForSatellites": "looking for satellites",
+        "antennaDisconnected": "antenna disconnected",
+        "antennaShortCircuited": "antenna short-circuited",
+        "notInSync": "not synchronised",
+        "onItsOscillator": "on its oscillator",
+        "moreThan10s": "more than 10 s",
+        "synchronised": "synchronised"
       },
       "storage": "Storage",
       "place": "Place",
@@ -6648,7 +6666,13 @@
       "sound": "Sound",
       "casing": "Casing",
       "memoryCard": "Memory card",
-      "temperatureState": "Temperature state"
+      "temperatureState": "Temperature state",
+      "satelliteReceiver": "Satellite receiver",
+      "satellitesReceived": "Satellites received",
+      "requests": "Requests",
+      "ptpAccuracy": "PTP accuracy",
+      "ptpClock": "PTP clock",
+      "networkPorts": "Network ports"
     },
     "models": {
       "title": "Models",
@@ -6748,7 +6772,6 @@
       "silent": "Silent for",
       "under": "Only in",
       "allOfIt": "the whole device",
-      "changes": "What just changed",
       "noChange": "Nothing yet. What you set, what a breakdown does and the notifications sent are listed here.",
       "allChanges": "Show all {count}",
       "lastChanges": "Show the last ones",
@@ -6802,6 +6825,209 @@
       "badTime": "A time is more than 0 and at most 24 hours.",
       "tooLate": "A change comes after the breakdown has ended.",
       "tooSoon": "It comes back before it has ended."
+    },
+    "simpilot": {
+      "title": "Autopilot",
+      "off": "Nothing moves by itself. What follows something else still follows it.",
+      "lives": "The device lives by itself. A slider you move stays where you put it.",
+      "held": "The device lives by itself, but for {count, plural, one {# value you hold} other {# values you hold}}.",
+      "nothing": "This model does not say how its values live yet. Give one a shape with the button at the end of its line.",
+      "rhythm": "Rhythm",
+      "office": "Office days",
+      "always": "Busy day and night",
+      "quiet": "Quiet",
+      "time": "Time",
+      "timeHint": "How fast its values live. The uptime and the counters it answers stay the real ones.",
+      "weekdays": "Mon Tue Wed Thu Fri Sat Sun",
+      "byHand": "held by hand",
+      "follows": "follows: {what}",
+      "goesOn": "goes on by itself",
+      "withPeaks": "{how}, with peaks",
+      "stays": "does not move",
+      "release": "Give back",
+      "releaseHint": "Lets it go by itself again",
+      "after": "Follows",
+      "alone": "Auto",
+      "holdHint": "Hold it where it is",
+      "backHint": "Back to its first value",
+      "leads": "What leads the rest",
+      "goAfter": "What follows",
+      "ownWay": "What goes its own way",
+      "links": "What brings what",
+      "atOnce": "at once",
+      "afterTime": "after {time}",
+      "inTime": "in {time}",
+      "mishaps": "Breakdowns come by themselves",
+      "mishapsOff": "Only while the autopilot is on.",
+      "every6h": "about every 6 hours",
+      "everyDay": "about one a day",
+      "everyWeek": "about one a week",
+      "everyTime": "about every {time}",
+      "untilWell": "until what brought it is over",
+      "mendedIn": "mended in {time}",
+      "changes": "What just changed, and why",
+      "started": "start",
+      "startedSays": "The device was switched on: its values rise, then settle.",
+      "why": {
+        "over": "{name}: {value}, above {limit}",
+        "under": "{name}: {value}, below {limit}",
+        "state": "{name}: {state}",
+        "breakdown": "breakdown: {name}",
+        "hand": "set by you",
+        "written": "written by a manager (SET)",
+        "chance": "came by itself",
+        "time": "its time was over",
+        "pilot": "the autopilot"
+      },
+      "littleByLittle": "little by little"
+    },
+    "simshape": {
+      "title": "How this value goes",
+      "open": "How this value goes…",
+      "hint": "choose a shape, set it, and see what it gives",
+      "stays": "Its model gives it no movement of its own. Choose a shape to give it one.",
+      "follows": "Its model has it follow: {what}. Choose a shape to have it go otherwise.",
+      "span": "over {time}",
+      "days": "{count, plural, one {# day} other {# days}}",
+      "noise": "Add a little noise",
+      "spikes": "Add peaks at random",
+      "all": "The same for all {count}",
+      "pilotOff": "The autopilot is off: this shape begins once it is on.",
+      "inFile": "What a device’s file says of it",
+      "asModel": "Back to what the model says",
+      "everyDay": "every day",
+      "workDays": "Monday to Friday",
+      "said": {
+        "steady": "steady",
+        "rise": "rises, then settles",
+        "day": "office days",
+        "wave": "a cycle of {time}",
+        "switch": "on and off",
+        "fill": "fills up in {time}",
+        "peaks": "peaks at random",
+        "wander": "wanders",
+        "drift": "drifts slowly",
+        "timed": "every day at {time}",
+        "settle": "waits, then settles"
+      },
+      "name": {
+        "steady": "Steady",
+        "rise": "Rises, then settles",
+        "day": "Goes with the day",
+        "wave": "Regular cycle",
+        "switch": "On, off",
+        "fill": "Fills up, then empties",
+        "peaks": "Peaks at random",
+        "wander": "Wanders",
+        "drift": "Drifts slowly",
+        "timed": "At a set time",
+        "follow": "Follows another value",
+        "settle": "Waits, then settles"
+      },
+      "like": {
+        "steady": "a voltage, a pressure",
+        "rise": "a part that warms up",
+        "day": "the work of an office",
+        "wave": "the air of a room",
+        "switch": "a compressor, a pump",
+        "fill": "logs, a queue",
+        "peaks": "calls, reports",
+        "wander": "humidity, a Wi-Fi signal",
+        "drift": "a battery that wears out, a laser",
+        "timed": "a backup at night",
+        "follow": "a processor that heats up",
+        "settle": "a clock being tuned"
+      },
+      "note": {
+        "steady": "It hardly moves around its value.",
+        "rise": "It begins again from its first value each time the device starts.",
+        "day": "Lunch is quieter; Saturdays and Sundays can be too.",
+        "wave": "Goes up and down smoothly, always at the same pace.",
+        "switch": "Goes from one level to the other at once.",
+        "fill": "What empties slowly, as toner does, goes from high to low.",
+        "peaks": "Never at the same hours.",
+        "wander": "At random and without a jump, between two bounds.",
+        "drift": "Speed up the time to see months in a few minutes.",
+        "timed": "Every day, or on working days alone.",
+        "follow": "Dashed, the value it follows.",
+        "settle": "It stays at its first value, then comes to the last one: again at each start of the device."
+      },
+      "set": {
+        "noise": "Trembles by",
+        "spikes": {
+          "height": "A peak adds",
+          "every": "About every",
+          "lasts": "Lasts"
+        },
+        "steady": {
+          "at": "Value"
+        },
+        "rise": {
+          "from": "At first",
+          "to": "Once settled",
+          "within": "Settles in",
+          "past": "Goes past it by"
+        },
+        "day": {
+          "night": "At night",
+          "day": "By day",
+          "start": "Begins at",
+          "stop": "Ends at",
+          "days": "Busy"
+        },
+        "wave": {
+          "low": "At its lowest",
+          "high": "At its highest",
+          "every": "A cycle lasts"
+        },
+        "switch": {
+          "low": "When off",
+          "high": "When on",
+          "every": "A turn lasts",
+          "share": "On for"
+        },
+        "fill": {
+          "from": "From",
+          "to": "To",
+          "every": "In"
+        },
+        "peaks": {
+          "base": "The rest of the time",
+          "high": "At the top",
+          "every": "About every",
+          "lasts": "Lasts"
+        },
+        "wander": {
+          "low": "Never below",
+          "high": "Never above",
+          "every": "Changes in"
+        },
+        "drift": {
+          "from": "At first",
+          "by": "Changes by",
+          "every": "Every"
+        },
+        "timed": {
+          "base": "The rest of the time",
+          "high": "Meanwhile",
+          "at": "At",
+          "lasts": "Lasts",
+          "days": "Days"
+        },
+        "follow": {
+          "of": "Follows",
+          "base": "When that is at its lowest",
+          "adds": "Adds at most",
+          "rise": "Rises in",
+          "fall": "Falls in"
+        },
+        "settle": {
+          "from": "At first",
+          "to": "Once settled",
+          "wait": "Waits first for",
+          "within": "Then settles in"
+        }
+      }
     }
   }
 }

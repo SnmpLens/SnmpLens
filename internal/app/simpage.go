@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -78,6 +79,31 @@ func (l *Lifecycle) SetSimulatedControl(id, key string, v float64, keep bool) er
 	})
 }
 
+// ReleaseSimulatedControl gives a control a person holds back to what it follows, or to
+// the autopilot.
+func (l *Lifecycle) ReleaseSimulatedControl(id, key string) error {
+	return l.a.adjust(id, true, func(d simulator.Device) (simulator.Device, error) {
+		err := l.a.sim.fleet.Release(id, key)
+		if errors.Is(err, simulator.ErrNotRunning) {
+			return d.Released(key)
+		}
+		return d, err
+	})
+}
+
+// PilotSimulated has a simulated device live by itself as p says, at once when it runs,
+// and keeps it with the device.
+func (l *Lifecycle) PilotSimulated(id string, p simulator.Pilot) error {
+	return l.a.adjust(id, true, func(d simulator.Device) (simulator.Device, error) {
+		err := l.a.sim.fleet.SetPilot(id, p)
+		if errors.Is(err, simulator.ErrNotRunning) {
+			return d.Piloted(p)
+		}
+		d.Pilot = p
+		return d, err
+	})
+}
+
 // RestoreSimulated puts a simulated device back as its model starts it: what a
 // person set, and every breakdown under way.
 func (l *Lifecycle) RestoreSimulated(id string) error {
@@ -113,11 +139,11 @@ func (a *App) adjust(id string, keep bool, change func(simulator.Device) (simula
 	if set, err := s.fleet.Settings(id); err == nil {
 		d.Controls = set
 	}
-	if maps.Equal(d.Controls, s.devices[i].Controls) {
+	if maps.Equal(d.Controls, s.devices[i].Controls) && reflect.DeepEqual(d.Pilot, s.devices[i].Pilot) {
 		return nil
 	}
 	next := slices.Clone(s.devices)
-	next[i].Controls = d.Controls
+	next[i].Controls, next[i].Pilot = d.Controls, d.Pilot
 	if err := s.write(next); err != nil {
 		return fmt.Errorf("saving the simulated devices: %w", err)
 	}

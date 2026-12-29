@@ -81,10 +81,6 @@ func (f *planForm) fillCable(c *planCable) {
 	f.of, f.cab = c.ID, *c
 }
 
-// refers says that a device of a plan is a target that was there before the plan: what it
-// is called and where it is are the target's.
-func (d *planDevice) refers() bool { return d.Target != "" && !d.Created }
-
 // planFormUpdate reads what is described beside the sheet.
 func (u *ui) planFormUpdate(gtx C) {
 	p := &u.network.topo
@@ -187,7 +183,7 @@ func (u *ui) deviceFormUpdate(gtx C, d *planDevice) {
 	if f.there.Update(gtx) {
 		next.There = f.there.Value
 	}
-	if d.refers() {
+	if d.Refers() {
 		next.Place.Notes = f.place.place().Notes
 	} else {
 		next.Name, next.Vendor, next.Model = f.name.Text(), f.vendor.Text(), f.model.Text()
@@ -196,7 +192,7 @@ func (u *ui) deviceFormUpdate(gtx C, d *planDevice) {
 			next.Address = f.address.Text()
 		}
 	}
-	if next = next.tidy(); next != *d {
+	if next = next.Tidy(); next != *d {
 		f.dev = next
 		p.editPlan(f.typing(gtx), func(m *netMap) { *m.Plan.device(id) = next })
 	}
@@ -212,7 +208,7 @@ func (u *ui) deviceFormUpdate(gtx C, d *planDevice) {
 		name := p.planName(d)
 		p.editPlan("", func(m *netMap) {
 			d := m.Plan.device(id)
-			d.Name, d.Address, d.Target, d.Created = planText(name), d.Target, "", false
+			d.Name, d.Address, d.Target, d.Created = app.PlanText(name), d.Target, "", false
 		})
 	}
 }
@@ -228,7 +224,7 @@ func (u *ui) cableFormUpdate(gtx C, c *planCable) {
 		next.There = f.there.Value
 	}
 	next.APort, next.BPort, next.Notes = f.aPort.Text(), f.bPort.Text(), f.notes.Text()
-	if next = next.tidy(); next != *c {
+	if next = next.Tidy(); next != *c {
 		f.cab = next
 		p.editPlan(f.typing(gtx), func(m *netMap) { *m.Plan.cable(id) = next })
 	}
@@ -332,7 +328,7 @@ func (u *ui) planDeviceRows(d *planDevice) []layout.Widget {
 	button := func(click *widget.Clickable, kind kit.ButtonKind, label, glyph string) kit.ButtonStyle {
 		return th.Button(click, kind, label).WithIcon(glyph).Smaller()
 	}
-	if d.refers() {
+	if d.Refers() {
 		add(12, u.planTargetNow(d))
 		add(10, kind)
 		add(10, u.placeView(&f.place, "", placeNotes))

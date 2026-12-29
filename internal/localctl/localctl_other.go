@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-func listen(string) (net.Listener, error) { return nil, ErrUnsupported }
+func listen(string, Channel) (net.Listener, error) { return nil, ErrUnsupported }
 
 // Dial has nothing to connect to here.
-func Dial(string, time.Duration) (net.Conn, error) { return nil, ErrNone }
+func Dial(string, Channel, time.Duration) (net.Conn, error) { return nil, ErrNone }

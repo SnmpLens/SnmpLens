@@ -97,6 +97,8 @@ func Run(opts app.Options, locales fs.FS) error {
 		gioapp.Main()
 		return nil
 	}
+	m.assist.became = life.OfferBecame
+	life.TakeOffers(u.takeOffer)
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		life.Start(ctx, desktop{ws: ws, m: m})

@@ -65,6 +65,10 @@ func (u *ui) planNewUpdate(gtx C) {
 		p.choice.Close()
 		u.openNewPlan(gtx)
 	}
+	if do := p.plan.proposed; do != nil && p.adopted {
+		p.plan.proposed = nil
+		do()
+	}
 	if p.plan.wanted && p.adopted {
 		p.plan.wanted = false
 		switch n := len(p.doc.Maps); {
@@ -318,7 +322,7 @@ func (u *ui) planFrom(of *netMap) *netMap {
 		if _, err := netip.ParsePrefix(p.netOf[n.ID]); err == nil {
 			d.Subnet = p.netOf[n.ID]
 		}
-		d = d.tidy()
+		d = d.Tidy()
 		ids[n.ID] = d.ID
 		m.Plan.Devices = append(m.Plan.Devices, d)
 		if s, ok := was[n.ID]; ok {
@@ -337,7 +341,7 @@ func (u *ui) planFrom(of *netMap) *netMap {
 		if l.Cable != nil {
 			c.Media = string(l.Cable.Medium)
 		}
-		m.Plan.Cables = append(m.Plan.Cables, c.tidy())
+		m.Plan.Cables = append(m.Plan.Cables, c.Tidy())
 	}
 	return m
 }
@@ -462,7 +466,7 @@ func (u *ui) readPlanList(text string) (list []planDevice, left int) {
 			}
 		}
 		d.Kind, d.Group = kinds[strings.ToLower(d.Kind)], groups[strings.ToLower(d.Group)]
-		if d = d.tidy(); d.Name == "" && d.Address == "" {
+		if d = d.Tidy(); d.Name == "" && d.Address == "" {
 			left++
 			continue
 		}
@@ -576,7 +580,7 @@ func (u *ui) putTargets(list []string, at topoPoint) {
 	last := ""
 	p.editPlan("", func(m *netMap) {
 		for i, address := range list {
-			d := planDevice{ID: newPlanID(), Target: address, Kind: p.kindSeen(address)}.tidy()
+			d := planDevice{ID: newPlanID(), Target: address, Kind: p.kindSeen(address)}.Tidy()
 			m.Plan.Devices = append(m.Plan.Devices, d)
 			m.Spots[d.ID] = mapSpot{X: from.X + wide*float64(i%across), Y: from.Y + high*float64(i/across), Hand: true}
 			last = d.ID

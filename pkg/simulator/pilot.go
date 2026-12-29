@@ -48,7 +48,8 @@ func (p Pilot) every() time.Duration {
 	return max(d, time.Minute)
 }
 
-func (p Pilot) check() error {
+// Check says what of it cannot be.
+func (p Pilot) Check() error {
 	if p.Rhythm != RhythmOffice && p.Rhythm != RhythmAlways && p.Rhythm != RhythmQuiet {
 		return fmt.Errorf("%q is no rhythm", p.Rhythm)
 	}
@@ -974,7 +975,7 @@ func (l *live) trembles() map[[2]int]float64 {
 // everything it can have live, whoever put it where it is; switched off, it leaves it
 // where it is.
 func (l *live) setPilot(p Pilot, now time.Time) error {
-	if err := p.check(); err != nil {
+	if err := p.Check(); err != nil {
 		return err
 	}
 	l.mu.Lock()

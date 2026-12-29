@@ -79,7 +79,7 @@ func Start(opts Options) (*Host, error) {
 	if opts.Control != nil {
 		go func() { _ = h.srv.Serve(opts.Control) }()
 	} else {
-		localctl.Serve(opts.DataDir, h.srv)
+		localctl.Serve(opts.DataDir, localctl.Engine, h.srv)
 	}
 	return h, nil
 }

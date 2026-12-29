@@ -51,6 +51,13 @@ func (f *fakeAgent) AllowWrites(on bool) error {
 	return nil
 }
 
+func (f *fakeAgent) AllowProposals(on bool) error {
+	f.agentMu.Lock()
+	defer f.agentMu.Unlock()
+	f.agent.Proposes = on
+	return nil
+}
+
 func (f *fakeAgent) AllowTests(on bool) error {
 	f.agentMu.Lock()
 	defer f.agentMu.Unlock()

@@ -67,6 +67,13 @@ type proposal struct {
 
 	view *agent.MapViewProposal
 	open *agent.OpenProposal
+	// deed is any other (deeds.go), and said what came of it.
+	deed deed
+	said string
+
+	// offer and from are of one from an agent connected from outside: what SnmpLens knows it
+	// by, and whose it is.
+	offer, from string
 
 	all                      bool
 	apply, decline, more, to widget.Clickable
@@ -126,6 +133,9 @@ func proposalOf(tool, input string) *proposal {
 		}
 		return &proposal{open: &in, summary: in.Summary}
 	}
+	if d, summary := deedOf(tool, input); d != nil {
+		return &proposal{deed: d, summary: summary}
+	}
 	return nil
 }
 
@@ -134,6 +144,18 @@ const armAfter = 700 * time.Millisecond
 
 // offerProposal shows a proposal whose call ended well.
 func (u *ui) offerProposal(pr *proposal) {
+	if pr.offer != "" {
+		pr.armed = time.Now().Add(armAfter) // nobody here asked for it
+	}
+	if pr.deed != nil {
+		pr.deed.prepare(u, func(err error) {
+			if pr.state = proposalOffered; err != nil {
+				pr.state, pr.problem = proposalRefused, u.reason(err)
+				u.m.assist.tell(pr, "was not asked about, since it cannot be done ("+err.Error()+"):")
+			}
+		})
+		return
+	}
 	if pr.set != nil {
 		// Worked out here from the proposal alone, with what the device answers
 		// this window: what is shown is what will be sent.
@@ -148,6 +170,9 @@ func (u *ui) offerProposal(pr *proposal) {
 				case !u.team.now.MayWrite():
 					pr.state, pr.problem = proposalRefused, u.tr.T("native.team.only.write")
 				}
+				if pr.state == proposalRefused && pr.offer != "" {
+					u.m.assist.tell(pr, "was not asked about, since they cannot be sent ("+pr.problem+"):")
+				}
 			})
 		}()
 		return
@@ -157,6 +182,10 @@ func (u *ui) offerProposal(pr *proposal) {
 		if len(pr.detail.Errors) > 0 {
 			// The agent's process refuses one that is not valid; so does the
 			// library, and there would be nothing to press.
+			if pr.offer != "" {
+				pr.state = proposalRefused
+				u.m.assist.tell(pr, "was not asked about, since it is not valid:")
+			}
 			return
 		}
 	}
@@ -175,8 +204,14 @@ func (u *ui) updateProposals(gtx C) {
 			pr.all = !pr.all
 		}
 		if pr.to.Clicked(gtx) && pr.state == proposalApplied {
-			u.tab.Selected = indexOf(tabMonitor)
-			u.openModels(pr.file)
+			if pr.deed != nil {
+				if _, open := pr.deed.after(u); open != nil {
+					open()
+				}
+			} else {
+				u.tab.Selected = indexOf(tabMonitor)
+				u.openModels(pr.file)
+			}
 		}
 		if pr.state != proposalOffered {
 			continue
@@ -185,8 +220,11 @@ func (u *ui) updateProposals(gtx C) {
 		case pr.decline.Clicked(gtx):
 			pr.state = proposalDeclined
 			p.tell(pr, "declined")
-		case pr.apply.Clicked(gtx):
+		case pr.apply.Clicked(gtx) && !gtx.Now.Before(pr.armed):
 			switch {
+			case pr.deed != nil:
+				pr.problem = ""
+				u.applyDeed(pr)
 			case pr.mib != nil:
 				pr.problem = ""
 				u.applyMib(pr)
@@ -198,7 +236,7 @@ func (u *ui) updateProposals(gtx C) {
 				u.applyView(pr)
 			case pr.open != nil:
 				u.openProposed(pr)
-			case !gtx.Now.Before(pr.armed):
+			default:
 				pr.problem = ""
 				u.sendSet(pr)
 			}
@@ -218,11 +256,43 @@ func (p *assistantPanel) tell(pr *proposal, what string) {
 	}
 	if pr.open != nil {
 		name = "the network tool " + strconv.Quote(pr.open.Tool)
+		if placeNamed(pr.open.Tool) != nil {
+			name = strconv.Quote(pr.open.Tool)
+		}
 	}
 	if pr.mib != nil {
 		name = "the proposal for " + strconv.Quote(pr.mib.File)
 	}
+	if pr.deed != nil {
+		name = pr.deed.named()
+	}
+	if pr.offer != "" {
+		state := app.OfferDone
+		switch pr.state {
+		case proposalDeclined:
+			state = app.OfferDeclined
+		case proposalRefused:
+			state = app.OfferFailed
+		}
+		if p.became != nil {
+			p.became(pr.offer, state, "the person "+what+" "+name)
+		}
+		return
+	}
 	p.outcomes = append(p.outcomes, fmt.Sprintf("[SnmpLens: the person %s %s.]", what, name))
+}
+
+// applyDeed does what a card says, off the window's goroutine.
+func (u *ui) applyDeed(pr *proposal) {
+	pr.state = proposalApplying
+	pr.deed.do(u, func(said string, err error) {
+		if err != nil {
+			u.proposalFailed(pr, err)
+			return
+		}
+		pr.state, pr.said = proposalApplied, said
+		u.m.assist.tell(pr, "agreed to, and SnmpLens did,")
+	})
 }
 
 func (u *ui) proposalFailed(pr *proposal, err error) {
@@ -319,18 +389,25 @@ func (u *ui) sendSet(pr *proposal) {
 	}()
 }
 
-// openProposed opens a tool of the Network tab, filled and not started: what it sends is the
-// person's to send.
+// openProposed opens a tool of the Network tab, filled and not started, or another place of
+// the window: what it sends, or changes, is the person's to do.
 func (u *ui) openProposed(pr *proposal) {
-	view, ok := viewOf(pr.open.Tool)
-	if !ok {
+	if place := placeNamed(pr.open.Tool); place != nil {
+		if !u.clearWay(place.id) {
+			pr.problem = u.tr.T("native.docs.go.busy")
+			return
+		}
+		pr.problem = ""
+		place.open(u, pr.open.What())
+	} else if view, ok := viewOf(pr.open.Tool); ok {
+		u.tab.Selected = indexOf(tabNetwork)
+		u.network.ensure()
+		u.network.view, u.network.list.open, u.network.list.known = view, false, true
+		if text := pr.open.What(); text != "" {
+			u.fillTool(view, text)
+		}
+	} else {
 		return
-	}
-	u.tab.Selected = indexOf(tabNetwork)
-	u.network.ensure()
-	u.network.view, u.network.list.open, u.network.list.known = view, false, true
-	if text := pr.open.What(); text != "" {
-		u.fillTool(view, text)
 	}
 	pr.state = proposalApplied
 	u.m.assist.tell(pr, "opened, and has not necessarily run,")
@@ -351,9 +428,15 @@ func (u *ui) proposalView(gtx C, pr *proposal) D {
 	case pr.view != nil:
 		title, glyph = u.viewTitle(pr.view), "network"
 	case pr.open != nil:
-		view, _ := viewOf(pr.open.Tool)
-		t := toolOf(view)
-		title, glyph = u.say(t.name), t.icon
+		if place := placeNamed(pr.open.Tool); place != nil {
+			title, glyph = u.placePath(place), place.icon
+		} else {
+			view, _ := viewOf(pr.open.Tool)
+			t := toolOf(view)
+			title, glyph = u.say(t.name), t.icon
+		}
+	case pr.deed != nil:
+		title, glyph = pr.deed.title(u)
 	default:
 		title, glyph = pr.preset.Name, "layers"
 	}
@@ -364,6 +447,9 @@ func (u *ui) proposalView(gtx C, pr *proposal) D {
 			layout.Flexed(1, th.Label(13, c.Text, title).Bold().Wrapped(2).Layout),
 		)
 	}}
+	if pr.from != "" {
+		rows = append(rows, th.Label(11, c.Muted, tr.T("native.assistant.offerFrom", "name", pr.from)).Wrapped(2).Layout)
+	}
 	if s := strings.TrimSpace(pr.summary); s != "" {
 		rows = append(rows, th.Label(12.5, c.TextLight, u.anon.shownText(s)).Wrapped(6).Layout)
 	}
@@ -385,6 +471,8 @@ func (u *ui) proposalView(gtx C, pr *proposal) D {
 		if text := pr.open.What(); text != "" {
 			rows = append(rows, th.Code(12, c.Text, u.anon.shownText(text)).Wrapped(2).Layout)
 		}
+	case pr.deed != nil:
+		rows = append(rows, pr.deed.rows(u)...)
 	default:
 		rows = append(rows, u.proposalPreset(pr)...)
 	}
@@ -405,10 +493,21 @@ func (u *ui) proposalView(gtx C, pr *proposal) D {
 		}
 		if pr.open != nil {
 			said = tr.T("native.assistant.toolOpened")
+			if placeNamed(pr.open.Tool) != nil {
+				said = tr.T("native.assistant.placeOpened")
+			}
+		}
+		if pr.deed != nil {
+			said = pr.said
 		}
 		rows = append(rows, func(gtx C) D { return u.proposalOutcome(gtx, "check", said) })
 		if pr.preset != nil {
 			rows = append(rows, th.Button(&pr.to, kit.Secondary, tr.T("native.assistant.openPresets")).Smaller().Layout)
+		}
+		if pr.deed != nil {
+			if label, open := pr.deed.after(u); open != nil {
+				rows = append(rows, th.Button(&pr.to, kit.Secondary, label).Smaller().Layout)
+			}
 		}
 	case proposalRefused:
 	case proposalDeclined:
@@ -424,17 +523,22 @@ func (u *ui) proposalView(gtx C, pr *proposal) D {
 		if pr.open != nil {
 			label = tr.T("native.assistant.openTool")
 		}
-		off, kind := pr.state != proposalOffered, kit.Primary
+		off, kind, barred := pr.state != proposalOffered, kit.Primary, ""
 		if pr.set != nil {
 			label, kind = tr.T("native.assistant.send"), kit.Danger
-			if gtx.Now.Before(pr.armed) {
-				off = true
-				gtx.Execute(op.InvalidateCmd{At: pr.armed})
-			}
+		}
+		if pr.deed != nil {
+			label, barred = pr.deed.button(u)
+		}
+		if gtx.Now.Before(pr.armed) {
+			off = true
+			gtx.Execute(op.InvalidateCmd{At: pr.armed})
 		}
 		apply := th.Button(&pr.apply, kind, label).Smaller().Off(off)
 		press := apply.Layout
 		switch {
+		case barred != "":
+			press = u.notFor(&pr.apply, barred, apply.Off(true).Layout)
 		case pr.mib != nil:
 			press = u.forMibs(&pr.apply, apply)
 		case pr.preset != nil:

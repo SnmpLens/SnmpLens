@@ -13,23 +13,23 @@ import (
 	"time"
 )
 
-// SocketName is the socket in the data directory.
-const SocketName = "engine.sock"
+// SocketName is the socket of a channel in the data directory.
+func SocketName(as Channel) string { return string(as) + ".sock" }
 
 // maxSocketPath is what a socket's address holds, its closing NUL included, on
 // the system that holds the least: 104 bytes on macOS, 108 on Linux.
 const maxSocketPath = 104
 
-func socketPath(dir string) (string, error) {
-	path := filepath.Join(dir, SocketName)
+func socketPath(dir string, as Channel) (string, error) {
+	path := filepath.Join(dir, SocketName(as))
 	if len(path) >= maxSocketPath {
 		return "", fmt.Errorf("%s is too long for a socket's address, which holds %d bytes", path, maxSocketPath-1)
 	}
 	return path, nil
 }
 
-func listen(dir string) (net.Listener, error) {
-	path, err := socketPath(dir)
+func listen(dir string, as Channel) (net.Listener, error) {
+	path, err := socketPath(dir, as)
 	if err != nil {
 		return nil, err
 	}
@@ -76,9 +76,9 @@ func (l ownListener) Accept() (net.Conn, error) {
 	}
 }
 
-// Dial connects to the supervision running on dir.
-func Dial(dir string, timeout time.Duration) (net.Conn, error) {
-	path, err := socketPath(dir)
+// Dial connects to what answers as such for dir.
+func Dial(dir string, as Channel, timeout time.Duration) (net.Conn, error) {
+	path, err := socketPath(dir, as)
 	if err != nil {
 		// Too long to have been listened on either.
 		return nil, fmt.Errorf("%w: %w", ErrNone, err)

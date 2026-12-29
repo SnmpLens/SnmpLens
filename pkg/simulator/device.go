@@ -179,7 +179,7 @@ func (d Device) Validate() error {
 	if err := d.Faults.Check(); err != nil {
 		return fmt.Errorf("faults: %w", err)
 	}
-	if err := d.Pilot.check(); err != nil {
+	if err := d.Pilot.Check(); err != nil {
 		return fmt.Errorf("autopilot: %w", err)
 	}
 	if err := m.checkParams(d.Params); err != nil {

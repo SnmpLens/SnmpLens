@@ -29,9 +29,12 @@ type Access struct {
 	// Targets are the addresses it may query, as the target list writes them.
 	// One that is not in that list any more gives access to nothing.
 	Targets []string `json:"targets"`
-	// Writes is whether the assistant may propose values to write to them.
+	// Writes is whether an agent that may propose may propose values to write to them.
 	// Each is shown to the person, and sent by the window when they say so.
 	Writes bool `json:"writes,omitempty"`
+	// Proposes is whether an agent connected from outside may propose too, as the Assistant
+	// does: the window shows what it does in the same cards.
+	Proposes bool `json:"proposes,omitempty"`
 	// Tests is whether it may test the network, and Places where it may besides
 	// the targets above and the reference servers of the settings: addresses,
 	// ranges and domains, as ParsePlace reads them.

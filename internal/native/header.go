@@ -81,11 +81,18 @@ func (u *ui) header(gtx C, f frame, class widthClass) D {
 	)
 	trail := []layout.FlexChild{
 		layout.Rigid(func(gtx C) D {
-			if !u.m.assist.found {
+			p := u.m.assist
+			wait := len(p.offers())
+			if !p.found && !p.open && !p.hasOffers() {
 				return D{}
 			}
+			button, tip := u.th.IconButton(&u.hdr.assistant, "message-square").On(p.open).Layout, u.tr.T("native.assistant.open")
+			if wait > 0 && !p.open {
+				button = u.th.Button(&u.hdr.assistant, kit.Primary, strconv.Itoa(wait)).WithIcon("message-square").Smaller().Layout
+				tip = u.tr.T("native.assistant.offersWait", "count", wait)
+			}
 			return layout.Inset{Right: 4}.Layout(gtx, func(gtx C) D {
-				return u.th.Tip(&u.hdr.assistantTip, u.tr.T("native.assistant.open")).Layout(gtx, u.th.IconButton(&u.hdr.assistant, "message-square").On(u.m.assist.open).Layout)
+				return u.th.Tip(&u.hdr.assistantTip, tip).Layout(gtx, button)
 			})
 		}),
 		layout.Rigid(func(gtx C) D {

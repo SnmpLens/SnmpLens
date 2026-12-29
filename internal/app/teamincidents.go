@@ -17,9 +17,13 @@ import (
 // --- The server's side ---
 
 func (x *Answerer) IncidentsQuery(f incidents.Filter) (incidents.Page, error) {
-	f.Within, f.Sources, f.TrapSources = false, nil, nil // which is the server's to say
 	if s := x.scope(); s != nil {
-		f.Within, f.Sources, f.TrapSources = true, s.list, s.sendersNow(context.Background())
+		theirs, sends := s.list, s.sendersNow(context.Background())
+		if f.Within { // an agent's, which sees some of what its owner does
+			theirs = only(f.Sources, func(a string) bool { return s.targets[a] })
+			sends = only(f.TrapSources, func(a string) bool { return slices.Contains(sends, a) })
+		}
+		f.Within, f.Sources, f.TrapSources = true, theirs, sends
 	}
 	return x.Host.IncidentsQuery(f)
 }

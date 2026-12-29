@@ -76,6 +76,7 @@ factor,totp,security key	2fa,mfa,two factor,yubikey,passkey,fido,authenticator,o
 docker,container	podman,compose,kubernetes	conteneur,docker	container,docker	contenedor,docker	容器
 postgresql,sqlite,database	db,postgres,sql	base de données,bdd	datenbank	base de datos	数据库
 assistant,ai,mcp	claude,chatgpt,copilot,llm,artificial intelligence	assistant,ia,intelligence artificielle,agent ia	assistent,ki,künstliche intelligenz	asistente,ia,inteligencia artificial	助手,人工智能,智能体
+propose,proposes,proposals	suggest,suggestion,suggests	proposer,propose,proposition,propositions	vorschlagen,vorschlag,vorschläge	proponer,propuesta,propuestas	提议,建议
 firewall,filter,acl	blocked,iptables,windows defender	pare-feu,bloqué,filtre	firewall,blockiert,filter	cortafuegos,bloqueado,filtro	防火墙,阻止
 fragment,fragments,packet,mtu	too large,too big,size,large answers	fragment,fragments,paquet,taille,trop grand,trop gros	fragment,paket,größe,zu groß	fragmento,paquete,tamaño,demasiado grande	分片,数据包,大小
 engine	engine id,engineid,boots,not in time window	moteur,engine id	engine,engine-id	motor,engine id	引擎

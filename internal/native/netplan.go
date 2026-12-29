@@ -2,15 +2,12 @@ package native
 
 import (
 	"cmp"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"maps"
 	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"SnmpLens/internal/app"
 	"SnmpLens/pkg/layers"
@@ -21,27 +18,23 @@ import (
 // (design/planned-map.md). It is one of the maps for all that draws them, and nothing
 // that asks a device knows of it: its devices are written here, not read from a network.
 
-// plansKey is the document of the plans, a field each. They are not in the maps' own,
-// which a version from before them writes again without what it does not know.
-const plansKey = "snmplens_native_plans"
-
+// What of a plan an AI agent reads as well is the application's (internal/app/plans.go).
 const (
-	maxPlans       = 64
-	maxPlanDevices = 500
-	maxPlanCables  = 1500
-	// maxPlanID bounds the IDs, which others may have written.
-	maxPlanID = 40
+	plansKey       = app.PlansKey
+	maxPlans       = app.MaxPlans
+	maxPlanDevices = app.MaxPlanDevices
+	maxPlanCables  = app.MaxPlanCables
+	maxPlanID      = app.MaxPlanID
+	kindFirewall   = app.PlanFirewall
+	mediumRadio    = app.PlanRadio
 )
 
-// The kinds a device can be drawn as: those of the maps, and one no device says it is.
-const kindFirewall = "firewall"
+var planKinds, planMedia = app.PlanKinds, app.PlanMedia
 
-var planKinds = []string{"switch", "router", kindFirewall, "ap", "host", "phone", "printer", "ups", ""}
-
-// What a cable is made of, "" for one nobody said.
-const mediumRadio = "wireless"
-
-var planMedia = []string{"", string(layers.Copper), string(layers.Fibre), mediumRadio}
+type (
+	planDevice = app.PlanDevice
+	planCable  = app.PlanCable
+)
 
 type netPlan struct {
 	// Made is when it was begun, in milliseconds: the plans are listed in that order.
@@ -54,46 +47,8 @@ type netPlan struct {
 	at map[string]int
 }
 
-// planDevice is a device of a plan. Nothing of how it is asked is in it.
-type planDevice struct {
-	ID   string `json:"id"`
-	Name string `json:"name,omitempty"`
-	Kind string `json:"kind,omitempty"`
-	// Target is the address of the target it is, one that was there or, when it was
-	// Created, one that was made from the plan.
-	Target  string `json:"target,omitempty"`
-	Created bool   `json:"created,omitempty"`
-	// There is a device that is in place already and that nothing asks.
-	There bool `json:"there,omitempty"`
-
-	Place app.TargetPlace `json:"place,omitzero"`
-	// Group is the ID of the group its target is to be in.
-	Group   string `json:"group,omitempty"`
-	Vendor  string `json:"vendor,omitempty"`
-	Model   string `json:"model,omitempty"`
-	Address string `json:"address,omitempty"`
-	Subnet  string `json:"subnet,omitempty"`
-	VLAN    string `json:"vlan,omitempty"`
-}
-
-type planCable struct {
-	ID    string `json:"id"`
-	A     string `json:"a"`
-	B     string `json:"b"`
-	APort string `json:"aPort,omitempty"`
-	BPort string `json:"bPort,omitempty"`
-	Media string `json:"media,omitempty"`
-	// There is one that is in place already.
-	There bool   `json:"there,omitempty"`
-	Notes string `json:"notes,omitempty"`
-}
-
 // newPlanID is an ID nobody else has given: two people may draw at the same time.
-func newPlanID() string {
-	raw := make([]byte, 6)
-	_, _ = rand.Read(raw) // it does not fail
-	return "p" + hex.EncodeToString(raw)
-}
+func newPlanID() string { return app.NewPlanID() }
 
 func (n *netPlan) clone() *netPlan {
 	return &netPlan{Made: n.Made, Devices: slices.Clone(n.Devices), Cables: slices.Clone(n.Cables)}
@@ -135,55 +90,6 @@ func (n *netPlan) keepAt(id string, i int) {
 	n.at[id] = i
 }
 
-// planText is a field of a plan as it is kept: on one line, and no longer than a field
-// of a target's place.
-func planText(s string) string {
-	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
-	return cutRunesTo(s, app.MaxPlaceField)
-}
-
-func planNotes(s string) string {
-	s = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) && r != '\n' {
-			return -1
-		}
-		return r
-	}, strings.ReplaceAll(s, "\r\n", "\n"))
-	return cutRunesTo(s, app.MaxPlaceNotes)
-}
-
-func cutRunesTo(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n])
-	}
-	return s
-}
-
-// tidy is a device as it is kept.
-func (d planDevice) tidy() planDevice {
-	at := &d.Place
-	for _, f := range []*string{&d.Name, &d.Target, &d.Group, &d.Vendor, &d.Model, &d.Address, &d.Subnet, &d.VLAN,
-		&at.Site, &at.Building, &at.Floor, &at.Room, &at.Rack, &at.Unit} {
-		*f = planText(*f)
-	}
-	at.Notes = planNotes(at.Notes)
-	if !slices.Contains(planKinds, d.Kind) {
-		d.Kind = ""
-	}
-	if d.Target == "" {
-		d.Created = false
-	}
-	return d
-}
-
-func (c planCable) tidy() planCable {
-	c.APort, c.BPort, c.Notes = planText(c.APort), planText(c.BPort), planNotes(c.Notes)
-	if !slices.Contains(planMedia, c.Media) {
-		c.Media = ""
-	}
-	return c
-}
-
 // readPlans reads the document of the plans, in the order they were begun. What is out
 // of bounds is taken as absent, as in the maps'.
 func readPlans(raw string) []*netMap {
@@ -216,23 +122,7 @@ func readPlans(raw string) []*netMap {
 // tidy is a plan as it was written, less what cannot be of it.
 func (n *netPlan) tidy() *netPlan {
 	out := &netPlan{Made: max(n.Made, 0)}
-	is := map[string]bool{}
-	for _, d := range n.Devices {
-		if d.ID == "" || len(d.ID) > maxPlanID || is[d.ID] || len(out.Devices) == maxPlanDevices {
-			continue
-		}
-		is[d.ID] = true
-		out.Devices = append(out.Devices, d.tidy())
-	}
-	drawn := map[string]bool{}
-	for _, c := range n.Cables {
-		// One whose device somebody else has just taken away goes with it.
-		if c.ID == "" || len(c.ID) > maxPlanID || drawn[c.ID] || !is[c.A] || !is[c.B] || c.A == c.B || len(out.Cables) == maxPlanCables {
-			continue
-		}
-		drawn[c.ID] = true
-		out.Cables = append(out.Cables, c.tidy())
-	}
+	out.Devices, out.Cables = app.TidyPlan(n.Devices, n.Cables)
 	return out
 }
 

@@ -1304,7 +1304,8 @@ never writes over a file; or has the map looked at another way (`map_view_propos
 device to go to), which is the person's to accept too: the map is theirs, and a view changes what they were looking at.
 Or a network tool is opened, filled and not started (`open_tool_propose`): what takes a password or sends something for
 good stays theirs. The words it may use are `agent.MapViews`, `NetTools` and their neighbours, held to the window's own
-lists by a test. The proposing tools are offered by `mcp --assistant` alone: anywhere else nothing would show them. The
+lists by a test. An agent connected from outside has them once the person lets it, and its cards come to the same
+panel; four more propose what is about incidents, watching, plans and the simulator: `.claude/rules/agent-proposals.md`. The
 agent reads the editor's DRAFT when there is one (`AgentReader.MibFile`), so the draft is flushed before a question
 goes, and what became of a proposal is said in a line before the next question. `preset_format` is prose beside a
 schema: a test holds it to every widget kind and shape, and its example to `preset.Validate`.

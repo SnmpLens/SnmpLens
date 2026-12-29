@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"SnmpLens/internal/remote"
 	"SnmpLens/internal/windowpref"
 	"SnmpLens/pkg/flatpak"
 	"SnmpLens/pkg/logs"
@@ -39,6 +40,11 @@ type InterfaceChoice struct {
 
 // windowState is what the application knows of the two windows.
 type windowState struct {
+	// line is where an AI agent's process asks this window (agentwindow.go).
+	line *remote.Server
+	// offers are what an agent connected from outside proposed (agentoffered.go).
+	offers offers
+
 	running windowpref.Window
 	webview bool
 	// ready says whether the computer has what the classic window needs, and

@@ -39,6 +39,12 @@ type assistantSource interface {
 	AddPreset(preset.Preset) (string, error)
 	PlanSet(agent.SetProposal) (app.SetPlan, error)
 	SendSet(app.SetPlan) error
+	PlanIncident(agent.IncidentProposal) (app.IncidentPlan, error)
+	KeepIncident(*app.IncidentPlan) (int64, error)
+	PlanWatch(context.Context, agent.WatchProposal) ([]app.WatchPlan, error)
+	PlanNetwork(agent.PlanProposal, []app.Plan) (app.Plan, error)
+	PlanSimulated(agent.SimulatorProposal) (app.SimulatedPlan, error)
+	DoSimulated(app.SimulatedPlan) (string, error)
 }
 
 // chatKind is who wrote an entry.
@@ -100,8 +106,10 @@ type assistantPanel struct {
 	detach   widget.Clickable
 	// screen is what goes with every question (assistantscreen.go).
 	screen screenSeen
-	// outcomes is what became of the proposals since the last question.
+	// outcomes is what became of the proposals since the last question, and became says it
+	// of one that came from outside.
 	outcomes []string
+	became   func(id, state, said string)
 
 	question widget.Editor
 	list     widget.List
@@ -164,6 +172,10 @@ func (u *ui) lookForAssistant() {
 
 // leave closes the panel, and forgets the conversation.
 func (p *assistantPanel) leave() {
+	for _, pr := range p.offers() {
+		pr.state = proposalRefused
+		p.tell(pr, "who was there has left, with no answer to")
+	}
 	p.restart()
 	p.open, p.focus = false, false
 }
@@ -178,14 +190,58 @@ func (u *ui) readAssistantAccess() {
 
 func (u *ui) toggleAssistant() {
 	p := u.m.assist
-	if !p.found {
+	if !p.found && !p.open && !p.hasOffers() {
 		return
 	}
 	p.open = !p.open
 	if p.open {
-		p.focus = true
+		p.focus = p.found
 		u.readAssistantAccess()
+	} else if !p.found {
+		p.restart() // of the offers, those answered
 	}
+}
+
+// takeOffer takes what an agent connected from outside proposes, on a goroutine of its own: it
+// is a card of the panel, which is not opened over what the person is doing.
+func (u *ui) takeOffer(o app.Offered) error {
+	if t := u.m.teamOf(); t.Joined && t.Locked {
+		return app.ErrOfferLocked
+	}
+	pr := proposalOf(o.Tool, o.Input)
+	if pr == nil {
+		return app.ErrOfferUnread
+	}
+	pr.offer, pr.from = o.ID, o.Client
+	u.m.post(func() {
+		p := u.m.assist
+		p.add(&chatEntry{kind: chatCall, text: callLine(o.Tool, o.Input), done: true, proposal: pr})
+		p.list.Position.BeforeEnd = false
+		u.offerProposal(pr)
+		if !p.open {
+			u.m.tell(message{key: "native.assistant.offered", args: []any{"name", pr.from}}, kit.StateValue)
+		}
+	})
+	return nil
+}
+
+// offers are the proposals from outside that wait for the person.
+func (p *assistantPanel) offers() (out []*proposal) {
+	for _, e := range p.entries {
+		if pr := e.proposal; pr != nil && pr.waits() {
+			out = append(out, pr)
+		}
+	}
+	return out
+}
+
+func (p *assistantPanel) hasOffers() bool {
+	return slices.ContainsFunc(p.entries, func(e *chatEntry) bool { return e.proposal != nil && e.proposal.offer != "" })
+}
+
+// waits says that it came from outside and was not answered yet.
+func (pr *proposal) waits() bool {
+	return pr.offer != "" && (pr.state == proposalChecking || pr.state == proposalOffered || pr.state == proposalApplying)
 }
 
 // updateAssistant reads the panel's input, before it is laid out.
@@ -255,14 +311,15 @@ func (u *ui) entriesUpdate(gtx C) {
 	u.updateProposals(gtx)
 }
 
-// restart forgets the conversation.
+// restart forgets the conversation. What was proposed from outside and waits is no part of it.
 func (p *assistantPanel) restart() {
 	if s := p.session; s != nil {
 		go s.Close()
 	}
-	p.session, p.entries, p.attached, p.outcomes = nil, nil, nil, nil
+	p.session, p.attached, p.outcomes = nil, nil, nil
+	p.entries = slices.DeleteFunc(p.entries, func(e *chatEntry) bool { return e.proposal == nil || !e.proposal.waits() })
 	p.gen++
-	p.starting, p.answering, p.stopping, p.focus = false, false, false, true
+	p.starting, p.answering, p.stopping, p.focus = false, false, false, p.found
 }
 
 // halt has the agent stop answering.

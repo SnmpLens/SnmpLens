@@ -17,13 +17,17 @@ import (
 
 // pipeName is the directory's pipe. Pipes share one namespace whoever makes
 // them, so the name is drawn from the account as well as from the directory.
-func pipeName(dir, sid string) (string, error) {
+func pipeName(dir string, as Channel, sid string) (string, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return "", err
 	}
 	sum := sha256.Sum256([]byte(sid + "|" + strings.ToLower(abs)))
-	return `\\.\pipe\SnmpLens-` + hex.EncodeToString(sum[:12]), nil
+	name := `\\.\pipe\SnmpLens-` + hex.EncodeToString(sum[:12])
+	if as != Engine {
+		name += "-" + string(as)
+	}
+	return name, nil
 }
 
 func currentSID() (string, error) {
@@ -41,12 +45,12 @@ func ownSDDL(sid string) string {
 	return fmt.Sprintf("O:%sD:P(A;;GA;;;%s)", sid, sid)
 }
 
-func listen(dir string) (net.Listener, error) {
+func listen(dir string, as Channel) (net.Listener, error) {
 	sid, err := currentSID()
 	if err != nil {
 		return nil, err
 	}
-	name, err := pipeName(dir, sid)
+	name, err := pipeName(dir, as, sid)
 	if err != nil {
 		return nil, err
 	}
@@ -57,13 +61,13 @@ func listen(dir string) (net.Listener, error) {
 	})
 }
 
-// Dial connects to the supervision running on dir.
-func Dial(dir string, timeout time.Duration) (net.Conn, error) {
+// Dial connects to what answers as such for dir.
+func Dial(dir string, as Channel, timeout time.Duration) (net.Conn, error) {
 	sid, err := currentSID()
 	if err != nil {
 		return nil, err
 	}
-	name, err := pipeName(dir, sid)
+	name, err := pipeName(dir, as, sid)
 	if err != nil {
 		return nil, err
 	}

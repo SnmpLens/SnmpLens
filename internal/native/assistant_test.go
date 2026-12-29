@@ -37,6 +37,7 @@ type fakeAssistant struct {
 	plan             app.SetPlan
 	planErr, sendErr error
 	written          []app.SetPlan
+	fakeDeeds
 }
 
 func (f *fakeAssistant) CheckPreset(p preset.Preset) app.PresetDetail {

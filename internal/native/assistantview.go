@@ -120,7 +120,7 @@ func (u *ui) assistantView(gtx C) D {
 					layout.Rigid(layout.Spacer{Width: 8}.Layout),
 					layout.Flexed(1, th.Label(13, c.Text, tr.T("native.assistant.title")).Bold().Layout),
 					layout.Rigid(func(gtx C) D {
-						if len(p.entries) == 0 {
+						if len(p.entries) == 0 || !p.found {
 							return D{}
 						}
 						return th.Tip(&p.freshTip, tr.T("native.assistant.fresh")).Layout(gtx, th.IconButton(&p.fresh, "plus").Layout)
@@ -132,6 +132,9 @@ func (u *ui) assistantView(gtx C) D {
 			layout.Flexed(1, func(gtx C) D {
 				gtx.Constraints.Min = gtx.Constraints.Max
 				if len(p.entries) == 0 {
+					if !p.found {
+						return D{Size: gtx.Constraints.Max}
+					}
 					return u.assistantWelcome(gtx)
 				}
 				waiting := p.answering && u.assistantWaits()
@@ -146,11 +149,18 @@ func (u *ui) assistantView(gtx C) D {
 					return u.chatView(gtx, i)
 				})
 			}),
-			layout.Rigid(u.assistantAccess),
-			layout.Rigid(u.screenView),
-			layout.Rigid(u.attachedView),
-			layout.Rigid(layout.Spacer{Height: 8}.Layout),
-			layout.Rigid(u.assistantQuestion),
+			layout.Rigid(func(gtx C) D {
+				if !p.found { // there is nobody to ask: only what came from outside
+					return layout.Inset{Top: 8}.Layout(gtx, th.Label(12, c.Muted, tr.T("native.assistant.outsideOnly")).Wrapped(4).Layout)
+				}
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(u.assistantAccess),
+					layout.Rigid(u.screenView),
+					layout.Rigid(u.attachedView),
+					layout.Rigid(layout.Spacer{Height: 8}.Layout),
+					layout.Rigid(u.assistantQuestion),
+				)
+			}),
 		)
 	})
 

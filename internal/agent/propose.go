@@ -17,8 +17,8 @@ import (
 // sees the call go by, shows it and applies it when the person says so. Both
 // read the same words, so they are here.
 
-// The tools that propose, offered to the Assistant alone: an agent connected
-// from outside has no window to show a proposal in.
+// The tools that propose. They are the Assistant's, and those of an agent connected from
+// outside when the person lets it (Access.Proposes): the window shows its cards too.
 const (
 	ToolProposeMib    = "mib_propose"
 	ToolProposePreset = "preset_propose"
@@ -112,10 +112,11 @@ func (v MapViewProposal) Check() error {
 	return nil
 }
 
-// OpenProposal is a tool of the Network tab to open, with what it would be asked about.
+// OpenProposal is a tool of the Network tab to open, or another place of the window, with what
+// it would be asked about.
 type OpenProposal struct {
-	Tool    string `json:"tool" jsonschema:"which one. For the person alone to run: radius (a login on a RADIUS server), syslog (a test message to a collector), dhcp (a request to the DHCP servers), wake (wake a machine), time (a load on a time server is there too), discovery (look for devices that answer SNMP). To go on from an answer: all (everything about an address), ping, traceroute, snmp, dns, tls, ipscan, topology, ports, traffic, routes, vpn, clocks, subnet"`
-	Target  string `json:"target,omitempty" jsonschema:"what to fill it with: an address or a name; for discovery, ipscan and subnet an address or a range; for wake a MAC address; for ports an address or a MAC; nothing for traffic, vpn, clocks and dhcp"`
+	Tool    string `json:"tool" jsonschema:"which one. Of the Network tab, for the person alone to run: radius (a login on a RADIUS server), syslog (a test message to a collector), dhcp (a request to the DHCP servers), wake (wake a machine), time (a load on a time server is there too), discovery (look for devices that answer SNMP). To go on from an answer: all (everything about an address), ping, traceroute, snmp, dns, tls, ipscan, topology, ports, traffic, routes, vpn, clocks, subnet. Elsewhere: get, set, walk, getnext, getbulk, traps, traps/send, history, monitor, monitor/watch, monitor/models, dashboard, dashboard/new, events, events/incidents, rules/try, mib/library, mib/editor, mib/finder, network/plan, targets, sheet, simulator, simulator/network, simulator/device, settings/general, settings/mibs, settings/presets, settings/snmp (identifiers), settings/notify (alert rules and destinations), settings/server, settings/service, settings/agent, settings/backup"`
+	Target  string `json:"target,omitempty" jsonschema:"what to fill it with: an address or a name; for discovery, ipscan and subnet an address or a range; for wake a MAC address; for ports an address or a MAC; for get, set, walk and mib/finder an object; for sheet an address; for mib/library and simulator/device a name; nothing for the others"`
 	Summary string `json:"summary,omitempty" jsonschema:"what the person will find out or do there, in a line, in their language"`
 }
 
@@ -146,9 +147,15 @@ var NetTools = map[string][]string{
 
 // Check says what of a proposal there is not.
 func (o OpenProposal) Check() error {
+	if with, ok := Places[o.Tool]; ok {
+		if with == WithNothing && o.What() != "" {
+			return fmt.Errorf("%s is given nothing: leave target out", o.Tool)
+		}
+		return nil
+	}
 	takes, ok := NetTools[o.Tool]
 	if !ok {
-		return fmt.Errorf("there is no tool %q: %s", o.Tool, strings.Join(slices.Sorted(maps.Keys(NetTools)), ", "))
+		return fmt.Errorf("there is no tool %q: %s, %s", o.Tool, strings.Join(slices.Sorted(maps.Keys(NetTools)), ", "), placeNames())
 	}
 	switch text := o.What(); {
 	case text == "":
@@ -162,7 +169,12 @@ func (o OpenProposal) Check() error {
 }
 
 // What is what the tool is filled with: what is pasted around an address is left out of it.
-func (o OpenProposal) What() string { return netaddr.Pasted(o.Target) }
+func (o OpenProposal) What() string {
+	if _, ok := Places[o.Tool]; ok {
+		return strings.TrimSpace(o.Target)
+	}
+	return netaddr.Pasted(o.Target)
+}
 
 // ApplyEdits is text once each edit is made. One whose passage is not there,
 // or is there twice, is refused with everything: half a correction is a file

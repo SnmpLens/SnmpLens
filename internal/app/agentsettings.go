@@ -22,8 +22,9 @@ import (
 // AgentSettings is what the section shows.
 type AgentSettings struct {
 	Enabled bool
-	// Writes is whether the assistant may propose values to write.
-	Writes bool
+	// Writes is whether values to write may be proposed, and Proposes whether an agent
+	// connected from outside may propose anything.
+	Writes, Proposes bool
 	// Tests is whether an agent may test the network, and Places what the person listed for
 	// it beside the targets granted.
 	Tests  bool
@@ -53,7 +54,7 @@ const recentCalls = 15
 func (a *App) agentSettings() AgentSettings {
 	dir := a.agentDir()
 	acc, err := agent.Load(dir)
-	s := AgentSettings{Enabled: acc.Enabled, Writes: acc.Writes, Tests: acc.Tests, Places: acc.Places}
+	s := AgentSettings{Enabled: acc.Enabled, Writes: acc.Writes, Proposes: acc.Proposes, Tests: acc.Tests, Places: acc.Places}
 	if err != nil {
 		s.Problem = err.Error()
 	}
@@ -202,6 +203,13 @@ func (l *Lifecycle) AgentSettings() AgentSettings { return l.a.agentSettings() }
 
 // AllowAgent switches the access for AI agents on or off.
 func (l *Lifecycle) AllowAgent(on bool) error { return l.a.allowAgent(on) }
+
+// AllowProposals switches on or off that an agent connected from outside may propose what the
+// Assistant does, in this window.
+func (l *Lifecycle) AllowProposals(on bool) error {
+	_, err := agent.Change(l.a.agentDir(), func(acc *agent.Access) { acc.Proposes = on })
+	return err
+}
 
 // AllowWrites switches on or off that the assistant may propose values to
 // write.

@@ -32,7 +32,9 @@ type together struct {
 	place server.Place
 	book  *accounts.Book
 	*server.Server
-	dir string
+	// host is the server's application, and dir the window's directory.
+	host *app.App
+	dir  string
 	*app.Lifecycle
 	// closed closes the window, and stopped stops the server.
 	closed, stopped func()
@@ -63,6 +65,7 @@ func serveTeam(t *testing.T, settings []byte, alice accounts.Rights) *together {
 		t.Fatal(err)
 	}
 	s.Server, err = server.Start(server.Options{Place: s.place, Listen: "127.0.0.1:0", App: files, Started: func(a *app.App, _ *app.Lifecycle) {
+		s.host = a
 		if err := a.StateSave("settings", string(settings)); err != nil {
 			t.Error(err)
 		}

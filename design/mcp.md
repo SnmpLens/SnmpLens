@@ -231,6 +231,36 @@ evolve, where only totals and a rate over ten seconds are read.
     the window's own search, and the agent cites the address of what it read. In the Assistant that link opens the page
     in the documentation's window: any other link an agent writes is drawn as its words.
 
+- [x] **12. Everything SnmpLens has gained, and proposals from outside.** Asked for on 2026-12-29: each feature is to be
+  within an agent's reach, in as few calls and as few words as it can be. Six tools read what none did, and four more
+  propose; the rest extends tools there were.
+  - **Read**: `incidents`, `alert_rules`, `models`, `discoveries`, `plans`, `simulator`. `events` says which incident one is
+    in, `sessions` what is in alert now and the model a session follows, `clocks` how the watch of the time servers
+    stands and `problems` what it alerts about, `targets` which devices are simulated, `mib_describe` which other modules
+    define an object.
+  - **An alert rule is read by its name and its conditions, never by where it sends**: the address of a webhook is a
+    credential as often as not, and what a delivery ended in may name either. So it is made where the rules are kept, and a
+    server sends none of it (`TeamAlerting`), to an administrator's agent alone.
+  - **A repeated discovery is read only where its range is one the network tests may reach**: what it found is a list of
+    addresses nobody granted. The others are counted, and not named.
+  - **What runs in the window is asked of the window** (`internal/app/agentwindow.go`), on a line of its own beside the
+    supervision's (`localctl.Window`): the simulated devices live there and nowhere else. Closed, their file says which there
+    are, and that nothing runs.
+  - **Proposed**: an incident to open or to add to, devices to watch with models, a plan to draw or to add to, and all that
+    is done to a simulated device. One tool for each of the four, by what it is about and not by what is done: seven for the
+    simulator alone would be read by the model at every question. `open_tool_propose` opens any place of the window.
+  - **The window works a proposal out again from the proposal alone**, by the function the agent's process answered with
+    (`CheckIncident` and `PlanIncident` are one rule), as it does for values to write. The devices are asked for their rows by
+    the window, once: the card shows what will be polled, and that is what is.
+  - **An agent connected from outside may propose, on a switch of its own**, off until it is ticked (`Access.Proposes`). Its
+    process hands the proposal to the window, which draws the card in the Assistant's panel with the agent's name on it, never
+    opens the panel over what is being done, and counts those that wait on its button. The same tools, so the same checks: the
+    switch adds them to a session that is open and takes them away (`list_changed`). `proposals` says what became of each. Ten
+    wait at most, none is taken by a window that is locked or by the classic one, and a card that arrives under the pointer
+    answers 0.7 s later.
+  - **What stays the person's**: the settings, the destinations and their rules, the accounts, the backup, a deletion of any
+    kind, and pressing the button. The Assistant opens the place, and does nothing there.
+
 ## In a team
 
 `SnmpLens mcp` follows the window it is beside: once that one works on a server (`server.md`), the targets, the MIBs,
@@ -272,8 +302,7 @@ they signed it in.
   — a difference in the editor, a preset with its cost and its problems — and nothing is written until it is
   accepted. The proposal is a call of a tool, which the window sees go by with everything it was given
   (`internal/assistant`): the agent's process checks it and writes nothing, and the window draws it as a card whose
-  button applies it. The tools that propose are offered by `SnmpLens mcp --assistant` alone, since an agent connected
-  from outside has no window to show a card in. What became of a proposal is told with the next question.
+  button applies it. An agent connected from outside has them when the person says so (step 12). What became of a proposal is told with the next question.
 - **What it is told of the window is what the person sends**: the trap, the rows or the file they ask about, shown
   above the question before it leaves. And where they are — the tab, what is chosen, the filters, the period — in one
   line that opens on the very text sent, with a cross that leaves it out from then on.
@@ -287,9 +316,7 @@ they signed it in.
 
 Later, if asked:
 
-- [ ] **Other things to propose**: starting a session, acknowledging events, a discovery, fetching a module.
+- [ ] **Other things to propose**: acknowledging events, a discovery, fetching a module.
 - [ ] **The journal and the history with nothing running**, read from `monitoring.db` opened read-only, which WAL
   allows beside a writer.
-- [ ] **The simulator as the agent's bench**: devices started, faults injected, so that an agent can rehearse on a
-  network that does not exist.
 - [ ] **A remote agent**, over HTTP with authorisation, once a person needs one.

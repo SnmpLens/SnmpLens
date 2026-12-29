@@ -19,6 +19,8 @@ type ObjectInfo struct {
 	Oid    string
 	Name   string
 	Module string
+	// Also are the other modules that define it, the loaded ones.
+	Also []string
 	// Instance is what of the OID asked for is below the object named: the
 	// "3" of ifDescr.3, or the arcs no loaded MIB names.
 	Instance string
@@ -57,7 +59,8 @@ func oidOf(m *gm.Mib, query string) (string, error) {
 // below what they define is described by the closest object above it, the rest
 // in Instance.
 func (s *Service) Describe(query string) (ObjectInfo, error) {
-	m := loaded().mib
+	w := loaded()
+	m := w.mib
 	oid, err := oidOf(m, query)
 	if err != nil {
 		return ObjectInfo{}, err
@@ -71,6 +74,7 @@ func (s *Service) Describe(query string) (ObjectInfo, error) {
 	}
 	info := describeNode(n)
 	info.Vendor = vendorOf(id, n)
+	info.Also = alsoIn(w, n)
 	if at := n.OID(); len(id) > len(at) {
 		arcs := make([]string, 0, len(id)-len(at))
 		for _, a := range id[len(at):] {
@@ -84,6 +88,22 @@ func (s *Service) Describe(query string) (ObjectInfo, error) {
 		}
 	}
 	return info, nil
+}
+
+// alsoIn are the modules asked for that define n too, beside the one it is described from.
+func alsoIn(w *world, n *gm.Node) []string {
+	var out []string
+	for _, name := range w.modules {
+		mod := w.mib.Module(name)
+		if mod == nil || mod == n.Module() {
+			continue
+		}
+		if here := mod.Node(n.Name()); here == n {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 func describeNode(n *gm.Node) ObjectInfo {

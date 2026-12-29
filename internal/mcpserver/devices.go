@@ -42,18 +42,18 @@ type diagnoseOut struct {
 	Answers bool   `json:"answers" jsonschema:"whether it answers with the identifiers SnmpLens has for it"`
 	Stopped string `json:"stopped,omitempty" jsonschema:"why it does not answer, when SnmpLens knows"`
 	// Findings say what is wrong, and what is right.
-	Findings []found   `json:"findings" jsonschema:"what was found, and what to do about it"`
-	Asked    askedAs   `json:"askedAs" jsonschema:"the identifiers it was asked with, which are never given"`
-	Address  string    `json:"address,omitempty"`
-	Port     int       `json:"port,omitempty"`
-	From     string    `json:"from,omitempty" jsonschema:"the address the questions left from: what the device's access list has to allow"`
-	Echo     *echo     `json:"echo,omitempty" jsonschema:"what became of a few pings"`
-	Engine   *engine   `json:"engine,omitempty" jsonschema:"what its SNMPv3 engine says of itself to anybody"`
-	Versions []askedIn `json:"versions,omitempty" jsonschema:"each version of SNMP it was asked in"`
-	Device   *itself   `json:"device,omitempty"`
-	Sees     []sees    `json:"sees,omitempty" jsonschema:"the parts of what a device may have, and whether these identifiers show any of it: answered, nothing (it has none, or does not show it), silent"`
-	Speed    *speed    `json:"speed,omitempty"`
-	Largest  *largest  `json:"largestAnswer,omitempty"`
+	Findings []found    `json:"findings" jsonschema:"what was found, and what to do about it"`
+	Asked    askedAs    `json:"askedAs" jsonschema:"the identifiers it was asked with, which are never given"`
+	Address  string     `json:"address,omitempty"`
+	Port     int        `json:"port,omitempty"`
+	From     string     `json:"from,omitempty" jsonschema:"the address the questions left from: what the device's access list has to allow"`
+	Echo     *echo      `json:"echo,omitempty" jsonschema:"what became of a few pings"`
+	Engine   *itsEngine `json:"engine,omitempty" jsonschema:"what its SNMPv3 engine says of itself to anybody"`
+	Versions []askedIn  `json:"versions,omitempty" jsonschema:"each version of SNMP it was asked in"`
+	Device   *itself    `json:"device,omitempty"`
+	Sees     []sees     `json:"sees,omitempty" jsonschema:"the parts of what a device may have, and whether these identifiers show any of it: answered, nothing (it has none, or does not show it), silent"`
+	Speed    *speed     `json:"speed,omitempty"`
+	Largest  *largest   `json:"largestAnswer,omitempty"`
 }
 
 type askedAs struct {
@@ -72,7 +72,7 @@ type echo struct {
 	Error string  `json:"error,omitempty" jsonschema:"why none could be sent, which says nothing of the device"`
 }
 
-type engine struct {
+type itsEngine struct {
 	State    string `json:"state"`
 	ID       string `json:"id,omitempty"`
 	Vendor   string `json:"vendor,omitempty"`
@@ -135,8 +135,58 @@ type clocksOut struct {
 	Untold   int        `json:"notSaid" jsonschema:"how many do not say how they keep the time: neither known to be right nor wrong"`
 	Silent   int        `json:"noTime" jsonschema:"how many gave no time"`
 	Computer string     `json:"thisComputer,omitempty" jsonschema:"said when the devices agree with each other and not with this computer: it is the one to look at"`
+	Watch    *watching  `json:"watch,omitempty" jsonschema:"the time servers SnmpLens compares its own clock with again and again, when the person has it do so; on the first page"`
 	Clocks   []timekept `json:"clocks" jsonschema:"the wrong ones first"`
 	page
+}
+
+// watching is how the watch of the time servers stands.
+type watching struct {
+	Asked     string          `json:"asked,omitempty" jsonschema:"when they were last asked"`
+	EverySecs float64         `json:"everySeconds"`
+	MostSecs  float64         `json:"alertsPastSeconds"`
+	AheadMs   *int64          `json:"clockAheadMs,omitempty" jsonschema:"how far the clock of the computer that supervises is ahead of theirs, behind when it is negative"`
+	Off       string          `json:"clockOffSince,omitempty" jsonschema:"there is an alert: that clock is too far from theirs"`
+	None      string          `json:"noneSince,omitempty" jsonschema:"there is an alert: none of them gives the time"`
+	Servers   []watchedServer `json:"servers"`
+	Note      string          `json:"note,omitempty"`
+}
+
+type watchedServer struct {
+	Name    string `json:"name"`
+	Is      string `json:"is" jsonschema:"right; silent; unknown (its name has no address); unset (it says that it does not have the time); kiss (it does not want to be asked); astray (another time than the others); or not asked yet"`
+	Stratum int    `json:"stratum,omitempty"`
+	Since   string `json:"since,omitempty" jsonschema:"when it went wrong"`
+}
+
+// watchOf is how the watch stands, nil when nothing is watched or nothing supervises.
+func (t tools) watchOf(ctx context.Context) *watching {
+	st, err := t.r.TimeWatch(ctx)
+	if err != nil || !st.On() {
+		return nil
+	}
+	out := &watching{Asked: stamp(st.At), EverySecs: st.Every.Seconds(), MostSecs: st.Most.Seconds(), Servers: []watchedServer{}}
+	if st.Stale(time.Now()) {
+		out.Note = "They have not been asked for a while: this is how it was then."
+	}
+	if st.By != "" {
+		ahead := -st.Offset.Milliseconds()
+		out.AheadMs = &ahead
+	}
+	if st.Clock.Told() {
+		out.Off = stamp(st.Clock.Since)
+	}
+	if st.None.Told() {
+		out.None = stamp(st.None.Since)
+	}
+	for _, w := range st.Watched {
+		line := watchedServer{Name: w.Name, Is: cmp.Or(w.Why, "right"), Stratum: w.Stratum, Since: stamp(w.Since)}
+		if w.Why == "" && w.At.IsZero() {
+			line.Is = "not asked yet"
+		}
+		out.Servers = append(out.Servers, line)
+	}
+	return out
 }
 
 type timekept struct {
@@ -277,7 +327,7 @@ func addDevices(s *mcp.Server, rs source) {
 	})
 	add(s, rs, tool[clocksIn, clocksOut]{
 		name: "clocks", title: "What time the devices have", device: true,
-		description: "What time each granted device says it is, how far that is from this computer's clock, and how it is kept: the time server it follows, its stratum. The wrong ones first. A clock that is off makes logs lie and certificates and SNMPv3 fail.",
+		description: "What time each granted device says it is, how far that is from this computer's clock, and how it is kept: the time server it follows, its stratum. The wrong ones first. And how the time servers stand that SnmpLens watches. A clock that is off makes logs lie and certificates and SNMPv3 fail.",
 		asked: func(in clocksIn) (string, string) {
 			n := narrowed{Site: in.Site, Group: in.Group, Kind: in.Kind}
 			return strings.Join(in.Targets, ", "), n.words()
@@ -311,7 +361,7 @@ func (t tools) diagnosed(r *snmpdiag.Report) diagnoseOut {
 		out.Echo = &echo{Sent: e.Sent, Back: e.Back, AvgMs: thousandth(e.AvgMs), Error: cut(e.Err, readingLength)}
 	}
 	if e := r.Engine; e != nil {
-		out.Engine = &engine{State: e.State, ID: e.ID, Vendor: e.Vendor, Boots: e.Boots, UpSec: e.UpSec, MaxTaken: e.Takes}
+		out.Engine = &itsEngine{State: e.State, ID: e.ID, Vendor: e.Vendor, Boots: e.Boots, UpSec: e.UpSec, MaxTaken: e.Takes}
 	}
 	for _, list := range [][]snmpdiag.Try{r.Versions, r.Lower} {
 		for _, v := range list {
@@ -369,6 +419,9 @@ func (t tools) clocks(ctx context.Context, in clocksIn) (clocksOut, error) {
 	}
 	most := time.Duration(cmp.Or(max(in.OffBy, 0), clockOffBy) * float64(time.Second))
 	out.Read, out.Devices = stamp(at), len(devices)
+	if from == 0 {
+		out.Watch = t.watchOf(ctx)
+	}
 	var all []timekept
 	var said []*clocks.Clock
 	for _, d := range devices {

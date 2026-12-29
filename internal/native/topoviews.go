@@ -438,15 +438,20 @@ func (p *topoPage) proposedView(in *agent.MapViewProposal) (v mapView, change bo
 // applyView has the map looked at as the assistant proposes, wherever it is: in its tab
 // or in its own window.
 func (u *ui) applyView(pr *proposal) {
-	if u.aside.open {
-		u.aside.ask(func(w asideGio) { w.Perform(system.ActionRaise) })
-	} else {
-		u.tab.Selected = indexOf(tabNetwork)
-		u.network.ensure()
-		u.network.view = netTopology
-	}
+	u.toTopology()
 	pr.state = proposalApplying
 	u.network.topo.views.wanted = pr
+}
+
+// toTopology goes to the map, in the window it is in.
+func (u *ui) toTopology() {
+	if u.aside.open {
+		u.aside.ask(func(w asideGio) { w.Perform(system.ActionRaise) })
+		return
+	}
+	u.tab.Selected = indexOf(tabNetwork)
+	u.network.ensure()
+	u.network.view, u.network.list.open, u.network.list.known = netTopology, false, true
 }
 
 // lookProposed does it, once the map is there: its tab may never have been opened.

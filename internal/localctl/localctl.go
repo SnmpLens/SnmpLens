@@ -7,6 +7,9 @@
 //
 // It is a Unix socket in the directory, or a named pipe on Windows, whose name
 // is drawn from the directory's. What is said over it is internal/remote's.
+//
+// A window has another one, Window, for what it alone knows: its simulated devices, and
+// what it is asked to show. The supervision may be a service's, and then has no window.
 package localctl
 
 import (
@@ -26,17 +29,25 @@ var (
 	ErrUnsupported = errors.New("no local channel on this system")
 )
 
+// Channel is which of the two a process speaks to.
+type Channel string
+
+const (
+	Engine Channel = "engine"
+	Window Channel = "window"
+)
+
 // Serve answers for dir with srv until srv is closed. Whoever calls it holds
 // the directory (pkg/dirlock), so nobody else answers for it and a socket left
 // by a process that died is nobody's.
 //
 // A channel that cannot be opened is said in the log and costs what would have
 // used it: a supervision does not stop for want of being asked about.
-func Serve(dir string, srv *remote.Server) {
-	l, err := listen(dir)
+func Serve(dir string, as Channel, srv *remote.Server) {
+	l, err := listen(dir, as)
 	if err != nil {
 		if !errors.Is(err, ErrUnsupported) {
-			log.Printf("WARNING: an AI agent will not reach the sessions and the journal of %s: %v", dir, err)
+			log.Printf("WARNING: an AI agent will not reach the %s of %s: %v", as, dir, err)
 		}
 		return
 	}

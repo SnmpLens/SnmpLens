@@ -31,6 +31,10 @@ import (
 // connection made with that one reads, and does nothing else.
 
 var (
+	// ErrEarlierServer is a question that a server of an earlier version answers no agent, or
+	// does not know.
+	ErrEarlierServer = errors.New("the server SnmpLens works on runs an earlier version, which does not answer this for an agent: an administrator updates it first")
+
 	// ErrAgentOut is a question while the server does not let this agent in.
 	ErrAgentOut = errors.New("the server SnmpLens works on does not let this agent in: an administrator allows it, account by account, and the person then switches it on in SnmpLens, Settings > Agent")
 
@@ -434,4 +438,13 @@ func (t *teamWindow) dropTeamGrants(keys []string) {
 	if slices.Contains(keys, settingsKey) {
 		t.a.dropGrantsOf(t.a.agentDir(), t.a.documents())
 	}
+}
+
+// ForAgent is an error as an agent is told it. It only ever asks what this version answers, so
+// a server that refuses it for being an agent's, or knows nothing of it, is an earlier one.
+func ForAgent(err error) error {
+	if errors.Is(err, team.OnlyReads) || errors.Is(err, team.NotHere) {
+		return ErrEarlierServer
+	}
+	return err
 }

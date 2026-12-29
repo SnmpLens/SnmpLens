@@ -28,6 +28,7 @@ type agentSource interface {
 	AgentSettings() app.AgentSettings
 	AllowAgent(on bool) error
 	AllowWrites(on bool) error
+	AllowProposals(on bool) error
 	GrantAgent(addresses []string, on bool) error
 	AllowTests(on bool) error
 	ListPlaces(text string) error
@@ -46,6 +47,7 @@ type agentForm struct {
 	readAt          time.Time
 
 	enabled, writes         widget.Bool
+	proposes                widget.Bool
 	targets                 map[string]*widget.Bool
 	list                    widget.List
 	all, none               widget.Clickable
@@ -112,6 +114,7 @@ func (u *ui) readAgent(now time.Time) {
 func (v *agentForm) show(st app.AgentSettings) {
 	v.state = &st
 	v.enabled.Value, v.writes.Value, v.tests.on.Value = st.Enabled, st.Writes, st.Tests
+	v.proposes.Value = st.Proposes
 	places := map[string]*placeButton{}
 	for _, p := range st.Places {
 		if places[p] = v.tests.remove[p]; places[p] == nil {
@@ -311,6 +314,10 @@ func (u *ui) updateAgent(gtx C) {
 		on := v.writes.Value
 		u.changeAgent(func(src agentSource) error { return src.AllowWrites(on) })
 	}
+	if v.proposes.Update(gtx) {
+		on := v.proposes.Value
+		u.changeAgent(func(src agentSource) error { return src.AllowProposals(on) })
+	}
 	u.updateTests(gtx)
 	var every []string
 	for _, t := range v.state.Targets {
@@ -366,6 +373,11 @@ func (u *ui) agentSection(gtx C) D {
 				write = u.notFor(&v.writes, tr.T("native.team.only.write"), box.Off(true).Layout)
 			}
 			return u.block(gtx, tr.T("native.agent.writesTitle"), tr.T("native.agent.writesHint"), write)
+		}),
+		gap,
+		layout.Rigid(func(gtx C) D {
+			return u.block(gtx, tr.T("native.agent.proposesTitle"), tr.T("native.agent.proposesHint"),
+				th.Checkbox(&v.proposes, tr.T("native.agent.proposes")).Off(v.saving || !st.Enabled).Layout)
 		}),
 		gap,
 		layout.Rigid(func(gtx C) D {

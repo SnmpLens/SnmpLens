@@ -74,26 +74,32 @@ type event struct {
 	Varbinds     []value `json:"varbinds,omitempty" jsonschema:"what the notification carried, as its sender wrote it"`
 	MoreVarbinds int     `json:"moreVarbinds,omitempty" jsonschema:"how many more it carried"`
 	Acknowledged bool    `json:"acknowledged,omitempty"`
+	Incident     int64   `json:"incident,omitempty" jsonschema:"the number of the incident it is in: the incidents tool reads it"`
+	ID           string  `json:"id" jsonschema:"what alert_rules takes"`
 }
 
 type sessionsIn struct {
-	Target string `json:"target,omitempty" jsonschema:"only those polling this device, by its address or label"`
-	After  string `json:"after,omitempty" jsonschema:"next of the previous page, to go on from it"`
-	Limit  int    `json:"limit,omitempty" jsonschema:"sessions in a page: 25 unless given, 100 at most"`
+	Target   string `json:"target,omitempty" jsonschema:"only those polling this device, by its address or label"`
+	Alerting bool   `json:"alerting,omitempty" jsonschema:"only those with a reading out of its bounds, or a device that does not answer, now"`
+	After    string `json:"after,omitempty" jsonschema:"next of the previous page, to go on from it"`
+	Limit    int    `json:"limit,omitempty" jsonschema:"sessions in a page: 25 unless given, 100 at most"`
 }
 
 type sessionsOut struct {
 	Now      string    `json:"now"`
 	Sessions []session `json:"sessions"`
 	Total    int       `json:"total"`
+	Note     string    `json:"note,omitempty"`
 	page
 }
 
 type session struct {
 	ID              string          `json:"id"`
 	Name            string          `json:"name,omitempty"`
-	Preset          string          `json:"preset,omitempty" jsonschema:"the dashboard preset it was made from"`
+	Preset          string          `json:"preset,omitempty" jsonschema:"the dashboard preset it was made from, which the person calls the device's model"`
+	Model           string          `json:"model,omitempty" jsonschema:"its file: what the models tool takes"`
 	Running         bool            `json:"running"`
+	Alerts          []standing      `json:"alerts,omitempty" jsonschema:"what is out of its bounds now"`
 	Targets         []string        `json:"targets" jsonschema:"the devices it polls, of those granted"`
 	Objects         []sessionObject `json:"objects"`
 	MoreObjects     int             `json:"moreObjects,omitempty" jsonschema:"how many more it polls"`
@@ -111,9 +117,18 @@ type sessionObject struct {
 	Bounds  *thresholds `json:"bounds,omitempty" jsonschema:"what a reading must stay within"`
 }
 
+// standing is an alert that is open.
+type standing struct {
+	Target string `json:"target"`
+	Object string `json:"object,omitempty"`
+	Is     string `json:"is" jsonschema:"below, above, wrong (in a state that is), or silent: it does not answer"`
+	Since  string `json:"since"`
+}
+
 type thresholds struct {
 	Min        *float64 `json:"min,omitempty"`
 	Max        *float64 `json:"max,omitempty"`
+	Wrong      []string `json:"wrongStates,omitempty" jsonschema:"for a state, those that are wrong"`
 	ForSeconds int      `json:"forSeconds,omitempty" jsonschema:"how long it must be out of them to be an incident"`
 	Alerts     bool     `json:"alerts" jsonschema:"whether leaving them is an incident; drawn on the chart only when not"`
 }
@@ -174,9 +189,14 @@ func addSupervisionTools(s *mcp.Server, rs source) {
 	})
 	add(s, rs, tool[sessionsIn, sessionsOut]{
 		name: "sessions", title: "List the monitoring sessions",
-		description: "The monitoring sessions SnmpLens polls the devices with: what each reads, how often, within which bounds, and whether it is running. Asks no device.",
-		asked:       func(in sessionsIn) (string, string) { return in.Target, "" },
-		run:         tools.sessions,
+		description: "The monitoring sessions SnmpLens polls the devices with: what each reads, how often, within which bounds, whether it is running and what is in alert now. Asks no device.",
+		asked: func(in sessionsIn) (string, string) {
+			if in.Alerting {
+				return in.Target, "alerting"
+			}
+			return in.Target, ""
+		},
+		run: tools.sessions,
 	})
 	add(s, rs, tool[dataIn, dataOut]{
 		name: "session_data", title: "Read a session's history",
@@ -332,7 +352,7 @@ func (t tools) events(ctx context.Context, in eventsIn) (eventsOut, error) {
 func eventOf(mibs *mib.Service, e app.AgentEvent) event {
 	out := event{
 		Time: e.Ts, Category: e.Category, Kind: e.Kind, Severity: e.Severity, Target: e.Target,
-		OID: strings.TrimPrefix(e.OID, "."), Session: cut(e.SessionName, 200), Acknowledged: e.Acked,
+		OID: strings.TrimPrefix(e.OID, "."), Session: cut(e.SessionName, 200), Acknowledged: e.Acked, Incident: e.Incident, ID: e.ID,
 	}
 	if e.State != events.StateOneshot {
 		out.State = e.State
@@ -420,6 +440,15 @@ func (t tools) sessions(ctx context.Context, in sessionsIn) (sessionsOut, error)
 	if err != nil {
 		return out, err
 	}
+	if slices.ContainsFunc(all, func(s app.AgentSession) bool { return s.Unsaid }) {
+		if in.Alerting {
+			return out, app.ErrEarlierServer
+		}
+		out.Note = "What is in alert now is not known: the server runs an earlier version of SnmpLens."
+	}
+	if in.Alerting {
+		all = slices.DeleteFunc(all, func(s app.AgentSession) bool { return len(s.Standing) == 0 })
+	}
 	out.Total = len(all)
 	if after := strings.TrimSpace(in.After); after != "" {
 		i := slices.IndexFunc(all, func(s app.AgentSession) bool { return s.ID == after })
@@ -445,7 +474,22 @@ func (t tools) sessions(ctx context.Context, in sessionsIn) (sessionsOut, error)
 func sessionOf(mibs *mib.Service, s app.AgentSession) session {
 	out := session{
 		ID: s.ID, Name: cut(s.Name, 200), Preset: cut(s.Preset, 200), Running: s.Running, Targets: s.Targets, Objects: []sessionObject{},
-		IntervalSeconds: s.Interval.Seconds(), Started: s.StartedAt, Stopped: s.StoppedAt,
+		IntervalSeconds: s.Interval.Seconds(), Started: s.StartedAt, Stopped: s.StoppedAt, Model: s.Model,
+	}
+	for i, x := range s.Standing {
+		if i == objectsMax {
+			break
+		}
+		line := standing{Target: x.Target, Is: x.Kind, Since: x.Since}
+		if c, ok := computed(s, x.OID); ok {
+			line.Object = cut(c.Name, 200)
+		} else if x.OID != "" {
+			line.Object = cmp.Or(named(mibs, x.OID).Name, x.OID)
+		}
+		if line.Is == "is" {
+			line.Is = "wrong"
+		}
+		out.Alerts = append(out.Alerts, line)
 	}
 	for i, oid := range s.OIDs {
 		if i == objectsMax {
@@ -457,8 +501,12 @@ func sessionOf(mibs *mib.Service, s app.AgentSession) session {
 		if c, ok := computed(s, oid); ok {
 			o = sessionObject{OID: oid, Name: cut(c.Name, 200), Units: cut(c.Unit, 40), Formula: formulaText(mibs, c)}
 		}
-		if th := s.Thresholds[oid]; th != nil && (th.Min != nil || th.Max != nil) {
+		if th := s.Thresholds[oid]; th != nil && (th.Min != nil || th.Max != nil || len(th.Is) > 0) {
 			o.Bounds = &thresholds{Min: th.Min, Max: th.Max, ForSeconds: th.ForSeconds, Alerts: th.AlertEnabled}
+			for state, called := range th.Is {
+				o.Bounds.Wrong = append(o.Bounds.Wrong, cut(cmp.Or(called, state), 100))
+			}
+			slices.Sort(o.Bounds.Wrong)
 		}
 		out.Objects = append(out.Objects, o)
 	}

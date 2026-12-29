@@ -8,6 +8,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/native/i18n"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/simulator"
 )
@@ -198,6 +199,15 @@ func faultChips(f simulator.Faults) []faultChip {
 	}
 	if f.CounterSpeed > 1 {
 		out = append(out, faultChip{kind: "counters", args: []any{"speed", f.CounterSpeed}})
+	}
+	return out
+}
+
+// simFaultWords are the same in the window's language.
+func simFaultWords(tr *i18n.Catalog, f simulator.Faults) []string {
+	var out []string
+	for _, c := range faultChips(f) {
+		out = append(out, tr.T(faultChipKeys[c.kind], c.args...))
 	}
 	return out
 }

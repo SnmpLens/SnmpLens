@@ -180,7 +180,7 @@ func testAPresetIsCheckedOnADevice(t *testing.T, b *bench) {
 	if err := b.call("preset_check", map[string]any{"preset": asMap(p), "target": b.other.Target()}, nil); !strings.Contains(err, "not one the person granted") {
 		t.Errorf("on a device not granted: %q", err)
 	}
-	if err := b.call("preset_propose", map[string]any{"preset": asMap(p)}, &c); err != "" || c.Note != proposed {
+	if err := b.call("preset_propose", map[string]any{"preset": asMap(p)}, &c); err != "" || c.Note != proposedHere {
 		t.Errorf("proposed: %s %+v", err, c)
 	}
 	p.Widgets[1].Layout.W = 12
@@ -192,16 +192,22 @@ func testAPresetIsCheckedOnADevice(t *testing.T, b *bench) {
 	if err := b.call("preset_propose", map[string]any{"preset": asMap(p)}, nil); !strings.Contains(err, "not shown") {
 		t.Errorf("one that is not valid is proposed: %q", err)
 	}
+	p.Widgets[1].Layout.W = 6
+	misspelt := asMap(p)
+	misspelt["intervalSeconds"] = 60
+	if err := b.call("preset_propose", map[string]any{"preset": misspelt}, nil); !strings.Contains(err, "intervalSeconds") {
+		t.Errorf("a field there is none of: %q", err)
+	}
 }
 
 // A view of the map is held to what there is, and shown by the window alone.
 func TestAViewOfTheMapIsProposed(t *testing.T) {
 	b := newBench(t)
-	var out viewOut
+	var out viewOffer
 	for _, in := range []map[string]any{
 		{"view": "racks", "summary": "where they are"}, {"group": "site", "layers": []string{"vpn", "traffic"}, "infrastructure": true}, {"device": "core-sw-01"},
 	} {
-		if err := b.call("map_view_propose", in, &out); err != "" || out.Note != proposed {
+		if err := b.call("map_view_propose", in, &out); err != "" || out.Note != proposedHere {
 			t.Errorf("%v: %s %+v", in, err, out)
 		}
 	}
@@ -222,12 +228,12 @@ func TestAViewOfTheMapIsProposed(t *testing.T) {
 // for the tests is not asked, since it is they who run it.
 func TestANetworkToolIsProposed(t *testing.T) {
 	b := newBench(t)
-	var out viewOut
+	var out viewOffer
 	for _, in := range []map[string]any{
 		{"tool": "radius", "target": "192.0.2.12", "summary": "try a login"}, {"tool": "dhcp"}, {"tool": "wake", "target": "00:00:5e:00:53:01"},
 		{"tool": "tls", "target": "admin:hunter2xyz@nas.example"},
 	} {
-		if err := b.call("open_tool_propose", in, &out); err != "" || out.Note != proposed {
+		if err := b.call("open_tool_propose", in, &out); err != "" || out.Note != proposedHere {
 			t.Errorf("%v: %s %+v", in, err, out)
 		}
 	}

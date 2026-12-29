@@ -17,8 +17,11 @@ import (
 	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/incidents"
+	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/storage"
+	"SnmpLens/pkg/timewatch"
 	"SnmpLens/pkg/updater"
 )
 
@@ -45,7 +48,12 @@ type agentSupervision interface {
 	MonitorLoadSessionData(sessionID string, limit int) ([]storage.DataPoint, error)
 	MonitorLoadBuckets(sessionID, from, to string, bucketSec int) ([]storage.Bucket, error)
 	MonitorRunning() []string
+	MonitorStanding() ([]monitor.Standing, error)
 	TrapListenerRunning() bool
+	IncidentsQuery(f incidents.Filter) (incidents.Page, error)
+	IncidentRead(number int64) (incidents.Detail, error)
+	TimeWatch() (timewatch.State, error)
+	alerts
 }
 
 var (
@@ -120,7 +128,7 @@ func (r *AgentReader) dialSupervision() (*remote.Client, error) {
 			why = ErrOtherVersion
 		}
 	}
-	conn, err := localctl.Dial(r.a.dataDir, dialTimeout)
+	conn, err := localctl.Dial(r.a.dataDir, localctl.Engine, dialTimeout)
 	if errors.Is(err, localctl.ErrNone) {
 		return nil, why
 	}
@@ -238,6 +246,62 @@ type AgentEvents struct {
 	Unresolved []string
 }
 
+// journalNames is how the journal names some devices.
+type journalNames struct {
+	// sources are their addresses, senders those their notifications come from, and
+	// unresolved the devices whose name gives none.
+	sources, senders, unresolved []string
+	// of are the targets each sender is, those the question is not about included.
+	of map[string][]string
+}
+
+func (r *AgentReader) journalNames(ctx context.Context, devices []AgentDevice) (journalNames, error) {
+	// Together: a name that does not resolve is waited for.
+	addresses := make([][]string, len(devices))
+	var wg sync.WaitGroup
+	for i, d := range devices {
+		wg.Go(func() { addresses[i] = r.names.of(ctx, d.Address) })
+	}
+	wg.Wait()
+	out := journalNames{of: map[string][]string{}}
+	for i, d := range devices {
+		out.sources = append(out.sources, d.Address)
+		if len(addresses[i]) == 0 {
+			out.unresolved = append(out.unresolved, d.Address)
+		}
+		for _, ip := range addresses[i] {
+			out.of[ip] = append(out.of[ip], d.Address)
+		}
+	}
+	for ip := range out.of {
+		out.senders = append(out.senders, ip)
+	}
+	slices.Sort(out.senders)
+	// The targets the question is not about are senders as well, and a trap
+	// from an address one of them shares may be theirs.
+	d, err := r.a.readSettings()
+	if err != nil {
+		return out, err
+	}
+	for _, t := range readTargetBook(d).List {
+		if ip := literalHost(t.Address); ip != "" && len(out.of[ip]) > 0 && !slices.Contains(out.of[ip], t.Address) {
+			out.of[ip] = append(out.of[ip], t.Address)
+		}
+	}
+	return out, nil
+}
+
+// targetOf is the target an event is about, "" when several could be.
+func (j journalNames) targetOf(e events.Event) string {
+	if slices.Contains(j.sources, e.Source) {
+		return e.Source
+	}
+	if from := j.of[e.Source]; len(from) == 1 {
+		return from[0]
+	}
+	return ""
+}
+
 // Events reads a page of the journal, newest first, of the granted targets or
 // of the one named. What concerns no target — the listener, a destination that
 // failed — is not an agent's to read.
@@ -251,39 +315,11 @@ func (r *AgentReader) Events(ctx context.Context, device string, f events.Filter
 	if len(devices) == 0 {
 		return out, nil
 	}
-	// Together: a name that does not resolve is waited for.
-	addresses := make([][]string, len(devices))
-	var wg sync.WaitGroup
-	for i, d := range devices {
-		wg.Go(func() { addresses[i] = r.names.of(ctx, d.Address) })
-	}
-	wg.Wait()
-	senders := map[string][]string{}
-	f.Sources, f.TrapSources = nil, nil
-	for i, d := range devices {
-		f.Sources = append(f.Sources, d.Address)
-		if len(addresses[i]) == 0 {
-			out.Unresolved = append(out.Unresolved, d.Address)
-		}
-		for _, ip := range addresses[i] {
-			senders[ip] = append(senders[ip], d.Address)
-		}
-	}
-	for ip := range senders {
-		f.TrapSources = append(f.TrapSources, ip)
-	}
-	slices.Sort(f.TrapSources)
-	// The targets the question is not about are senders as well, and a trap
-	// from an address one of them shares may be theirs.
-	d, err := r.a.readSettings()
+	in, err := r.journalNames(ctx, devices)
 	if err != nil {
 		return out, err
 	}
-	for _, t := range readTargetBook(d).List {
-		if ip := literalHost(t.Address); ip != "" && len(senders[ip]) > 0 && !slices.Contains(senders[ip], t.Address) {
-			senders[ip] = append(senders[ip], t.Address)
-		}
-	}
+	f.Sources, f.TrapSources, out.Unresolved = in.sources, in.senders, in.unresolved
 	return supervised(ctx, r, func(s agentSupervision) (AgentEvents, error) {
 		page, err := s.EventsQuery(f)
 		if err != nil {
@@ -292,11 +328,7 @@ func (r *AgentReader) Events(ctx context.Context, device string, f events.Filter
 		out.Next, out.Total, out.Listening = page.NextCursor, page.Total, s.TrapListenerRunning()
 		for _, e := range page.Items {
 			ev := AgentEvent{Event: e}
-			if slices.Contains(f.Sources, e.Source) {
-				ev.Target = e.Source
-			} else if from := senders[e.Source]; len(from) == 1 {
-				ev.Target = from[0]
-			}
+			ev.Target = in.targetOf(e)
 			if e.Category == events.CategoryTrap && e.PayloadSize > 0 {
 				// Reaped before its event, or unreadable: the event stands.
 				ev.Payload, _ = s.EventsPayload(e.ID)
@@ -321,8 +353,12 @@ type AgentSession struct {
 	StartedAt  string
 	StoppedAt  string
 	Thresholds map[string]*storage.Thresholds
-	// Preset is the name of the dashboard preset it was bound from.
-	Preset string
+	// Preset is the name of the dashboard preset it was bound from, and Model the file of
+	// it, the one the devices follow.
+	Preset, Model string
+	// Standing is what of it is in alert now, and Unsaid that the server does not say.
+	Standing []monitor.Standing
+	Unsaid   bool
 }
 
 // Sessions are the monitoring sessions polling a granted target, or the one
@@ -341,6 +377,11 @@ func sessionsOf(s agentSupervision, devices []AgentDevice) ([]AgentSession, erro
 		return nil, err
 	}
 	running := s.MonitorRunning()
+	standing, err := s.MonitorStanding()
+	unsaid := errors.Is(ForAgent(err), ErrEarlierServer)
+	if err != nil && !unsaid {
+		return nil, err
+	}
 	out := []AgentSession{}
 	for _, sess := range stored {
 		var targets []string
@@ -354,14 +395,19 @@ func sessionsOf(s agentSupervision, devices []AgentDevice) ([]AgentSession, erro
 		}
 		a := AgentSession{
 			ID: sess.ID, Name: sess.Name, Targets: targets, OIDs: []string{}, Interval: time.Duration(sess.IntervalMs) * time.Millisecond, Calcs: sess.Calcs,
-			Running: slices.Contains(running, sess.ID), StartedAt: sess.StartedAt, Thresholds: sess.Thresholds,
+			Running: slices.Contains(running, sess.ID), StartedAt: sess.StartedAt, Thresholds: sess.Thresholds, Unsaid: unsaid,
 		}
 		a.OIDs = append(a.OIDs, sess.Series()...)
 		if !a.Running {
 			a.StoppedAt = sess.StoppedAt
 		}
 		if sess.Drawn() {
-			a.Preset = cmp.Or(sess.Preset.Name, sess.Preset.File)
+			a.Preset, a.Model = cmp.Or(sess.Preset.Name, sess.Preset.File), sess.Preset.File
+		}
+		for _, x := range standing {
+			if x.SessionID == a.ID && slices.Contains(targets, x.Target) {
+				a.Standing = append(a.Standing, x)
+			}
 		}
 		out = append(out, a)
 	}

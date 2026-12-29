@@ -177,6 +177,9 @@ func (t tools) problems(ctx context.Context, in problemsIn) (problemsOut, error)
 			if err != nil {
 				return out, err
 			}
+			if in.narrowed == (narrowed{}) { // of no device: the computer that supervises
+				all = append(all, clockProblems(t.watchOf(ctx))...)
+			}
 			for _, a := range alerts {
 				if id, ok := node[a.Target]; ok && keep.node(id) {
 					p := at(a.Target, alertProblem(mibs, a))
@@ -300,6 +303,33 @@ func healthProblems(h app.AgentHealth) []mapProblem {
 	}
 	if u.Alarms > 0 {
 		say("minor", "the UPS has alarms of its own", fmt.Sprintf("%d in upsAlarmTable", u.Alarms))
+	}
+	return out
+}
+
+// clockProblems are what the watch of the time servers alerts about.
+func clockProblems(w *watching) []problem {
+	var out []problem
+	if w == nil {
+		return nil
+	}
+	say := func(severity, what, reading, since string) {
+		out = append(out, problem{mapProblem: mapProblem{Severity: severity, What: what, Reading: reading, Since: since}})
+	}
+	if w.Off != "" && w.AheadMs != nil {
+		way, by := "ahead of", *w.AheadMs
+		if by < 0 {
+			way, by = "behind", -by
+		}
+		say("major", "the clock of the computer that supervises is off", fmt.Sprintf("%d ms %s its time servers", by, way), w.Off)
+	}
+	if w.None != "" {
+		say("major", "no time server gives the time any more", "", w.None)
+	}
+	for _, s := range w.Servers {
+		if s.Since != "" && s.Is != "right" && w.None == "" {
+			say("warning", "a time server is no use", s.Name+": "+s.Is, s.Since)
+		}
 	}
 	return out
 }

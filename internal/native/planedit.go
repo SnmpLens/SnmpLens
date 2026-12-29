@@ -70,6 +70,8 @@ type planPage struct {
 	picking planPick
 	// wanted has a plan be shown, the last there is, or the first be begun.
 	wanted bool
+	// proposed draws what an agent proposed, once the maps are read (deeds.go).
+	proposed func()
 }
 
 type planStep struct {

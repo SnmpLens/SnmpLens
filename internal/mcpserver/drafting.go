@@ -17,9 +17,7 @@ import (
 )
 
 // The tools to correct a MIB and to write a dashboard preset. They read and
-// check; the two that propose check the same way, and it is SnmpLens's window
-// that shows what they were given and applies it if the person says so. This
-// process writes nothing.
+// check; proposing one is offers.go.
 
 const (
 	shownProblems = 60
@@ -87,7 +85,7 @@ type cost struct {
 	Watched  int  `json:"thresholds,omitempty"`
 }
 
-func addDrafting(s *mcp.Server, rs source, proposes bool) {
+func addDrafting(s *mcp.Server, rs source) {
 	add(s, rs, tool[mibSourceIn, mibSourceOut]{
 		name: "mib_source", title: "Read a MIB file",
 		description: "The text of a MIB file of SnmpLens, as the person has it in the editor when it has changes not saved. Asks no device.",
@@ -113,101 +111,7 @@ func addDrafting(s *mcp.Server, rs source, proposes bool) {
 		asked:       func(in presetCheckIn) (string, string) { return in.Target, in.Preset.Name },
 		run:         tools.checkPreset,
 	})
-	if !proposes {
-		return
-	}
-	add(s, rs, tool[agent.MibProposal, mibCheckOut]{
-		name: agent.ToolProposeMib, title: "Propose a MIB",
-		description: "Shows the person a correction of a MIB file, or a new module, which they put in SnmpLens's editor if they agree. Check it with mib_check first. Nothing is saved.",
-		asked:       func(in agent.MibProposal) (string, string) { return "", in.File },
-		run: func(d tools, ctx context.Context, in agent.MibProposal) (mibCheckOut, error) {
-			if strings.TrimSpace(in.File) == "" {
-				return mibCheckOut{}, errors.New("say which file: its name, or the new module's")
-			}
-			out, err := d.check(ctx, mibCheckIn{File: in.File, Edits: in.Edits, Text: in.Text})
-			if err == nil && len(in.Edits) == 0 && in.Text == "" {
-				err = errors.New("there is nothing to propose: give edits, or the text of a new module")
-			}
-			out.Note = strings.TrimSpace(proposed + " " + out.Note)
-			return out, err
-		},
-	})
-	add(s, rs, tool[agent.PresetProposal, presetCheckOut]{
-		name: agent.ToolProposePreset, title: "Propose a dashboard preset",
-		description: "Shows the person a dashboard preset, which they add to their library if they agree. Check it with preset_check on a device it is for first.",
-		asked:       func(in agent.PresetProposal) (string, string) { return "", in.Preset.Name },
-		run: func(d tools, ctx context.Context, in agent.PresetProposal) (presetCheckOut, error) {
-			out, err := d.checkPreset(ctx, presetCheckIn{Preset: in.Preset})
-			if err == nil && len(out.Problems) > 0 {
-				err = fmt.Errorf("this preset is not valid, so it was not shown: %s", strings.Join(out.Problems, "; "))
-			}
-			out.Note = proposed
-			return out, err
-		},
-	})
-	add(s, rs, tool[agent.SetProposal, setOut]{
-		name: agent.ToolProposeSet, title: "Propose values to write", device: true,
-		description: "Shows the person values to write to a device (SNMP SET), beside those it has now; SnmpLens sends them if they agree. Refused unless they allowed it. Only for a change they asked for.",
-		asked: func(in agent.SetProposal) (string, string) {
-			objects := make([]string, len(in.Changes))
-			for i, c := range in.Changes {
-				objects[i] = c.Object
-			}
-			return in.Target, strings.Join(objects, " ")
-		},
-		run: tools.set,
-	})
-	add(s, rs, tool[agent.MapViewProposal, viewOut]{
-		name: agent.ToolProposeView, title: "Propose a view of the network map",
-		description: "Shows the person a button that sets SnmpLens's network map to look at what the answer is about: a view, or what the devices are gathered by and what is drawn over the links, and a device to go to. It changes how the map is drawn and nothing else.",
-		asked: func(in agent.MapViewProposal) (string, string) {
-			return "", strings.TrimSpace(strings.Join(append([]string{in.View, in.Group, in.Shape, in.Device}, in.Layers...), " "))
-		},
-		run: func(_ tools, _ context.Context, in agent.MapViewProposal) (viewOut, error) {
-			return viewOut{Note: proposed}, in.Check()
-		},
-	})
-	add(s, rs, tool[agent.OpenProposal, viewOut]{
-		name: agent.ToolProposeOpen, title: "Propose to open a network tool",
-		description: "Shows the person a button that opens a tool of SnmpLens's Network tab, filled with what it is about, and starts nothing: they do. For what is theirs alone, since it takes a password or sends something: a login on a RADIUS server, a test message to a syslog collector, a DHCP request, waking a machine, a load on a time server. Or to go on in the window from an answer.",
-		asked:       func(in agent.OpenProposal) (string, string) { return "", strings.TrimSpace(in.Tool + " " + in.What()) },
-		run: func(_ tools, _ context.Context, in agent.OpenProposal) (viewOut, error) {
-			return viewOut{Note: proposed}, in.Check()
-		},
-	})
 }
-
-type viewOut struct {
-	Note string `json:"note"`
-}
-
-type setOut struct {
-	Target  string      `json:"target"`
-	Changes []setChange `json:"changes"`
-	Note    string      `json:"note"`
-}
-
-type setChange struct {
-	Object  string `json:"object"`
-	OID     string `json:"oid"`
-	Current string `json:"current,omitempty" jsonschema:"what the device answers now"`
-	Absent  bool   `json:"absent,omitempty" jsonschema:"the device has no such instance yet"`
-	New     string `json:"new"`
-}
-
-func (d tools) set(ctx context.Context, in agent.SetProposal) (setOut, error) {
-	plan, err := d.r.CheckSet(ctx, in)
-	if err != nil {
-		return setOut{}, said(err)
-	}
-	out := setOut{Target: plan.Target, Changes: []setChange{}, Note: proposed}
-	for _, c := range plan.Changes {
-		out.Changes = append(out.Changes, setChange{Object: c.Name, OID: c.OID, Current: cut(c.Current, valueMax), Absent: c.Absent, New: c.Shown})
-	}
-	return out, nil
-}
-
-const proposed = "It is shown to the person, who decides: say in a line what it does, and do not repeat it in the answer."
 
 func (d tools) source(ctx context.Context, in mibSourceIn) (mibSourceOut, error) {
 	f, err := d.r.MibFile(ctx, in.File)

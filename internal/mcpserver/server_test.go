@@ -119,13 +119,17 @@ func newBench(t *testing.T) *bench {
 	return b
 }
 
-// connect is an agent's program starting SnmpLens on the bench's directory.
-func (b *bench) connect() {
+// connect is the Assistant starting SnmpLens on the bench's directory, and connectAs any
+// agent's program.
+func (b *bench) connect() { b.connectAs(true) }
+
+func (b *bench) connectAs(assistant bool) (follow func(context.Context)) {
 	b.t.Helper()
 	ctx := context.Background()
 	here, there := mcp.NewInMemoryTransports()
 	b.readers = app.NewAgentReaders(b.dir)
-	server, err := New(b.readers, Options{Version: "v0.0.0-test", Proposes: true, Locales: os.DirFS("../../frontend/src/i18n"), Docs: os.DirFS("../../docs")}).Connect(ctx, there, nil)
+	s, follow := New(b.readers, Options{Version: "v0.0.0-test", Proposes: assistant, Locales: os.DirFS("../../frontend/src/i18n"), Docs: os.DirFS("../../docs")})
+	server, err := s.Connect(ctx, there, nil)
 	if err != nil {
 		b.t.Fatal(err)
 	}
@@ -133,7 +137,9 @@ func (b *bench) connect() {
 	if err != nil {
 		b.t.Fatal(err)
 	}
-	b.t.Cleanup(func() { b.client.Close(); server.Wait(); b.readers.Close() })
+	client, readers := b.client, b.readers
+	b.t.Cleanup(func() { client.Close(); server.Wait(); readers.Close() })
+	return follow
 }
 
 func (b *bench) allow(on bool, targets ...string) {
@@ -175,6 +181,17 @@ func (b *bench) call(name string, args map[string]any, out any) string {
 	return ""
 }
 
+// text is all a tool answers, as it is sent.
+func (b *bench) text(name string, args map[string]any) string {
+	b.t.Helper()
+	res, err := b.client.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		b.t.Fatalf("%s: %v", name, err)
+	}
+	whole, _ := json.Marshal(res)
+	return string(whole)
+}
+
 func (b *bench) must(name string, args map[string]any, out any) {
 	b.t.Helper()
 	if msg := b.call(name, args, out); msg != "" {
@@ -188,13 +205,14 @@ func TestTheToolsSayTheyOnlyRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Tools) != 36 {
+	if len(res.Tools) != 46 {
 		t.Errorf("%d tools", len(res.Tools))
 	}
-	// Those that propose are the Assistant's: elsewhere nothing would show
-	// what they were given.
+	// Those that propose are the Assistant's, and no other agent's before the
+	// person lets it.
 	here, there := mcp.NewInMemoryTransports()
-	server, err := New(app.NewAgentReaders(b.dir), Options{Version: "v0.0.0-test"}).Connect(context.Background(), there, nil)
+	s, _ := New(app.NewAgentReaders(b.dir), Options{Version: "v0.0.0-test"})
+	server, err := s.Connect(context.Background(), there, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +222,7 @@ func TestTheToolsSayTheyOnlyRead(t *testing.T) {
 	}
 	defer func() { outside.Close(); server.Wait() }()
 	plain, err := outside.ListTools(context.Background(), nil)
-	if err != nil || len(plain.Tools) != 31 || slices.ContainsFunc(plain.Tools, func(t *mcp.Tool) bool { return strings.Contains(t.Name, "propose") }) {
+	if err != nil || len(plain.Tools) != 37 || slices.ContainsFunc(plain.Tools, func(t *mcp.Tool) bool { return strings.Contains(t.Name, "propose") }) {
 		t.Errorf("an agent connected from outside has %d tools (%v)", len(plain.Tools), err)
 	}
 	for _, tool := range res.Tools {
@@ -212,7 +230,7 @@ func TestTheToolsSayTheyOnlyRead(t *testing.T) {
 			t.Errorf("%s does not say what it does", tool.Name)
 			continue
 		}
-		if snmp := strings.HasPrefix(tool.Name, "snmp_") || slices.Contains([]string{"port_map", "targets", "problems", "topology", "network_path", "preset_check", "clocks", "device_sheet",
+		if snmp := strings.HasPrefix(tool.Name, "snmp_") || slices.Contains([]string{"port_map", "targets", "problems", "topology", "network_path", "preset_check", "clocks", "device_sheet", "models",
 			"test_address", "ping", "trace_path", "dns_lookup", "tls_check", "time_check", "ip_scan"}, tool.Name); *tool.Annotations.OpenWorldHint != snmp {
 			t.Errorf("%s: reaching a device is said %v", tool.Name, !snmp)
 		}

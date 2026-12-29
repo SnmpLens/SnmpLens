@@ -12,8 +12,11 @@ import (
 	"SnmpLens/internal/localctl"
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/sysvc"
+	"SnmpLens/internal/team"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/secrets"
+	"SnmpLens/pkg/storage"
 )
 
 // socketDir is a directory whose path a socket's address can hold: macOS's
@@ -96,7 +99,7 @@ func TestAnotherVersionsSupervisionIsSaid(t *testing.T) {
 	defer eng.Close()
 	srv := remote.NewServer(eng, "v0.0.1-older")
 	defer srv.Close()
-	localctl.Serve(dir, srv)
+	localctl.Serve(dir, localctl.Engine, srv)
 	a := &App{dataDir: dir}
 	saveSettings(t, a, map[string]any{"targets": "10.0.0.5"})
 	_ = a.allowAgent(true)
@@ -122,5 +125,37 @@ func TestAPeriodIsCutInBucketsAPersonWouldChoose(t *testing.T) {
 		if got := bucketFor(c.span, c.interval, c.points); got != c.want {
 			t.Errorf("%s in %d, read every %s: %s, want %s", c.span, c.points, c.interval, got, c.want)
 		}
+	}
+}
+
+// earlier is a server that answered an agent of its sessions before it said what is in alert.
+type earlier struct {
+	agentSupervision
+	says error
+}
+
+func (earlier) MonitorLoadSessions() ([]storage.Session, error) {
+	return []storage.Session{{ID: "s", Name: "Uplinks", Targets: []string{"10.0.0.5"}}}, nil
+}
+func (earlier) MonitorRunning() []string                       { return []string{"s"} }
+func (e earlier) MonitorStanding() ([]monitor.Standing, error) { return nil, e.says }
+
+func TestAServerOfAnEarlierVersionStillSaysItsSessions(t *testing.T) {
+	devices := []AgentDevice{{Address: "10.0.0.5"}}
+	for _, no := range []error{team.OnlyReads, team.NotHere} {
+		got, err := sessionsOf(earlier{says: no}, devices)
+		if err != nil || len(got) != 1 || !got[0].Running || !got[0].Unsaid {
+			t.Errorf("%v: %+v, %v", no, got, err)
+		}
+		if !errors.Is(ForAgent(no), ErrEarlierServer) {
+			t.Errorf("the agent is told %v", ForAgent(no))
+		}
+	}
+	away := errors.New("away")
+	if _, err := sessionsOf(earlier{says: away}, devices); !errors.Is(err, away) || ForAgent(away) != away || ForAgent(nil) != nil {
+		t.Errorf("one that failed is said to be earlier: %v", err)
+	}
+	if got, err := sessionsOf(earlier{}, devices); err != nil || got[0].Unsaid {
+		t.Errorf("one that answers: %+v, %v", got, err)
 	}
 }

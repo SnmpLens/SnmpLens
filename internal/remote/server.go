@@ -60,6 +60,14 @@ func NewServer(host Host, version string) *Server {
 	return s
 }
 
+// NewOf serves the exported methods of v to the processes of the same account: the window
+// answers an AI agent's of what no supervision knows.
+func NewOf(v any, version string) *Server {
+	s := newServer(version)
+	s.methods = methodsOf(v)
+	return s
+}
+
 func newServer(version string) *Server {
 	return &Server{
 		methods:   map[string]reflect.Value{},

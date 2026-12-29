@@ -77,6 +77,7 @@ var refusals = map[string]message{
 	"notATarget":  {key: "native.refusal.notATarget"},
 	"noAuthority": {key: "native.refusal.noAuthority"},
 
+	app.ErrSimulatorHere.ErrorCode(): {key: "native.assistant.simOnServer"},
 	agent.ErrNotAPlace.ErrorCode():   {key: "native.refusal.notAPlace"},
 	agent.ErrPlaceTooBig.ErrorCode(): {key: "native.refusal.placeTooBig"},
 	agent.ErrPlaceOpen.ErrorCode():   {key: "native.refusal.placeOpen"},

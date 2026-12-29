@@ -255,6 +255,8 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 		a.next.start()
 	}
 
+	a.openWindowLine()
+
 	// 5. Tray and hide-on-close: the tray decides whether closing the window
 	// may merely hide it.
 	a.initBackgroundMode()
@@ -568,6 +570,7 @@ func (a *App) OpenURL(url string) {
 
 // shutdown is called when the app is closing.
 func (a *App) shutdown() {
+	a.closeWindowLine()
 	a.repeater.close()
 	a.next.close()
 	// The simulated devices first. They touch nothing below, but they hold

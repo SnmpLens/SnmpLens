@@ -300,7 +300,7 @@ func (w Widget) newer() string {
 			return "named"
 		}
 	}
-	formulas := make([]string, 0, len(w.Calcs)+len(w.Columns))
+	var formulas []string
 	for _, c := range w.Calcs {
 		formulas = append(formulas, c.Formula)
 	}

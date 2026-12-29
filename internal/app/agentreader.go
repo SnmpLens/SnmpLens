@@ -2,12 +2,10 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"os"
-	"path/filepath"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -280,16 +278,12 @@ func (r *AgentReader) stoppedDevice(address string) error {
 	if r.a.team != nil {
 		return nil // whichever device it is, it is the server that asked it
 	}
-	body, err := os.ReadFile(filepath.Join(r.a.dataDir, simulatorFile))
+	kept, err := r.keptSimulated()
 	if err != nil {
 		return nil
 	}
-	var kept simulatorFileContent
-	if json.Unmarshal(body, &kept) != nil {
-		return nil
-	}
 	host, port := netaddr.SplitTarget(address, snmp.DefaultPort)
-	for _, d := range kept.Devices {
+	for _, d := range kept {
 		if d.Port != port || !strings.EqualFold(strings.TrimSpace(d.Address), host) {
 			continue
 		}

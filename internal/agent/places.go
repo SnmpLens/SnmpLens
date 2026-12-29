@@ -236,6 +236,12 @@ func (r Reach) Host(name string) bool {
 	})
 }
 
+// Range says whether something may be sent to every address of a network.
+func (r Reach) Range(p netip.Prefix) bool {
+	p = p.Masked()
+	return p.IsValid() && r.addresses(plain(p.Addr()), plain(last(p)))
+}
+
 func (r Reach) addresses(from, to netip.Addr) bool {
 	return slices.ContainsFunc(r.places, func(p Place) bool { return p.holds(from, to) })
 }

@@ -222,7 +222,7 @@ func (a *App) openLocal() {
 	var local *remote.Server
 	if eng.Storage() != nil {
 		local = remote.NewServer(eng, a.GetAppVersion())
-		localctl.Serve(a.dataDir, local)
+		localctl.Serve(a.dataDir, localctl.Engine, local)
 	}
 	a.svc.mu.Lock()
 	a.svc.eng, a.svc.failed, a.svc.idle, a.svc.local = eng, failed, idle, local

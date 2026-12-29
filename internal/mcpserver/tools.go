@@ -67,6 +67,7 @@ type target struct {
 	Group       string `json:"group,omitempty"`
 	Version     string `json:"version" jsonschema:"the SNMP version it is queried in"`
 	Identifiers string `json:"identifiers,omitempty" jsonschema:"the name of the credential profile used, when it has one"`
+	Simulated   string `json:"simulated,omitempty" jsonschema:"it is no real equipment but a device SnmpLens simulates: running or stopped"`
 	place
 }
 
@@ -148,6 +149,7 @@ type object struct {
 	OID         string           `json:"oid"`
 	Name        string           `json:"name"`
 	Module      string           `json:"module,omitempty"`
+	Also        []string         `json:"alsoDefinedBy,omitempty" jsonschema:"other loaded modules that define it"`
 	Instance    string           `json:"instance,omitempty" jsonschema:"what of the OID asked for is below this object"`
 	Kind        string           `json:"kind" jsonschema:"Scalar, Table, Row, Column, Notification, Node, ..."`
 	Syntax      string           `json:"syntax,omitempty"`
@@ -241,6 +243,9 @@ func addTools(s *mcp.Server, rs source) {
 	addProblems(s, rs)
 	addSupervisionTools(s, rs)
 	addDevices(s, rs)
+	addIncidents(s, rs)
+	addModels(s, rs)
+	addSimulator(s, rs)
 	addTests(s, rs)
 	addDocs(s, rs)
 }
@@ -288,8 +293,15 @@ func (t tools) targets(ctx context.Context, in targetsIn) (targetsOut, error) {
 		}
 	}
 	limit, size, more := clamp(in.Limit, targetsDefault, targetsMax), sizeOf(out), false
+	pretended := t.r.SimulatedAmong(ctx)
 	for _, d := range all[from:] {
 		line := target{Address: d.Address, Label: d.Label, Group: d.Group, Version: d.Version, Identifiers: d.Identifiers, place: placeOf(d.Place.Site, d.Place.OnMap())}
+		if runs, ok := pretended[d.Address]; ok {
+			line.Simulated = "stopped"
+			if runs {
+				line.Simulated = "running"
+			}
+		}
 		if size += sizeOf(line); len(out.Targets) > 0 && (len(out.Targets) == limit || size > pageBytes) {
 			more = true
 			break
@@ -578,7 +590,7 @@ func objectOf(o mib.ObjectInfo, description int) object {
 		access = ""
 	}
 	return object{
-		OID: o.Oid, Name: o.Name, Module: o.Module, Instance: o.Instance, Kind: o.Kind, Syntax: o.Syntax,
+		OID: o.Oid, Name: o.Name, Module: o.Module, Also: o.Also, Instance: o.Instance, Kind: o.Kind, Syntax: o.Syntax,
 		Access: access, Status: o.Status, Units: o.Units, Values: o.EnumValues,
 		Description: cut(o.Description, description), Vendor: o.Vendor,
 	}

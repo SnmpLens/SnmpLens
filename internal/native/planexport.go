@@ -98,7 +98,7 @@ func (u *ui) planValues(d *planDevice) []string {
 	p, anon := &u.network.topo, &u.anon
 	is := *d
 	is.Name, is.Address = p.planName(d), cmp.Or(d.Target, d.Address)
-	if d.refers() && p.listed(d) {
+	if d.Refers() && p.listed(d) {
 		at := p.planAt(d)
 		notes := is.Place.Notes
 		is.Place.Site, is.Place.Building, is.Place.Floor, is.Place.Room, is.Place.Rack, is.Place.Unit = at.Site, at.Building, at.Floor, at.Room, at.Rack, at.Unit

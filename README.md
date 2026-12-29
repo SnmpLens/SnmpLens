@@ -200,9 +200,9 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 
 ### AI agents
 
-- **An MCP server** — `SnmpLens mcp` lets Claude Code, Claude Desktop, Codex, Gemini CLI or any MCP client read the devices you grant it, the MIBs, the journal, the monitoring sessions and the network map with its layers, follow a path, and list everything that is wrong in one call. Off until you allow it, connected in one click from *Settings → Agent*, and it only reads
+- **An MCP server** — `SnmpLens mcp` lets Claude Code, Claude Desktop, Codex, Gemini CLI or any MCP client read the devices you grant it, the MIBs, the journal and its incidents, the monitoring sessions and their models, the network map with its layers, the plans, the repeated discoveries and the simulated devices, follow a path, and list everything that is wrong in one call. Off until you allow it, and connected in one click from *Settings → Agent*
 - **Assistant** (`Ctrl + I`) — a panel that runs the Claude Code installed on your computer with SnmpLens's tools and none of its own. Ask it about a trap, a result, a MIB or a device of the map. It is told what is on your screen, which you can read and leave out
-- **Proposals** — a MIB correction, a dashboard, a view of the map, or values to write to a device: shown as a card, applied only when you press its button
+- **Proposals** — a MIB correction, a dashboard, devices to watch, an incident, a plan, a view of the map, something of the simulator, or values to write to a device: shown as a card, applied only when you press its button. An agent connected from outside makes them too, if you let it
 
 ### MIB Browser
 

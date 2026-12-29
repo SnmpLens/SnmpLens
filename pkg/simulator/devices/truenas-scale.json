@@ -17,18 +17,19 @@
 
   "controls": [
     { "id": "disk", "name": "Disk {#}", "group": "Disks", "each": "disks", "states": {"online": 1, "faulted": 2, "removed": 3}, "bad": ["faulted", "removed"] },
-    { "id": "diskTemp", "name": "Temperature of disk {#}", "group": "Disks", "each": "disks", "level": {"min": 0, "max": 90, "start": [34, 35, 36, 36, 35, 34], "swing": 1, "unit": "°C", "high": 50} },
+    { "id": "room", "name": "Room", "group": "Hardware", "level": {"min": 0, "max": 60, "start": 22, "swing": 0.2, "step": 0.5, "unit": "°C", "high": 35}, "auto": {"wave": {"low": 20.5, "high": 23.5, "every": "24h"}, "noise": 0.2} },
+    { "id": "diskTemp", "name": "Temperature of disk {#}", "group": "Disks", "each": "disks", "level": {"min": 0, "max": 90, "start": [34, 35, 36, 36, 35, 34], "swing": 1, "unit": "°C", "high": 50}, "follows": {"value": "start + room - 22 + (reads - 60) / 60", "rise": "10m", "fall": "20m", "boot": "room + 1"} },
     { "id": "sectors", "name": "Bad sectors", "group": "Disks", "states": {"none": 0, "some": 1}, "bad": ["some"], "start": "none", "notify": {"some": "alert-sectors", "none": "alertCancellation-sectors"} },
-    { "id": "scrub", "name": "Check of the pool", "group": "Storage", "states": {"no": 1, "running": 2}, "warn": ["running"] },
-    { "id": "space", "name": "Space used", "group": "Storage", "level": {"min": 0, "max": 100, "start": 58, "unit": "%", "high": 80} },
-    { "id": "reads", "name": "Reads", "group": "Storage", "level": {"min": 0, "max": 5000, "start": 60, "swing": 18, "unit": "MB/s"} },
-    { "id": "writes", "name": "Writes", "group": "Storage", "level": {"min": 0, "max": 5000, "start": 24, "swing": 9, "unit": "MB/s"} },
-    { "id": "hits", "name": "Reads the cache answers", "group": "Storage", "level": {"min": 0, "max": 100, "start": 97, "swing": 1, "unit": "%", "low": 80} },
-    { "id": "cpu", "name": "Processors", "group": "System", "level": {"min": 0, "max": 100, "start": 11, "swing": 4, "unit": "%", "high": 90} },
-    { "id": "memory", "name": "Memory", "group": "System", "level": {"min": 0, "max": 100, "start": 32, "swing": 1, "unit": "%", "high": 90} },
+    { "id": "scrub", "name": "Check of the pool", "group": "Storage", "states": {"no": 1, "running": 2}, "auto": {"steps": [{"state": "no", "for": "6d-8d"}, {"state": "running", "for": "3h-5h"}]} },
+    { "id": "space", "name": "Space used", "group": "Storage", "level": {"min": 0, "max": 100, "start": 58, "unit": "%", "high": 80}, "auto": {"fill": {"from": 44, "to": 76, "every": "60d"}} },
+    { "id": "reads", "name": "Reads", "group": "Storage", "level": {"min": 0, "max": 5000, "start": 60, "swing": 18, "unit": "MB/s"}, "auto": {"day": {"night": 12, "day": 110, "start": "08:00", "stop": "20:00", "days": "every-day"}, "noise": 6, "spikes": {"height": 160, "every": "6h", "lasts": "12m"}} },
+    { "id": "writes", "name": "Writes", "group": "Storage", "level": {"min": 0, "max": 5000, "start": 24, "swing": 9, "unit": "MB/s"}, "follows": {"value": "start * reads / 60", "rise": "10s"} },
+    { "id": "hits", "name": "Reads the cache answers", "group": "Storage", "level": {"min": 0, "max": 100, "start": 97, "swing": 1, "unit": "%", "low": 80}, "auto": {"wander": {"low": 94, "high": 99, "every": "1h"}, "noise": 0.3} },
+    { "id": "cpu", "name": "Processors", "group": "System", "level": {"min": 0, "max": 100, "start": 11, "swing": 4, "unit": "%", "high": 90}, "follows": {"value": "start + (reads - 60) / 12", "rise": "5s", "boot": "70"} },
+    { "id": "memory", "name": "Memory", "group": "System", "level": {"min": 0, "max": 100, "start": 32, "swing": 1, "unit": "%", "high": 90}, "follows": {"value": "start + (reads - 60) / 60", "rise": "5m"} },
     { "id": "smb", "name": "File sharing (SMB)", "group": "System", "states": {"running": 1, "stopped": 2}, "bad": ["stopped"] },
     { "id": "port", "name": "Port {#}", "group": "Network", "each": "ports", "states": {"up": 1, "down": 2}, "start": ["up", "down"], "off": ["down"] },
-    { "id": "traffic", "name": "Traffic of port {#}", "group": "Network", "each": "ports", "level": {"min": 0, "max": 100, "start": [7, 0], "swing": 2, "unit": "%"} }
+    { "id": "traffic", "name": "Traffic of port {#}", "group": "Network", "each": "ports", "level": {"min": 0, "max": 100, "start": [7, 0], "swing": 2, "unit": "%"}, "follows": {"value": "start * reads / 60", "rise": "10s"} }
   ],
 
   "computed": [
@@ -44,16 +45,18 @@
   ],
 
   "breakdowns": [
-    { "id": "disk-fails", "name": "A disk fails", "note": "The pool is degraded, and still answers", "choose": "disks", "steps": [{"set": {"disk": "faulted"}}] },
-    { "id": "disk-pulled", "name": "A disk is pulled out", "choose": "disks", "steps": [{"set": {"disk": "removed"}}] },
-    { "id": "disk-wears", "name": "A disk wears out", "note": "It has bad sectors, then fails five minutes later", "choose": "disks", "steps": [{"set": {"sectors": "some"}}, {"after": "5m", "set": {"disk": "faulted"}}] },
-    { "id": "pool-lost", "name": "Three disks fail at once", "note": "One more than a RAID-Z2 bears: the pool is suspended", "steps": [{"set": {"disk.1": "faulted", "disk.2": "faulted", "disk.3": "faulted"}}] },
-    { "id": "fills", "name": "The pool fills up", "note": "To 94 % in ten minutes", "steps": [{"set": {"space": 94}, "over": "10m"}] },
-    { "id": "scrub-runs", "name": "The pool is checked", "note": "Every disk is read for ten minutes", "steps": [{"set": {"scrub": "running"}}], "for": "10m" },
-    { "id": "cache-cold", "name": "The cache no longer helps", "note": "One read out of two goes to the disks", "steps": [{"set": {"hits": 48, "reads": 420}, "over": "1m"}], "end": {"over": "1m"} },
-    { "id": "too-hot", "name": "The disks heat up", "note": "To 57 °C in ten minutes", "steps": [{"set": {"diskTemp": 57}, "over": "10m"}], "end": {"over": "3m"} },
-    { "id": "smb-stops", "name": "File sharing stops", "note": "Its process is gone", "steps": [{"set": {"smb": "stopped"}}] },
-    { "id": "cable-out", "name": "A network cable is unplugged", "choose": "ports", "steps": [{"set": {"port": "down"}}] }
+    { "id": "disk-fails", "name": "A disk fails", "note": "The pool is degraded, and still answers", "choose": "disks", "chance": "200d", "repair": "2h", "steps": [{"set": {"disk": "faulted"}}] },
+    { "id": "disk-pulled", "name": "A disk is pulled out", "choose": "disks", "chance": "never", "steps": [{"set": {"disk": "removed"}}] },
+    { "id": "disk-wears", "name": "A disk wears out", "note": "It has bad sectors, then fails five minutes later", "choose": "disks", "chance": "200d", "repair": "3h", "steps": [{"set": {"sectors": "some"}}, {"after": "5m", "set": {"disk": "faulted"}}] },
+    { "id": "pool-lost", "name": "Three disks fail at once", "note": "One more than a RAID-Z2 bears: the pool is suspended", "chance": "never", "steps": [{"set": {"disk.1": "faulted", "disk.2": "faulted", "disk.3": "faulted"}}] },
+    { "id": "fills", "name": "The pool fills up", "note": "To 94 % in ten minutes", "chance": "90d", "repair": "40m", "steps": [{"set": {"space": 94}, "over": "10m"}] },
+    { "id": "scrub-runs", "name": "The pool is checked", "note": "Every disk is read for ten minutes", "chance": "never", "steps": [{"set": {"scrub": "running"}}], "for": "10m" },
+    { "id": "cache-cold", "name": "The cache no longer helps", "note": "One read out of two goes to the disks", "chance": "60d", "repair": "20m", "steps": [{"set": {"hits": 48, "reads": 420}, "over": "1m"}], "end": {"over": "1m"} },
+    { "id": "too-hot", "name": "The disks heat up", "note": "To 57 °C in ten minutes", "chance": "120d", "repair": "40m", "steps": [{"set": {"diskTemp": 57}, "over": "10m"}], "end": {"over": "3m"} },
+    { "id": "smb-stops", "name": "File sharing stops", "note": "Its process is gone", "chance": "90d", "repair": "10m", "steps": [{"set": {"smb": "stopped"}}] },
+    { "id": "cable-out", "name": "A network cable is unplugged", "choose": "ports", "chance": "90d", "repair": "15m", "steps": [{"set": {"port": "down"}}] },
+    { "id": "air-conditioning-stops", "name": "The air conditioning stops", "note": "The room goes to 38 °C in ten minutes", "chance": "120d", "repair": "70m", "steps": [{"set": {"room": 38}, "over": "10m"}], "end": {"over": "15m"} },
+    { "id": "disk-overheats", "name": "A disk that stays too hot wears out", "note": "After two hours past its limit", "choose": "disks", "when": "(diskTemp > 52) * ({#} < 2)", "lasting": "2h", "steps": [{"set": {"sectors": "some"}}, {"after": "5m", "set": {"disk": "faulted"}}] }
   ],
 
   "interfaces": [
@@ -235,7 +238,13 @@
       "A network cable is unplugged": "Un câble réseau est débranché",
       "Pools, cache and disks": "Pools, cache et disques",
       "Processes, memory and disks": "Processus, mémoire et disques",
-      "Interfaces": "Interfaces"
+      "Interfaces": "Interfaces",
+      "Room": "Salle",
+      "Hardware": "Matériel",
+      "The air conditioning stops": "La climatisation s’arrête",
+      "The room goes to 38 °C in ten minutes": "La salle monte à 38 °C en dix minutes",
+      "A disk that stays too hot wears out": "Un disque resté trop chaud s’use",
+      "After two hours past its limit": "Après deux heures au-delà de sa limite"
     },
     "de": {
       "A storage server built on ZFS: a RAID-Z2 pool of six disks and what is on it, the temperature of each disk, how much the cache spares them, its processor and memory, and the alerts it sends. Two disks may fail; the third one takes the pool with it.": "Ein Speicherserver auf ZFS: ein RAID-Z2-Pool aus sechs Festplatten und was darauf liegt, die Temperatur jeder Platte, was der Cache ihnen erspart, Prozessor und Speicher und die gesendeten Alarme. Zwei Platten dürfen ausfallen; die dritte nimmt den Pool mit.",
@@ -297,7 +306,13 @@
       "A network cable is unplugged": "Ein Netzwerkkabel wird abgezogen",
       "Pools, cache and disks": "Pools, Cache und Festplatten",
       "Processes, memory and disks": "Prozesse, Speicher und Festplatten",
-      "Interfaces": "Schnittstellen"
+      "Interfaces": "Schnittstellen",
+      "Room": "Raum",
+      "Hardware": "Hardware",
+      "The air conditioning stops": "Die Klimaanlage fällt aus",
+      "The room goes to 38 °C in ten minutes": "Der Raum erreicht in zehn Minuten 38 °C",
+      "A disk that stays too hot wears out": "Eine zu heiße Festplatte verschleißt",
+      "After two hours past its limit": "Nach zwei Stunden über seinem Grenzwert"
     },
     "es": {
       "A storage server built on ZFS: a RAID-Z2 pool of six disks and what is on it, the temperature of each disk, how much the cache spares them, its processor and memory, and the alerts it sends. Two disks may fail; the third one takes the pool with it.": "Un servidor de almacenamiento sobre ZFS: un pool RAID-Z2 de seis discos y lo que contiene, la temperatura de cada disco, lo que la caché les ahorra, su procesador y memoria, y las alertas que envía. Pueden fallar dos discos; el tercero se lleva el pool.",
@@ -359,7 +374,13 @@
       "A network cable is unplugged": "Se desconecta un cable de red",
       "Pools, cache and disks": "Pools, caché y discos",
       "Processes, memory and disks": "Procesos, memoria y discos",
-      "Interfaces": "Interfaces"
+      "Interfaces": "Interfaces",
+      "Room": "Sala",
+      "Hardware": "Hardware",
+      "The air conditioning stops": "Se para el aire acondicionado",
+      "The room goes to 38 °C in ten minutes": "La sala llega a 38 °C en diez minutos",
+      "A disk that stays too hot wears out": "Un disco demasiado caliente se desgasta",
+      "After two hours past its limit": "Tras dos horas por encima de su límite"
     },
     "zh": {
       "A storage server built on ZFS: a RAID-Z2 pool of six disks and what is on it, the temperature of each disk, how much the cache spares them, its processor and memory, and the alerts it sends. Two disks may fail; the third one takes the pool with it.": "基于 ZFS 的存储服务器：由六块磁盘组成的 RAID-Z2 存储池及其内容、每块磁盘的温度、缓存为磁盘省下的读取、处理器和内存，以及它发送的告警。可坏两块盘；第三块会连带整个存储池。",
@@ -421,7 +442,13 @@
       "A network cable is unplugged": "一根网线被拔掉",
       "Pools, cache and disks": "存储池、缓存与磁盘",
       "Processes, memory and disks": "进程、内存与磁盘",
-      "Interfaces": "接口"
+      "Interfaces": "接口",
+      "Room": "机房",
+      "Hardware": "硬件",
+      "The air conditioning stops": "空调停止",
+      "The room goes to 38 °C in ten minutes": "机房在十分钟内升至 38 °C",
+      "A disk that stays too hot wears out": "过热的硬盘会损坏",
+      "After two hours past its limit": "超过限值两小时后"
     }
   }
 }

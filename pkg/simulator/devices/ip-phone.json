@@ -8,17 +8,18 @@
   "system": {"descr": "SIP desk phone, firmware 4.2.1 (build 2208)", "objectId": "1.3.6.1.4.1.8072.3.2.10", "contact": "noc@example.com", "location": "Desk", "services": 72},
 
   "controls": [
-    { "id": "call", "name": "Telephone", "states": {"onHook": 0, "inCall": 1} },
+    { "id": "activity", "name": "Activity", "level": {"min": 0, "max": 100, "start": 100, "step": 1, "unit": "%"}, "auto": {"day": {"night": 0, "day": 100, "start": "08:00", "stop": "18:30", "days": "mon-fri"}, "noise": 0} },
+    { "id": "call", "name": "Telephone", "states": {"onHook": 0, "inCall": 1}, "auto": {"steps": [{"state": "onHook", "until": "activity > 30"}, {"state": "onHook", "for": "4m-50m"}, {"state": "inCall", "for": "1m-9m"}]} },
     { "id": "registered", "name": "Registration with the PBX", "states": {"registered": 1, "lost": 0}, "bad": ["lost"] },
     { "id": "pc", "name": "Computer plugged into it", "group": "Ports", "states": {"up": 1, "down": 2}, "off": ["down"] },
-    { "id": "traffic", "name": "Traffic of the computer", "group": "Ports", "level": {"min": 0, "max": 100, "start": 0.2, "swing": 0.1, "step": 0.1, "unit": "%"} }
+    { "id": "traffic", "name": "Traffic of the computer", "group": "Ports", "level": {"min": 0, "max": 100, "start": 0.2, "swing": 0.1, "step": 0.1, "unit": "%"}, "auto": {"day": {"night": 0.05, "day": 0.6, "start": "08:00", "stop": "18:30", "days": "mon-fri"}, "noise": 0.1, "spikes": {"height": 18, "every": "2h", "lasts": "2m"}} }
   ],
 
   "breakdowns": [
-    { "id": "in-call", "name": "A call", "note": "Five minutes of voice, 100 kbit/s each way", "steps": [{"set": {"call": "inCall"}}], "for": "5m" },
-    { "id": "pbx-lost", "name": "The PBX is lost", "note": "The connection to it is closed", "steps": [{"set": {"registered": "lost", "call": "onHook"}}] },
-    { "id": "pc-unplugged", "name": "The computer is unplugged", "steps": [{"set": {"pc": "down"}}] },
-    { "id": "pc-busy", "name": "The computer downloads", "note": "It takes nine tenths of the port for two minutes", "steps": [{"set": {"traffic": 90}, "over": "10s"}], "for": "2m", "end": {"over": "5s"} }
+    { "id": "in-call", "name": "A call", "note": "Five minutes of voice, 100 kbit/s each way", "chance": "never", "steps": [{"set": {"call": "inCall"}}], "for": "5m" },
+    { "id": "pbx-lost", "name": "The PBX is lost", "note": "The connection to it is closed", "chance": "60d", "repair": "10m", "steps": [{"set": {"registered": "lost", "call": "onHook"}}] },
+    { "id": "pc-unplugged", "name": "The computer is unplugged", "chance": "30d", "repair": "20m", "steps": [{"set": {"pc": "down"}}] },
+    { "id": "pc-busy", "name": "The computer downloads", "note": "It takes nine tenths of the port for two minutes", "chance": "3d", "steps": [{"set": {"traffic": 90}, "over": "10s"}], "for": "2m", "end": {"over": "5s"} }
   ],
 
   "interfaces": [
@@ -57,7 +58,8 @@
       "The connection to it is closed": "La connexion avec lui est fermée",
       "The computer is unplugged": "L’ordinateur est débranché",
       "The computer downloads": "L’ordinateur télécharge",
-      "It takes nine tenths of the port for two minutes": "Il prend les neuf dixièmes du port pendant deux minutes"
+      "It takes nine tenths of the port for two minutes": "Il prend les neuf dixièmes du port pendant deux minutes",
+      "Activity": "Activité"
     },
     "de": {
       "SIP desk phone": "SIP-Tischtelefon",
@@ -79,7 +81,8 @@
       "The connection to it is closed": "Die Verbindung zu ihr ist geschlossen",
       "The computer is unplugged": "Der Computer ist abgezogen",
       "The computer downloads": "Der Computer lädt herunter",
-      "It takes nine tenths of the port for two minutes": "Er belegt zwei Minuten lang neun Zehntel des Ports"
+      "It takes nine tenths of the port for two minutes": "Er belegt zwei Minuten lang neun Zehntel des Ports",
+      "Activity": "Aktivität"
     },
     "es": {
       "SIP desk phone": "Teléfono SIP de escritorio",
@@ -101,7 +104,8 @@
       "The connection to it is closed": "La conexión con ella se cierra",
       "The computer is unplugged": "El ordenador está desconectado",
       "The computer downloads": "El ordenador descarga",
-      "It takes nine tenths of the port for two minutes": "Ocupa nueve décimas del puerto durante dos minutos"
+      "It takes nine tenths of the port for two minutes": "Ocupa nueve décimas del puerto durante dos minutos",
+      "Activity": "Actividad"
     },
     "zh": {
       "SIP desk phone": "SIP 桌面电话",
@@ -123,7 +127,8 @@
       "The connection to it is closed": "与其的连接已关闭",
       "The computer is unplugged": "电脑被拔下",
       "The computer downloads": "电脑正在下载",
-      "It takes nine tenths of the port for two minutes": "在两分钟内占用端口的九成"
+      "It takes nine tenths of the port for two minutes": "在两分钟内占用端口的九成",
+      "Activity": "活动"
     }
   }
 }

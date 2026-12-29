@@ -30,6 +30,7 @@ type networkMaker interface {
 	CreateSimulatedNetwork(ctx context.Context, spec app.SimulatedNetworkSpec, progress func(app.SimulatedNetworkProgress)) (app.SimulatedNetworkMade, error)
 	StartSimulatedNetwork(ctx context.Context, name string, progress func(app.SimulatedNetworkProgress)) error
 	StopSimulatedNetwork(name string) error
+	PilotSimulatedNetwork(name string, on bool, every time.Duration) error
 	DeleteSimulatedNetwork(name string) error
 	TargetSimulatedNetwork(name string) ([]string, error)
 }
@@ -37,8 +38,10 @@ type networkMaker interface {
 // simNets is what the window keeps of the networks: apart from the dialog, which
 // is made anew each time it is opened, while a network goes on starting.
 type simNets struct {
-	jobs    map[string]*simJob
-	open    map[string]bool
+	jobs map[string]*simJob
+	open map[string]bool
+	// broken are the networks of which only what is broken down is listed.
+	broken  map[string]bool
 	cards   map[string]*simNetCard
 	confirm string
 }
@@ -51,12 +54,30 @@ type simJob struct {
 }
 
 type simNetCard struct {
-	fold, start, stop, target, toMap, export, del, cancel widget.Clickable
+	fold, start, stop, target, toMap, export, del, cancel, broken widget.Clickable
+
+	live    widget.Bool
+	mishaps kit.Select
+}
+
+// netMishaps are about how often something may break down in a network that lives by
+// itself, whatever it is.
+var netMishaps = []time.Duration{0, 10 * time.Minute, time.Hour, 6 * time.Hour, 24 * time.Hour}
+
+// mishapsAt is which of netMishaps is the nearest to what the network has.
+func (n *simNetwork) mishapsAt() int {
+	at := 0
+	for i, d := range netMishaps[1:] {
+		if n.mishaps > 0 && (at == 0 || (n.mishaps-d).Abs() < (n.mishaps-netMishaps[at]).Abs()) {
+			at = i + 1
+		}
+	}
+	return at
 }
 
 func (n *simNets) card(name string) *simNetCard {
 	if n.cards == nil {
-		n.cards, n.jobs, n.open = map[string]*simNetCard{}, map[string]*simJob{}, map[string]bool{}
+		n.cards, n.jobs, n.open, n.broken = map[string]*simNetCard{}, map[string]*simJob{}, map[string]bool{}, map[string]bool{}
 	}
 	c := n.cards[name]
 	if c == nil {
@@ -74,6 +95,12 @@ type simNetwork struct {
 	running int
 	packets uint64
 	traps   uint32
+	// live is how many live by themselves, and mishaps about how often one of them all
+	// breaks down.
+	live    int
+	mishaps time.Duration
+	// broken is how many of them have something broken down.
+	broken int
 }
 
 type simSite struct {
@@ -96,6 +123,13 @@ func networksOf(devices []app.SimulatedDevice) (nets []*simNetwork, others []app
 			nets = append(nets, n)
 		}
 		n.devices = append(n.devices, d)
+		if len(d.Breakdowns) > 0 {
+			n.broken++
+		}
+		if d.Pilot {
+			n.live++
+			n.mishaps, _ = time.ParseDuration(d.Mishaps)
+		}
 		if !slices.ContainsFunc(n.sites, func(s simSite) bool { return s.site == d.Site }) {
 			// "Berlin, floor 2": what the generator writes as a location.
 			city, _, _ := strings.Cut(d.Location, ",")
@@ -107,6 +141,10 @@ func networksOf(devices []app.SimulatedDevice) (nets []*simNetwork, others []app
 			sent, _, _ := trapActivity(d.Traps)
 			n.traps += sent
 		}
+	}
+	for _, n := range nets {
+		// Each breaks down as rarely as there are many of them.
+		n.mishaps /= time.Duration(max(len(n.devices), 1))
 	}
 	return nets, others
 }
@@ -128,6 +166,9 @@ func (u *ui) simFound(dev *app.SimulatedDevice) bool {
 // simListed says whether a device has its row in the dialog.
 func (u *ui) simListed(dev *app.SimulatedDevice) bool {
 	searching := strings.TrimSpace(u.sim.find.Text()) != ""
+	if u.nets.broken[dev.Network] && !searching {
+		return len(dev.Breakdowns) > 0
+	}
 	return (searching || dev.Network == "" || u.nets.open[dev.Network]) && u.simFound(dev)
 }
 
@@ -143,11 +184,11 @@ var netSizes = func() []int {
 }()
 
 type netForm struct {
-	name                                           widget.Editor
-	size, sites                                    kit.Select
-	want                                           int // sites
-	quiet, outages, vpn, traps, targets, autoStart widget.Bool
-	create, cancel                                 widget.Clickable
+	name                                                 widget.Editor
+	size, sites                                          kit.Select
+	want                                                 int // sites
+	live, quiet, outages, vpn, traps, targets, autoStart widget.Bool
+	create, cancel                                       widget.Clickable
 }
 
 func (u *ui) newNetwork() {
@@ -158,7 +199,7 @@ func (u *ui) newNetwork() {
 	}
 	single(&f.name, name)
 	f.size.Selected = slices.Index(netSizes, 100)
-	f.quiet.Value, f.targets.Value = true, true
+	f.quiet.Value, f.targets.Value, f.live.Value = true, true, true
 	f.siteChoices()
 	u.sim.network = f
 }
@@ -183,7 +224,7 @@ func (f *netForm) siteChoices() []string {
 
 func (f *netForm) spec() app.SimulatedNetworkSpec {
 	return app.SimulatedNetworkSpec{Name: strings.TrimSpace(f.name.Text()), Devices: f.devices(), Sites: simulator.NetworkSites(f.devices(), f.want),
-		Quiet: f.quiet.Value, Outages: f.outages.Value, VPN: f.vpn.Value, Traps: f.traps.Value, Targets: f.targets.Value, AutoStart: f.autoStart.Value}
+		Live: f.live.Value, Quiet: f.quiet.Value, Outages: f.outages.Value, VPN: f.vpn.Value, Traps: f.traps.Value, Targets: f.targets.Value, AutoStart: f.autoStart.Value}
 }
 
 func (u *ui) updateNetForm(gtx C) {
@@ -193,7 +234,7 @@ func (u *ui) updateNetForm(gtx C) {
 	if f.sites.Update(gtx, len(choices)) {
 		f.want, _ = strconv.Atoi(choices[f.sites.Selected])
 	}
-	for _, b := range []*widget.Bool{&f.quiet, &f.outages, &f.vpn, &f.traps, &f.targets, &f.autoStart} {
+	for _, b := range []*widget.Bool{&f.live, &f.quiet, &f.outages, &f.vpn, &f.traps, &f.targets, &f.autoStart} {
 		b.Update(gtx)
 	}
 	if f.cancel.Clicked(gtx) {
@@ -246,6 +287,7 @@ func (u *ui) netFormBody(gtx C) D {
 		},
 		u.iconNote("server-cog", tr.T("native.simnet.memory", "size", networkMemory(f.devices()))),
 		option(&f.targets, tr.T("native.simnet.targets"), tr.T("native.simnet.targetsHint")),
+		option(&f.live, tr.T("native.simnet.live"), tr.T("native.simnet.liveHint")),
 		option(&f.quiet, tr.T("native.simnet.quiet"), tr.T("native.simnet.quietHint")),
 		option(&f.outages, tr.T("native.simnet.outages"), tr.T("native.simnet.outagesHint")),
 		option(&f.vpn, tr.T("native.simnet.vpn"), tr.T("native.simnet.vpnHint")),
@@ -259,7 +301,7 @@ func (u *ui) netFormBody(gtx C) D {
 
 // networkMemory is about how many megabytes that many devices take: a switch more than a
 // megabyte, a telephone a tenth of one.
-func networkMemory(devices int) int { return (devices*13/20 + 5) / 10 * 10 }
+func networkMemory(devices int) int { return (devices*3/4 + 5) / 10 * 10 }
 
 func (u *ui) netFormActions(gtx C) D {
 	f := u.sim.network
@@ -336,7 +378,14 @@ func (u *ui) updateNetworks(gtx C) {
 	for _, n := range nets {
 		c, name := u.nets.card(n.name), n.name
 		if c.fold.Clicked(gtx) {
-			u.nets.open[name] = !u.nets.open[name]
+			u.nets.open[name] = !u.nets.open[name] && !u.nets.broken[name]
+			delete(u.nets.broken, name)
+		}
+		if c.broken.Clicked(gtx) {
+			u.nets.broken[name] = !u.nets.broken[name]
+		}
+		if n.broken == 0 {
+			delete(u.nets.broken, name)
 		}
 		if c.export.Clicked(gtx) {
 			d.asking, d.export = true, nil
@@ -364,6 +413,18 @@ func (u *ui) updateNetworks(gtx C) {
 				return nil
 			})
 		}
+		live, mishaps := c.live.Update(gtx), c.mishaps.Update(gtx, len(netMishaps))
+		if live || mishaps {
+			on, every := c.live.Value, netMishaps[c.mishaps.Selected]
+			u.netJob(name, 0, func(context.Context, func(app.SimulatedNetworkProgress)) func() {
+				if err := src.PilotSimulatedNetwork(name, on, every); err != nil {
+					u.m.tell(plainError(err), kit.StateBad)
+				}
+				return nil
+			})
+			continue
+		}
+		c.live.Value, c.mishaps.Selected = 2*n.live > len(n.devices), n.mishapsAt()
 		if c.target.Clicked(gtx) {
 			u.netJob(name, 0, func(context.Context, func(app.SimulatedNetworkProgress)) func() {
 				targets, err := src.TargetSimulatedNetwork(name)
@@ -556,7 +617,7 @@ func (u *ui) networkCard(gtx C, n *simNetwork, job *simJob) D {
 	r := u.nets.card(n.name)
 	total := len(n.devices)
 	fold := "chevron-right"
-	if u.nets.open[n.name] {
+	if u.nets.open[n.name] || u.nets.broken[n.name] {
 		fold = "chevron-down"
 	}
 	about := []func(C) D{}
@@ -623,6 +684,16 @@ func (u *ui) networkCard(gtx C, n *simNetwork, job *simJob) D {
 					}),
 					layout.Rigid(func(gtx C) D { return kit.Flow(gtx, 4, right...) }),
 				)
+			}, func(gtx C) D {
+				line := []func(C) D{th.Checkbox(&r.live, tr.T("native.simpilot.title")).Layout}
+				if r.live.Value {
+					names := []string{tr.T("native.simnet.mishaps.never"), tr.T("native.simnet.mishaps.tenMinutes"), tr.T("native.simnet.mishaps.hour"), tr.T("native.simnet.mishaps.sixHours"), tr.T("native.simnet.mishaps.day")}
+					line = append(line, th.Select(&r.mishaps, names...).Wide(300).Layout)
+				}
+				if n.broken > 0 {
+					line = append(line, th.Button(&r.broken, kit.Tertiary, tr.T("native.simnet.broken", "count", n.broken)).WithIcon("triangle-alert").Smaller().On(u.nets.broken[n.name]).Layout)
+				}
+				return kit.Flow(gtx, 14, line...)
 			})
 		}
 		return u.rows(gtx, 10, parts...)

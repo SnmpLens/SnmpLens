@@ -588,6 +588,9 @@ func (f customFile) compileLive(parts packageParts) (*liveModel, []Notification,
 	if err := m.compileComputed(f.Computed); err != nil {
 		return nil, nil, err
 	}
+	if err := m.compileLaws(f.Controls); err != nil {
+		return nil, nil, err
+	}
 	if err := m.compileBreakdowns(f.Breakdowns); err != nil {
 		return nil, nil, err
 	}

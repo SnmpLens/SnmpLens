@@ -318,7 +318,7 @@ func TestACounterFollowsItsRateAndNeverGoesBack(t *testing.T) {
 			// A rate on its way, as a breakdown would have it.
 			l.mu.Lock()
 			from := l.state.Load().motions[2][0].at(now)
-			l.base[2][0] = motion{from: from, to: float64(r.IntN(1001)), start: now, over: time.Duration(r.IntN(60)) * time.Second}
+			l.rebase([2]int{2, 1}, motion{from: from, to: float64(r.IntN(1001)), start: now, over: time.Duration(r.IntN(60)) * time.Second})
 			l.commit(now)
 			l.mu.Unlock()
 		}
@@ -333,7 +333,7 @@ func TestACounterFollowsItsRateAndNeverGoesBack(t *testing.T) {
 		t.Errorf("a rate of nothing counted %d", b-a)
 	}
 	// From nothing to 1000 in 300 s, a swing's period: the triangle's area.
-	l.base[2][0] = motion{from: 0, to: 1000, start: t0, over: 300 * time.Second}
+	l.rebase([2]int{2, 1}, motion{from: 0, to: 1000, start: t0, over: 300 * time.Second})
 	l.commit(t0)
 	if n := float64(count(300)-count(0)) / 150_000_000; n < 0.8 || n > 1.2 {
 		t.Errorf("a rate that rises counted %.2f times what it should", n)
@@ -585,7 +585,7 @@ func FuzzModelFile(f *testing.F) {
 		now := time.Now()
 		id := Identity{Name: "fuzz", Seed: 1, live: c.m.live.shape(Identity{})}
 		objs := c.m.build(id)
-		l := newLive(id.live, objs, nil)
+		l := newLive(id.live, objs, nil, Pilot{})
 		for _, b := range c.m.live.breakdowns {
 			_ = l.start(b.id, 1, now)
 			l.advance(now.Add(time.Minute))

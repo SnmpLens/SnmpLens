@@ -3641,7 +3641,17 @@
         "devices": "Netzwerkgeräte"
       },
       "vpn": "Einige Standorte per VPN verbunden",
-      "vpnHint": "IPsec-Tunnel zwischen der Firewall der Zentrale und den Routern anderer Standorte: Jeder dritte Standort ist nur so erreichbar, was die VPN-Ebene der Karte zeigt."
+      "vpnHint": "IPsec-Tunnel zwischen der Firewall der Zentrale und den Routern anderer Standorte: Jeder dritte Standort ist nur so erreichbar, was die VPN-Ebene der Karte zeigt.",
+      "live": "Seine Geräte leben von selbst",
+      "liveHint": "Der Autopilot jedes Geräts: der Verkehr folgt den Bürozeiten, die Temperaturen Tag und Nacht. Mit gelegentlichen Ausfällen geht zudem im ganzen Netz etwa einmal pro Stunde etwas kaputt und wird behoben.",
+      "mishaps": {
+        "never": "nichts fällt von selbst aus",
+        "tenMinutes": "etwa alle 10 Minuten ein Ausfall",
+        "hour": "etwa jede Stunde ein Ausfall",
+        "sixHours": "etwa alle 6 Stunden ein Ausfall",
+        "day": "etwa jeden Tag ein Ausfall"
+      },
+      "broken": "{count, plural, one {# Gerät mit Ausfall} other {# Geräte mit Ausfall}}"
     },
     "pick": {
       "of": "{count} von {total}",
@@ -6355,7 +6365,8 @@
       "loadBalancerF5": "Load Balancer (F5 BIG-IP)",
       "nasTruenas": "NAS (TrueNAS)",
       "cameraAxis": "Kamera (Axis)",
-      "poeTplink": "Stromversorgung über die Ports (TP-Link)"
+      "poeTplink": "Stromversorgung über die Ports (TP-Link)",
+      "timeServerMeinberg": "Zeitserver (Meinberg)"
     },
     "word": {
       "availability": "Verfügbarkeit",
@@ -6583,7 +6594,14 @@
         "notRedundant": "nicht redundant",
         "mixedInputs": "gemischte Eingänge",
         "voltageTooHigh": "Spannung zu hoch",
-        "voltageTooLow": "Spannung zu niedrig"
+        "voltageTooLow": "Spannung zu niedrig",
+        "lookingForSatellites": "sucht Satelliten",
+        "antennaDisconnected": "Antenne getrennt",
+        "antennaShortCircuited": "Antenne kurzgeschlossen",
+        "notInSync": "nicht synchron",
+        "onItsOscillator": "nach dem Oszillator",
+        "moreThan10s": "mehr als 10 s",
+        "synchronised": "synchronisiert"
       },
       "storage": "Speicher",
       "place": "Ort",
@@ -6648,7 +6666,13 @@
       "sound": "Ton",
       "casing": "Gehäuse",
       "memoryCard": "Speicherkarte",
-      "temperatureState": "Zustand der Temperatur"
+      "temperatureState": "Zustand der Temperatur",
+      "satelliteReceiver": "Satellitenempfänger",
+      "satellitesReceived": "Empfangene Satelliten",
+      "requests": "Anfragen",
+      "ptpAccuracy": "PTP-Genauigkeit",
+      "ptpClock": "PTP-Uhr",
+      "networkPorts": "Netzwerkanschlüsse"
     },
     "models": {
       "title": "Modelle",
@@ -6748,7 +6772,6 @@
       "silent": "Stumm für",
       "under": "Nur in",
       "allOfIt": "das ganze Gerät",
-      "changes": "Was sich gerade geändert hat",
       "noChange": "Noch nichts. Hier stehen Ihre Einstellungen, was eine Störung bewirkt und die gesendeten Benachrichtigungen.",
       "allChanges": "Alle {count} anzeigen",
       "lastChanges": "Nur die letzten",
@@ -6802,6 +6825,209 @@
       "badTime": "Eine Dauer ist größer als 0 und höchstens 24 Stunden.",
       "tooLate": "Eine Änderung kommt erst nach dem Ende der Störung.",
       "tooSoon": "Sie kommt wieder, bevor sie beendet ist."
+    },
+    "simpilot": {
+      "title": "Autopilot",
+      "off": "Nichts bewegt sich von selbst. Was einem anderen Wert folgt, folgt ihm weiterhin.",
+      "lives": "Das Gerät lebt von selbst. Ein Regler, den Sie bewegen, bleibt, wo Sie ihn hinstellen.",
+      "held": "Das Gerät lebt von selbst, bis auf {count, plural, one {# Wert, den Sie halten} other {# Werte, die Sie halten}}.",
+      "nothing": "Dieses Modell sagt noch nicht, wie sich seine Werte entwickeln. Geben Sie einem mit der Schaltfläche am Zeilenende eine Form.",
+      "rhythm": "Rhythmus",
+      "office": "Bürotage",
+      "always": "Tag und Nacht ausgelastet",
+      "quiet": "Ruhig",
+      "time": "Zeit",
+      "timeHint": "Wie schnell sich seine Werte entwickeln. Betriebszeit und Zähler bleiben die wirklichen.",
+      "weekdays": "Mo Di Mi Do Fr Sa So",
+      "byHand": "von Hand gehalten",
+      "follows": "folgt: {what}",
+      "goesOn": "entwickelt sich von selbst",
+      "withPeaks": "{how}, mit Spitzen",
+      "stays": "bewegt sich nicht",
+      "release": "Lösen",
+      "releaseHint": "Lässt ihn wieder von selbst laufen",
+      "after": "Folgt",
+      "alone": "Auto",
+      "holdHint": "Hier festhalten",
+      "backHint": "Zurück zum ersten Wert",
+      "leads": "Was den Rest bestimmt",
+      "goAfter": "Was daraus folgt",
+      "ownWay": "Was für sich läuft",
+      "links": "Was wozu führt",
+      "atOnce": "sofort",
+      "afterTime": "nach {time}",
+      "inTime": "in {time}",
+      "mishaps": "Störungen treten von selbst auf",
+      "mishapsOff": "Nur bei eingeschaltetem Autopilot.",
+      "every6h": "etwa alle 6 Stunden",
+      "everyDay": "etwa eine am Tag",
+      "everyWeek": "etwa eine pro Woche",
+      "everyTime": "etwa alle {time}",
+      "untilWell": "bis die Ursache vorbei ist",
+      "mendedIn": "behoben in {time}",
+      "changes": "Was sich gerade geändert hat, und warum",
+      "started": "Start",
+      "startedSays": "Das Gerät wurde eingeschaltet: Seine Werte steigen und pendeln sich dann ein.",
+      "why": {
+        "over": "{name}: {value}, über {limit}",
+        "under": "{name}: {value}, unter {limit}",
+        "state": "{name}: {state}",
+        "breakdown": "Störung: {name}",
+        "hand": "von Ihnen eingestellt",
+        "written": "von einem Manager geschrieben (SET)",
+        "chance": "von selbst aufgetreten",
+        "time": "die Zeit war abgelaufen",
+        "pilot": "der Autopilot"
+      },
+      "littleByLittle": "nach und nach"
+    },
+    "simshape": {
+      "title": "Wie sich dieser Wert entwickelt",
+      "open": "Wie sich dieser Wert entwickelt…",
+      "hint": "Form wählen, einstellen und ansehen, was sie ergibt",
+      "stays": "Sein Modell gibt ihm keine eigene Bewegung. Wählen Sie eine Form, um ihm eine zu geben.",
+      "follows": "Laut Modell folgt er: {what}. Wählen Sie eine Form, damit er sich anders entwickelt.",
+      "span": "über {time}",
+      "days": "{count, plural, one {# Tag} other {# Tage}}",
+      "noise": "Leichtes Rauschen hinzufügen",
+      "spikes": "Zufällige Spitzen hinzufügen",
+      "all": "Gleich für alle {count}",
+      "pilotOff": "Der Autopilot ist aus: Diese Form beginnt, sobald er an ist.",
+      "inFile": "Was in der Datei eines Geräts steht",
+      "asModel": "Zurück zur Vorgabe des Modells",
+      "everyDay": "jeden Tag",
+      "workDays": "Montag bis Freitag",
+      "said": {
+        "steady": "gleichbleibend",
+        "rise": "steigt, dann stabil",
+        "day": "Bürotage",
+        "wave": "ein Zyklus von {time}",
+        "switch": "an und aus",
+        "fill": "füllt sich in {time}",
+        "peaks": "zufällige Spitzen",
+        "wander": "wandert",
+        "drift": "driftet langsam",
+        "timed": "jeden Tag um {time}",
+        "settle": "wartet, dann stabil"
+      },
+      "name": {
+        "steady": "Gleichbleibend",
+        "rise": "Steigt, dann stabil",
+        "day": "Folgt dem Tag",
+        "wave": "Regelmäßiger Zyklus",
+        "switch": "An, aus",
+        "fill": "Füllt sich, leert sich",
+        "peaks": "Zufällige Spitzen",
+        "wander": "Wandert",
+        "drift": "Driftet langsam",
+        "timed": "Zu fester Zeit",
+        "follow": "Folgt einem anderen Wert",
+        "settle": "Wartet, dann stabil"
+      },
+      "like": {
+        "steady": "eine Spannung, ein Druck",
+        "rise": "ein Teil, das warm wird",
+        "day": "der Betrieb eines Büros",
+        "wave": "die Luft eines Raums",
+        "switch": "ein Kompressor, eine Pumpe",
+        "fill": "Protokolle, eine Warteschlange",
+        "peaks": "Anrufe, Berichte",
+        "wander": "Feuchte, ein WLAN-Signal",
+        "drift": "eine alternde Batterie, ein Laser",
+        "timed": "eine nächtliche Sicherung",
+        "follow": "ein Prozessor, der warm wird",
+        "settle": "eine Uhr, die sich einregelt"
+      },
+      "note": {
+        "steady": "Er bewegt sich kaum um seinen Wert.",
+        "rise": "Beginnt bei jedem Start des Geräts wieder beim ersten Wert.",
+        "day": "Mittags ist es ruhiger; samstags und sonntags kann es das auch sein.",
+        "wave": "Steigt und fällt gleichmäßig, immer im selben Takt.",
+        "switch": "Springt von einem Wert auf den anderen.",
+        "fill": "Was sich langsam leert, wie Toner, geht von oben nach unten.",
+        "peaks": "Nie zu denselben Zeiten.",
+        "wander": "Zufällig und ohne Sprung zwischen zwei Grenzen.",
+        "drift": "Beschleunigen Sie die Zeit, um Monate in wenigen Minuten zu sehen.",
+        "timed": "Jeden Tag oder nur an Werktagen.",
+        "follow": "Gestrichelt: der Wert, dem er folgt.",
+        "settle": "Bleibt beim ersten Wert und erreicht dann den letzten: bei jedem Start des Geräts erneut."
+      },
+      "set": {
+        "noise": "Schwankt um",
+        "spikes": {
+          "height": "Eine Spitze addiert",
+          "every": "Etwa alle",
+          "lasts": "Dauert"
+        },
+        "steady": {
+          "at": "Wert"
+        },
+        "rise": {
+          "from": "Am Anfang",
+          "to": "Wenn stabil",
+          "within": "Stabil nach",
+          "past": "Schießt zuerst über um"
+        },
+        "day": {
+          "night": "Nachts",
+          "day": "Tagsüber",
+          "start": "Beginnt um",
+          "stop": "Endet um",
+          "days": "Betrieb"
+        },
+        "wave": {
+          "low": "Am tiefsten",
+          "high": "Am höchsten",
+          "every": "Ein Zyklus dauert"
+        },
+        "switch": {
+          "low": "Aus",
+          "high": "An",
+          "every": "Ein Durchgang dauert",
+          "share": "An während"
+        },
+        "fill": {
+          "from": "Von",
+          "to": "Bis",
+          "every": "In"
+        },
+        "peaks": {
+          "base": "Sonst",
+          "high": "An der Spitze",
+          "every": "Etwa alle",
+          "lasts": "Dauert"
+        },
+        "wander": {
+          "low": "Nie unter",
+          "high": "Nie über",
+          "every": "Ändert sich in"
+        },
+        "drift": {
+          "from": "Am Anfang",
+          "by": "Ändert sich um",
+          "every": "Alle"
+        },
+        "timed": {
+          "base": "Sonst",
+          "high": "Währenddessen",
+          "at": "Um",
+          "lasts": "Dauert",
+          "days": "Tage"
+        },
+        "follow": {
+          "of": "Folgt",
+          "base": "Wenn dieser am tiefsten ist",
+          "adds": "Addiert höchstens",
+          "rise": "Steigt in",
+          "fall": "Fällt in"
+        },
+        "settle": {
+          "from": "Am Anfang",
+          "to": "Wenn stabil",
+          "wait": "Wartet zuerst",
+          "within": "Dann stabil in"
+        }
+      }
     }
   }
 }

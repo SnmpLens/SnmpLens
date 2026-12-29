@@ -317,7 +317,7 @@ func (u *ui) clearWay(id string) bool {
 	case stays && u.unsaved(),
 		u.finder.open && u.finder.fetching != "",
 		u.sim.open && u.sim.editor != nil && id != "simulator",
-		u.sim.open && u.sim.page != nil && u.sim.page.form != nil,
+		u.sim.open && u.sim.page != nil && (u.sim.page.form != nil || u.sim.page.shaping != nil),
 		u.targets.open && u.targets.adding && u.targets.add.text.Len() > 0:
 		return false
 	case stays:

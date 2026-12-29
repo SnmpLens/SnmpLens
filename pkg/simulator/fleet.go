@@ -159,7 +159,7 @@ func (f *Fleet) settings(id string) (*live, error) {
 		return nil, err
 	}
 	if a.live == nil {
-		return nil, errors.New("the device's model has nothing to set")
+		return nil, ErrNothingToSet
 	}
 	return a.live, nil
 }
@@ -171,6 +171,24 @@ func (f *Fleet) SetControl(id, key string, v float64) error {
 		return err
 	}
 	return l.set(key, v, time.Now())
+}
+
+// SetPilot has a running device live by itself as p says, without restarting it.
+func (f *Fleet) SetPilot(id string, p Pilot) error {
+	l, err := f.settings(id)
+	if err != nil {
+		return err
+	}
+	return l.setPilot(p, time.Now())
+}
+
+// Release gives one of a running device's controls back to what it follows, by its key.
+func (f *Fleet) Release(id, key string) error {
+	l, err := f.settings(id)
+	if err != nil {
+		return err
+	}
+	return l.release(key, time.Now())
 }
 
 // BreakDown starts a breakdown of a running device, about one row of what it is
@@ -224,6 +242,7 @@ func (f *Fleet) Page(d Device) (DevicePage, error) {
 	if err != nil || l == nil {
 		return DevicePage{}, err
 	}
+	l.asleep = true
 	return l.page(time.Now()), nil
 }
 
@@ -249,19 +268,35 @@ func (f *Fleet) Adopt(id, modelID string) bool {
 	return ok && a.live != nil && a.live.adopt(m.live)
 }
 
-// SetOf is d with one of its controls set, for one that is not running.
+// SetOf is d with one of its controls set, for one that is not running; Released with
+// one given back to what it follows; and Piloted one that lives by itself as p says.
 func (d Device) SetOf(key string, v float64) (Device, error) {
+	return d.with(func(l *live) error { return l.set(key, v, time.Now()) })
+}
+
+func (d Device) Released(key string) (Device, error) {
+	return d.with(func(l *live) error { return l.release(key, time.Now()) })
+}
+
+func (d Device) Piloted(p Pilot) (Device, error) {
+	return d.with(func(l *live) error { return l.setPilot(p, time.Now()) })
+}
+
+func (d Device) with(do func(*live) error) (Device, error) {
 	_, _, l, err := d.made()
 	if err != nil {
 		return d, err
 	}
 	if l == nil {
-		return d, errors.New("the device's model has nothing to set")
+		return d, ErrNothingToSet
 	}
-	if err := l.set(key, v, time.Now()); err != nil {
+	// As it would be when it starts, and not as it goes on from there.
+	l.asleep = true
+	l.beginAt(time.Now(), 1)
+	if err := do(l); err != nil {
 		return d, err
 	}
-	d.Controls = l.kept()
+	d.Controls, d.Pilot = l.kept(), l.pilot.clone()
 	return d, nil
 }
 

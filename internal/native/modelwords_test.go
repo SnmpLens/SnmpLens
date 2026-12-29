@@ -16,7 +16,8 @@ var examples = []string{"cisco-generic.json", "disk-space.json", "host-resources
 	"switch-drawing.json", "switch-ports.json", "widget-tour.json"}
 
 // asWritten are the states of a protocol, which are its own words in every language.
-var asWritten = []string{"established", "open sent", "open confirm", "connect", "attempt", "init", "two-way", "exchange", "exchange start", "full"}
+var asWritten = []string{"established", "open sent", "open confirm", "connect", "attempt", "init", "two-way", "exchange", "exchange start", "full",
+	"NTP", "25 ns", "100 ns", "250 ns", "1 µs", "2.5 µs", "10 µs", "25 µs", "100 µs", "250 µs", "1 ms", "2.5 ms", "10 ms", "25 ms", "100 ms", "250 ms", "1 s", "10 s"}
 
 // Every word of the models SnmpLens brings has its translation, and every word translated
 // is one of theirs: a title changed in a file would otherwise be shown in English, and

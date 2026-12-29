@@ -9,14 +9,15 @@
   "system": {"descr": "HP ETHERNET MULTI-ENVIRONMENT,ROM none,JETDIRECT,JD153,EEPROM JSI23900051,CIDATE 06/17/2019", "objectId": "1.3.6.1.4.1.11.2.3.9.1", "contact": "helpdesk@example.com", "location": "Floor 1, copy room", "services": 72},
 
   "controls": [
-    { "id": "doing", "name": "Printer", "group": "Printing", "states": {"idle": 3, "printing": 4, "warmup": 5} },
+    { "id": "activity", "name": "Activity", "group": "Printing", "level": {"min": 0, "max": 100, "start": 100, "step": 1, "unit": "%"}, "auto": {"day": {"night": 0, "day": 100, "start": "08:00", "stop": "18:30", "days": "mon-fri"}, "noise": 0} },
+    { "id": "doing", "name": "Printer", "group": "Printing", "states": {"idle": 3, "printing": 4, "warmup": 5}, "auto": {"steps": [{"state": "idle", "until": "activity > 30"}, {"state": "warmup", "for": "15s-30s"}, {"state": "printing", "for": "1m-5m"}, {"state": "idle", "for": "3m-25m"}]} },
     { "id": "rate", "name": "Pages a minute", "group": "Printing", "level": {"min": 1, "max": 40, "start": 38, "unit": "/min"} },
     { "id": "path", "name": "Paper path", "group": "Printing", "states": {"clear": 0, "jammed": 1}, "bad": ["jammed"] },
     { "id": "door", "name": "Front door", "group": "Printing", "states": {"closed": 4, "open": 3}, "bad": ["open"] },
-    { "id": "toner", "name": "Black toner", "group": "Supplies", "level": {"min": 0, "max": 100, "start": 18, "unit": "%", "low": 20} },
+    { "id": "toner", "name": "Black toner", "group": "Supplies", "level": {"min": 0, "max": 100, "start": 18, "unit": "%", "low": 20}, "follows": {"rate": "if(toner < 2, 100000, -prints * rate / 110)", "per": "1m"} },
     { "id": "manual", "name": "Tray 1, the manual feed", "group": "Paper", "level": {"min": 0, "max": 100, "start": 0, "unit": "%"} },
-    { "id": "cassette", "name": "Tray 2", "group": "Paper", "level": {"min": 0, "max": 100, "start": 58, "unit": "%", "low": 10} },
-    { "id": "bin", "name": "Output bin", "group": "Paper", "level": {"min": 0, "max": 100, "start": 20, "swing": 10, "unit": "%", "high": 95} }
+    { "id": "cassette", "name": "Tray 2", "group": "Paper", "level": {"min": 0, "max": 100, "start": 58, "unit": "%", "low": 10}, "follows": {"rate": "if(cassette < 1, 100000, -prints * rate / 5)", "per": "1m"} },
+    { "id": "bin", "name": "Output bin", "group": "Paper", "level": {"min": 0, "max": 100, "start": 20, "swing": 10, "unit": "%", "high": 95}, "follows": {"rate": "if(prints > 0, prints * rate / 2.5, if(bin > start, -5, 0))", "per": "1m"} }
   ],
 
   "computed": [
@@ -28,12 +29,12 @@
   ],
 
   "breakdowns": [
-    { "id": "jam", "name": "A paper jam", "note": "It prints nothing until somebody clears it", "steps": [{"set": {"path": "jammed"}}] },
-    { "id": "no-paper", "name": "There is no paper left", "note": "Both trays are empty: it stops", "steps": [{"set": {"cassette": 0, "manual": 0}}] },
-    { "id": "toner-out", "name": "The black toner runs out", "note": "It empties in five minutes, then the printer stops", "steps": [{"set": {"toner": 0}, "over": "5m"}] },
-    { "id": "door-open", "name": "The front door is left open", "steps": [{"set": {"door": "open"}}] },
-    { "id": "bin-full", "name": "The output bin fills up", "note": "In two minutes: it stops once it is full", "steps": [{"set": {"bin": 100}, "over": "2m"}] },
-    { "id": "big-job", "name": "A big job", "note": "Forty pages a minute, and its tray empties in five", "steps": [{"set": {"doing": "printing", "rate": 40}}, {"set": {"cassette": 0}, "over": "5m"}], "end": {"over": "5s"} }
+    { "id": "jam", "name": "A paper jam", "note": "It prints nothing until somebody clears it", "chance": "5d", "repair": "6m", "steps": [{"set": {"path": "jammed"}}] },
+    { "id": "no-paper", "name": "There is no paper left", "note": "Both trays are empty: it stops", "chance": "30d", "repair": "12m", "steps": [{"set": {"cassette": 0, "manual": 0}}] },
+    { "id": "toner-out", "name": "The black toner runs out", "note": "It empties in five minutes, then the printer stops", "chance": "60d", "repair": "20m", "steps": [{"set": {"toner": 0}, "over": "5m"}] },
+    { "id": "door-open", "name": "The front door is left open", "chance": "10d", "repair": "2m", "steps": [{"set": {"door": "open"}}] },
+    { "id": "bin-full", "name": "The output bin fills up", "note": "In two minutes: it stops once it is full", "chance": "30d", "repair": "5m", "steps": [{"set": {"bin": 100}, "over": "2m"}] },
+    { "id": "big-job", "name": "A big job", "note": "Forty pages a minute, and its tray empties in five", "chance": "10d", "repair": "6m", "steps": [{"set": {"doing": "printing", "rate": 40}}, {"set": {"cassette": 0}, "over": "5m"}], "end": {"over": "5s"} }
   ],
 
   "interfaces": [
@@ -202,7 +203,8 @@
       "The output bin fills up": "Le bac de sortie se remplit",
       "In two minutes: it stops once it is full": "En deux minutes : elle s’arrête quand il est plein",
       "A big job": "Un gros travail",
-      "Forty pages a minute, and its tray empties in five": "Quarante pages par minute, et son bac se vide en cinq"
+      "Forty pages a minute, and its tray empties in five": "Quarante pages par minute, et son bac se vide en cinq",
+      "Activity": "Activité"
     },
     "de": {
       "A black and white laser printer on the network, answering the standard Printer-MIB: its toner, its trays, its output bin, the pages it has printed, and what its panel says.": "Ein Schwarzweiß-Laserdrucker im Netz, der die Standard-Printer-MIB beantwortet: sein Toner, seine Fächer, sein Ausgabefach, die gedruckten Seiten und was sein Bedienfeld anzeigt.",
@@ -241,7 +243,8 @@
       "The output bin fills up": "Das Ausgabefach füllt sich",
       "In two minutes: it stops once it is full": "In zwei Minuten: Er hält an, sobald es voll ist",
       "A big job": "Ein großer Auftrag",
-      "Forty pages a minute, and its tray empties in five": "Vierzig Seiten pro Minute, und sein Fach leert sich in fünf"
+      "Forty pages a minute, and its tray empties in five": "Vierzig Seiten pro Minute, und sein Fach leert sich in fünf",
+      "Activity": "Aktivität"
     },
     "es": {
       "A black and white laser printer on the network, answering the standard Printer-MIB: its toner, its trays, its output bin, the pages it has printed, and what its panel says.": "Una impresora láser en blanco y negro en red, que responde a la Printer-MIB estándar: su tóner, sus bandejas, su bandeja de salida, las páginas impresas y lo que dice su panel.",
@@ -280,7 +283,8 @@
       "The output bin fills up": "La bandeja de salida se llena",
       "In two minutes: it stops once it is full": "En dos minutos: se detiene cuando está llena",
       "A big job": "Un trabajo grande",
-      "Forty pages a minute, and its tray empties in five": "Cuarenta páginas por minuto, y su bandeja se vacía en cinco"
+      "Forty pages a minute, and its tray empties in five": "Cuarenta páginas por minuto, y su bandeja se vacía en cinco",
+      "Activity": "Actividad"
     },
     "zh": {
       "A black and white laser printer on the network, answering the standard Printer-MIB: its toner, its trays, its output bin, the pages it has printed, and what its panel says.": "一台网络黑白激光打印机，使用标准 Printer-MIB：墨粉、纸盒、出纸盒、已打印页数，以及面板显示的内容。",
@@ -319,7 +323,8 @@
       "The output bin fills up": "出纸盒逐渐装满",
       "In two minutes: it stops once it is full": "两分钟内装满，装满后打印机停止",
       "A big job": "大型打印任务",
-      "Forty pages a minute, and its tray empties in five": "每分钟四十页，纸盒在五分钟内用完"
+      "Forty pages a minute, and its tray empties in five": "每分钟四十页，纸盒在五分钟内用完",
+      "Activity": "活动"
     }
   }
 }

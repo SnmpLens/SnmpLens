@@ -41,6 +41,7 @@ func TestEverySimulatedDeviceHasASheet(t *testing.T) {
 		"f5-bigip-4200":             cpu | memory | disks | processes,
 		"truenas-scale":             cpu | memory | disks | processes,
 		"ricoh-imc3000":             memory | disks,
+		"meinberg-lantime":          memory,
 	}
 	l := newLiveApp(t)
 	life := &Lifecycle{a: l.App}

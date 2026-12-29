@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"time"
 
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/library"
@@ -388,6 +389,12 @@ func (l *Lifecycle) StartSimulatedNetwork(ctx context.Context, name string, prog
 }
 
 func (l *Lifecycle) StopSimulatedNetwork(name string) error { return l.a.stopSimulatedNetwork(name) }
+
+// PilotSimulatedNetwork has every device of a network live by itself, or stay as it is;
+// every is about how often something breaks down in the whole of it, 0 for never.
+func (l *Lifecycle) PilotSimulatedNetwork(name string, on bool, every time.Duration) error {
+	return l.a.pilotSimulatedNetwork(name, on, every)
+}
 func (l *Lifecycle) DeleteSimulatedNetwork(name string) error {
 	return l.a.deleteSimulatedNetwork(name)
 }

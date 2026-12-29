@@ -12,19 +12,19 @@
   ],
 
   "controls": [
-    { "id": "cpu", "name": "Processors", "group": "System", "level": {"min": 0, "max": 100, "start": 30, "swing": 18, "unit": "%", "high": 90} },
-    { "id": "wait", "name": "Waiting for the disks", "group": "System", "level": {"min": 0, "max": 100, "start": 1, "swing": 1, "unit": "%", "high": 30} },
-    { "id": "memory", "name": "Memory", "group": "System", "level": {"min": 0, "max": 100, "start": 65, "swing": 8, "unit": "%", "high": 95} },
-    { "id": "swap", "name": "Swap", "group": "System", "level": {"min": 0, "max": 100, "start": 1, "swing": 1, "unit": "%", "high": 60} },
-    { "id": "root", "name": "Space used on /", "group": "Disks", "level": {"min": 0, "max": 100, "start": 42, "step": 0.1, "unit": "%", "high": 90} },
-    { "id": "home", "name": "Space used on /home", "group": "Disks", "level": {"min": 0, "max": 100, "start": 63, "step": 0.1, "unit": "%", "high": 90} },
+    { "id": "cpu", "name": "Processors", "group": "System", "level": {"min": 0, "max": 100, "start": 30, "swing": 18, "unit": "%", "high": 90}, "auto": {"day": {"night": 9, "day": 46, "start": "08:30", "stop": "18:00", "days": "mon-fri"}, "noise": 6, "spikes": {"height": 28, "every": "3h", "lasts": "6m"}} },
+    { "id": "wait", "name": "Waiting for the disks", "group": "System", "level": {"min": 0, "max": 100, "start": 1, "swing": 1, "unit": "%", "high": 30}, "auto": {"wander": {"low": 0.3, "high": 4, "every": "20m"}, "noise": 0.3} },
+    { "id": "memory", "name": "Memory", "group": "System", "level": {"min": 0, "max": 100, "start": 65, "swing": 8, "unit": "%", "high": 95}, "follows": {"value": "start + (cpu - 30) / 5", "rise": "5m", "boot": "12"} },
+    { "id": "swap", "name": "Swap", "group": "System", "level": {"min": 0, "max": 100, "start": 1, "swing": 1, "unit": "%", "high": 60}, "follows": {"value": "start + 4 * max(0, memory - 88)", "rise": "2m"} },
+    { "id": "root", "name": "Space used on /", "group": "Disks", "level": {"min": 0, "max": 100, "start": 42, "step": 0.1, "unit": "%", "high": 90}, "auto": {"fill": {"from": 35, "to": 74, "every": "30d"}} },
+    { "id": "home", "name": "Space used on /home", "group": "Disks", "level": {"min": 0, "max": 100, "start": 63, "step": 0.1, "unit": "%", "high": 90}, "auto": {"fill": {"from": 55, "to": 84, "every": "21d"}} },
     { "id": "web", "name": "Website (nginx)", "group": "Services", "states": {"running": 1, "stopped": 2}, "bad": ["stopped"] },
     { "id": "database", "name": "Database (PostgreSQL)", "group": "Services", "states": {"running": 1, "stopped": 2}, "bad": ["stopped"] },
     { "id": "clock", "name": "Clock (chrony)", "group": "Services", "states": {"running": 1, "stopped": 2}, "bad": ["stopped"] },
     { "id": "runaway", "name": "Process that runs away", "group": "Services", "states": {"no": 0, "yes": 1}, "warn": ["yes"] },
     { "id": "eth0", "name": "Port eth0", "group": "Network", "states": {"up": 1, "down": 2}, "bad": ["down"] },
     { "id": "eth1", "name": "Port eth1", "group": "Network", "states": {"up": 1, "down": 2}, "start": "down", "off": ["down"] },
-    { "id": "traffic", "name": "Traffic", "group": "Network", "level": {"min": 0, "max": 100, "start": 1, "swing": 0.5, "step": 0.1, "unit": "%", "high": 90} }
+    { "id": "traffic", "name": "Traffic", "group": "Network", "level": {"min": 0, "max": 100, "start": 1, "swing": 0.5, "step": 0.1, "unit": "%", "high": 90}, "follows": {"value": "start * (0.1 + 0.9 * is(web, running) * cpu / 30)", "rise": "5s"} }
   ],
 
   "computed": [
@@ -32,14 +32,15 @@
   ],
 
   "breakdowns": [
-    { "id": "web-stops", "name": "The website stops", "note": "nginx is gone, and nothing listens on 80 and 443", "steps": [{"set": {"web": "stopped", "traffic": 0.1}}] },
-    { "id": "database-crashes", "name": "The database crashes", "note": "Its processes and its connections go", "steps": [{"set": {"database": "stopped"}}] },
-    { "id": "runs-away", "name": "A process runs away", "note": "It takes a whole processor", "steps": [{"set": {"runaway": "yes"}}] },
-    { "id": "overloaded", "name": "It is overloaded", "note": "The processors are at 97 % for five minutes", "steps": [{"set": {"cpu": 97}, "over": "20s"}], "for": "5m", "end": {"over": "30s"} },
-    { "id": "memory-leak", "name": "Memory leaks", "note": "Memory then swap fill in ten minutes, and the system kills the database", "steps": [{"set": {"memory": 98}, "over": "6m"}, {"after": "6m", "set": {"swap": 97, "wait": 45}, "over": "4m"}, {"after": "4m", "set": {"database": "stopped", "memory": 40, "swap": 20, "wait": 1}}] },
-    { "id": "fills", "name": "A disk fills up", "note": "/ goes to 99 % in ten minutes", "steps": [{"set": {"root": 99}, "over": "10m"}] },
-    { "id": "slow-disk", "name": "The disks are too slow", "note": "The processors spend their time waiting for them", "steps": [{"set": {"wait": 62, "cpu": 12}, "over": "20s"}], "end": {"over": "20s"} },
-    { "id": "cable-out", "name": "A network cable is unplugged", "steps": [{"set": {"eth0": "down"}}] }
+    { "id": "web-stops", "name": "The website stops", "note": "nginx is gone, and nothing listens on 80 and 443", "chance": "60d", "repair": "10m", "steps": [{"set": {"web": "stopped"}}] },
+    { "id": "database-crashes", "name": "The database crashes", "note": "Its processes and its connections go", "chance": "90d", "repair": "12m", "steps": [{"set": {"database": "stopped"}}] },
+    { "id": "runs-away", "name": "A process runs away", "note": "It takes a whole processor", "chance": "45d", "repair": "20m", "steps": [{"set": {"runaway": "yes"}}] },
+    { "id": "overloaded", "name": "It is overloaded", "note": "The processors are at 97 % for five minutes", "chance": "30d", "steps": [{"set": {"cpu": 97}, "over": "20s"}], "for": "5m", "end": {"over": "30s"} },
+    { "id": "memory-leak", "name": "Memory leaks", "note": "Memory then swap fill in ten minutes, and the system kills the database", "chance": "90d", "repair": "15m", "steps": [{"set": {"memory": 98}, "over": "6m"}, {"after": "6m", "set": {"swap": 97, "wait": 45}, "over": "4m"}, {"after": "4m", "set": {"database": "stopped", "memory": 40, "swap": 20, "wait": 1}}] },
+    { "id": "fills", "name": "A disk fills up", "note": "/ goes to 99 % in ten minutes", "chance": "90d", "repair": "40m", "steps": [{"set": {"root": 99}, "over": "10m"}] },
+    { "id": "slow-disk", "name": "The disks are too slow", "note": "The processors spend their time waiting for them", "chance": "60d", "repair": "15m", "steps": [{"set": {"wait": 62, "cpu": 12}, "over": "20s"}], "end": {"over": "20s"} },
+    { "id": "cable-out", "name": "A network cable is unplugged", "chance": "90d", "repair": "15m", "steps": [{"set": {"eth0": "down"}}] },
+    { "id": "disk-full", "name": "The disk is full, and the database stops", "note": "A minute after / has no room left", "when": "root > 98", "lasting": "1m", "steps": [{"set": {"database": "stopped"}}] }
   ],
 
   "interfaces": [
@@ -286,7 +287,9 @@
       "The processors spend their time waiting for them": "Les processeurs passent leur temps à les attendre",
       "A network cable is unplugged": "Un câble réseau est débranché",
       "Processors, memory and load": "Processeurs, mémoire et charge",
-      "Disks, processes and software": "Disques, processus et logiciels"
+      "Disks, processes and software": "Disques, processus et logiciels",
+      "The disk is full, and the database stops": "Le disque est plein, et la base de données s’arrête",
+      "A minute after / has no room left": "Une minute après que / n’a plus de place"
     },
     "de": {
       "Linux server (net-snmp)": "Linux-Server (net-snmp)",
@@ -331,7 +334,9 @@
       "The processors spend their time waiting for them": "Die Prozessoren warten nur noch auf sie",
       "A network cable is unplugged": "Ein Netzwerkkabel wird abgezogen",
       "Processors, memory and load": "Prozessoren, Speicher und Last",
-      "Disks, processes and software": "Platten, Prozesse und Software"
+      "Disks, processes and software": "Platten, Prozesse und Software",
+      "The disk is full, and the database stops": "Die Festplatte ist voll, und die Datenbank stoppt",
+      "A minute after / has no room left": "Eine Minute, nachdem / keinen Platz mehr hat"
     },
     "es": {
       "Linux server (net-snmp)": "Servidor Linux (net-snmp)",
@@ -376,7 +381,9 @@
       "The processors spend their time waiting for them": "Los procesadores pasan el tiempo esperándolos",
       "A network cable is unplugged": "Se desconecta un cable de red",
       "Processors, memory and load": "Procesadores, memoria y carga",
-      "Disks, processes and software": "Discos, procesos y programas"
+      "Disks, processes and software": "Discos, procesos y programas",
+      "The disk is full, and the database stops": "El disco está lleno, y la base de datos se detiene",
+      "A minute after / has no room left": "Un minuto después de que / se quede sin espacio"
     },
     "zh": {
       "Linux server (net-snmp)": "Linux 服务器（net-snmp）",
@@ -421,7 +428,9 @@
       "The processors spend their time waiting for them": "处理器一直在等待磁盘",
       "A network cable is unplugged": "一根网线被拔掉",
       "Processors, memory and load": "处理器、内存和负载",
-      "Disks, processes and software": "磁盘、进程和软件"
+      "Disks, processes and software": "磁盘、进程和软件",
+      "The disk is full, and the database stops": "磁盘已满，数据库停止",
+      "A minute after / has no room left": "/ 没有空间一分钟后"
     }
   }
 }

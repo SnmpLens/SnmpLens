@@ -58,6 +58,8 @@ type Device struct {
 	// Controls are what a person set of what its model lets be set, by key
 	// (live.go): changed while it runs, and kept with it.
 	Controls map[string]float64 `json:"controls,omitempty"`
+	// Pilot is how its values live by themselves (pilot.go).
+	Pilot Pilot `json:"pilot,omitzero"`
 	// Params are the numbers its model was given — ports, disks, outlets —
 	// and Overrides the values it answers in place of its model's. Neither is
 	// a secret.
@@ -177,6 +179,9 @@ func (d Device) Validate() error {
 	if err := d.Faults.Check(); err != nil {
 		return fmt.Errorf("faults: %w", err)
 	}
+	if err := d.Pilot.check(); err != nil {
+		return fmt.Errorf("autopilot: %w", err)
+	}
 	if err := m.checkParams(d.Params); err != nil {
 		return err
 	}
@@ -246,7 +251,7 @@ func (d Device) WithoutSecrets() Device {
 	for i := range d.Traps.Destinations {
 		d.Traps.Destinations[i].Community = ""
 	}
-	d.Params, d.Overrides, d.Controls = maps.Clone(d.Params), slices.Clone(d.Overrides), maps.Clone(d.Controls)
+	d.Params, d.Overrides, d.Controls, d.Pilot = maps.Clone(d.Params), slices.Clone(d.Overrides), maps.Clone(d.Controls), d.Pilot.clone()
 	return d
 }
 
@@ -263,7 +268,7 @@ func (d Device) WithSecrets(s DeviceSecrets) Device {
 	for i := range d.Traps.Destinations {
 		d.Traps.Destinations[i].Community = s.Destinations[d.Traps.Destinations[i].ID]
 	}
-	d.Params, d.Overrides, d.Controls = maps.Clone(d.Params), slices.Clone(d.Overrides), maps.Clone(d.Controls)
+	d.Params, d.Overrides, d.Controls, d.Pilot = maps.Clone(d.Params), slices.Clone(d.Overrides), maps.Clone(d.Controls), d.Pilot.clone()
 	return d
 }
 
@@ -375,7 +380,7 @@ func (d Device) made() ([]Object, map[string][]Object, *live, error) {
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	l := newLive(of, all, d.Controls)
+	l := newLive(of, all, d.Controls, d.Pilot)
 	l.wiring = id.Wiring
 	// It keeps no list of objects for as long as the device runs: that of a switch is
 	// a quarter of what its tables take.

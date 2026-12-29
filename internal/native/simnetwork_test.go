@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gioui.org/io/key"
 
@@ -31,8 +32,8 @@ func aSimulatedNetwork(t *testing.T, name string, devices, sites int) []app.Simu
 }
 
 func (f *fakeSimulator) CreateSimulatedNetwork(ctx context.Context, spec app.SimulatedNetworkSpec, progress func(app.SimulatedNetworkProgress)) (app.SimulatedNetworkMade, error) {
-	f.noteSim(fmt.Sprintf("network %s %d on %d quiet %v outages %v vpn %v traps %v targets %v auto %v",
-		spec.Name, spec.Devices, spec.Sites, spec.Quiet, spec.Outages, spec.VPN, spec.Traps, spec.Targets, spec.AutoStart))
+	f.noteSim(fmt.Sprintf("network %s %d on %d live %v quiet %v outages %v vpn %v traps %v targets %v auto %v",
+		spec.Name, spec.Devices, spec.Sites, spec.Live, spec.Quiet, spec.Outages, spec.VPN, spec.Traps, spec.Targets, spec.AutoStart))
 	progress(app.SimulatedNetworkProgress{Done: 3, Total: spec.Devices})
 	if f.simHold != nil {
 		select {
@@ -43,7 +44,7 @@ func (f *fakeSimulator) CreateSimulatedNetwork(ctx context.Context, spec app.Sim
 	f.simMu.Lock()
 	defer f.simMu.Unlock()
 	for _, d := range f.simNetwork {
-		d.Running = ctx.Err() == nil
+		d.Running, d.Pilot = ctx.Err() == nil, spec.Live
 		f.simDevices = append(f.simDevices, d)
 	}
 	made := app.SimulatedNetworkMade{Name: spec.Name, Devices: spec.Devices, Sites: spec.Sites, Started: spec.Devices}
@@ -72,6 +73,21 @@ func (f *fakeSimulator) StartSimulatedNetwork(_ context.Context, name string, _ 
 func (f *fakeSimulator) StopSimulatedNetwork(name string) error {
 	f.noteSim("stop network " + name)
 	f.setNetwork(name, false)
+	return nil
+}
+
+func (f *fakeSimulator) PilotSimulatedNetwork(name string, on bool, every time.Duration) error {
+	f.noteSim(fmt.Sprintf("pilot network %s %v %v", name, on, every))
+	f.simMu.Lock()
+	defer f.simMu.Unlock()
+	for i := range f.simDevices {
+		if d := &f.simDevices[i]; d.Network == name {
+			d.Pilot, d.Mishaps = on, ""
+			if every > 0 {
+				d.Mishaps = (every * time.Duration(len(f.simDevices)-1)).String()
+			}
+		}
+	}
 	return nil
 }
 
@@ -122,8 +138,8 @@ func TestANetworkIsMadeAndDrivenFromItsCard(t *testing.T) {
 	if f == nil {
 		t.Fatal("the form did not open")
 	}
-	s.wants(s.u.tr.T("native.simnet.formTitle"), s.u.tr.T("native.simnet.memory", "size", 70))
-	if !f.targets.Value || f.traps.Value || f.vpn.Value || f.outages.Value {
+	s.wants(s.u.tr.T("native.simnet.formTitle"), s.u.tr.T("native.simnet.memory", "size", 80))
+	if !f.targets.Value || !f.live.Value || f.traps.Value || f.vpn.Value || f.outages.Value {
 		t.Errorf("what a new network asks for: %+v", f.spec())
 	}
 	f.name.SetText("Lab")
@@ -133,7 +149,7 @@ func TestANetworkIsMadeAndDrivenFromItsCard(t *testing.T) {
 	s.frame()
 	s.push(&f.create)
 	s.settle("its progress", func() bool { j := s.u.nets.jobs["Lab"]; return j != nil && j.done == 3 && j.total == 50 })
-	if d.network != nil || !slices.Contains(s.app.simCalls(), "network Lab 50 on 2 quiet true outages false vpn true traps true targets true auto false") {
+	if d.network != nil || !slices.Contains(s.app.simCalls(), "network Lab 50 on 2 live true quiet true outages false vpn true traps true targets true auto false") {
 		t.Errorf("asked %q", s.app.simCalls())
 	}
 	s.frame()
@@ -172,6 +188,47 @@ func TestANetworkIsMadeAndDrivenFromItsCard(t *testing.T) {
 	}
 	d.find.SetText("")
 	s.frame()
+
+	// One box has them all live by themselves, and says how often something breaks down in
+	// the whole of it: each of its devices as many times more rarely.
+	if !c.live.Value || c.mishaps.Selected != 0 {
+		t.Errorf("made to live by itself: %v, breakdowns %d", c.live.Value, c.mishaps.Selected)
+	}
+	s.wants(s.u.tr.T("native.simpilot.title"), s.u.tr.T("native.simnet.mishaps.never"))
+	c.mishaps.Choose(1)
+	s.frame()
+	s.settle("breakdowns every ten minutes", func() bool {
+		return s.u.nets.jobs["Lab"] == nil && slices.Contains(s.app.simCalls(), "pilot network Lab true 10m0s") && c.mishaps.Selected == 1
+	})
+	s.tick(&c.live)
+	s.settle("still", func() bool { return s.u.nets.jobs["Lab"] == nil && !d.devices[1].Pilot && !c.live.Value })
+	if strings.Contains(s.drawn(), s.u.tr.T("native.simnet.mishaps.tenMinutes")) {
+		t.Error("how often it breaks down is asked of a network that stays as it is")
+	}
+
+	// What broke down in it is counted on its card, and listed alone.
+	s.app.simMu.Lock()
+	hit := &s.app.simDevices[7]
+	hit.Breakdowns = []simulator.RunningBreakdown{{Name: "x"}}
+	s.app.simMu.Unlock()
+	s.u.readSimulator(false)
+	broken := s.u.tr.T("native.simnet.broken", "count", 1)
+	s.settle("one broken down", func() bool { return strings.Contains(s.drawn(), broken) })
+	s.push(&c.broken)
+	s.frame()
+	for _, dev := range d.devices {
+		if got := dev.Network == "" || s.u.simListed(&dev) == (dev.ID == hit.ID); !got {
+			t.Errorf("%s listed %v among what broke down", dev.Name, s.u.simListed(&dev))
+		}
+	}
+	s.app.simMu.Lock()
+	hit.Breakdowns = nil
+	s.app.simMu.Unlock()
+	s.u.readSimulator(false)
+	s.settle("mended", func() bool { return !strings.Contains(s.drawn(), broken) && !s.u.nets.broken["Lab"] })
+	if s.u.simListed(&d.devices[1]) {
+		t.Error("the network is unfolded once nothing is broken down")
+	}
 
 	s.push(&c.stop)
 	s.settle("stopped", func() bool { return s.u.nets.jobs["Lab"] == nil && !d.devices[1].Running })

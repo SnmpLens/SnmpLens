@@ -15,16 +15,18 @@
   ],
 
   "controls": [
+    { "id": "activity", "name": "Activity", "group": "Switch", "level": {"min": 0, "max": 300, "start": 100, "step": 1, "unit": "%"}, "auto": {"day": {"night": 15, "day": 130, "start": "08:00", "stop": "18:30", "days": "mon-fri"}, "noise": 6, "spikes": {"height": 50, "every": "3h", "lasts": "6m"}} },
     { "id": "port", "name": "GigabitEthernet0/0/{#}", "group": "Ports", "each": "ports", "states": {"up": 1, "empty": 2, "shut": 3}, "start": ["up", "up", "up", "up", "up", "empty", "up", "up", "empty", "up", "up", "empty"], "off": ["empty", "shut"] },
-    { "id": "load", "name": "Traffic of GE0/0/{#}", "group": "Ports", "each": "ports", "level": {"min": 0, "max": 100, "start": [2, 0.5, 4, 1, 0.3, 0, 9, 2, 0, 0.8, 14, 0], "swing": 1, "unit": "%"} },
+    { "id": "load", "name": "Traffic of GE0/0/{#}", "group": "Ports", "each": "ports", "level": {"min": 0, "max": 100, "start": [2, 0.5, 4, 1, 0.3, 0, 9, 2, 0, 0.8, 14, 0], "swing": 1, "unit": "%"}, "follows": {"value": "start * activity / 100", "rise": "20s"} },
     { "id": "errors", "name": "Errors of GE0/0/{#}", "group": "Ports", "each": "ports", "level": {"min": 0, "max": 1000, "start": 0, "unit": "/s"} },
     { "id": "poe", "name": "PoE of GE0/0/{#}", "group": "PoE", "each": "ports", "states": {"powering": 1, "nothing": 2, "overcurrent": 3, "off": 4}, "start": ["powering", "powering", "nothing", "powering", "nothing", "nothing"], "bad": ["overcurrent"], "off": ["nothing", "off"], "notify": {"overcurrent": "hwPoePdPowerOvercurrent"} },
-    { "id": "watts", "name": "Power given by GE0/0/{#}", "group": "PoE", "each": "ports", "level": {"min": 0, "max": 30, "start": [12.6, 6.1, 0, 7.4, 0, 0], "swing": 0.4, "step": 0.1, "unit": "W"} },
+    { "id": "watts", "name": "Power given by GE0/0/{#}", "group": "PoE", "each": "ports", "level": {"min": 0, "max": 30, "start": [12.6, 6.1, 0, 7.4, 0, 0], "swing": 0.4, "step": 0.1, "unit": "W"}, "follows": {"value": "start * (0.9 + activity / 1000)", "rise": "1m"} },
     { "id": "uplink", "name": "XGigabitEthernet0/0/{#}", "group": "Uplinks", "each": "uplinks", "states": {"up": 1, "empty": 2, "shut": 3}, "start": ["up", "up", "empty", "empty"], "off": ["empty", "shut"] },
-    { "id": "uplinkLoad", "name": "Traffic of XGE0/0/{#}", "group": "Uplinks", "each": "uplinks", "level": {"min": 0, "max": 100, "start": [11, 6, 0, 0], "swing": 2, "unit": "%"} },
-    { "id": "cpu", "name": "Processor", "group": "Switch", "level": {"min": 0, "max": 100, "start": 14, "swing": 5, "unit": "%", "high": 95} },
-    { "id": "memory", "name": "Memory", "group": "Switch", "level": {"min": 0, "max": 100, "start": 31, "swing": 1, "unit": "%", "high": 90} },
-    { "id": "temp", "name": "Temperature", "group": "Switch", "level": {"min": 0, "max": 100, "start": 42, "swing": 1, "unit": "°C", "high": 57} },
+    { "id": "uplinkLoad", "name": "Traffic of XGE0/0/{#}", "group": "Uplinks", "each": "uplinks", "level": {"min": 0, "max": 100, "start": [11, 6, 0, 0], "swing": 2, "unit": "%"}, "follows": {"value": "start * activity / 100 * 2 / max(1, sum(is(uplink, up)))", "rise": "20s"} },
+    { "id": "cpu", "name": "Processor", "group": "Switch", "level": {"min": 0, "max": 100, "start": 14, "swing": 5, "unit": "%", "high": 95}, "follows": {"value": "start + (activity - 100) / 25", "rise": "15s", "boot": "60"} },
+    { "id": "memory", "name": "Memory", "group": "Switch", "level": {"min": 0, "max": 100, "start": 31, "swing": 1, "unit": "%", "high": 90}, "follows": {"value": "start + (activity - 100) / 40", "rise": "10m"} },
+    { "id": "room", "name": "Room", "group": "Switch", "level": {"min": 0, "max": 60, "start": 22, "swing": 0.2, "step": 0.5, "unit": "°C", "high": 35}, "auto": {"wave": {"low": 20.5, "high": 23.5, "every": "24h"}, "noise": 0.2} },
+    { "id": "temp", "name": "Temperature", "group": "Switch", "level": {"min": 0, "max": 100, "start": 42, "swing": 1, "unit": "°C", "high": 57}, "follows": {"value": "start + room - 22 + (cpu - 14) / 6 + 26 * is(fan, failed)", "rise": "10m", "fall": "14m", "boot": "room + 2"} },
     { "id": "psu", "name": "Power supply {#}", "group": "Switch", "each": "psus", "states": {"working": 3, "failed": 2}, "bad": ["failed"], "notify": {"failed": "hwPowerFail", "working": "hwPowerFailResume"} },
     { "id": "fan", "name": "Fan", "group": "Switch", "states": {"working": 3, "failed": 2}, "bad": ["failed"], "notify": {"failed": "hwFanFail", "working": "hwFanFailResume"} }
   ],
@@ -39,16 +41,17 @@
   ],
 
   "breakdowns": [
-    { "id": "port-lost", "name": "A port loses its cable", "choose": "ports", "steps": [{"set": {"port": "empty"}}] },
-    { "id": "port-flaps", "name": "A port goes up and down", "note": "Five seconds out of twenty", "choose": "ports", "steps": [{"set": {"port": "empty"}}], "for": "5s", "every": "20s" },
-    { "id": "bad-cable", "name": "A bad cable", "note": "The port stays up and its errors rise", "choose": "ports", "steps": [{"set": {"errors": 90}, "over": "1m"}] },
-    { "id": "poe-fault", "name": "A device draws too much", "note": "Its port stops powering it", "choose": "ports", "steps": [{"set": {"poe": "overcurrent"}}] },
-    { "id": "uplink-lost", "name": "An uplink is lost", "choose": "uplinks", "steps": [{"set": {"uplink": "empty"}}] },
-    { "id": "psu-fails", "name": "A power supply fails", "note": "Half of the PoE budget goes with it", "choose": "psus", "steps": [{"set": {"psu": "failed"}}] },
-    { "id": "fan-fails", "name": "The fan stops", "note": "The temperature rises over five minutes", "steps": [{"set": {"fan": "failed"}}, {"set": {"temp": 68}, "over": "5m"}], "end": {"over": "2m"} },
-    { "id": "loop", "name": "A loop in the network", "note": "Every port that is up floods, and the processor saturates, for two minutes", "steps": [{"set": {"load": 95, "cpu": 98}, "over": "10s"}], "for": "2m", "end": {"over": "10s"} },
-    { "id": "cpu-full", "name": "The processor is saturated", "steps": [{"set": {"cpu": 98}, "over": "30s"}], "end": {"over": "20s"} },
-    { "id": "memory-short", "name": "Memory runs short", "note": "To 94 % in three minutes", "steps": [{"set": {"memory": 94}, "over": "3m"}], "end": {"over": "30s"} }
+    { "id": "port-lost", "name": "A port loses its cable", "choose": "ports", "chance": "45d", "repair": "20m", "steps": [{"set": {"port": "empty"}}] },
+    { "id": "port-flaps", "name": "A port goes up and down", "note": "Five seconds out of twenty", "choose": "ports", "chance": "60d", "repair": "12m", "steps": [{"set": {"port": "empty"}}], "for": "5s", "every": "20s" },
+    { "id": "bad-cable", "name": "A bad cable", "note": "The port stays up and its errors rise", "choose": "ports", "chance": "60d", "repair": "2h", "steps": [{"set": {"errors": 90}, "over": "1m"}] },
+    { "id": "poe-fault", "name": "A device draws too much", "note": "Its port stops powering it", "choose": "ports", "chance": "120d", "repair": "1h", "steps": [{"set": {"poe": "overcurrent"}}] },
+    { "id": "uplink-lost", "name": "An uplink is lost", "choose": "uplinks", "chance": "120d", "repair": "25m", "steps": [{"set": {"uplink": "empty"}}] },
+    { "id": "psu-fails", "name": "A power supply fails", "note": "Half of the PoE budget goes with it", "choose": "psus", "chance": "200d", "repair": "3h", "steps": [{"set": {"psu": "failed"}}] },
+    { "id": "fan-fails", "name": "The fan stops", "note": "The temperature rises over five minutes", "chance": "180d", "repair": "3h", "steps": [{"set": {"fan": "failed"}}] },
+    { "id": "loop", "name": "A loop in the network", "note": "Every port that is up floods, and the processor saturates, for two minutes", "chance": "150d", "steps": [{"set": {"load": 95, "cpu": 98}, "over": "10s"}], "for": "2m", "end": {"over": "10s"} },
+    { "id": "cpu-full", "name": "The processor is saturated", "chance": "60d", "repair": "10m", "steps": [{"set": {"cpu": 98}, "over": "30s"}], "end": {"over": "20s"} },
+    { "id": "memory-short", "name": "Memory runs short", "note": "To 94 % in three minutes", "chance": "90d", "repair": "20m", "steps": [{"set": {"memory": 94}, "over": "3m"}], "end": {"over": "30s"} },
+    { "id": "air-conditioning-stops", "name": "The air conditioning stops", "note": "The room goes to 38 °C in ten minutes", "chance": "120d", "repair": "70m", "steps": [{"set": {"room": 38}, "over": "10m"}], "end": {"over": "15m"} }
   ],
 
   "interfaces": [
@@ -274,7 +277,11 @@
       "Every port that is up floods, and the processor saturates, for two minutes": "Tous les ports actifs débordent et le processeur sature, pendant deux minutes",
       "The processor is saturated": "Le processeur est saturé",
       "Memory runs short": "La mémoire vient à manquer",
-      "To 94 % in three minutes": "À 94 % en trois minutes"
+      "To 94 % in three minutes": "À 94 % en trois minutes",
+      "Activity": "Activité",
+      "Room": "Salle",
+      "The air conditioning stops": "La climatisation s’arrête",
+      "The room goes to 38 °C in ten minutes": "La salle monte à 38 °C en dix minutes"
     },
     "de": {
       "Huawei S5720-56C-PWR switch": "Switch Huawei S5720-56C-PWR",
@@ -331,7 +338,11 @@
       "Every port that is up floods, and the processor saturates, for two minutes": "Alle aktiven Ports sind überflutet, der Prozessor ist ausgelastet, zwei Minuten lang",
       "The processor is saturated": "Der Prozessor ist ausgelastet",
       "Memory runs short": "Der Speicher wird knapp",
-      "To 94 % in three minutes": "Auf 94 % in drei Minuten"
+      "To 94 % in three minutes": "Auf 94 % in drei Minuten",
+      "Activity": "Aktivität",
+      "Room": "Raum",
+      "The air conditioning stops": "Die Klimaanlage fällt aus",
+      "The room goes to 38 °C in ten minutes": "Der Raum erreicht in zehn Minuten 38 °C"
     },
     "es": {
       "Huawei S5720-56C-PWR switch": "Conmutador Huawei S5720-56C-PWR",
@@ -388,7 +399,11 @@
       "Every port that is up floods, and the processor saturates, for two minutes": "Todos los puertos activos se inundan y el procesador se satura, durante dos minutos",
       "The processor is saturated": "El procesador está saturado",
       "Memory runs short": "La memoria escasea",
-      "To 94 % in three minutes": "Al 94 % en tres minutos"
+      "To 94 % in three minutes": "Al 94 % en tres minutos",
+      "Activity": "Actividad",
+      "Room": "Sala",
+      "The air conditioning stops": "Se para el aire acondicionado",
+      "The room goes to 38 °C in ten minutes": "La sala llega a 38 °C en diez minutos"
     },
     "zh": {
       "Huawei S5720-56C-PWR switch": "Huawei S5720-56C-PWR 交换机",
@@ -445,7 +460,11 @@
       "Every port that is up floods, and the processor saturates, for two minutes": "所有已连接端口泛洪，处理器饱和，持续两分钟",
       "The processor is saturated": "处理器饱和",
       "Memory runs short": "内存不足",
-      "To 94 % in three minutes": "三分钟内达到 94 %"
+      "To 94 % in three minutes": "三分钟内达到 94 %",
+      "Activity": "活动",
+      "Room": "机房",
+      "The air conditioning stops": "空调停止",
+      "The room goes to 38 °C in ten minutes": "机房在十分钟内升至 38 °C"
     }
   }
 }

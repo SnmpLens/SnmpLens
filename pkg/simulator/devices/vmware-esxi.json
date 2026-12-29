@@ -21,14 +21,15 @@
   "controls": [
     { "id": "vm", "name": "Virtual machine {#}", "group": "Virtual machines", "each": "vms", "states": {"on": 1, "off": 2, "suspended": 3}, "start": ["on", "on", "on", "on", "on", "on", "on", "off"], "warn": ["suspended"], "off": ["off"], "notify": {"on": "vmwVmPoweredOn", "off": "vmwVmPoweredOff", "suspended": "vmwVmSuspended"} },
     { "id": "tools", "name": "System of machine {#}", "group": "Virtual machines", "each": "vms", "states": {"answering": 1, "frozen": 2}, "bad": ["frozen"] },
-    { "id": "cpu", "name": "Processors", "group": "Host", "level": {"min": 0, "max": 100, "start": 31, "swing": 6, "unit": "%", "high": 90} },
-    { "id": "memory", "name": "Memory", "group": "Host", "level": {"min": 0, "max": 100, "start": 62, "swing": 1, "unit": "%", "high": 95} },
+    { "id": "cpu", "name": "Processors", "group": "Host", "level": {"min": 0, "max": 100, "start": 31, "swing": 6, "unit": "%", "high": 90}, "auto": {"day": {"night": 16, "day": 56, "start": "08:00", "stop": "19:00", "days": "mon-fri"}, "noise": 3, "spikes": {"height": 18, "every": "4h", "lasts": "10m"}} },
+    { "id": "memory", "name": "Memory", "group": "Host", "level": {"min": 0, "max": 100, "start": 62, "swing": 1, "unit": "%", "high": 95}, "follows": {"value": "start + (cpu - 31) / 9", "rise": "10m", "boot": "10"} },
     { "id": "agent", "name": "Management agent (hostd)", "group": "Host", "states": {"running": 1, "stopped": 2}, "bad": ["stopped"] },
     { "id": "vcenter", "name": "vCenter agent (vpxa)", "group": "Host", "states": {"running": 1, "stopped": 2}, "bad": ["stopped"] },
-    { "id": "store", "name": "Datastore {#}", "group": "Storage", "each": "datastores", "level": {"min": 0, "max": 100, "start": [34, 71, 58, 46], "unit": "%", "high": 90} },
+    { "id": "files", "name": "Snapshots", "group": "Storage", "level": {"min": 0, "max": 60, "start": 0, "step": 0.1, "unit": "%"}, "auto": {"fill": {"from": 0, "to": 12, "every": "7d"}} },
+    { "id": "store", "name": "Datastore {#}", "group": "Storage", "each": "datastores", "level": {"min": 0, "max": 100, "start": [34, 71, 58, 46], "unit": "%", "high": 90}, "follows": {"value": "start + files", "rise": "10m"} },
     { "id": "hba", "name": "Adapter vmhba{#-1}", "group": "Storage", "each": "hbas", "states": {"normal": 2, "marginal": 3, "critical": 4, "failed": 5}, "warn": ["marginal"], "bad": ["critical", "failed"] },
     { "id": "nic", "name": "Uplink vmnic{#-1}", "group": "Network", "each": "nics", "states": {"up": 1, "down": 2}, "start": ["up", "up", "up", "down"], "off": ["down"] },
-    { "id": "traffic", "name": "Traffic of vmnic{#-1}", "group": "Network", "each": "nics", "level": {"min": 0, "max": 100, "start": [9, 6, 4, 0], "swing": 2, "unit": "%"} },
+    { "id": "traffic", "name": "Traffic of vmnic{#-1}", "group": "Network", "each": "nics", "level": {"min": 0, "max": 100, "start": [9, 6, 4, 0], "swing": 2, "unit": "%"}, "follows": {"value": "start * (0.4 + 0.6 * cpu / 31)", "rise": "10s"} },
     { "id": "psu", "name": "Power supply {#}", "group": "Hardware", "each": "psus", "states": {"normal": 2, "failed": 5}, "bad": ["failed"], "notify": {"normal": "vmwEnvIpmiSelPowerSupplyCleared", "failed": "vmwEnvIpmiSelPowerSupplyRaised"} },
     { "id": "fan", "name": "Fan {#}", "group": "Hardware", "each": "fans", "states": {"normal": 2, "marginal": 3, "failed": 5}, "warn": ["marginal"], "bad": ["failed"], "notify": {"normal": "vmwEnvIpmiSelFanCleared", "failed": "vmwEnvIpmiSelFanRaised"} },
     { "id": "dimm", "name": "Memory modules", "group": "Hardware", "states": {"normal": 2, "marginal": 3, "critical": 4}, "warn": ["marginal"], "bad": ["critical"], "notify": {"normal": "vmwEnvIpmiSelMemoryCleared", "marginal": "vmwEnvIpmiSelMemoryRaised", "critical": "vmwEnvIpmiSelMemoryRaised"} }
@@ -44,19 +45,19 @@
   ],
 
   "breakdowns": [
-    { "id": "vm-frozen", "name": "A machine freezes", "note": "It is still powered on, and its system no longer answers the host", "choose": "vms", "steps": [{"set": {"tools": "frozen"}}] },
-    { "id": "vm-off", "name": "A machine goes off", "choose": "vms", "steps": [{"set": {"vm": "off"}}] },
-    { "id": "vms-restart", "name": "Every machine restarts", "note": "They all go off, and come back a minute later", "steps": [{"set": {"vm": "off"}}], "for": "1m" },
-    { "id": "store-fills", "name": "A datastore fills up", "note": "To 98 % in five minutes, as a forgotten snapshot does", "choose": "datastores", "steps": [{"set": {"store": 98}, "over": "5m"}], "end": {"over": "30s"} },
-    { "id": "san-lost", "name": "The storage network is lost", "note": "The shared datastores go, and a minute later the machines freeze", "steps": [{"set": {"hba.2": "critical", "hba.3": "critical"}}, {"after": "1m", "set": {"tools": "frozen"}}] },
-    { "id": "path-lost", "name": "One path to the storage is lost", "note": "The other still carries everything", "steps": [{"set": {"hba.2": "critical"}}] },
-    { "id": "cpu-full", "name": "The processors are saturated", "steps": [{"set": {"cpu": 98}, "over": "1m"}], "end": {"over": "30s"} },
-    { "id": "memory-short", "name": "Memory runs short", "note": "To 97 % in three minutes", "steps": [{"set": {"memory": 97}, "over": "3m"}], "end": {"over": "30s"} },
-    { "id": "uplink-lost", "name": "An uplink is lost", "choose": "nics", "steps": [{"set": {"nic": "down"}}] },
-    { "id": "agent-stops", "name": "The management agent stops", "note": "Its process is gone from the list, and the machines go on running", "steps": [{"set": {"agent": "stopped", "vcenter": "stopped"}}] },
-    { "id": "psu-fails", "name": "A power supply fails", "choose": "psus", "steps": [{"set": {"psu": "failed"}}] },
-    { "id": "fan-fails", "name": "A fan stops", "choose": "fans", "steps": [{"set": {"fan": "failed"}}] },
-    { "id": "dimm-errors", "name": "A memory module has errors", "note": "Corrected at first, and critical two minutes later", "steps": [{"set": {"dimm": "marginal"}}, {"after": "2m", "set": {"dimm": "critical"}}] }
+    { "id": "vm-frozen", "name": "A machine freezes", "note": "It is still powered on, and its system no longer answers the host", "choose": "vms", "chance": "45d", "repair": "15m", "steps": [{"set": {"tools": "frozen"}}] },
+    { "id": "vm-off", "name": "A machine goes off", "choose": "vms", "chance": "60d", "repair": "10m", "steps": [{"set": {"vm": "off"}}] },
+    { "id": "vms-restart", "name": "Every machine restarts", "note": "They all go off, and come back a minute later", "chance": "never", "steps": [{"set": {"vm": "off"}}], "for": "1m" },
+    { "id": "store-fills", "name": "A datastore fills up", "note": "To 98 % in five minutes, as a forgotten snapshot does", "choose": "datastores", "chance": "60d", "repair": "30m", "steps": [{"set": {"store": 98}, "over": "5m"}], "end": {"over": "30s"} },
+    { "id": "san-lost", "name": "The storage network is lost", "note": "The shared datastores go, and a minute later the machines freeze", "chance": "never", "steps": [{"set": {"hba.2": "critical", "hba.3": "critical"}}, {"after": "1m", "set": {"tools": "frozen"}}] },
+    { "id": "path-lost", "name": "One path to the storage is lost", "note": "The other still carries everything", "chance": "120d", "repair": "30m", "steps": [{"set": {"hba.2": "critical"}}] },
+    { "id": "cpu-full", "name": "The processors are saturated", "chance": "60d", "repair": "10m", "steps": [{"set": {"cpu": 98}, "over": "1m"}], "end": {"over": "30s"} },
+    { "id": "memory-short", "name": "Memory runs short", "note": "To 97 % in three minutes", "chance": "90d", "repair": "20m", "steps": [{"set": {"memory": 97}, "over": "3m"}], "end": {"over": "30s"} },
+    { "id": "uplink-lost", "name": "An uplink is lost", "choose": "nics", "chance": "120d", "repair": "25m", "steps": [{"set": {"nic": "down"}}] },
+    { "id": "agent-stops", "name": "The management agent stops", "note": "Its process is gone from the list, and the machines go on running", "chance": "90d", "repair": "15m", "steps": [{"set": {"agent": "stopped", "vcenter": "stopped"}}] },
+    { "id": "psu-fails", "name": "A power supply fails", "choose": "psus", "chance": "200d", "repair": "3h", "steps": [{"set": {"psu": "failed"}}] },
+    { "id": "fan-fails", "name": "A fan stops", "choose": "fans", "chance": "180d", "repair": "3h", "steps": [{"set": {"fan": "failed"}}] },
+    { "id": "dimm-errors", "name": "A memory module has errors", "note": "Corrected at first, and critical two minutes later", "chance": "200d", "repair": "2h", "steps": [{"set": {"dimm": "marginal"}}, {"after": "2m", "set": {"dimm": "critical"}}] }
   ],
 
   "interfaces": [
@@ -275,7 +276,8 @@
       "A fan stops": "Un ventilateur s’arrête",
       "A memory module has errors": "Une barrette de mémoire a des erreurs",
       "Corrected at first, and critical two minutes later": "Corrigées d’abord, puis critiques deux minutes après",
-      "Processors, storage and processes": "Processeurs, stockage et processus"
+      "Processors, storage and processes": "Processeurs, stockage et processus",
+      "Snapshots": "Instantanés"
     },
     "de": {
       "VMware ESXi 8 host": "VMware-ESXi-8-Host",
@@ -348,7 +350,8 @@
       "A fan stops": "Ein Lüfter bleibt stehen",
       "A memory module has errors": "Ein Speichermodul hat Fehler",
       "Corrected at first, and critical two minutes later": "Zuerst korrigiert, zwei Minuten später kritisch",
-      "Processors, storage and processes": "Prozessoren, Speicher und Prozesse"
+      "Processors, storage and processes": "Prozessoren, Speicher und Prozesse",
+      "Snapshots": "Snapshots"
     },
     "es": {
       "VMware ESXi 8 host": "Host VMware ESXi 8",
@@ -421,7 +424,8 @@
       "A fan stops": "Un ventilador se detiene",
       "A memory module has errors": "Un módulo de memoria tiene errores",
       "Corrected at first, and critical two minutes later": "Corregidos al principio y críticos dos minutos después",
-      "Processors, storage and processes": "Procesadores, almacenamiento y procesos"
+      "Processors, storage and processes": "Procesadores, almacenamiento y procesos",
+      "Snapshots": "Instantáneas"
     },
     "zh": {
       "VMware ESXi 8 host": "VMware ESXi 8 主机",
@@ -494,7 +498,8 @@
       "A fan stops": "一个风扇停转",
       "A memory module has errors": "一个内存条出错",
       "Corrected at first, and critical two minutes later": "起初可纠正，两分钟后变为严重",
-      "Processors, storage and processes": "处理器、存储和进程"
+      "Processors, storage and processes": "处理器、存储和进程",
+      "Snapshots": "快照"
     }
   }
 }

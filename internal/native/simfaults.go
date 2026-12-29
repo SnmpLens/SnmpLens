@@ -207,7 +207,7 @@ func (u *ui) faultsView(gtx C, p *simPage, m *simulator.ModelInfo) D {
 	th, tr := u.th, u.tr
 	f := &p.answers
 	level := func(label string, s *kit.Slider, r kit.Range, v int, unit string) layout.Widget {
-		return u.sliderRow(label, 120, 76, th.Slider(s, r).Layout, levelSays(float64(v), unit, 1), nil)
+		return u.sliderRow(label, 120, 76, th.Slider(s, r).Layout, u.levelSays(float64(v), unit, 1), nil)
 	}
 	field := func(label string, parts ...layout.Widget) layout.Widget {
 		return func(gtx C) D {

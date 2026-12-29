@@ -17,16 +17,17 @@
 
   "controls": [
     { "id": "server", "name": "Server", "group": "System", "states": {"on": 4, "off": 3}, "off": ["off"], "notify": {"on": "alertSystemPowerStateChangeInformation", "off": "alertSystemPowerStateChangeInformation"} },
-    { "id": "load", "name": "Consumption", "group": "Power", "level": {"min": 100, "max": 1400, "start": 380, "swing": 84, "step": 10, "unit": "W"} },
+    { "id": "cpuLoad", "name": "Processor load", "group": "System", "level": {"min": 0, "max": 100, "start": 40, "swing": 4, "step": 1, "unit": "%"}, "auto": {"day": {"night": 12, "day": 62, "start": "08:30", "stop": "18:00", "days": "mon-fri"}, "noise": 5, "spikes": {"height": 25, "every": "2h", "lasts": "7m"}} },
+    { "id": "load", "name": "Consumption", "group": "Power", "level": {"min": 100, "max": 1400, "start": 380, "swing": 84, "step": 10, "unit": "W"}, "follows": {"value": "if(is(server, on), 240 + 3.5 * cpuLoad, 100)", "rise": "12s", "boot": "110"} },
     { "id": "psu", "name": "Power supply {#}", "group": "Power", "each": "psus", "states": {"ok": 1, "failed": 3, "noPowerInput": 9}, "bad": ["failed", "noPowerInput"], "notify": {"ok": "alertPowerSupplyNormal", "failed": "alertPowerSupplyFailure", "noPowerInput": "alertPowerSupplyWarning"} },
-    { "id": "inlet", "name": "Air intake", "group": "Temperatures", "level": {"min": 10, "max": 60, "start": 22.8, "swing": 1.7, "step": 0.1, "unit": "°C", "high": 38} },
-    { "id": "exhaust", "name": "Air outlet", "group": "Temperatures", "level": {"min": 10, "max": 90, "start": 35.8, "swing": 2.7, "step": 0.1, "unit": "°C", "high": 70} },
-    { "id": "cpu1", "name": "Processor 1", "group": "Temperatures", "level": {"min": 10, "max": 110, "start": 55, "swing": 7, "step": 0.1, "unit": "°C", "high": 88} },
-    { "id": "cpu2", "name": "Processor 2", "group": "Temperatures", "level": {"min": 10, "max": 110, "start": 54, "swing": 7, "step": 0.1, "unit": "°C", "high": 88} },
+    { "id": "inlet", "name": "Air intake", "group": "Temperatures", "level": {"min": 10, "max": 60, "start": 22.8, "swing": 1.7, "step": 0.1, "unit": "°C", "high": 38}, "auto": {"wave": {"low": 21, "high": 24.5, "every": "24h"}, "noise": 0.3} },
+    { "id": "exhaust", "name": "Air outlet", "group": "Temperatures", "level": {"min": 10, "max": 90, "start": 35.8, "swing": 2.7, "step": 0.1, "unit": "°C", "high": 70}, "follows": {"value": "inlet + 5 * is(server, on) + (load - 100) / 35", "rise": "5m", "fall": "8m", "boot": "inlet"} },
+    { "id": "cpu1", "name": "Processor 1", "group": "Temperatures", "level": {"min": 10, "max": 110, "start": 55, "swing": 7, "step": 0.1, "unit": "°C", "high": 88}, "follows": {"value": "inlet + is(server, on) * (8 + 0.605 * cpuLoad) * (1 + 1.6 * min(1, sum(is(fan, failed)))) / (0.6 + speed / 15300)", "rise": "4m", "fall": "7m", "boot": "inlet + 2"} },
+    { "id": "cpu2", "name": "Processor 2", "group": "Temperatures", "level": {"min": 10, "max": 110, "start": 54, "swing": 7, "step": 0.1, "unit": "°C", "high": 88}, "follows": {"value": "inlet + is(server, on) * (8 + 0.58 * cpuLoad) * (1 + 1.6 * min(1, sum(is(fan, failed)))) / (0.6 + speed / 15300)", "rise": "4m", "fall": "7m", "boot": "inlet + 2"} },
     { "id": "fan", "name": "Fan {#}", "group": "Fans", "each": "fans", "states": {"ok": 3, "failed": 5}, "bad": ["failed"], "notify": {"ok": "alertFanInformation", "failed": "alertFanFailure"} },
-    { "id": "speed", "name": "Speed of the fans", "group": "Fans", "level": {"min": 0, "max": 18000, "start": 6120, "swing": 840, "step": 120, "unit": "rpm"} },
+    { "id": "speed", "name": "Speed of the fans", "group": "Fans", "level": {"min": 0, "max": 18000, "start": 6120, "swing": 840, "step": 120, "unit": "rpm"}, "follows": {"value": "is(server, on) * (max(4000, (max(cpu1, cpu2) - 45) * 612) + 3000 * min(1, sum(is(fan, failed))))", "rise": "20s", "fall": "40s", "boot": "15000"} },
     { "id": "disk", "name": "Disk {#}", "group": "Storage", "each": "disks", "states": {"ok": 3, "predictiveFailure": 4, "failed": 5}, "warn": ["predictiveFailure"], "bad": ["failed"], "notify": {"ok": "alertStoragePhysicalDiskInformation", "predictiveFailure": "alertStoragePhysicalDiskWarning", "failed": "alertStoragePhysicalDiskFailure"} },
-    { "id": "rebuild", "name": "Volumes rebuilt", "group": "Storage", "level": {"min": 0, "max": 100, "start": 100, "unit": "%"} },
+    { "id": "rebuild", "name": "Volumes rebuilt", "group": "Storage", "level": {"min": 0, "max": 100, "start": 100, "unit": "%"}, "follows": {"rate": "if(gone, -240000, 100)", "per": "40m"} },
     { "id": "controller", "name": "RAID controller", "group": "Storage", "states": {"ok": 3, "degraded": 4, "failed": 5}, "warn": ["degraded"], "bad": ["failed"] },
     { "id": "dimm", "name": "Memory module {#}", "group": "Memory", "each": "dimms", "states": {"ok": 3, "degraded": 4, "failed": 5}, "warn": ["degraded"], "bad": ["failed"], "notify": {"ok": "alertMemoryDeviceInformation", "degraded": "alertMemoryDeviceWarning", "failed": "alertMemoryDeviceFailure"} }
   ],
@@ -48,15 +49,16 @@
   ],
 
   "breakdowns": [
-    { "id": "fan-stopped", "name": "A fan stops", "note": "The others speed up, and the processors heat up over five minutes", "choose": "fans", "steps": [{"set": {"fan": "failed", "speed": 12000}}, {"set": {"cpu1": 90, "cpu2": 86}, "over": "5m"}], "end": {"over": "2m"} },
-    { "id": "disk-failed", "name": "A disk fails", "note": "The volumes go on without it", "choose": "disks", "steps": [{"set": {"disk": "failed"}}] },
-    { "id": "disk-wears-out", "name": "A disk wears out", "note": "Failure foreseen, then ten minutes later the failure", "choose": "disks", "steps": [{"set": {"disk": "predictiveFailure"}}, {"after": "10m", "set": {"disk": "failed"}}] },
-    { "id": "volume-rebuilds", "name": "The volumes are rebuilt", "note": "From 0 to 100 % in five minutes, as after a new disk", "steps": [{"set": {"rebuild": 0}}, {"set": {"rebuild": 100}, "over": "5m"}], "for": "5m" },
-    { "id": "power-cut", "name": "A power supply loses the mains", "note": "The other one takes its load", "choose": "psus", "steps": [{"set": {"psu": "noPowerInput"}}] },
-    { "id": "psu-failed", "name": "A power supply fails", "choose": "psus", "steps": [{"set": {"psu": "failed"}}] },
-    { "id": "memory-errors", "name": "A memory module has errors", "note": "Corrected, and the module is to be replaced", "choose": "dimms", "steps": [{"set": {"dimm": "degraded"}}] },
-    { "id": "air-conditioning-stops", "name": "The air conditioning stops", "note": "The room heats up over ten minutes, and the server with it", "steps": [{"set": {"inlet": 44, "exhaust": 66, "cpu1": 92, "cpu2": 90, "speed": 15000}, "over": "10m"}], "end": {"over": "5m"} },
-    { "id": "server-off", "name": "The server switches off", "note": "The iDRAC still answers", "steps": [{"set": {"server": "off", "load": 100, "speed": 0}}] }
+    { "id": "fan-stopped", "name": "A fan stops", "note": "The others speed up, and the processors heat up over five minutes", "choose": "fans", "chance": "180d", "repair": "3h", "steps": [{"set": {"fan": "failed"}}] },
+    { "id": "disk-failed", "name": "A disk fails", "note": "The volumes go on without it", "choose": "disks", "chance": "200d", "repair": "2h", "steps": [{"set": {"disk": "failed"}}] },
+    { "id": "disk-wears-out", "name": "A disk wears out", "note": "Failure foreseen, then ten minutes later the failure", "choose": "disks", "chance": "200d", "repair": "3h", "steps": [{"set": {"disk": "predictiveFailure"}}, {"after": "10m", "set": {"disk": "failed"}}] },
+    { "id": "volume-rebuilds", "name": "The volumes are rebuilt", "note": "From 0 to 100 % in five minutes, as after a new disk", "chance": "never", "steps": [{"set": {"rebuild": 0}}, {"set": {"rebuild": 100}, "over": "5m"}], "for": "5m" },
+    { "id": "power-cut", "name": "A power supply loses the mains", "note": "The other one takes its load", "choose": "psus", "chance": "60d", "repair": "20m", "steps": [{"set": {"psu": "noPowerInput"}}] },
+    { "id": "psu-failed", "name": "A power supply fails", "choose": "psus", "chance": "200d", "repair": "3h", "steps": [{"set": {"psu": "failed"}}] },
+    { "id": "memory-errors", "name": "A memory module has errors", "note": "Corrected, and the module is to be replaced", "choose": "dimms", "chance": "200d", "repair": "3h", "steps": [{"set": {"dimm": "degraded"}}] },
+    { "id": "air-conditioning-stops", "name": "The air conditioning stops", "note": "The room heats up over ten minutes, and the server with it", "chance": "120d", "repair": "70m", "steps": [{"set": {"inlet": 44}, "over": "10m"}], "end": {"over": "5m"} },
+    { "id": "server-off", "name": "The server switches off", "note": "The iDRAC still answers", "chance": "never", "steps": [{"set": {"server": "off"}}] },
+    { "id": "psu-overheats", "name": "A power supply overheats", "note": "It stops after twenty minutes of air above 38 °C", "choose": "psus", "when": "(inlet > 38) * ({#} > 1)", "lasting": "20m", "steps": [{"set": {"psu": "failed"}}] }
   ],
 
   "interfaces": [
@@ -299,7 +301,10 @@
       "The air conditioning stops": "La climatisation s’arrête",
       "The room heats up over ten minutes, and the server with it": "La salle chauffe pendant dix minutes, et le serveur avec elle",
       "The server switches off": "Le serveur s’éteint",
-      "The iDRAC still answers": "L’iDRAC répond toujours"
+      "The iDRAC still answers": "L’iDRAC répond toujours",
+      "Processor load": "Charge des processeurs",
+      "A power supply overheats": "Une alimentation surchauffe",
+      "It stops after twenty minutes of air above 38 °C": "Elle s’arrête après vingt minutes d’air au-dessus de 38 °C"
     },
     "de": {
       "The iDRAC9 of a PowerEdge R750: the controller a server is watched through whatever its operating system is doing. Its temperatures, fans, power supplies, memory, RAID controller, disks and volumes.": "Der iDRAC9 eines PowerEdge R750: der Controller, über den ein Server überwacht wird, was auch immer sein Betriebssystem tut. Seine Temperaturen, Lüfter, Netzteile, Speicher, RAID-Controller, Platten und Volumes.",
@@ -352,7 +357,10 @@
       "The air conditioning stops": "Die Klimaanlage fällt aus",
       "The room heats up over ten minutes, and the server with it": "Der Raum erwärmt sich zehn Minuten lang und der Server mit ihm",
       "The server switches off": "Der Server schaltet sich aus",
-      "The iDRAC still answers": "Der iDRAC antwortet weiterhin"
+      "The iDRAC still answers": "Der iDRAC antwortet weiterhin",
+      "Processor load": "Prozessorlast",
+      "A power supply overheats": "Ein Netzteil überhitzt",
+      "It stops after twenty minutes of air above 38 °C": "Es schaltet nach zwanzig Minuten Luft über 38 °C ab"
     },
     "es": {
       "The iDRAC9 of a PowerEdge R750: the controller a server is watched through whatever its operating system is doing. Its temperatures, fans, power supplies, memory, RAID controller, disks and volumes.": "El iDRAC9 de un PowerEdge R750: el controlador por el que se vigila un servidor haga lo que haga su sistema. Sus temperaturas, ventiladores, fuentes, memoria, controladora RAID, discos y volúmenes.",
@@ -405,7 +413,10 @@
       "The air conditioning stops": "Se para el aire acondicionado",
       "The room heats up over ten minutes, and the server with it": "La sala se calienta durante diez minutos, y el servidor con ella",
       "The server switches off": "El servidor se apaga",
-      "The iDRAC still answers": "El iDRAC sigue respondiendo"
+      "The iDRAC still answers": "El iDRAC sigue respondiendo",
+      "Processor load": "Carga de los procesadores",
+      "A power supply overheats": "Una fuente se sobrecalienta",
+      "It stops after twenty minutes of air above 38 °C": "Se detiene tras veinte minutos con el aire por encima de 38 °C"
     },
     "zh": {
       "The iDRAC9 of a PowerEdge R750: the controller a server is watched through whatever its operating system is doing. Its temperatures, fans, power supplies, memory, RAID controller, disks and volumes.": "PowerEdge R750 的 iDRAC9：无论操作系统在做什么，都可以通过这个控制器监控服务器。包括温度、风扇、电源、内存、RAID 控制器、磁盘和卷。",
@@ -458,7 +469,10 @@
       "The air conditioning stops": "空调停止",
       "The room heats up over ten minutes, and the server with it": "机房在十分钟内升温，服务器随之升温",
       "The server switches off": "服务器关机",
-      "The iDRAC still answers": "iDRAC 仍然响应"
+      "The iDRAC still answers": "iDRAC 仍然响应",
+      "Processor load": "处理器负载",
+      "A power supply overheats": "电源过热",
+      "It stops after twenty minutes of air above 38 °C": "进风高于 38 °C 二十分钟后停止"
     }
   }
 }

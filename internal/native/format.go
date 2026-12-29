@@ -266,13 +266,16 @@ func ticksText(v any, ticks float64) string {
 	return strings.Join(append(parts, fmt.Sprintf("%ds", s)), " ")
 }
 
+// separator is how a language writes a number.
+type separator struct {
+	group, decimal string
+	four           bool
+}
+
 // separators are how each language of the window writes a number, as the
 // CLDR gives them to toLocaleString: between groups of three figures, before
 // the fraction, and whether a number of four figures is grouped at all.
-var separators = map[string]struct {
-	group, decimal string
-	four           bool
-}{
+var separators = map[string]separator{
 	"en": {",", ".", true},
 	"fr": {" ", ",", true},
 	"de": {".", ",", true},
@@ -302,6 +305,20 @@ func grouped(v any, num float64, locale string) string {
 		s = strings.TrimRight(strings.TrimRight(s, "0"), ".")
 		whole, frac, _ = strings.Cut(s, ".")
 	}
+	return separated(whole, frac, sep)
+}
+
+// fixedNumber is x with so many decimals, written in the window's language.
+func fixedNumber(x float64, digits int, locale string) string {
+	sep, ok := separators[locale]
+	if !ok {
+		sep = separators["en"]
+	}
+	whole, frac, _ := strings.Cut(strconv.FormatFloat(x, 'f', digits, 64), ".")
+	return separated(whole, frac, sep)
+}
+
+func separated(whole, frac string, sep separator) string {
 	sign := ""
 	if strings.HasPrefix(whole, "-") {
 		sign, whole = "-", whole[1:]

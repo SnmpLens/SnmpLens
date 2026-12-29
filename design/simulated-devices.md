@@ -78,6 +78,37 @@ A breakdown lays its settings over the person's, and taking it away gives those 
 last one wins. Something set by hand during a breakdown is the person's from then on. What a person sets is kept with the
 device, as its faults are; a breakdown ends with the device.
 
+## The autopilot
+
+A device whose values stand still tests one alert at a time. With its autopilot on it lives: what it is asked goes with the
+day, its air with the hours, and the rest comes after. Three things are told apart, and the page shows them so.
+
+- **What follows** (`follows` in the file) follows always, the autopilot off too: it is how the device is made, not a
+  mood. A value has an aim, a formula, and a time to get there up and another down; or a rate, for what fills up. States go
+  through `steps`, each for a time or until something is so. `start` in its formula is where the file starts that row, so
+  that the forty-eight ports of a switch follow one activity, each from its own level.
+- **What goes by itself** (`auto`) takes a shape: one of eleven curves, noise and peaks over it. Each is a function of the
+  time and of a seed, so two reads of one instant agree, and two devices of a model are out of step.
+- **What a person holds** stays there, and is all that is kept of the sliders: `Device.Controls` has the held rows, and
+  `Device.Pilot` how it lives and the shapes a person gave.
+
+A breakdown may come by itself: by `chance`, about as often as the person says, whichever comes being drawn by how rare each
+is; or `when` a formula has held for so long, which is how one brings another. The first is mended after a while (`repair`),
+the second when what brought it is over.
+
+The time of the values may go faster than ours, and then only theirs: `since`, the uptime and every counter stay real. A
+manager divides one by the other, and a rate six hundred times too high would be a defect of the simulator, not of the device.
+
+What changed says why, worked out from the formula that changed it: the first thing in it that crossed a limit, or changed
+state. A limit may have a way back (`over(x, 70, 67)`), or a value that trembles there would cross it all day.
+
+A generated network has one box for all its devices, on its card. How often something breaks down is said of the whole
+network, and each device is given that many times less: fifty devices once a day each would be a breakdown every half hour.
+
+Followers are not solved, they are stepped, every five seconds, or every second while the page is looked at: two that follow
+each other (a processor and its fans) then need no order. Nothing is stepped once all of them are where they go and nothing
+wanders.
+
 ## The page
 
 One per device, drawn from its file, in the simulator's window: the state it gives of itself, the controls by group, the
@@ -98,3 +129,5 @@ person's own copy of it, which their device then uses and which can be exported.
 3. VMware ESXi, pfSense, then the rest of the list.
 4. The seventeen moved into files, each held to what its Go code answered: what it had is there, object by object, but for
    what is drawn for each device. Each gained its page and its breakdowns.
+5. The autopilot: the engine, the page, and the HPE server living by it. Then a time server, whose oscillator warms up and is
+   disciplined, then what each of the others follows, and one box for a whole network.

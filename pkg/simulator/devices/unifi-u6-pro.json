@@ -14,18 +14,19 @@
   ],
 
   "controls": [
-    { "id": "stations24", "name": "Stations of Office, 2.4 GHz", "group": "Networks", "level": {"min": 0, "max": 120, "start": 6, "swing": 3} },
-    { "id": "stations5", "name": "Stations of Office, 5 GHz", "group": "Networks", "level": {"min": 0, "max": 200, "start": 15, "swing": 6} },
-    { "id": "guests", "name": "Stations of Guest", "group": "Networks", "level": {"min": 0, "max": 120, "start": 3, "swing": 2} },
+    { "id": "activity", "name": "Activity", "group": "Networks", "level": {"min": 0, "max": 300, "start": 100, "step": 1, "unit": "%"}, "auto": {"day": {"night": 3, "day": 130, "start": "08:00", "stop": "18:30", "days": "mon-fri"}, "noise": 6, "spikes": {"height": 30, "every": "3h", "lasts": "10m"}} },
+    { "id": "stations24", "name": "Stations of Office, 2.4 GHz", "group": "Networks", "level": {"min": 0, "max": 120, "start": 6, "swing": 3}, "follows": {"value": "start * activity / 100", "rise": "1m"} },
+    { "id": "stations5", "name": "Stations of Office, 5 GHz", "group": "Networks", "level": {"min": 0, "max": 200, "start": 15, "swing": 6}, "follows": {"value": "start * activity / 100", "rise": "1m"} },
+    { "id": "guests", "name": "Stations of Guest", "group": "Networks", "level": {"min": 0, "max": 120, "start": 3, "swing": 2}, "follows": {"value": "start * activity / 100", "rise": "2m"} },
     { "id": "network", "name": "Network {#}", "group": "Networks", "each": "networks", "states": {"up": 1, "down": 2}, "bad": ["down"] },
-    { "id": "others24", "name": "Interference, 2.4 GHz", "group": "Radios", "level": {"min": 0, "max": 100, "start": 20, "swing": 8, "unit": "%", "high": 60} },
-    { "id": "others5", "name": "Interference, 5 GHz", "group": "Radios", "level": {"min": 0, "max": 100, "start": 5, "swing": 3, "unit": "%", "high": 60} },
-    { "id": "quality", "name": "Quality of the link", "group": "Radios", "level": {"min": 0, "max": 100, "start": 88, "swing": 8, "unit": "%", "low": 50} },
+    { "id": "others24", "name": "Interference, 2.4 GHz", "group": "Radios", "level": {"min": 0, "max": 100, "start": 20, "swing": 8, "unit": "%", "high": 60}, "auto": {"wander": {"low": 10, "high": 34, "every": "30m"}, "noise": 2} },
+    { "id": "others5", "name": "Interference, 5 GHz", "group": "Radios", "level": {"min": 0, "max": 100, "start": 5, "swing": 3, "unit": "%", "high": 60}, "auto": {"wander": {"low": 2, "high": 10, "every": "1h"}, "noise": 1} },
+    { "id": "quality", "name": "Quality of the link", "group": "Radios", "level": {"min": 0, "max": 100, "start": 88, "swing": 8, "unit": "%", "low": 50}, "follows": {"value": "start - (others24 - 20) * 0.67", "rise": "10s"} },
     { "id": "channel24", "name": "Channel, 2.4 GHz", "group": "Radios", "states": {"channel6": 6, "channel1": 1, "channel11": 11} },
     { "id": "channel5", "name": "Channel, 5 GHz", "group": "Radios", "states": {"channel44": 44, "channel36": 36, "channel100": 100, "channel149": 149} },
     { "id": "controller", "name": "Connection to the controller", "group": "System", "states": {"connected": 1, "lost": 2}, "bad": ["lost"] },
-    { "id": "cpu", "name": "Processors", "group": "System", "level": {"min": 0, "max": 100, "start": 16, "swing": 10, "unit": "%", "high": 90} },
-    { "id": "memory", "name": "Memory", "group": "System", "level": {"min": 0, "max": 100, "start": 46, "swing": 4, "unit": "%", "high": 95} }
+    { "id": "cpu", "name": "Processors", "group": "System", "level": {"min": 0, "max": 100, "start": 16, "swing": 10, "unit": "%", "high": 90}, "follows": {"value": "start + (stations24 + stations5 + guests - 24) * 0.65", "rise": "5s", "boot": "80"} },
+    { "id": "memory", "name": "Memory", "group": "System", "level": {"min": 0, "max": 100, "start": 46, "swing": 4, "unit": "%", "high": 95}, "follows": {"value": "start + (stations24 + stations5 + guests - 24) / 12", "rise": "2m"} }
   ],
 
   "computed": [
@@ -35,11 +36,11 @@
   ],
 
   "breakdowns": [
-    { "id": "crowded", "name": "The channel is crowded", "note": "The 2.4 GHz is at 95 %, and the quality falls", "steps": [{"set": {"others24": 90, "quality": 41}, "over": "30s"}], "end": {"over": "30s"} },
-    { "id": "radar", "name": "A radar is heard", "note": "The 5 GHz leaves its channel for a minute, and its stations with it", "steps": [{"set": {"channel5": "channel100", "network.2": "down", "network.3": "down"}}, {"after": "1m", "set": {"network.2": "up", "network.3": "up"}}] },
-    { "id": "network-off", "name": "A network disappears", "choose": "networks", "steps": [{"set": {"network": "down"}}] },
-    { "id": "meeting", "name": "Everybody comes at once", "note": "A hundred stations in a minute", "steps": [{"set": {"stations5": 82, "stations24": 24, "cpu": 71}, "over": "1m"}], "for": "10m", "end": {"over": "2m"} },
-    { "id": "controller-lost", "name": "The controller is lost", "note": "The access point goes on without it", "steps": [{"set": {"controller": "lost"}}] }
+    { "id": "crowded", "name": "The channel is crowded", "note": "The 2.4 GHz is at 95 %, and the quality falls", "chance": "20d", "repair": "15m", "steps": [{"set": {"others24": 90}, "over": "30s"}], "end": {"over": "30s"} },
+    { "id": "radar", "name": "A radar is heard", "note": "The 5 GHz leaves its channel for a minute, and its stations with it", "chance": "45d", "steps": [{"set": {"channel5": "channel100", "network.2": "down", "network.3": "down"}}, {"after": "1m", "set": {"network.2": "up", "network.3": "up"}}] },
+    { "id": "network-off", "name": "A network disappears", "choose": "networks", "chance": "never", "steps": [{"set": {"network": "down"}}] },
+    { "id": "meeting", "name": "Everybody comes at once", "note": "A hundred stations in a minute", "chance": "10d", "steps": [{"set": {"stations5": 82, "stations24": 24}, "over": "1m"}], "for": "10m", "end": {"over": "2m"} },
+    { "id": "controller-lost", "name": "The controller is lost", "note": "The access point goes on without it", "chance": "60d", "repair": "15m", "steps": [{"set": {"controller": "lost"}}] }
   ],
 
   "interfaces": [
@@ -294,7 +295,8 @@
       "Everybody comes at once": "Tout le monde arrive d’un coup",
       "A hundred stations in a minute": "Cent stations en une minute",
       "The controller is lost": "Le contrôleur est perdu",
-      "The access point goes on without it": "La borne continue sans lui"
+      "The access point goes on without it": "La borne continue sans lui",
+      "Activity": "Activité"
     },
     "de": {
       "UniFi U6 Pro access point": "UniFi-Access-Point U6 Pro",
@@ -336,7 +338,8 @@
       "Everybody comes at once": "Alle kommen auf einmal",
       "A hundred stations in a minute": "Hundert Stationen in einer Minute",
       "The controller is lost": "Der Controller ist weg",
-      "The access point goes on without it": "Der Access Point arbeitet ohne ihn weiter"
+      "The access point goes on without it": "Der Access Point arbeitet ohne ihn weiter",
+      "Activity": "Aktivität"
     },
     "es": {
       "UniFi U6 Pro access point": "Punto de acceso UniFi U6 Pro",
@@ -378,7 +381,8 @@
       "Everybody comes at once": "Todos llegan a la vez",
       "A hundred stations in a minute": "Cien estaciones en un minuto",
       "The controller is lost": "Se pierde el controlador",
-      "The access point goes on without it": "El punto de acceso sigue sin él"
+      "The access point goes on without it": "El punto de acceso sigue sin él",
+      "Activity": "Actividad"
     },
     "zh": {
       "UniFi U6 Pro access point": "UniFi U6 Pro 无线接入点",
@@ -420,7 +424,8 @@
       "Everybody comes at once": "所有人同时接入",
       "A hundred stations in a minute": "一分钟内接入一百个终端",
       "The controller is lost": "与控制器失去连接",
-      "The access point goes on without it": "接入点在没有它的情况下继续工作"
+      "The access point goes on without it": "接入点在没有它的情况下继续工作",
+      "Activity": "活动"
     }
   }
 }

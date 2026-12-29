@@ -12,8 +12,8 @@ import (
 
 // A formula works a value out from what a device is set to: "2 + over(cpu1,
 // 70)", "max(fan)". A stranger may have written it, so it is numbers, the four
-// signs, brackets, names of the same file and eleven functions: no loop, no text,
-// nothing that does not end.
+// signs, > and <, brackets, names of the same file and eleven functions: no loop, no
+// text, nothing that does not end.
 //
 // A control there are several of, one a fan, stands for the row's own; inside
 // max, min, sum and mean it stands for all of them. Where they go by something
@@ -77,6 +77,15 @@ type formula struct {
 	measures bool
 	// ticks says that it reads the time, since a control came into a state.
 	ticks bool
+	// said are what it is made of as a person knows it: controls, computed values that
+	// have a name, and what is in those that have none.
+	said []formulaPart
+}
+
+// formulaPart is a control, or a computed value, by its index.
+type formulaPart struct {
+	computed bool
+	index    int
 }
 
 func (f *formula) at(v *liveView, row int) float64 {
@@ -90,6 +99,48 @@ func (f *formula) at(v *liveView, row int) float64 {
 type numberNode float64
 
 func (n numberNode) eval(*liveView, int) float64 { return float64(n) }
+
+// latchNode is over or under with a third operand, how far back it has to come to be
+// no longer so: without one, a value that trembles on a limit crosses it all day.
+type latchNode struct {
+	n              int // among the model's
+	under          bool
+	x, limit, back expr
+}
+
+func (n latchNode) eval(v *liveView, row int) float64 {
+	x, limit, back := n.x.eval(v, row), n.limit.eval(v, row), n.back.eval(v, row)
+	if n.under {
+		x, limit, back = -x, -limit, -back
+	}
+	if x > limit || x > back && v.st.latched[[2]int{n.n, row}] {
+		return 1
+	}
+	return 0
+}
+
+// latch is one of a model's, and what there is one of it for each of, or -1.
+type latch struct {
+	node latchNode
+	each int
+}
+
+// latches are those that hold at t, for the state that follows st.
+func (st *liveState) latches(t time.Time) map[[2]int]bool {
+	var out map[[2]int]bool
+	v := st.view(t)
+	for _, l := range st.of.m.latches {
+		for row := 1; row <= st.of.rows(l.each); row++ {
+			if l.node.eval(v, row) != 0 {
+				if out == nil {
+					out = map[[2]int]bool{}
+				}
+				out[[2]int{l.node.n, row}] = true
+			}
+		}
+	}
+	return out
+}
 
 type rowNode struct{}
 
@@ -238,6 +289,14 @@ type severalNode struct {
 	own   []bool
 }
 
+// rows are those the operand i goes over, for a row.
+func (n severalNode) rows(i int, v *liveView, row int) (from, to int) {
+	if n.own[i] {
+		return (row-1)*v.st.of.group[n.loops[i]] + 1, row * v.st.of.group[n.loops[i]]
+	}
+	return 1, v.st.of.counts[n.loops[i]]
+}
+
 func (n severalNode) eval(v *liveView, row int) float64 {
 	var sum, best float64
 	count := 0
@@ -253,10 +312,7 @@ func (n severalNode) eval(v *liveView, row int) float64 {
 			take(a.eval(v, row))
 			continue
 		}
-		from, to := 1, v.st.of.counts[n.loops[i]]
-		if n.own[i] {
-			from, to = (row-1)*v.st.of.group[n.loops[i]]+1, row*v.st.of.group[n.loops[i]]
-		}
+		from, to := n.rows(i, v, row)
 		for r := from; r <= to; r++ {
 			take(a.eval(v, r))
 		}
@@ -275,6 +331,10 @@ func (n severalNode) eval(v *liveView, row int) float64 {
 // parseFormula reads a formula of the file m is made from; each is the
 // parameter it is worked out for every row of, or -1.
 func (m *liveModel) parseFormula(src string, each int) (*formula, error) {
+	return m.readFormula(src, formulaParser{each: each})
+}
+
+func (m *liveModel) readFormula(src string, p formulaParser) (*formula, error) {
 	if strings.TrimSpace(src) == "" {
 		return nil, errors.New("the formula is empty")
 	}
@@ -285,7 +345,7 @@ func (m *liveModel) parseFormula(src string, each int) (*formula, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := formulaParser{m: m, toks: toks, each: each, loop: -1, controls: map[int]bool{}}
+	p.m, p.toks, p.loop, p.controls = m, toks, -1, map[int]bool{}
 	root, err := p.sum()
 	if err != nil {
 		return nil, err
@@ -293,10 +353,10 @@ func (m *liveModel) parseFormula(src string, each int) (*formula, error) {
 	if t := p.peek(); t.text != "" {
 		return nil, t.unexpected()
 	}
-	if m.work += p.work * max(m.most(each), 1); m.work > maxFormulaWork {
+	if m.work += p.work * max(m.most(p.each), 1); m.work > maxFormulaWork {
 		return nil, errors.New("the model's formulas go over too many rows to be worked out at each request")
 	}
-	return &formula{src: src, each: each, root: root, controls: p.controls, measures: p.measures > 0, ticks: p.ticks}, nil
+	return &formula{src: src, each: p.each, root: root, controls: p.controls, measures: p.measures > 0, ticks: p.ticks, said: p.said.of(m)}, nil
 }
 
 type formulaToken struct {
@@ -331,7 +391,7 @@ func lexFormula(src string) ([]formulaToken, error) {
 			for end < len(src) && (isNameByte(src[end]) || src[end] == '.') {
 				end++
 			}
-		case strings.IndexByte("+-*/(),", c) < 0:
+		case strings.IndexByte("+-*/(),<>", c) < 0:
 			return nil, fmt.Errorf("%q is not expected at character %d of the formula", src[i:end], i+1)
 		}
 		out = append(out, formulaToken{src[i:end], i + 1})
@@ -369,7 +429,39 @@ type formulaParser struct {
 	measures, compared int
 	ticks              bool
 	work               int
+	// plain is a formula that nothing is remembered for.
+	plain bool
+	// of is the level it says where to go, whose first value it may name: startWord.
+	of   *control
+	said formulaParts
 }
+
+type formulaParts []formulaPart
+
+func (p *formulaParts) add(parts ...formulaPart) {
+	for _, x := range parts {
+		if !slices.Contains(*p, x) {
+			*p = append(*p, x)
+		}
+	}
+}
+
+// of leaves out what one of the others is itself made of: "Supplied by" says what the
+// mains does to a battery, and the mains beside it would say it twice.
+func (p formulaParts) of(m *liveModel) []formulaPart {
+	return slices.DeleteFunc(slices.Clone(p), func(x formulaPart) bool {
+		return !x.computed && slices.ContainsFunc(p, func(y formulaPart) bool { return y.computed && m.computed[y.index].formula.controls[x.index] })
+	})
+}
+
+// startWord is what a level starts at, in the formula of what it follows: the ports of a
+// switch go up and down together, and each is still the port it is.
+const startWord = "start"
+
+// startNode is where the row's level starts.
+type startNode struct{ of *control }
+
+func (n startNode) eval(_ *liveView, row int) float64 { return n.of.start(max(row, 1)) }
 
 func (p *formulaParser) peek() formulaToken {
 	if p.i < len(p.toks) {
@@ -391,7 +483,26 @@ func (p *formulaParser) take(s string) error {
 	return nil
 }
 
-func (p *formulaParser) sum() (expr, error)     { return p.chain("+-", p.product) }
+// sum reads a sum, or two of them and the > or the < between.
+func (p *formulaParser) sum() (expr, error) {
+	before := p.measures
+	a, err := p.terms()
+	if err != nil {
+		return nil, err
+	}
+	name, ok := map[string]string{">": "over", "<": "under"}[p.peek().text]
+	if !ok {
+		return a, nil
+	}
+	p.next()
+	p.measures = before
+	p.compared++
+	b, err := p.terms()
+	p.compared--
+	return callNode{name: name, args: []expr{a, b}}, err
+}
+
+func (p *formulaParser) terms() (expr, error)   { return p.chain("+-", p.product) }
 func (p *formulaParser) product() (expr, error) { return p.chain("*/", p.factor) }
 
 func (p *formulaParser) chain(ops string, of func() (expr, error)) (expr, error) {
@@ -471,6 +582,9 @@ func (p *formulaParser) braces(t formulaToken) (expr, error) {
 func (p *formulaParser) name(t formulaToken) (expr, error) {
 	id, at, fixed := strings.Cut(t.text, ".")
 	sym, ok := p.m.symbols[id]
+	if t.text == startWord && p.of != nil {
+		return startNode{p.of}, nil
+	}
 	if !ok {
 		return nil, fmt.Errorf("the formula names %q, which is no parameter, control or computed value before it", id)
 	}
@@ -501,11 +615,17 @@ func (p *formulaParser) name(t formulaToken) (expr, error) {
 	switch sym.kind {
 	case symControl:
 		p.controls[sym.index] = true
+		p.said.add(formulaPart{index: sym.index})
 		if p.m.controls[sym.index].level != nil && p.compared == 0 {
 			p.measures++
 		}
 	case symComputed:
 		f := p.m.computed[sym.index].formula
+		if p.m.computed[sym.index].name != "" {
+			p.said.add(formulaPart{computed: true, index: sym.index})
+		} else {
+			p.said.add(f.said...)
+		}
 		for c := range f.controls {
 			p.controls[c] = true
 		}
@@ -554,10 +674,34 @@ func (p *formulaParser) call(name formulaToken) (expr, error) {
 		}
 		n.args = append(n.args, a)
 	}
+	if (name.text == "over" || name.text == "under") && p.peek().text == "," {
+		return p.latch(n)
+	}
 	if name.text == "draw" {
 		p.m.draws++
 		return drawNode{n: p.m.draws, lo: n.args[0], hi: n.args[1]}, p.take(")")
 	}
+	return n, p.take(")")
+}
+
+// latch reads the third operand of an over or an under.
+func (p *formulaParser) latch(of callNode) (expr, error) {
+	p.next() // the comma
+	if p.plain {
+		return nil, fmt.Errorf("%s takes 2 operands here: \"lasting\" says for how long", of.name)
+	}
+	p.compared++
+	back, err := p.sum()
+	p.compared--
+	if err != nil {
+		return nil, err
+	}
+	n := latchNode{n: len(p.m.latches), under: of.name == "under", x: of.args[0], limit: of.args[1], back: back}
+	each := p.each
+	if p.several {
+		each = p.loop
+	}
+	p.m.latches = append(p.m.latches, latch{n, each})
 	return n, p.take(")")
 }
 

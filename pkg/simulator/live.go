@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"math/rand/v2"
 	"net/netip"
 	"reflect"
 	"slices"
@@ -94,6 +95,16 @@ func (s *liveShape) again(w *Wiring) *liveShape {
 	if w != nil && s.m.box != nil {
 		out.plug(s.m.box, w)
 	}
+	// What follows others starts where they have it.
+	if rows := out.followers(nil); len(rows) > 0 {
+		starts := out.starts(nil)
+		if out.moved == nil {
+			out.moved = map[[2]int]float64{}
+		}
+		for _, f := range rows {
+			out.moved[f.at] = starts[f.at[0]][f.at[1]-1].to
+		}
+	}
 	return out
 }
 
@@ -168,6 +179,7 @@ func (s *liveShape) starts(kept map[string]float64) [][]motion {
 			out[i][row] = motion{from: v, to: v}
 		}
 	}
+	s.settled(out, s.followers(kept))
 	return out
 }
 
@@ -197,6 +209,14 @@ func (c *control) takes(v float64) error {
 type liveState struct {
 	of          *liveShape
 	started, at time.Time
+	// own is the device's own time at at, which goes pace times faster than ours,
+	// and born what it was when the device started.
+	own, born time.Time
+	pace      float64
+	// latched are the limits that were gone past and not yet come back from, and
+	// trembles how far rows tremble whose shape says so.
+	latched  map[[2]int]bool
+	trembles map[[2]int]float64
 	// counted is how many seconds the counters had counted at at, and speed how
 	// many more they count in one.
 	counted, speed float64
@@ -204,6 +224,21 @@ type liveState struct {
 	// moving is when the last level on its way arrives; at or before, none is.
 	moving time.Time
 	tracks []track
+}
+
+// ownAt is the device's own time at t.
+func (st *liveState) ownAt(t time.Time) time.Time {
+	return st.own.Add(t.Sub(st.at) * time.Duration(st.pace))
+}
+
+// oursAt is when the device's own time is t, or has just been: never before, or what is
+// due at t would be looked at again and again.
+func (st *liveState) oursAt(t time.Time) time.Time {
+	by := t.Sub(st.own)
+	if by > 0 {
+		by += time.Duration(st.pace) - 1
+	}
+	return st.at.Add(by / time.Duration(st.pace))
 }
 
 func (st *liveState) countedAt(t time.Time) float64 {
@@ -218,12 +253,16 @@ func (st *liveState) steady(t time.Time) *liveView { return &liveView{st: st, no
 func (v *liveView) control(i, row int) float64 {
 	c := &v.st.of.m.controls[i]
 	x := v.st.motions[i][row-1].at(v.now)
+	swing := c.swing
+	if by, ok := v.st.trembles[[2]int{i, row}]; ok {
+		swing = by
+	}
 	// A level at its lowest stays there: no traffic is no traffic.
-	if v.steady || c.swing == 0 || x <= c.level.Min {
+	if v.steady || swing == 0 || x <= c.level.Min {
 		return x
 	}
 	s := Swing{Period: c.period, Seed: v.st.of.seed + 1<<24 + uint64(i)<<12 + uint64(row)}
-	x += c.swing * s.wave(v.now.Sub(v.st.started).Seconds())
+	x += swing * s.wave(v.st.ownAt(v.now).Sub(v.st.born).Seconds())
 	return min(max(x, c.level.Min), c.level.Max)
 }
 
@@ -246,28 +285,35 @@ func (st *liveState) next(now time.Time, motions [][]motion, speed float64) *liv
 	if now.Before(st.at) {
 		now = st.at
 	}
-	n := &liveState{of: st.of, started: st.started, at: now, counted: st.countedAt(now), speed: speed, motions: motions}
+	n := &liveState{of: st.of, started: st.started, at: now, counted: st.countedAt(now), speed: speed, motions: motions,
+		own: st.ownAt(now), born: st.born, pace: st.pace, latched: st.latched, trembles: st.trembles}
 	changed := make([]bool, len(motions))
-	for i := range motions {
-		changed[i] = !slices.Equal(motions[i], st.motions[i])
-	}
-	for _, rows := range motions {
+	ends := make([]time.Time, len(motions))
+	for i, rows := range motions {
+		changed[i] = !slices.Equal(rows, st.motions[i])
 		for _, m := range rows {
-			if m.over > 0 && m.end().After(now) && m.end().After(n.moving) {
-				n.moving = m.end()
+			if m.over > 0 && m.end().After(now) && m.end().After(ends[i]) {
+				ends[i] = m.end()
 			}
 		}
+		if ends[i].After(n.moving) {
+			n.moving = ends[i]
+		}
 	}
+	t := tracker{st: n, ends: ends}
 	n.tracks = make([]track, len(st.of.rates))
 	for i, r := range st.of.rates {
 		switch {
 		case i >= len(st.tracks):
-			n.tracks[i] = n.track(r, 0)
+			n.tracks[i] = t.track(r, 0)
 		case speed == st.speed && !r.follows(changed):
 			n.tracks[i] = st.tracks[i]
 		default:
-			n.tracks[i] = n.track(r, st.tracks[i].at(n.counted, r.swing))
+			n.tracks[i] = t.track(r, st.tracks[i].at(n.counted, r.swing))
 		}
+	}
+	if len(st.of.m.latches) > 0 {
+		n.latched = n.latches(now)
 	}
 	st.of.latest.Store(n)
 	return n
@@ -283,47 +329,73 @@ func (st *liveState) over(s *liveShape, now time.Time) *liveState {
 // track is what a counter whose rate is a formula counts from a state on: a
 // rate over each of a few stretches of time, so that it is the sum of them and
 // never goes back.
-type track struct {
-	from, sum, rate []float64
-}
+type track []counted
 
-// trackSteps is how many stretches the time a level takes to arrive is cut in.
+type counted struct{ from, sum, rate float64 }
+
+// trackSteps is how many stretches the time a level takes to arrive is cut in, unless
+// it is no longer than a tick of what goes by itself.
 const trackSteps = 16
 
-func (st *liveState) track(r *rateReading, base float64) track {
-	var t track
-	rate := func(at time.Time) float64 { return r.rate(st.steady(at)) }
+// tracker works out what the counters of a state count.
+type tracker struct {
+	st *liveState
+	// ends are when the last row of each control arrives, zero when none is on its way.
+	ends []time.Time
+	// views are the moments they are worked out at, the same for many, and room is
+	// where what they come to is written: a switch has a thousand of them.
+	views map[time.Time]*liveView
+	room  []counted
+}
+
+func (t *tracker) rate(r *rateReading, at time.Time) float64 {
+	v := t.views[at]
+	if v == nil {
+		if v = t.st.steady(at); t.views == nil {
+			t.views = map[time.Time]*liveView{}
+		}
+		t.views[at] = v
+	}
+	return r.rate(v)
+}
+
+func (t *tracker) track(r *rateReading, base float64) track {
+	st := t.st
+	first := len(t.room)
 	add := func(at time.Time, perSecond float64) {
 		from := st.countedAt(at)
-		if k := len(t.from) - 1; k >= 0 {
-			base = t.sum[k] + t.rate[k]*r.swing.swung(t.from[k], from)
+		if k := len(t.room) - 1; k >= first {
+			base = t.room[k].sum + t.room[k].rate*r.swing.swung(t.room[k].from, from)
 		}
-		t.from, t.sum, t.rate = append(t.from, from), append(t.sum, base), append(t.rate, perSecond)
+		if t.room == nil {
+			t.room = make([]counted, 0, 2*len(st.of.rates))
+		}
+		t.room = append(t.room, counted{from, base, perSecond})
 	}
-	moves := make([]bool, len(st.motions))
-	for i := range st.motions {
-		moves[i] = slices.ContainsFunc(st.motions[i], func(m motion) bool { return m.over > 0 && m.end().After(st.at) })
-	}
-	if r.follows(moves) {
-		slice := st.moving.Sub(st.at) / trackSteps
-		for k := range trackSteps {
+	if end := r.arrives(t.ends); !end.IsZero() {
+		steps := trackSteps
+		if end.Sub(st.at) <= pilotTick {
+			steps = 1
+		}
+		slice := end.Sub(st.at) / time.Duration(steps)
+		for k := range steps {
 			at := st.at.Add(time.Duration(k) * slice)
-			add(at, rate(at.Add(slice/2)))
+			add(at, t.rate(r, at.Add(slice/2)))
 		}
-		add(st.moving, rate(st.moving))
-		return t
+		add(end, t.rate(r, end))
+	} else {
+		add(st.at, t.rate(r, st.at))
 	}
-	add(st.at, rate(st.at))
-	return t
+	return track(t.room[first:len(t.room):len(t.room)])
 }
 
 // at is what was counted once the counters had run for counted seconds.
 func (t track) at(counted float64, s Swing) float64 {
-	k := len(t.from) - 1
-	for k > 0 && t.from[k] > counted {
+	k := len(t) - 1
+	for k > 0 && t[k].from > counted {
 		k--
 	}
-	return t.sum[k] + t.rate[k]*s.swung(t.from[k], max(counted, t.from[k]))
+	return t[k].sum + t[k].rate*s.swung(t[k].from, max(counted, t[k].from))
 }
 
 // Change is one line of what a device did, as a manager would read it.
@@ -338,6 +410,8 @@ type Change struct {
 	// Name is the notification's, or the breakdown's, and Spot what it was about.
 	Name string
 	Spot
+	// Why is what it comes from, nil when nothing says.
+	Why *Cause
 	// Sent are where a notification went, none when the device has nowhere to
 	// send one.
 	Sent []string
@@ -345,7 +419,7 @@ type Change struct {
 	// that lost its power.
 	Others int
 	// level is a value that follows a level, and last when it was last moved in
-	// the same gesture.
+	// the same gesture, by our time.
 	level bool
 	last  time.Time
 }
@@ -362,6 +436,8 @@ const (
 	ChangeBack = "back"
 	// ChangeRefused is something the device could not be put in: Name says why.
 	ChangeRefused = "refused"
+	// ChangeStarted is a device that was switched on with the autopilot.
+	ChangeStarted = "started"
 )
 
 const (
@@ -384,9 +460,14 @@ type hold struct {
 }
 
 type run struct {
-	b       *breakdown
-	row     int
+	b   *breakdown
+	row int
+	// started is by the device's own time, and last how long it goes on, 0 until it is
+	// stopped.
 	started time.Time
+	last    time.Duration
+	// brought is one that a condition started.
+	brought bool
 	next    int // of its steps
 	holds   map[[2]int]hold
 	// resting is one that is over and comes back, at started.
@@ -442,13 +523,49 @@ type live struct {
 	measured []*formulaReading
 	// restless says that a level some watcher depends on swings.
 	restless bool
+	// written are the rows a manager put where they are, by a SET.
+	written map[[2]int]bool
+
+	// pilot is how the device lives by itself, led the rows that do, in their order,
+	// until when they were worked out, and still that they stay there.
+	pilot Pilot
+	// asleep is a device that does not run, whose settings are changed for its next
+	// start.
+	asleep bool
+	led    []*led
+	until  time.Time
+	still  bool
+	// quick is how soon the first of what follows is there, in seconds.
+	quick float64
+	rand  *rand.Rand
+	// seen is when somebody last looked at the device's page.
+	seen time.Time
+	// brought are the breakdowns that a condition brings, unseen says that what they
+	// read may have changed since they were looked at, at looked.
+	brings  bool
+	brought map[breakRow]brought
+	unseen  bool
+	looked  time.Time
+	// before is the device as it was when it was last looked at for what changed.
+	before *liveView
+	// mishap is when the device next breaks down by itself, by its own time.
+	mishap time.Time
+	traces map[[2]int]*trace
 
 	wake, quit, done chan struct{}
 }
 
-func newLive(shape *liveShape, objs []Object, kept map[string]float64) *live {
-	l := &live{shape: shape, breakdowns: shape.m.breakdowns, base: shape.starts(kept),
+func newLive(shape *liveShape, objs []Object, kept map[string]float64, p Pilot) *live {
+	l := &live{shape: shape, breakdowns: shape.m.breakdowns, base: shape.starts(kept), pilot: p.clone(), brought: map[breakRow]brought{},
+		written: map[[2]int]bool{}, traces: map[[2]int]*trace{}, rand: rand.New(rand.NewPCG(shape.seed, uint64(time.Now().UnixNano()))),
 		send: func(string, Spot) []string { return nil }, wake: make(chan struct{}, 1), quit: make(chan struct{})}
+	l.led = l.leads(nil)
+	l.bringing()
+	for _, d := range l.led {
+		c := &shape.m.controls[d.at[0]]
+		_, d.held = kept[c.key(d.at[1])]
+		d.held = d.held && (d.always || p.On)
+	}
 	st := shape.first(l.effective(), time.Time{})
 	l.state.Store(st)
 	l.links, l.there = shape.m.box.links(st.view(time.Time{})), shape.m.there(st.view(time.Time{}))
@@ -482,6 +599,9 @@ func (l *live) watches(objs []Object, v *liveView) {
 	add := func(w watcher) {
 		if w.f != nil {
 			w.follows = l.follows(w.f)
+		} else {
+			c := &m.controls[w.index]
+			w.follows = c.follows != nil || c.turns != nil
 		}
 		was, ok := seen[w.at()]
 		if w.seen = was; !ok {
@@ -531,7 +651,8 @@ func (l *live) follows(f *formula) bool {
 	any := f.ticks
 	l.restless = l.restless || f.ticks
 	for i := range f.controls {
-		any = any || l.shape.m.controls[i].level != nil
+		c := &l.shape.m.controls[i]
+		any = any || c.level != nil || c.follows != nil || c.turns != nil
 		l.restless = l.restless || l.shape.m.controls[i].swing > 0
 	}
 	return any
@@ -539,23 +660,33 @@ func (l *live) follows(f *formula) bool {
 
 // first is the state of a device that started then.
 func (s *liveShape) first(motions [][]motion, started time.Time) *liveState {
-	st := &liveState{of: s, started: started, at: started, speed: 1, motions: motions}
+	st := &liveState{of: s, started: started, at: started, own: started, born: started, pace: 1, speed: 1, motions: motions}
 	return st.next(started, motions, 1)
 }
 
 // begin has the settings follow a device that starts now.
 func (l *live) begin(now time.Time, speed float64) {
+	l.beginAt(now, speed)
+	l.done = make(chan struct{})
+	go l.follow()
+}
+
+func (l *live) beginAt(now time.Time, speed float64) {
 	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.boot(now)
 	st := l.shape.first(l.effective(), now)
-	st.speed = speed
+	st.speed, st.pace, st.trembles = speed, l.pilot.speed(), l.trembles()
 	l.state.Store(st)
+	l.scheduleMishap(now)
+	l.unseen = true
+	if l.pilot.On && len(l.led) > 0 {
+		l.say(Change{At: now, Kind: ChangeStarted})
+	}
 	v := st.view(now)
 	for i := range l.watch {
 		l.watch[i].seen = l.watch[i].read(v)
 	}
-	l.done = make(chan struct{})
-	l.mu.Unlock()
-	go l.follow()
 }
 
 func (l *live) end() {
@@ -599,25 +730,43 @@ func (l *live) due(now time.Time) (time.Time, bool) {
 			next = t
 		}
 	}
+	st := l.state.Load()
+	own := func(t time.Time) { sooner(st.oursAt(t)) }
 	for _, r := range l.runs {
 		if r.resting {
-			sooner(r.started)
+			own(r.started)
 			continue
 		}
 		if r.next < len(r.b.steps) {
-			sooner(r.started.Add(r.b.steps[r.next].after))
+			own(r.started.Add(r.b.steps[r.next].after))
 		}
-		if r.b.last > 0 {
-			sooner(r.started.Add(r.b.last))
+		if r.last > 0 {
+			own(r.started.Add(r.last))
 		}
 	}
-	if l.restless {
-		sooner(now.Add(liveTick))
-	} else if moving := l.state.Load().moving; moving.After(now) {
-		sooner(now.Add(liveTick))
-		sooner(moving)
+	l.awaited(own)
+	if !l.mishap.IsZero() {
+		own(l.mishap)
 	}
-	return next, !next.IsZero()
+	if l.unseen && l.brings {
+		sooner(l.looked.Add(liveTick / 10))
+	}
+	if len(l.led) > 0 && !l.still {
+		sooner(l.until)
+	}
+	if _, _, moves := l.laid(); l.restless {
+		sooner(now.Add(liveTick))
+	} else if moves.After(now) {
+		sooner(now.Add(liveTick))
+		sooner(moves)
+	}
+	if next.IsZero() {
+		return next, false
+	}
+	if next.Before(now) {
+		next = now
+	}
+	return next, true
 }
 
 // advance does what is due by now.
@@ -625,38 +774,72 @@ func (l *live) advance(now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	var ended []*run
+	own := l.state.Load().ownAt(now)
 	for _, r := range l.runs {
 		if r.resting {
-			if r.started.After(now) {
+			if r.started.After(own) {
 				continue
 			}
 			r.resting = false
-			l.say(Change{At: now, Kind: ChangeBreakdown, Name: r.b.name, Spot: l.about(r)})
+			l.say(Change{At: now, Kind: ChangeBreakdown, Name: r.b.name, Spot: l.about(r), Why: &Cause{Kind: CauseTime}})
 		}
-		for r.next < len(r.b.steps) && !r.started.Add(r.b.steps[r.next].after).After(now) {
+		for r.next < len(r.b.steps) && !r.started.Add(r.b.steps[r.next].after).After(own) {
 			l.step(r, now)
 		}
-		if r.b.last > 0 && !r.started.Add(r.b.last).After(now) {
+		if r.last > 0 && !r.started.Add(r.last).After(own) {
 			ended = append(ended, r)
 		}
 	}
 	for _, r := range ended {
-		l.mend(r, now)
+		l.mend(r, &Cause{Kind: CauseTime}, now)
 		if r.b.every > 0 {
 			// Missed while the computer slept, a time is not made up for.
-			for !r.started.After(now) {
+			for !r.started.After(own) {
 				r.started = r.started.Add(r.b.every)
 			}
 			r.next, r.resting, r.holds = 0, true, map[[2]int]hold{}
 			l.runs = append(l.runs, r)
 		}
 	}
+	if !l.mishap.IsZero() && !l.mishap.After(own) {
+		l.happen(now)
+		l.scheduleMishap(own)
+	}
 	if len(ended) > 0 {
 		l.commit(now)
 		return
 	}
+	if len(l.led) > 0 && !l.still && !l.until.After(now) {
+		l.forward(now)
+	}
+	if l.brings {
+		l.conditions(now)
+	}
+	l.relatch(now)
 	l.relink(now)
 	l.notice(now, false)
+}
+
+// forward has what goes by itself go on until the next look at it.
+func (l *live) forward(now time.Time) {
+	l.drive(now)
+	prev := l.state.Load()
+	l.state.Store(prev.next(now, l.effective(), prev.speed))
+	l.trace(now)
+	l.unseen = true
+}
+
+// relatch keeps which limits have been gone past since they were looked at.
+func (l *live) relatch(now time.Time) {
+	st := l.state.Load()
+	if len(l.shape.m.latches) == 0 {
+		return
+	}
+	if latched := st.latches(now); !maps.Equal(latched, st.latched) {
+		n := *st
+		n.latched = latched
+		l.state.Store(&n)
+	}
 }
 
 // step does the next step of r.
@@ -673,7 +856,7 @@ func (l *live) step(r *run, now time.Time) {
 		for row := from; row <= min(to, l.shape.rows(each)); row++ {
 			m := motion{to: set.to, start: now}
 			if l.shape.m.controls[set.control].level != nil {
-				m.from, m.over = v.control(set.control, row), s.over
+				m.from, m.over = v.control(set.control, row), time.Duration(float64(s.over)/v.st.pace)
 			}
 			l.seq++
 			r.holds[[2]int{set.control, row}] = hold{m: m, seq: l.seq}
@@ -682,28 +865,31 @@ func (l *live) step(r *run, now time.Time) {
 	// The next step starts from this one, and what is sent carries it.
 	l.commit(now)
 	if s.notify != "" {
-		l.sent(s.notify, l.about(r), now)
+		l.sent(s.notify, l.about(r), &Cause{Kind: CauseBreakdown, Name: r.b.name, Spot: l.about(r)}, now)
 	}
 }
 
 // mend takes r away, giving back what it was set over.
-func (l *live) mend(r *run, now time.Time) {
+func (l *live) mend(r *run, why *Cause, now time.Time) {
 	v := l.state.Load().steady(now)
 	l.runs = slices.DeleteFunc(l.runs, func(o *run) bool { return o == r })
 	for at := range r.holds {
 		if l.holder(at) != nil || l.shape.m.controls[at[0]].level == nil || r.b.endOver == 0 {
 			continue
 		}
-		base := &l.base[at[0]][at[1]-1]
-		*base = motion{from: v.control(at[0], at[1]), to: base.to, start: now, over: r.b.endOver}
+		if d := l.ledAt(at); d != nil && !d.held {
+			d.glide = r.b.endOver.Seconds()
+			continue
+		}
+		l.rebase(at, motion{from: v.control(at[0], at[1]), to: l.base[at[0]][at[1]-1].to, start: now, over: time.Duration(float64(r.b.endOver) / v.st.pace)})
 	}
 	if r.resting {
 		return
 	}
-	l.say(Change{At: now, Kind: ChangeMended, Name: r.b.name, Spot: l.about(r)})
+	l.say(Change{At: now, Kind: ChangeMended, Name: r.b.name, Spot: l.about(r), Why: why})
 	if r.b.endNotify != "" {
 		l.commit(now)
-		l.sent(r.b.endNotify, l.about(r), now)
+		l.sent(r.b.endNotify, l.about(r), &Cause{Kind: CauseBreakdown, Name: r.b.name, Spot: l.about(r)}, now)
 	}
 }
 
@@ -722,34 +908,31 @@ func (l *live) holder(at [2]int) *run {
 	return best
 }
 
-// effective is where every control is going: where a breakdown puts it, or a
-// person.
+// effective is where every control is going: where a breakdown puts it, what goes by
+// itself, or a person.
 func (l *live) effective() [][]motion {
-	out := make([][]motion, len(l.base))
-	for i, rows := range l.base {
-		out[i] = slices.Clone(rows)
-	}
-	seqs := map[[2]int]int{}
-	for _, r := range l.runs {
-		for at, h := range r.holds {
-			if h.seq > seqs[at] {
-				seqs[at] = h.seq
-				out[at[0]][at[1]-1] = h.m
-			}
-		}
-	}
+	out, _, _ := l.laid()
 	return out
 }
 
 // commit has the device answer by its settings as they are now.
 func (l *live) commit(now time.Time) {
 	prev := l.state.Load()
-	next := prev.next(now, l.effective(), prev.speed)
+	l.drive(now)
+	from := prev
+	if trembles := l.trembles(); !maps.Equal(trembles, prev.trembles) {
+		n := *prev
+		n.trembles, from = trembles, &n
+	}
+	next := from.next(now, l.effective(), prev.speed)
 	l.state.Store(next)
+	l.unseen = true
+	l.trace(now)
 	was, is := prev.steady(now), next.steady(cmp.Or(next.moving, now))
 	lines := 0
 	for _, r := range l.measured {
-		if !r.f.touched(prev, next) {
+		at, over, ok := l.touched(r.f, prev, next, now)
+		if !ok {
 			continue
 		}
 		a, b := r.text(was), r.text(is)
@@ -757,33 +940,57 @@ func (l *live) commit(now time.Time) {
 			continue
 		}
 		lines++
-		l.say(Change{At: now, Kind: ChangeValue, OID: r.oid, Object: r.name, From: a, To: b, Over: r.f.takes(prev, next, now), level: true})
+		l.say(Change{At: now, Kind: ChangeValue, OID: r.oid, Object: r.name, From: a, To: b, Over: over, level: true, Why: l.mover(at)})
 	}
 	l.relink(now)
 	l.notice(now, true)
 }
 
-// touched reports whether a control f depends on is not going where it was.
-func (f *formula) touched(prev, next *liveState) bool {
-	for i := range f.controls {
-		if !slices.Equal(prev.motions[i], next.motions[i]) {
-			return true
-		}
-	}
-	return false
-}
-
-// takes is how long what f says will be on its way, for what was set just now: a
-// level a breakdown is moving meanwhile has nothing to do with it.
-func (f *formula) takes(prev, next *liveState, now time.Time) (over time.Duration) {
+// touched is a row f depends on that a person or a breakdown has just sent somewhere
+// else, and for how long it is on its way by the device's own time: what goes by
+// itself does so all the while, and is not said.
+func (l *live) touched(f *formula, prev, next *liveState, now time.Time) (at [2]int, over time.Duration, ok bool) {
 	for i := range f.controls {
 		for k, m := range next.motions[i] {
-			if m != prev.motions[i][k] {
-				over = max(over, m.end().Sub(now))
+			here := [2]int{i, k + 1}
+			if m == prev.motions[i][k] {
+				continue
+			}
+			if d := l.ledAt(here); d != nil && !d.held && l.holder(here) == nil {
+				continue
+			}
+			if on := time.Duration(float64(m.end().Sub(now)) * next.pace); !ok || on > over {
+				at, over, ok = here, max(on, 0), true
 			}
 		}
 	}
-	return over
+	return at, over, ok
+}
+
+// mover is who has a row where it is.
+func (l *live) mover(at [2]int) *Cause {
+	if r := l.holder(at); r != nil {
+		return &Cause{Kind: CauseBreakdown, Name: r.b.name, Spot: l.about(r)}
+	}
+	if d := l.ledAt(at); d != nil && !d.held {
+		return cmp.Or(d.why, &Cause{Kind: CausePilot})
+	}
+	if l.written[at] {
+		return &Cause{Kind: CauseWritten}
+	}
+	return &Cause{Kind: CauseHand}
+}
+
+// why is what the value a watcher looks at comes from, for one that was as before says.
+func (l *live) why(w *watcher, before, v *liveView) *Cause {
+	at, ok := [2]int{w.index, w.row}, w.f == nil
+	if !ok {
+		at, ok = w.f.setting(w.row)
+	}
+	if ok {
+		return l.mover(at)
+	}
+	return asked{was: before, is: v}.because(w.f.root, w.row)
 }
 
 // notice says what is in another state than it was last seen in, and sends what
@@ -791,9 +998,14 @@ func (f *formula) takes(prev, next *liveState, now time.Time) (over time.Duratio
 func (l *live) notice(now time.Time, all bool) {
 	st := l.state.Load()
 	v := st.view(now)
+	before := l.before
+	was := *st
+	was.tracks = nil // a switch has a thousand
+	l.before = &liveView{st: &was, now: now}
 	type note struct {
 		name string
 		at   Spot
+		why  *Cause
 	}
 	var notes []note
 	lines := 0
@@ -811,15 +1023,15 @@ func (l *live) notice(now time.Time, all bool) {
 		if w.r != nil {
 			if a, b := w.r.written(was), w.r.written(x); a != b && lines < maxChangesAtOnce {
 				lines++
-				l.say(Change{At: now, Kind: ChangeValue, OID: w.r.oid, Object: w.r.name, From: a, To: b})
+				l.say(Change{At: now, Kind: ChangeValue, OID: w.r.oid, Object: w.r.name, From: a, To: b, Why: l.why(w, before, v)})
 			}
 		}
 		if name := w.notify[int(math.Round(x))]; name != "" {
-			notes = append(notes, note{name, l.shape.spot(l.each(w), w.row)})
+			notes = append(notes, note{name, l.shape.spot(l.each(w), w.row), l.why(w, before, v)})
 		}
 	}
 	for _, n := range notes {
-		l.sent(n.name, n.at, now)
+		l.sent(n.name, n.at, n.why, now)
 	}
 }
 
@@ -831,23 +1043,24 @@ func (l *live) each(w *watcher) int {
 	return l.shape.m.controls[w.index].each
 }
 
-func (l *live) sent(name string, at Spot, now time.Time) {
-	l.say(Change{At: now, Kind: ChangeNotification, Name: name, Spot: at, Sent: l.send(name, at)})
+func (l *live) sent(name string, at Spot, why *Cause, now time.Time) {
+	l.say(Change{At: now, Kind: ChangeNotification, Name: name, Spot: at, Sent: l.send(name, at), Why: why})
 }
 
+// say keeps a line of what the device did, at its own time.
 func (l *live) say(c Change) {
+	c.last, c.At = c.At, l.state.Load().ownAt(c.At)
 	// A slider drawn along is one change, from where it was to where it is.
 	if c.level && c.Over == 0 {
-		c.last = c.At
 		for i := len(l.log) - 1; i >= 0; i-- {
 			o := &l.log[i]
 			if !o.level || o.OID != c.OID {
 				continue
 			}
-			if o.Over > 0 || c.At.Sub(o.last) > sameGesture {
+			if o.Over > 0 || c.last.Sub(o.last) > sameGesture {
 				break
 			}
-			if o.To, o.last = c.To, c.At; o.From == o.To {
+			if o.To, o.last = c.To, c.last; o.From == o.To {
 				l.log = slices.Delete(l.log, i, i+1)
 			}
 			return
@@ -870,13 +1083,22 @@ func (l *live) set(key string, v float64, now time.Time) error {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	delete(l.written, [2]int{i, row})
 	l.setLocked([2]int{i, row}, v, now)
 	return nil
 }
 
 func (l *live) setLocked(at [2]int, v float64, now time.Time) {
-	if was := l.base[at[0]][at[1]-1]; was.to != v || was.end().After(now) {
-		l.base[at[0]][at[1]-1] = motion{from: v, to: v, start: now} // it has been there since then
+	was := l.base[at[0]][at[1]-1]
+	if d := l.ledAt(at); d != nil && !d.held {
+		// It is held there from now on, and was elsewhere by itself.
+		d.held, was = true, l.state.Load().motions[at[0]][at[1]-1]
+		if l.shape.m.controls[at[0]].level != nil || was.to != v {
+			was = motion{from: v, to: v, start: now}
+		}
+		l.rebase(at, was)
+	} else if was.to != v || was.end().After(now) {
+		l.rebase(at, motion{from: v, to: v, start: now}) // it has been there since then
 	}
 	for _, r := range slices.Clone(l.runs) {
 		if _, ok := r.holds[at]; !ok {
@@ -885,11 +1107,19 @@ func (l *live) setLocked(at [2]int, v float64, now time.Time) {
 		delete(r.holds, at)
 		if len(r.holds) == 0 && r.next == len(r.b.steps) {
 			// Nothing of it is left: it was put right by hand.
-			l.mend(r, now)
+			l.mend(r, l.byHand(at), now)
 		}
 	}
 	l.commit(now)
 	l.stir()
+}
+
+// byHand is who has just set a row.
+func (l *live) byHand(at [2]int) *Cause {
+	if l.written[at] {
+		return &Cause{Kind: CauseWritten}
+	}
+	return &Cause{Kind: CauseHand}
 }
 
 // find is the control and the row a key names.
@@ -918,7 +1148,8 @@ func (l *live) start(id string, row int, now time.Time) error {
 		return errNoBreakdown
 	}
 	b := l.breakdowns[i]
-	return l.startLocked(&b, row, now)
+	_, err := l.startLocked(&b, row, &Cause{Kind: CauseHand}, now)
+	return err
 }
 
 // try starts a breakdown the model does not have, in the place of the last one
@@ -934,33 +1165,36 @@ func (l *live) try(d BreakdownDraft, row int, now time.Time) error {
 	defer l.mu.Unlock()
 	for _, r := range slices.Clone(l.runs) {
 		if r.b.id == tried {
-			l.mend(r, now)
+			l.mend(r, &Cause{Kind: CauseHand}, now)
 		}
 	}
-	return l.startLocked(&b, row, now)
+	_, err = l.startLocked(&b, row, &Cause{Kind: CauseHand}, now)
+	return err
 }
 
 // tried is the id of a breakdown that is tried.
 const tried = "tried-now"
 
-func (l *live) startLocked(b *breakdown, row int, now time.Time) error {
+// startLocked starts b, and returns it under way: nil when it already was.
+func (l *live) startLocked(b *breakdown, row int, why *Cause, now time.Time) (*run, error) {
 	switch {
 	case b.choose < 0:
 		row = 1
 	case row < 1 || row > l.shape.rows(b.choose):
-		return fmt.Errorf("the device has %d of these, and not a number %d", l.shape.rows(b.choose), row)
+		return nil, fmt.Errorf("the device has %d of these, and not a number %d", l.shape.rows(b.choose), row)
 	}
 	if slices.ContainsFunc(l.runs, func(r *run) bool { return r.b.id == b.id && r.row == row }) {
-		return nil // under way
+		return nil, nil // under way
 	}
-	r := &run{b: b, row: row, started: now, holds: map[[2]int]hold{}}
+	r := &run{b: b, row: row, started: l.state.Load().ownAt(now), last: b.last, holds: map[[2]int]hold{},
+		brought: why.Kind != CauseHand && why.Kind != CauseChance}
 	l.runs = append(l.runs, r)
-	l.say(Change{At: now, Kind: ChangeBreakdown, Name: b.name, Spot: l.about(r)})
+	l.say(Change{At: now, Kind: ChangeBreakdown, Name: b.name, Spot: l.about(r), Why: why})
 	for r.next < len(b.steps) && b.steps[r.next].after == 0 {
 		l.step(r, now)
 	}
 	l.stir()
-	return nil
+	return r, nil
 }
 
 // stop ends a breakdown under way.
@@ -969,7 +1203,7 @@ func (l *live) stop(id string, row int, now time.Time) error {
 	defer l.mu.Unlock()
 	for _, r := range slices.Clone(l.runs) {
 		if r.b.id == id && (r.row == row || r.b.choose < 0) {
-			l.mend(r, now)
+			l.mend(r, &Cause{Kind: CauseHand}, now)
 		}
 	}
 	l.commit(now)
@@ -981,11 +1215,20 @@ func (l *live) stop(id string, row int, now time.Time) error {
 func (l *live) restore(now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.base = l.shape.starts(nil)
 	for _, r := range slices.Clone(l.runs) {
-		l.mend(r, now)
+		l.mend(r, &Cause{Kind: CauseHand}, now)
 	}
 	l.base = l.shape.starts(nil)
+	clear(l.written)
+	clear(l.brought)
+	for _, d := range l.led {
+		d.held, d.since = false, time.Time{}
+		if !l.pilot.On {
+			// As the model starts it, at once.
+			m := l.base[d.at[0]][d.at[1]-1]
+			d.m, d.jump = motion{from: m.to, to: m.to, start: now}, true
+		}
+	}
 	l.commit(now)
 	l.stir()
 }
@@ -998,11 +1241,21 @@ func (l *live) setSpeed(speed float64, now time.Time) {
 	l.state.Store(st.next(now, st.motions, speed))
 }
 
-// kept is what a person set, by key: what differs from the model's start.
+// kept is what a person set, by key: what differs from the model's start, and what
+// they hold of what goes by itself.
 func (l *live) kept() map[string]float64 {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.differs(l.base)
+	out := l.differs(l.base)
+	for _, d := range l.led {
+		// What goes by itself is set by a person only while they hold it.
+		if key := l.shape.m.controls[d.at[0]].key(d.at[1]); d.held {
+			out[key] = l.base[d.at[0]][d.at[1]-1].to
+		} else if l.goes(d) {
+			delete(out, key)
+		}
+	}
+	return out
 }
 
 // now is what the device is set to, by key: by a person or by a breakdown.
@@ -1023,6 +1276,11 @@ func (l *live) differs(from [][]motion) map[string]float64 {
 		}
 	}
 	return out
+}
+
+// bringing says whether a condition may bring a breakdown.
+func (l *live) bringing() {
+	l.brings = slices.ContainsFunc(l.breakdowns, func(b breakdown) bool { return b.when != nil })
 }
 
 // running are the breakdowns under way, less those between two times.
@@ -1049,6 +1307,8 @@ func (l *live) adopt(m *liveModel) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.breakdowns = m.breakdowns
+	l.bringing()
+	clear(l.brought)
 	return true
 }
 
@@ -1062,6 +1322,23 @@ type DevicePage struct {
 	Changes    []Change
 	// Changed says that something is not as the model starts it.
 	Changed bool
+	// Pilot is how it lives by itself, Clock its own time, and Links what brings what.
+	Pilot Pilot
+	Clock time.Time
+	Links []PageLink
+}
+
+// PageLink is something that comes from something else: To follows From, or breaks
+// down because of it, when Breaks, within some time.
+type PageLink struct {
+	From   []string
+	To     string
+	Breaks bool
+	Within time.Duration
+	// Slowly says that it goes on for as long as what it comes from is so, with no end to give.
+	Slowly bool
+	// Now says that it is happening: what it comes from is out of its limits.
+	Now bool
 }
 
 // PageControl is one control, or one row of one. The names are the file's, to
@@ -1081,7 +1358,29 @@ type PageControl struct {
 	Value, To, Start float64
 	// Held is the breakdown that sets it, empty for none.
 	Held string
+	// Goes is how it goes by itself: GoesAfter what it follows, After, or GoesAlone, by a
+	// shape or by turns, while the autopilot is on; empty for one that stays where it is
+	// put. ByHand is one a person holds there meanwhile.
+	Goes   string
+	After  []string
+	ByHand bool
+	// Leads is one that something else follows, or breaks down because of.
+	Leads bool
+	// Shape is the one it takes, Own when a person gave it that, and nil for what the
+	// model has follow or go by turns.
+	Shape *Auto
+	Own   bool
+	// Noise is how far it trembles, by the shape it takes or by its model.
+	Noise float64
+	// Trace is where it was over the last hundred minutes, oldest first.
+	Trace []float64
 }
+
+// How a control goes by itself.
+const (
+	GoesAfter = "after"
+	GoesAlone = "alone"
+)
 
 // PageComputed is a computed value that has a name.
 type PageComputed struct {
@@ -1123,10 +1422,11 @@ type PageRun struct {
 	Started time.Time
 	// Moves are the levels it is moving.
 	Moves []PageMove
-	// Next is when its next step comes, or its end; zero for neither. Resting is
-	// one that is over and begins again then.
-	Next    time.Time
-	Resting bool
+	// Next is when its next step comes, or its end when Ends; zero for neither. Resting
+	// is one that is over and begins again then, and Brought one that lasts for as long
+	// as what brought it.
+	Next                   time.Time
+	Ends, Resting, Brought bool
 }
 
 // PageMove is a level on its way.
@@ -1142,21 +1442,38 @@ func (l *live) page(now time.Time) DevicePage {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	m := l.shape.m
+	if l.done != nil {
+		if now.Sub(l.seen) > pilotTick {
+			l.stir() // it is looked at closer from now on
+		}
+		l.seen = now
+	}
 	st := l.state.Load()
 	v := st.view(now)
-	p := DevicePage{Parts: m.parts, Changes: slices.Clone(l.log), Changed: len(l.runs) > 0}
+	p := DevicePage{Parts: m.parts, Changes: slices.Clone(l.log), Changed: len(l.runs) > 0, Pilot: l.pilot.clone(), Links: l.linksOf(v)}
+	if !l.asleep {
+		p.Clock = st.ownAt(now)
+	}
+	leads := l.leading()
 	for i := range m.controls {
 		c := &m.controls[i]
 		for row := 1; row <= l.shape.rows(c.each); row++ {
-			pc := PageControl{Key: c.key(row), Name: c.name, Group: c.group, Spot: l.shape.called(c.each, row), Level: c.level, States: c.states,
+			pc := PageControl{Key: c.key(row), Name: c.name, Group: c.group, Leads: leads[i], Noise: c.swing, Spot: l.shape.called(c.each, row), Level: c.level, States: c.states,
 				Value: st.motions[i][row-1].at(now), To: st.motions[i][row-1].to, Start: l.shape.start(i, row)}
 			if c.each >= 0 {
 				pc.Each, pc.Rows, pc.Most = m.params[c.each].Name, l.shape.rows(c.each), m.rows[c.each].most
 			}
-			if r := l.holder([2]int{i, row}); r != nil {
+			at := [2]int{i, row}
+			if r := l.holder(at); r != nil {
 				pc.Held = r.b.name
 			}
-			p.Changed = p.Changed || pc.To != pc.Start
+			if k, ok := slices.BinarySearchFunc(l.led, at, func(d *led, at [2]int) int { return slices.Compare(d.at[:], at[:]) }); ok {
+				l.led[k].say(&pc, l)
+			}
+			if t := l.traces[at]; t != nil {
+				pc.Trace = t.over(p.Clock, pc.Value)
+			}
+			p.Changed = p.Changed || pc.ByHand || pc.Goes == "" && pc.To != pc.Start
 			p.Controls = append(p.Controls, pc)
 		}
 	}
@@ -1192,13 +1509,15 @@ func (l *live) page(now time.Time) DevicePage {
 			pr.Next, pr.Resting = r.started, true
 		} else if r.next < len(r.b.steps) {
 			pr.Next = r.started.Add(r.b.steps[r.next].after)
-		} else if r.b.last > 0 {
-			pr.Next = r.started.Add(r.b.last)
+		} else if r.last > 0 {
+			pr.Next, pr.Ends = r.started.Add(r.last), true
+		} else {
+			pr.Brought = r.brought
 		}
 		for _, at := range slices.SortedFunc(maps.Keys(r.holds), func(a, b [2]int) int { return slices.Compare(a[:], b[:]) }) {
 			h := r.holds[at]
 			if c := &m.controls[at[0]]; h.m.over > 0 && h.m.end().After(now) && l.holder(at) == r {
-				pr.Moves = append(pr.Moves, PageMove{Name: c.name, Spot: l.shape.called(c.each, at[1]), To: h.m.to, Unit: c.level.Unit, From: h.m.start, By: h.m.end()})
+				pr.Moves = append(pr.Moves, PageMove{Name: c.name, Spot: l.shape.called(c.each, at[1]), To: h.m.to, Unit: c.level.Unit, From: st.ownAt(h.m.start), By: st.ownAt(h.m.end())})
 			}
 		}
 		p.Runs = append(p.Runs, pr)

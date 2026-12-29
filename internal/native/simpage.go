@@ -1,6 +1,7 @@
 package native
 
 import (
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,6 +25,8 @@ import (
 type simPageSource interface {
 	SimulatedPage(id string) (simulator.DevicePage, error)
 	SetSimulatedControl(id, key string, v float64, keep bool) error
+	ReleaseSimulatedControl(id, key string) error
+	PilotSimulated(id string, p simulator.Pilot) error
 	RestoreSimulated(id string) error
 	BreakSimulated(id, breakdown string, row int) error
 	MendSimulated(id, breakdown string, row int) error
@@ -51,12 +54,16 @@ type simPage struct {
 	sliders map[string]*kit.Slider
 	states  map[string]*kit.Select
 	// walls are which row is chosen of the settings there are many of, by group.
-	walls   map[string]*kit.Choice
-	resets  map[string]*widget.Clickable
-	breaks  map[string]*breakRow
-	mends   map[string]*widget.Clickable
-	answers faultsForm
-	form    *breakForm
+	walls map[string]*kit.Choice
+	// modes are what gives a value back, or holds it, and shapings what opens how it goes.
+	modes, shapings map[string]*widget.Clickable
+	tips            map[string]*kit.Tip
+	breaks          map[string]*breakRow
+	mends           map[string]*widget.Clickable
+	answers         faultsForm
+	form            *breakForm
+	pilot           pilotForm
+	shaping         *shapeForm
 	// dropping is the breakdown whose deletion is asked again.
 	dropping string
 
@@ -65,15 +72,21 @@ type simPage struct {
 	queue   []simSetting
 	shown   map[string]float64
 	sending bool
+	// wants is how the device was last asked to live, until it says so itself, and
+	// tookAt when it was last read.
+	wants  *simulator.Pilot
+	tookAt time.Time
 
 	allChanges bool
 	more       widget.Clickable
 }
 
+// simSetting is a control's new value, or something else to do in its turn.
 type simSetting struct {
 	key  string
 	to   float64
 	keep bool
+	do   func() error
 }
 
 type breakRow struct {
@@ -91,7 +104,7 @@ func made[K comparable, V any](m map[K]*V, k K) *V {
 }
 
 func (u *ui) openSimPage(dev app.SimulatedDevice) {
-	p := &simPage{id: dev.ID, sliders: map[string]*kit.Slider{}, states: map[string]*kit.Select{}, walls: map[string]*kit.Choice{}, resets: map[string]*widget.Clickable{},
+	p := &simPage{id: dev.ID, sliders: map[string]*kit.Slider{}, states: map[string]*kit.Select{}, walls: map[string]*kit.Choice{}, modes: map[string]*widget.Clickable{}, shapings: map[string]*widget.Clickable{}, tips: map[string]*kit.Tip{},
 		breaks: map[string]*breakRow{}, mends: map[string]*widget.Clickable{}, shown: map[string]float64{}}
 	p.list.Axis = layout.Vertical
 	p.answers.load(dev.Faults)
@@ -107,9 +120,12 @@ func (u *ui) openSimulatedNamed(name string) {
 }
 
 func (p *simPage) escape(d *simDialog) {
-	if p.form != nil {
+	switch {
+	case p.form != nil:
 		p.form = nil
-	} else {
+	case p.shaping != nil:
+		p.shaping = nil
+	default:
 		d.page = nil
 	}
 }
@@ -135,7 +151,7 @@ func (u *ui) readSimPage() {
 }
 
 func (p *simPage) take(data simulator.DevicePage, err error) {
-	p.read, p.data, p.failed = true, data, ""
+	p.read, p.data, p.failed, p.wants, p.tookAt = true, data, "", nil, time.Now()
 	if err != nil {
 		p.failed = err.Error()
 	}
@@ -146,10 +162,14 @@ func (p *simPage) take(data simulator.DevicePage, err error) {
 // when the last answer came, and not everywhere it was.
 func (u *ui) set(p *simPage, key string, v float64, keep bool) {
 	p.shown[key] = v
-	if i := slices.IndexFunc(p.queue, func(s simSetting) bool { return s.key == key }); i >= 0 {
+	i := len(p.queue) - 1
+	for i >= 0 && p.queue[i].do == nil && p.queue[i].key != key {
+		i--
+	}
+	if i >= 0 && p.queue[i].do == nil {
 		p.queue[i].to, p.queue[i].keep = v, keep || p.queue[i].keep
 	} else {
-		p.queue = append(p.queue, simSetting{key, v, keep})
+		p.queue = append(p.queue, simSetting{key: key, to: v, keep: keep})
 	}
 	u.sendSettings(p)
 }
@@ -165,7 +185,11 @@ func (u *ui) sendSettings(p *simPage) {
 	go func() {
 		var failed error
 		for _, s := range list {
-			if err := src.SetSimulatedControl(id, s.key, s.to, s.keep); err != nil {
+			do := s.do
+			if do == nil {
+				do = func() error { return src.SetSimulatedControl(id, s.key, s.to, s.keep) }
+			}
+			if err := do(); err != nil {
 				failed = err
 			}
 		}
@@ -232,6 +256,12 @@ func (u *ui) updateSimPage(gtx C) {
 			return
 		}
 	}
+	if p.shaping != nil {
+		u.updateShapeForm(gtx, p)
+		if p.shaping != nil {
+			return
+		}
+	}
 	if p.back.Clicked(gtx) {
 		d.page = nil
 		return
@@ -278,6 +308,7 @@ func (u *ui) updateSimPage(gtx C) {
 		p.allChanges = !p.allChanges
 	}
 
+	u.updateSimPilot(gtx, p)
 	for of, w := range p.walls {
 		if !w.Update(gtx) {
 			continue
@@ -294,9 +325,7 @@ func (u *ui) updateSimPage(gtx C) {
 		if !p.shows(c) {
 			continue
 		}
-		if made(p.resets, c.Key).Clicked(gtx) {
-			u.set(p, c.Key, c.Start, true)
-		}
+		u.updateMode(gtx, p, c)
 		if c.Level != nil {
 			s := made(p.sliders, c.Key)
 			if moved, done := s.Update(gtx, levelRange(c.Level), p.at(c)); moved || done {
@@ -410,16 +439,44 @@ func spotNumber(at simulator.Spot) string {
 	return strconv.Itoa(at.Row)
 }
 
-// levelSays writes a level with its unit, no finer than its step.
-func levelSays(v float64, unit string, step float64) string {
+// finer are the units a level may be written in when it has many figures, each a
+// thousand times the one before.
+var finer = map[string][]string{
+	"ns":   {"ns", "µs", "ms", "s"},
+	"ps/s": {"ps/s", "ns/s", "µs/s"},
+}
+
+// levelSays writes a level with its unit in the window's language, no finer than its step.
+func (u *ui) levelSays(v float64, unit string, step float64) string {
 	digits := 0
-	if step > 0 && step < 1 {
-		digits = 1
-		if step < 0.1 {
-			digits = 2
+	switch units, i := finer[unit], 0; {
+	case math.Abs(v) >= 1000 && units != nil:
+		for ; math.Abs(v) >= 1000 && i < len(units)-1; i++ {
+			v /= 1000
 		}
+		unit = units[i]
+		if math.Abs(v) < 100 {
+			digits = 1
+		}
+	case step > 0 && step < 0.1:
+		digits = 2
+	case step > 0 && step < 1:
+		digits = 1
 	}
-	s := strconv.FormatFloat(v, 'f', digits, 64)
+	s := fixedNumber(v, digits, u.tr.Locale())
+	if unit != "" {
+		s += " " + unit
+	}
+	return s
+}
+
+// boundSays is the same of a limit, which has only the figures it needs.
+func (u *ui) boundSays(v float64, unit string) string {
+	units := finer[unit]
+	for i := 1; i < len(units) && math.Abs(v) >= 1000; i++ {
+		v, unit = v/1000, units[i]
+	}
+	s := grouped(v, v, u.tr.Locale())
 	if unit != "" {
 		s += " " + unit
 	}

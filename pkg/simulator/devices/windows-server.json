@@ -14,10 +14,11 @@
   ],
 
   "controls": [
-    { "id": "cpu", "name": "Processors", "group": "System", "level": {"min": 0, "max": 100, "start": 24, "swing": 16, "unit": "%", "high": 90} },
-    { "id": "memory", "name": "Memory", "group": "System", "level": {"min": 0, "max": 100, "start": 60, "swing": 8, "unit": "%", "high": 95} },
-    { "id": "sessions", "name": "Sessions opened", "group": "System", "level": {"min": 0, "max": 50, "start": 2, "swing": 1} },
-    { "id": "space", "name": "Space used on {#}", "group": "Disks", "each": "disks", "level": {"min": 0, "max": 100, "start": [49, 61], "step": 0.1, "unit": "%", "high": 90} },
+    { "id": "cpu", "name": "Processors", "group": "System", "level": {"min": 0, "max": 100, "start": 24, "swing": 16, "unit": "%", "high": 90}, "auto": {"day": {"night": 8, "day": 42, "start": "08:30", "stop": "18:00", "days": "mon-fri"}, "noise": 6, "spikes": {"height": 28, "every": "3h", "lasts": "6m"}} },
+    { "id": "memory", "name": "Memory", "group": "System", "level": {"min": 0, "max": 100, "start": 60, "swing": 8, "unit": "%", "high": 95}, "follows": {"value": "start + (cpu - 24) / 3", "rise": "5m", "boot": "18"} },
+    { "id": "sessions", "name": "Sessions opened", "group": "System", "level": {"min": 0, "max": 50, "start": 2, "swing": 1}, "auto": {"day": {"night": 0, "day": 9, "start": "08:30", "stop": "18:30", "days": "mon-fri"}, "noise": 0.6} },
+    { "id": "files", "name": "New files", "group": "Disks", "level": {"min": 0, "max": 60, "start": 0, "step": 0.1, "unit": "%"}, "auto": {"fill": {"from": 0, "to": 20, "every": "21d"}} },
+    { "id": "space", "name": "Space used on {#}", "group": "Disks", "each": "disks", "level": {"min": 0, "max": 100, "start": [49, 61], "step": 0.1, "unit": "%", "high": 90}, "follows": {"value": "start + files", "rise": "10m"} },
     { "id": "disk", "name": "Disk {#}", "group": "Disks", "each": "disks", "states": {"working": 2, "warning": 3, "failed": 5}, "warn": ["warning"], "bad": ["failed"] },
     { "id": "web", "name": "Website (IIS)", "group": "Services", "states": {"running": 1, "stopped": 2}, "bad": ["stopped"] },
     { "id": "spooler", "name": "Print spooler", "group": "Services", "states": {"running": 1, "stopped": 2}, "bad": ["stopped"] },
@@ -25,19 +26,20 @@
     { "id": "updating", "name": "Updates being installed", "group": "Services", "states": {"no": 0, "yes": 1}, "warn": ["yes"] },
     { "id": "port1", "name": "Port 1", "group": "Network", "states": {"up": 1, "down": 2}, "bad": ["down"] },
     { "id": "port2", "name": "Port 2", "group": "Network", "states": {"up": 1, "down": 2}, "start": "down", "off": ["down"] },
-    { "id": "traffic", "name": "Traffic", "group": "Network", "level": {"min": 0, "max": 100, "start": 4, "swing": 2, "step": 0.1, "unit": "%", "high": 90} }
+    { "id": "traffic", "name": "Traffic", "group": "Network", "level": {"min": 0, "max": 100, "start": 4, "swing": 2, "step": 0.1, "unit": "%", "high": 90}, "follows": {"value": "start * (0.12 + 0.88 * is(web, running) * cpu / 24)", "rise": "5s"} }
   ],
 
   "breakdowns": [
-    { "id": "web-stops", "name": "The website stops", "note": "IIS’s processes are gone, and nothing listens on 80", "steps": [{"set": {"web": "stopped", "traffic": 0.5}}] },
-    { "id": "spooler-stops", "name": "The print spooler stops", "steps": [{"set": {"spooler": "stopped"}}] },
-    { "id": "antivirus-stops", "name": "The antivirus is stopped", "steps": [{"set": {"antivirus": "stopped"}}] },
-    { "id": "updates", "name": "Updates are installed", "note": "The processors and the disk are busy for ten minutes", "steps": [{"set": {"updating": "yes", "cpu": 82, "memory": 84}, "over": "20s"}], "for": "10m", "end": {"over": "30s"} },
-    { "id": "overloaded", "name": "It is overloaded", "note": "The processors are at 97 % for five minutes", "steps": [{"set": {"cpu": 97}, "over": "20s"}], "for": "5m", "end": {"over": "30s"} },
-    { "id": "memory-full", "name": "Memory fills up", "note": "To 98 % in five minutes", "steps": [{"set": {"memory": 98}, "over": "5m"}], "end": {"over": "10s"} },
-    { "id": "fills", "name": "A disk fills up", "note": "To 99 % in ten minutes", "choose": "disks", "steps": [{"set": {"space": 99}, "over": "10m"}] },
-    { "id": "disk-fails", "name": "A disk fails", "choose": "disks", "steps": [{"set": {"disk": "warning"}}, {"after": "2m", "set": {"disk": "failed"}}] },
-    { "id": "cable-out", "name": "A network cable is unplugged", "steps": [{"set": {"port1": "down"}}] }
+    { "id": "web-stops", "name": "The website stops", "note": "IIS’s processes are gone, and nothing listens on 80", "chance": "60d", "repair": "10m", "steps": [{"set": {"web": "stopped"}}] },
+    { "id": "spooler-stops", "name": "The print spooler stops", "chance": "45d", "repair": "20m", "steps": [{"set": {"spooler": "stopped"}}] },
+    { "id": "antivirus-stops", "name": "The antivirus is stopped", "chance": "90d", "repair": "30m", "steps": [{"set": {"antivirus": "stopped"}}] },
+    { "id": "updates", "name": "Updates are installed", "note": "The processors and the disk are busy for ten minutes", "chance": "14d", "steps": [{"set": {"updating": "yes", "cpu": 82, "memory": 84}, "over": "20s"}], "for": "10m", "end": {"over": "30s"} },
+    { "id": "overloaded", "name": "It is overloaded", "note": "The processors are at 97 % for five minutes", "chance": "30d", "steps": [{"set": {"cpu": 97}, "over": "20s"}], "for": "5m", "end": {"over": "30s"} },
+    { "id": "memory-full", "name": "Memory fills up", "note": "To 98 % in five minutes", "chance": "90d", "repair": "10m", "steps": [{"set": {"memory": 98}, "over": "5m"}], "end": {"over": "10s"} },
+    { "id": "fills", "name": "A disk fills up", "note": "To 99 % in ten minutes", "choose": "disks", "chance": "90d", "repair": "40m", "steps": [{"set": {"space": 99}, "over": "10m"}] },
+    { "id": "disk-fails", "name": "A disk fails", "choose": "disks", "chance": "200d", "repair": "2h", "steps": [{"set": {"disk": "warning"}}, {"after": "2m", "set": {"disk": "failed"}}] },
+    { "id": "cable-out", "name": "A network cable is unplugged", "chance": "90d", "repair": "15m", "steps": [{"set": {"port1": "down"}}] },
+    { "id": "disk-full", "name": "The disk is full, and the web server stops", "note": "A minute after C: has no room left", "when": "space.1 > 98", "lasting": "1m", "steps": [{"set": {"web": "stopped"}}] }
   ],
 
   "interfaces": [
@@ -198,7 +200,10 @@
       "To 99 % in ten minutes": "Jusqu’à 99 % en dix minutes",
       "A disk fails": "Un disque tombe en panne",
       "A network cable is unplugged": "Un câble réseau est débranché",
-      "Disks, processes and software": "Disques, processus et logiciels"
+      "Disks, processes and software": "Disques, processus et logiciels",
+      "New files": "Nouveaux fichiers",
+      "The disk is full, and the web server stops": "Le disque est plein, et le serveur web s’arrête",
+      "A minute after C: has no room left": "Une minute après que C: n’a plus de place"
     },
     "de": {
       "Windows Server": "Windows-Server",
@@ -242,7 +247,10 @@
       "To 99 % in ten minutes": "Auf 99 % in zehn Minuten",
       "A disk fails": "Eine Platte fällt aus",
       "A network cable is unplugged": "Ein Netzwerkkabel wird abgezogen",
-      "Disks, processes and software": "Platten, Prozesse und Software"
+      "Disks, processes and software": "Platten, Prozesse und Software",
+      "New files": "Neue Dateien",
+      "The disk is full, and the web server stops": "Die Festplatte ist voll, und der Webserver stoppt",
+      "A minute after C: has no room left": "Eine Minute, nachdem C: keinen Platz mehr hat"
     },
     "es": {
       "Windows Server": "Servidor Windows",
@@ -286,7 +294,10 @@
       "To 99 % in ten minutes": "Hasta el 99 % en diez minutos",
       "A disk fails": "Falla un disco",
       "A network cable is unplugged": "Se desconecta un cable de red",
-      "Disks, processes and software": "Discos, procesos y programas"
+      "Disks, processes and software": "Discos, procesos y programas",
+      "New files": "Archivos nuevos",
+      "The disk is full, and the web server stops": "El disco está lleno, y el servidor web se detiene",
+      "A minute after C: has no room left": "Un minuto después de que C: se quede sin espacio"
     },
     "zh": {
       "Windows Server": "Windows 服务器",
@@ -330,7 +341,10 @@
       "To 99 % in ten minutes": "十分钟内升至 99 %",
       "A disk fails": "一块硬盘故障",
       "A network cable is unplugged": "一根网线被拔掉",
-      "Disks, processes and software": "磁盘、进程和软件"
+      "Disks, processes and software": "磁盘、进程和软件",
+      "New files": "新文件",
+      "The disk is full, and the web server stops": "磁盘已满，Web 服务器停止",
+      "A minute after C: has no room left": "C: 没有空间一分钟后"
     }
   }
 }

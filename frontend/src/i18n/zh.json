@@ -3641,7 +3641,17 @@
         "devices": "网络设备"
       },
       "vpn": "部分站点通过 VPN 连接",
-      "vpnHint": "总部防火墙与其他站点路由器之间的 IPsec 隧道：三分之一的站点只能通过它访问，地图的 VPN 图层会显示这一点。"
+      "vpnHint": "总部防火墙与其他站点路由器之间的 IPsec 隧道：三分之一的站点只能通过它访问，地图的 VPN 图层会显示这一点。",
+      "live": "其设备自行运转",
+      "liveHint": "每台设备的自动驾驶：流量随办公时间变化，温度随昼夜变化。启用偶发故障时，整个网络大约每小时还会有一次故障，并会修复。",
+      "mishaps": {
+        "never": "没有自行发生的故障",
+        "tenMinutes": "大约每 10 分钟一次故障",
+        "hour": "大约每小时一次故障",
+        "sixHours": "大约每 6 小时一次故障",
+        "day": "大约每天一次故障"
+      },
+      "broken": "{count, plural, other {# 台设备发生故障}}"
     },
     "pick": {
       "of": "{count} / {total}",
@@ -6355,7 +6365,8 @@
       "loadBalancerF5": "负载均衡器（F5 BIG-IP）",
       "nasTruenas": "NAS（TrueNAS）",
       "cameraAxis": "摄像机（Axis）",
-      "poeTplink": "端口供电（TP-Link）"
+      "poeTplink": "端口供电（TP-Link）",
+      "timeServerMeinberg": "时间服务器 (Meinberg)"
     },
     "word": {
       "availability": "可用性",
@@ -6583,7 +6594,14 @@
         "notRedundant": "无冗余",
         "mixedInputs": "输入不一致",
         "voltageTooHigh": "电压过高",
-        "voltageTooLow": "电压过低"
+        "voltageTooLow": "电压过低",
+        "lookingForSatellites": "正在搜星",
+        "antennaDisconnected": "天线断开",
+        "antennaShortCircuited": "天线短路",
+        "notInSync": "未同步",
+        "onItsOscillator": "由振荡器保持",
+        "moreThan10s": "超过 10 s",
+        "synchronised": "已同步"
       },
       "storage": "存储",
       "place": "位置",
@@ -6648,7 +6666,13 @@
       "sound": "声音",
       "casing": "外壳",
       "memoryCard": "存储卡",
-      "temperatureState": "温度状态"
+      "temperatureState": "温度状态",
+      "satelliteReceiver": "卫星接收机",
+      "satellitesReceived": "收到的卫星",
+      "requests": "请求",
+      "ptpAccuracy": "PTP 准确度",
+      "ptpClock": "PTP 时钟",
+      "networkPorts": "网络端口"
     },
     "models": {
       "title": "模型",
@@ -6748,7 +6772,6 @@
       "silent": "无应答",
       "under": "仅限",
       "allOfIt": "整个设备",
-      "changes": "最近的变化",
       "noChange": "暂无内容。您的设置、故障造成的变化以及已发送的通知都会列在这里。",
       "allChanges": "显示全部 {count} 条",
       "lastChanges": "仅显示最近的",
@@ -6802,6 +6825,209 @@
       "badTime": "时长必须大于 0 且不超过 24 小时。",
       "tooLate": "有一项变化发生在故障结束之后。",
       "tooSoon": "故障尚未结束就再次出现。"
+    },
+    "simpilot": {
+      "title": "自动运行",
+      "off": "没有任何值会自行变化。跟随其他值的仍会跟随。",
+      "lives": "设备自行运行。您移动的滑块会停留在您放置的位置。",
+      "held": "设备自行运行，但有 {count} 个值由您固定。",
+      "nothing": "此型号尚未说明其数值如何变化。用行尾的按钮为某个值选择一种形态。",
+      "rhythm": "节奏",
+      "office": "办公日",
+      "always": "昼夜繁忙",
+      "quiet": "空闲",
+      "time": "时间",
+      "timeHint": "数值变化的速度。运行时间和计数器仍为真实值。",
+      "weekdays": "周一 周二 周三 周四 周五 周六 周日",
+      "byHand": "手动固定",
+      "follows": "跟随：{what}",
+      "goesOn": "自行变化",
+      "withPeaks": "{how}，伴有峰值",
+      "stays": "不变化",
+      "release": "交还",
+      "releaseHint": "让它重新自行变化",
+      "after": "跟随",
+      "alone": "自动",
+      "holdHint": "固定在当前值",
+      "backHint": "恢复初始值",
+      "leads": "主导其他值的",
+      "goAfter": "随之变化的",
+      "ownWay": "独立变化的",
+      "links": "因果关系",
+      "atOnce": "立即",
+      "afterTime": "{time} 后",
+      "inTime": "{time} 内",
+      "mishaps": "故障会自行发生",
+      "mishapsOff": "仅在自动运行开启时。",
+      "every6h": "大约每 6 小时",
+      "everyDay": "大约每天一次",
+      "everyWeek": "大约每周一次",
+      "everyTime": "大约每 {time}",
+      "untilWell": "直到其原因消失",
+      "mendedIn": "{time} 后修复",
+      "changes": "刚刚的变化及其原因",
+      "started": "启动",
+      "startedSays": "设备已开机：数值上升，然后趋于稳定。",
+      "why": {
+        "over": "{name}：{value}，高于 {limit}",
+        "under": "{name}：{value}，低于 {limit}",
+        "state": "{name}：{state}",
+        "breakdown": "故障：{name}",
+        "hand": "由您设置",
+        "written": "由管理端写入 (SET)",
+        "chance": "自行发生",
+        "time": "时间已到",
+        "pilot": "自动运行"
+      },
+      "littleByLittle": "逐渐"
+    },
+    "simshape": {
+      "title": "此值如何变化",
+      "open": "此值如何变化…",
+      "hint": "选择一种形态，调整并查看效果",
+      "stays": "其型号未赋予它任何变化。选择一种形态即可。",
+      "follows": "按其型号，它跟随：{what}。选择一种形态可改变其变化方式。",
+      "span": "跨度 {time}",
+      "days": "{count} 天",
+      "noise": "添加轻微噪声",
+      "spikes": "添加随机峰值",
+      "all": "对全部 {count} 个使用相同设置",
+      "pilotOff": "自动运行已关闭：开启后此形态才会生效。",
+      "inFile": "写入设备文件的内容",
+      "asModel": "恢复型号的设定",
+      "everyDay": "每天",
+      "workDays": "周一至周五",
+      "said": {
+        "steady": "稳定",
+        "rise": "上升后趋于稳定",
+        "day": "办公日",
+        "wave": "周期 {time}",
+        "switch": "开与关",
+        "fill": "{time} 内填满",
+        "peaks": "随机峰值",
+        "wander": "随机漫步",
+        "drift": "缓慢漂移",
+        "timed": "每天 {time}",
+        "settle": "等待后趋于稳定"
+      },
+      "name": {
+        "steady": "稳定",
+        "rise": "上升后稳定",
+        "day": "随一天变化",
+        "wave": "规律周期",
+        "switch": "开、关",
+        "fill": "填满后清空",
+        "peaks": "随机峰值",
+        "wander": "随机漫步",
+        "drift": "缓慢漂移",
+        "timed": "定时",
+        "follow": "跟随其他值",
+        "settle": "等待后稳定"
+      },
+      "like": {
+        "steady": "电压、压力",
+        "rise": "启动时升温",
+        "day": "办公室的活动",
+        "wave": "机房的空气",
+        "switch": "压缩机、水泵",
+        "fill": "日志、队列",
+        "peaks": "呼叫、报表",
+        "wander": "湿度、Wi-Fi 信号",
+        "drift": "老化的电池、激光器",
+        "timed": "夜间备份",
+        "follow": "发热的处理器",
+        "settle": "校准中的时钟"
+      },
+      "note": {
+        "steady": "几乎不偏离其数值。",
+        "rise": "设备每次启动时都从初始值重新开始。",
+        "day": "午间较安静；周六和周日也可以如此。",
+        "wave": "平缓地上升和下降，节奏始终相同。",
+        "switch": "在两个数值之间直接切换。",
+        "fill": "缓慢消耗的（如碳粉）则由高到低。",
+        "peaks": "每次出现的时刻都不同。",
+        "wander": "在两个界限之间随机而平滑地变化。",
+        "drift": "加快时间，几分钟内即可看到数月的变化。",
+        "timed": "每天，或仅限工作日。",
+        "follow": "虚线为被跟随的值。",
+        "settle": "先停留在初始值，再到达最终值：设备每次启动都会重复。"
+      },
+      "set": {
+        "noise": "抖动幅度",
+        "spikes": {
+          "height": "峰值增量",
+          "every": "大约每隔",
+          "lasts": "持续"
+        },
+        "steady": {
+          "at": "数值"
+        },
+        "rise": {
+          "from": "起始",
+          "to": "稳定后",
+          "within": "稳定所需时间",
+          "past": "先超出"
+        },
+        "day": {
+          "night": "夜间",
+          "day": "白天",
+          "start": "开始于",
+          "stop": "结束于",
+          "days": "活跃日"
+        },
+        "wave": {
+          "low": "最低",
+          "high": "最高",
+          "every": "一个周期"
+        },
+        "switch": {
+          "low": "关闭时",
+          "high": "开启时",
+          "every": "一轮时长",
+          "share": "开启占比"
+        },
+        "fill": {
+          "from": "从",
+          "to": "到",
+          "every": "用时"
+        },
+        "peaks": {
+          "base": "其余时间",
+          "high": "峰顶",
+          "every": "大约每隔",
+          "lasts": "持续"
+        },
+        "wander": {
+          "low": "不低于",
+          "high": "不高于",
+          "every": "变化时长"
+        },
+        "drift": {
+          "from": "起始",
+          "by": "变化量",
+          "every": "每"
+        },
+        "timed": {
+          "base": "其余时间",
+          "high": "期间",
+          "at": "时刻",
+          "lasts": "持续",
+          "days": "日期"
+        },
+        "follow": {
+          "of": "跟随",
+          "base": "当其最低时",
+          "adds": "最多增加",
+          "rise": "上升用时",
+          "fall": "下降用时"
+        },
+        "settle": {
+          "from": "起始",
+          "to": "稳定后",
+          "wait": "先等待",
+          "within": "随后稳定用时"
+        }
+      }
     }
   }
 }

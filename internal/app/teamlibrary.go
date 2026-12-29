@@ -109,6 +109,17 @@ func (x *Answerer) pictures(files []library.File) (map[string]bool, error) {
 	for _, m := range drawn.Maps {
 		out[m.Picture] = true
 	}
+	var plans map[string]struct {
+		Picture string `json:"picture"`
+	}
+	if text := docs.Docs[plansKey]; text != "" {
+		if err := json.Unmarshal([]byte(text), &plans); err != nil {
+			return nil, err
+		}
+	}
+	for _, m := range plans {
+		out[m.Picture] = true
+	}
 	sessions, err := x.MonitorLoadSessions()
 	if err != nil {
 		return nil, err

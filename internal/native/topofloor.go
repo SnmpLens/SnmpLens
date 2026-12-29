@@ -30,9 +30,15 @@ func ofBook(by string) bool { return by == byTargets || slices.Contains(byPlaces
 
 // placesOf sorts the devices of a map by where they are.
 func (p *topoPage) placesOf(g *topology.Graph, level topology.PlaceLevel) ([]topology.PlaceGroup, map[string]topology.SiteOf, map[string]topology.Place) {
-	written := map[string]topology.Place{}
+	written, plan := map[string]topology.Place{}, p.shown().Plan
+	if plan != nil {
+		g = &topology.Graph{Nodes: g.Nodes}
+	}
 	for i := range g.Nodes {
 		id := g.Nodes[i].ID
+		if d := plan.device(id); d != nil {
+			written[id] = p.planAt(d)
+		}
 		for _, address := range p.asked[id] {
 			if at, ok := p.book.places[address]; ok {
 				written[id] = at

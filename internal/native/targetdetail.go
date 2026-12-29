@@ -53,6 +53,10 @@ type placeForm struct {
 	// a chip for.
 	at    int
 	chips map[string]*widget.Clickable
+	// book are the targets whose places are offered, those of the Targets window when it
+	// is nil, and more the places somebody wrote elsewhere.
+	book *app.TargetBook
+	more []app.TargetPlace
 }
 
 func (f *placeForm) place() app.TargetPlace {
@@ -118,14 +122,20 @@ func (d *targetsDialog) placesLike(f *placeForm, field int) []string {
 	typed := f.place()
 	want := strings.ToLower(*placeParts(&typed)[field])
 	count := map[string]int{}
-	for _, t := range d.book.List {
-		p := d.book.Place(t.Address)
+	like := func(p app.TargetPlace) {
 		if field != placeSite && typed.Site != "" && !strings.EqualFold(p.Site, typed.Site) {
-			continue
+			return
 		}
 		if v := *placeParts(&p)[field]; v != "" && strings.Contains(strings.ToLower(v), want) {
 			count[v]++
 		}
+	}
+	book := cmp.Or(f.book, d.book)
+	for _, t := range book.List {
+		like(book.Place(t.Address))
+	}
+	for _, p := range f.more {
+		like(p)
 	}
 	// What is typed in full has nothing to be completed with.
 	for v := range count {

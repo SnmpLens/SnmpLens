@@ -3408,7 +3408,8 @@
         "printers": "打印机",
         "upses": "UPS 电源",
         "hosts": "服务器和电脑",
-        "others": "其他设备"
+        "others": "其他设备",
+        "firewalls": "防火墙"
       },
       "vlanNumber": "VLAN {id}",
       "around": "{name} 周围",
@@ -4625,7 +4626,8 @@
         "groups": "分组",
         "places": "位置",
         "identifiers": "凭据",
-        "settings": "设置"
+        "settings": "设置",
+        "plans": "规划图"
       },
       "commandLine": "服务器本机",
       "mayMibs": "可以更改 MIB",
@@ -7031,6 +7033,132 @@
           "within": "随后稳定用时"
         }
       }
+    },
+    "plan": {
+      "word": "规划图",
+      "newPlan": "新建规划图…",
+      "maps": "拓扑图",
+      "plans": "规划图",
+      "band": "此处的内容不会被查询、监控，也不计为故障。",
+      "onlyWhole": "只有能看到全部目标的操作员才能修改规划图。",
+      "cardHint": "尚不存在的网络无需任何目标即可绘制。",
+      "tooMany": "已有 {count} 个规划图，请先删除一个。",
+      "full": "一个规划图最多包含 {devices} 台设备和 {cables} 条线缆。",
+      "note": "不会向网络发送任何内容，也不会创建目标。",
+      "kind": {
+        "firewall": "防火墙",
+        "host": "服务器",
+        "other": "其他"
+      },
+      "tool": {
+        "choose": "选择",
+        "cable": "线缆",
+        "existing": "现有"
+      },
+      "hint": {
+        "empty": "在下方选择设备类型，然后点击要放置的位置。",
+        "place": "点击要放置的位置。按住 Shift 可放置多个。",
+        "cable": "点击两台设备，或从一台拖到另一台。",
+        "cableTo": "从 {device} 开始：点击另一端的设备。"
+      },
+      "lookTip": "规划图的绘制方式：轮廓所围的内容以及布局",
+      "byHint": "轮廓围绕设备的现有位置绘制，设备不会移动。",
+      "arrange": "自动布局",
+      "arrangeHint": "所有设备都会被重新放置。此操作可以撤销。",
+      "createTargets": "创建目标…",
+      "createOne": "创建其目标…",
+      "createTip": "将已就位的设备创建为目标",
+      "summary": "{devices} 台设备，{cables} 条线缆",
+      "plannedCount": "{count} 台计划中",
+      "existingCount": "{count} 台现有",
+      "createdCount": "已创建 {count} 个目标",
+      "existing": "现有",
+      "created": "已创建目标",
+      "state": {
+        "planned": "计划中",
+        "existing": "现有目标",
+        "created": "由规划图创建的目标",
+        "there": "已就位，但不是目标"
+      },
+      "cable": {
+        "planned": "计划中的线缆",
+        "there": "已就位的线缆"
+      },
+      "media": {
+        "unsaid": "未说明",
+        "copper": "铜缆",
+        "fibre": "光纤",
+        "wireless": "无线"
+      },
+      "col": {
+        "name": "名称",
+        "kind": "类型",
+        "place": "地点",
+        "vendor": "厂商",
+        "model": "型号",
+        "address": "地址",
+        "subnet": "子网",
+        "vlan": "VLAN",
+        "port": "端口",
+        "media": "介质"
+      },
+      "already": "已就位",
+      "alreadyHint": "用于已存在但不会成为目标的设备：运营商设备、非管理型交换机。",
+      "openTarget": "打开目标",
+      "asPlanned": "改为计划中的设备",
+      "takeOff": "从规划图移除",
+      "duplicate": "复制",
+      "targetGone": "该目标已不在列表中。",
+      "existingHint": "其名称、地址和位置来自目标，请在“目标”窗口中修改。",
+      "cableFrom": "从此处连接线缆",
+      "add": "添加：{kind}",
+      "addExisting": "添加现有目标…",
+      "weakHint": "其余设备将依赖的对象",
+      "setup": "规划图设置",
+      "setupHint": "名称、背景、删除",
+      "help": "拖动设备可移动它，拖动画布可查看其他位置，滚轮缩放。Delete 移除所选内容，Ctrl+Z 撤销，Ctrl+D 复制，方向键移动一格。右键提供其他操作。",
+      "delete": "删除此规划图",
+      "deleteAsk": "删除“{name}”？目标不受影响。",
+      "new": {
+        "title": "新建规划图",
+        "name": "名称",
+        "from": "起始内容",
+        "blank": "空白画布",
+        "ofMap": "当前拓扑图",
+        "ofPlan": "此规划图",
+        "list": "列表",
+        "blankHint": "使用画布下方的工具手动放置设备并连接线缆。",
+        "ofMapHint": "将复制“{map}”中显示的内容：其目标作为现有设备，仅被提及的设备作为已就位，以及它们的线缆。原拓扑图保持不变。",
+        "ofPlanHint": "将完整复制“{map}”，之后可单独修改。",
+        "listHint": "每行一台设备：名称、类型、地点（站点 / 楼层 / 房间 / 机柜）、地址、VLAN。首行写明列名时可采用其他顺序。",
+        "read": "已读取 {count} 台设备",
+        "left": "{count} 行未采用",
+        "create": "创建规划图"
+      },
+      "pick": {
+        "title": "现有目标",
+        "hint": "规划图仅引用它们：不会复制、修改或查询这些目标。",
+        "none": "所有目标均已在规划图上。",
+        "add": "添加（{count}）"
+      },
+      "create": {
+        "title": "创建目标",
+        "hint": "勾选的设备将成为目标，沿用规划图中的名称、地点和分组。它们仍保留在规划图上，并标明各自对应的目标。",
+        "ownGroup": "按规划图所写",
+        "all": "全部",
+        "ready": "{total} 台中 {count} 台就绪",
+        "none": "规划图中的所有设备都已是目标。",
+        "note": "确认前不会写入任何内容。不会查询设备，也不会启动监控。",
+        "do": "创建 {count} 个目标",
+        "done": "已创建 {count} 个目标，尚未监控。",
+        "link": "关联",
+        "fine": "就绪",
+        "noAddress": "缺少地址。",
+        "badAddress": "这不是有效地址。",
+        "known": "已是目标。",
+        "twice": "另一行已使用此地址。"
+      },
+      "stamp": "并非实际网络的拓扑图"
     }
   }
 }

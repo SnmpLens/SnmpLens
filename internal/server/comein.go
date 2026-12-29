@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/accounts"
+	"SnmpLens/internal/app"
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
@@ -94,7 +95,7 @@ func (s *Server) enter(raw json.RawMessage, from string, on net.Conn) (remote.Gu
 		// their window of that version: nothing else.
 		return s.other(v), nil
 	}
-	w := team.Welcome{Team: team.Number, Format: preset.FormatVersion, ID: s.id, Server: s.team.Name(), Computer: v.key, Provider: s.signsIn(), Person: v.person()}
+	w := team.Welcome{Team: team.Number, Format: preset.FormatVersion, Shares: app.TeamShares(), ID: s.id, Server: s.team.Name(), Computer: v.key, Provider: s.signsIn(), Person: v.person()}
 	if e != nil {
 		s.guard.passed(from, name)
 		if err := s.book.Proved(v.account, v.key); err != nil {

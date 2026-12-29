@@ -317,7 +317,7 @@ func (u *ui) docsArrived(docs map[string]bool) {
 			u.readTargets(u.app.Targets())
 		}
 	}
-	if docs[mapsKey] {
+	if docs[mapsKey] || docs[plansKey] {
 		u.network.topo.others = true
 	}
 }

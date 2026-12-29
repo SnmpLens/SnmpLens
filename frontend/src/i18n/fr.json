@@ -3408,7 +3408,8 @@
         "printers": "Imprimantes",
         "upses": "Onduleurs",
         "hosts": "Serveurs et ordinateurs",
-        "others": "Autres équipements"
+        "others": "Autres équipements",
+        "firewalls": "Pare-feu"
       },
       "vlanNumber": "VLAN {id}",
       "around": "Autour de {name}",
@@ -4625,7 +4626,8 @@
         "groups": "Groupes",
         "places": "Emplacements",
         "identifiers": "Identifiants",
-        "settings": "Réglages"
+        "settings": "Réglages",
+        "plans": "Plans"
       },
       "commandLine": "Le serveur lui-même",
       "mayMibs": "Peut modifier les MIB",
@@ -7031,6 +7033,132 @@
           "within": "Puis se règle en"
         }
       }
+    },
+    "plan": {
+      "word": "Plan",
+      "newPlan": "Nouveau plan…",
+      "maps": "Cartes",
+      "plans": "Plans",
+      "band": "Rien ici n'est interrogé, surveillé ni compté comme un problème.",
+      "onlyWhole": "Seul un opérateur qui voit toutes les cibles modifie les plans.",
+      "cardHint": "Un réseau qui n'existe pas encore peut être dessiné sans aucune cible.",
+      "tooMany": "Il y a déjà {count} plans. Supprime d'abord l'un d'eux.",
+      "full": "Un plan contient au plus {devices} équipements et {cables} câbles.",
+      "note": "Rien n'est envoyé sur le réseau, et aucune cible n'est créée.",
+      "kind": {
+        "firewall": "Pare-feu",
+        "host": "Serveur",
+        "other": "Autre"
+      },
+      "tool": {
+        "choose": "Choisir",
+        "cable": "Câble",
+        "existing": "Existant"
+      },
+      "hint": {
+        "empty": "Choisis un type d'équipement en bas, puis clique à l'endroit voulu.",
+        "place": "Clique à l'endroit voulu. Maintiens Maj pour en poser plusieurs.",
+        "cable": "Clique sur les deux équipements, ou tire de l'un à l'autre.",
+        "cableTo": "Depuis {device} : clique sur l'équipement à l'autre bout."
+      },
+      "lookTip": "Comment le plan est dessiné : ce que les contours entourent, et la disposition",
+      "byHint": "Les contours sont tracés autour des équipements là où ils sont : rien ne bouge.",
+      "arrange": "Disposer automatiquement",
+      "arrangeHint": "Chaque équipement reçoit une autre place. Cela s'annule.",
+      "createTargets": "Créer les cibles…",
+      "createOne": "Créer sa cible…",
+      "createTip": "Faire des cibles des équipements enfin en place",
+      "summary": "{devices, plural, one {# équipement} other {# équipements}}, {cables, plural, one {# câble} other {# câbles}}",
+      "plannedCount": "{count} à venir",
+      "existingCount": "{count, plural, one {# existant} other {# existants}}",
+      "createdCount": "{count, plural, one {# cible créée} other {# cibles créées}}",
+      "existing": "existant",
+      "created": "cible créée",
+      "state": {
+        "planned": "Prévu",
+        "existing": "Cible existante",
+        "created": "Cible créée depuis le plan",
+        "there": "Déjà en place, sans être une cible"
+      },
+      "cable": {
+        "planned": "Câble prévu",
+        "there": "Câble en place"
+      },
+      "media": {
+        "unsaid": "Non précisé",
+        "copper": "Cuivre",
+        "fibre": "Fibre",
+        "wireless": "Sans fil"
+      },
+      "col": {
+        "name": "Nom",
+        "kind": "Type",
+        "place": "Lieu",
+        "vendor": "Constructeur",
+        "model": "Modèle",
+        "address": "Adresse",
+        "subnet": "Sous-réseau",
+        "vlan": "VLAN",
+        "port": "Port",
+        "media": "Support"
+      },
+      "already": "Déjà en place",
+      "alreadyHint": "Pour ce qui est là sans devoir devenir une cible : la box d'un opérateur, un switch passif.",
+      "openTarget": "Ouvrir la cible",
+      "asPlanned": "En faire un équipement prévu",
+      "takeOff": "Retirer du plan",
+      "duplicate": "Dupliquer",
+      "targetGone": "Cette cible n'est plus dans la liste.",
+      "existingHint": "Son nom, son adresse et son lieu sont ceux de la cible : ils se modifient dans la fenêtre Cibles.",
+      "cableFrom": "Tirer un câble d'ici",
+      "add": "Ajouter : {kind}",
+      "addExisting": "Ajouter des cibles existantes…",
+      "weakHint": "Ce dont le reste dépendrait",
+      "setup": "Réglages du plan",
+      "setupHint": "Son nom, son arrière-plan, sa suppression",
+      "help": "Glisse un équipement pour le déplacer, la feuille pour aller ailleurs, et utilise la molette pour zoomer. Suppr retire ce qui est choisi, Ctrl+Z annule, Ctrl+D duplique, les flèches déplacent d'un carreau. Le bouton droit propose le reste.",
+      "delete": "Supprimer ce plan",
+      "deleteAsk": "Supprimer « {name} » ? Aucune cible n'est touchée.",
+      "new": {
+        "title": "Nouveau plan",
+        "name": "Nom",
+        "from": "Commencer par",
+        "blank": "Une feuille vide",
+        "ofMap": "La carte affichée",
+        "ofPlan": "Ce plan",
+        "list": "Une liste",
+        "blankHint": "Les équipements se posent et se câblent à la main, avec les outils sous la feuille.",
+        "ofMapHint": "Ce que montre « {map} » est copié : ses cibles comme existantes, ce qu'elles ne font que nommer comme déjà en place, et leurs câbles. La carte reste telle quelle.",
+        "ofPlanHint": "« {map} » est copié en entier, pour être modifié à part.",
+        "listHint": "Un équipement par ligne : son nom, son type, son lieu (site / étage / salle / baie), son adresse, son VLAN. Une première ligne qui nomme les colonnes peut les donner dans un autre ordre.",
+        "read": "{count, plural, one {# équipement lu} other {# équipements lus}}",
+        "left": "{count, plural, one {# ligne laissée de côté} other {# lignes laissées de côté}}",
+        "create": "Créer le plan"
+      },
+      "pick": {
+        "title": "Cibles existantes",
+        "hint": "Le plan s'y réfère : elles ne sont ni copiées ni modifiées, et rien ne leur est demandé.",
+        "none": "Toutes les cibles sont déjà sur le plan.",
+        "add": "Ajouter ({count})"
+      },
+      "create": {
+        "title": "Créer les cibles",
+        "hint": "Les équipements cochés deviennent des cibles, avec le nom, le lieu et le groupe que le plan leur donne. Ils restent sur le plan, qui dit quelle cible est chacun.",
+        "ownGroup": "Celui que dit le plan",
+        "all": "Tous",
+        "ready": "{count} sur {total} prêts",
+        "none": "Chaque équipement du plan est déjà une cible.",
+        "note": "Rien n'est écrit avant ta confirmation. Rien n'est demandé aux équipements, et aucune surveillance ne démarre.",
+        "do": "{count, plural, one {Créer # cible} other {Créer # cibles}}",
+        "done": "{count, plural, one {# cible créée.} other {# cibles créées.}} Aucune surveillance n'est encore en place.",
+        "link": "La relier",
+        "fine": "Prêt",
+        "noAddress": "Il manque une adresse.",
+        "badAddress": "Ce n'est pas une adresse.",
+        "known": "Déjà une cible.",
+        "twice": "Une autre ligne a cette adresse."
+      },
+      "stamp": "pas une carte du réseau réel"
     }
   }
 }

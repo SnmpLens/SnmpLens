@@ -127,6 +127,13 @@ var docPlaces = slices.Concat([]docPlace{
 		u.tab.Selected = indexOf(tabNetwork)
 		u.openNetList()
 	}},
+	{id: "network/plan", icon: "pencil", path: []message{{key: "app.tabs.network"}, {key: "network.topology"}, {key: "native.plan.word"}}, in: "network/topology",
+		words: []string{"native.plan.new.title", "native.plan.create.title"},
+		open: func(u *ui, _ string) {
+			u.tab.Selected = indexOf(tabNetwork)
+			u.network.view, u.network.list.open, u.network.list.known = netTopology, false, true
+			u.network.topo.plan.wanted = true
+		}},
 	{id: "targets", icon: "target", path: []message{{key: "native.targets.title"}}, open: func(u *ui, _ string) { u.openTargets(u.snapshotStarted()) }},
 	{id: "sheet", icon: "server", path: []message{{key: "native.targets.title"}, {key: "native.sheet.open"}}, in: "targets", open: func(u *ui, with string) {
 		if with == "" {
@@ -282,6 +289,9 @@ func (u *ui) placeNow() string {
 	case tabNetwork:
 		if u.network.list.open {
 			return "network"
+		}
+		if p := &u.network.topo; u.network.view == netTopology && p.adopted && p.planned() {
+			return "network/plan"
 		}
 		return netPlace(u.network.view)
 	}

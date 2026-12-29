@@ -147,6 +147,7 @@ func (u *ui) asideFrame(gtx C) {
 	}
 	u.mapMenuOverlay(gtx)
 	u.exportOverlay(gtx)
+	u.planOverlays(gtx)
 	u.th.Toasts(&a.toasts).Layout(gtx)
 	u.asideKeys(gtx)
 	if now := u.mainShows(); now != was && a.open {
@@ -253,6 +254,10 @@ func (u *ui) asideKeys(gtx C) {
 		case p.out.open:
 			if e.Name == key.NameEscape {
 				p.out.escape()
+			}
+		case p.plan.modal():
+			if e.Name == key.NameEscape {
+				p.plan.escape()
 			}
 		case watch != nil && watch.aside:
 			if e.Name == key.NameEscape {

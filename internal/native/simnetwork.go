@@ -488,7 +488,7 @@ func (u *ui) mapSimulated(n *simNetwork, targets []string) {
 	name := cutName(n.name)
 	i := slices.IndexFunc(p.doc.Maps, func(m *netMap) bool { return m.Some && m.Name == name })
 	if i < 0 {
-		if len(p.doc.Maps) >= maxMaps {
+		if p.readMapsCount() >= maxMaps {
 			u.m.tell(message{key: "native.map.tooMany", args: []any{"count", maxMaps}}, kit.StateBad)
 			return
 		}
@@ -496,8 +496,8 @@ func (u *ui) mapSimulated(n *simNetwork, targets []string) {
 		if slices.ContainsFunc(n.devices, func(d app.SimulatedDevice) bool { return d.VPN != "" }) {
 			m.Layers = []string{layers.VPN} // without it, some of the sites are apart
 		}
-		p.doc.Maps = append(p.doc.Maps, m)
-		i = len(p.doc.Maps) - 1
+		p.addMap(m)
+		i = slices.Index(p.doc.Maps, m)
 	}
 	if p.doc.Names == nil {
 		p.doc.Names = map[string]string{}
@@ -550,8 +550,8 @@ func (p *topoPage) forgetSimulated(n *simNetwork) {
 		return had > 0 && len(m.Devices) == 0
 	})
 	p.doc.Maps = readParts(p.doc.Maps) // nor what was made from them
-	if len(p.doc.Maps) == 0 {
-		p.doc.Maps = []*netMap{{ID: "1"}}
+	if p.readMapsCount() == 0 {
+		p.doc.Maps = slices.Insert(p.doc.Maps, 0, &netMap{ID: "1"})
 	}
 	for t := range gone {
 		delete(p.seen, t)

@@ -34,3 +34,19 @@ func TestAServerFromBeforeIsGivenNoLimitItWouldLose(t *testing.T) {
 		t.Errorf("a new one: %v", err)
 	}
 }
+
+// Nor is it given a plan it would refuse once it was drawn.
+func TestAServerFromBeforeIsGivenNoPlan(t *testing.T) {
+	a := &App{}
+	drawn := `{"p1":{"name":"Lyon","plan":{"devices":[{"id":"d"}]}}}`
+	if err := (teamDocs{t: &teamWindow{a: a}}).save(plansKey, "", drawn); !team.Earlier.Is(err) {
+		t.Errorf("%v", err)
+	}
+	// One that was only looked at is no change of the team's.
+	if err := (teamDocs{t: &teamWindow{a: a}}).save(plansKey, drawn, drawn); err != nil {
+		t.Errorf("nothing changed: %v", err)
+	}
+	if (TeamState{Joined: true}).KeepsPlans() || !(TeamState{Joined: true, State: team.State{Welcome: team.Welcome{Shares: TeamShares()}}}).KeepsPlans() || !(TeamState{}).KeepsPlans() {
+		t.Error("which windows can draw")
+	}
+}

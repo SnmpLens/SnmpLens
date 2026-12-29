@@ -82,6 +82,9 @@ func linkKey(l topology.Link) string {
 	if l.Session != nil {
 		return "s:" + l.Session.Protocol + "|" + l.A + "|" + l.B
 	}
+	if l.Key != "" {
+		return "k:" + l.Key
+	}
 	return "l:" + l.A + "|" + l.APort + "|" + l.B + "|" + l.BPort
 }
 
@@ -330,10 +333,16 @@ func (p *topoPage) flyTo(now time.Time, minX, minY, maxX, maxY, scale float64) {
 		return
 	}
 	fit, w, h := float64(p.fit), p.freeWidth(), float64(p.canvas.Y)
+	top := 0.0
+	if p.planned() && h > 400*float64(p.dp) {
+		// Between what says that it is a plan and the tools.
+		top = 44 * float64(p.dp)
+		h -= top + 76*float64(p.dp)
+	}
 	k := min(w/fit/max(maxX-minX, 1), h/fit/max(maxY-minY, 1), scale)
 	k = min(max(k, mapZoomOut), mapZoomIn)
 	p.motion.flight = &mapFlight{from: p.view, began: now, to: topoView{
-		x: (w/2-float64(p.origin.X))/fit - k*(minX+maxX)/2, y: (h/2-float64(p.origin.Y))/fit - k*(minY+maxY)/2, scale: k}}
+		x: (w/2-float64(p.origin.X))/fit - k*(minX+maxX)/2, y: (top+h/2-float64(p.origin.Y))/fit - k*(minY+maxY)/2, scale: k}}
 }
 
 // wheelLasts is how long a notch of the wheel takes to zoom the map.

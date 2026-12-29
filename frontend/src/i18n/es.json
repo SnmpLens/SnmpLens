@@ -3408,7 +3408,8 @@
         "printers": "Impresoras",
         "upses": "SAI",
         "hosts": "Servidores y ordenadores",
-        "others": "Otros equipos"
+        "others": "Otros equipos",
+        "firewalls": "Cortafuegos"
       },
       "vlanNumber": "VLAN {id}",
       "around": "Alrededor de {name}",
@@ -4625,7 +4626,8 @@
         "groups": "Grupos",
         "places": "Ubicaciones",
         "identifiers": "Credenciales",
-        "settings": "Ajustes"
+        "settings": "Ajustes",
+        "plans": "Planos"
       },
       "commandLine": "El propio servidor",
       "mayMibs": "Puede modificar los MIB",
@@ -7031,6 +7033,132 @@
           "within": "Luego se ajusta en"
         }
       }
+    },
+    "plan": {
+      "word": "Plano",
+      "newPlan": "Nuevo plano…",
+      "maps": "Mapas",
+      "plans": "Planos",
+      "band": "Aquí nada se consulta, se vigila ni cuenta como problema.",
+      "onlyWhole": "Solo un operador que ve todos los destinos cambia los planos.",
+      "cardHint": "Una red que aún no existe se puede dibujar sin ningún destino.",
+      "tooMany": "Ya hay {count} planos. Elimina uno primero.",
+      "full": "Un plano admite como máximo {devices} equipos y {cables} cables.",
+      "note": "No se envía nada a la red ni se crea ningún destino.",
+      "kind": {
+        "firewall": "Cortafuegos",
+        "host": "Servidor",
+        "other": "Otro"
+      },
+      "tool": {
+        "choose": "Elegir",
+        "cable": "Cable",
+        "existing": "Existente"
+      },
+      "hint": {
+        "empty": "Elige abajo un tipo de equipo y haz clic donde va.",
+        "place": "Haz clic donde va. Mantén Mayús para poner varios.",
+        "cable": "Haz clic en los dos equipos o arrastra de uno a otro.",
+        "cableTo": "Desde {device}: haz clic en el equipo del otro extremo."
+      },
+      "lookTip": "Cómo se dibuja el plano: qué rodean los contornos y la disposición",
+      "byHint": "Los contornos se trazan alrededor de los equipos donde están: nada se mueve.",
+      "arrange": "Disponer automáticamente",
+      "arrangeHint": "Cada equipo recibe otro lugar. Se puede deshacer.",
+      "createTargets": "Crear los destinos…",
+      "createOne": "Crear su destino…",
+      "createTip": "Convertir en destinos los equipos que ya están instalados",
+      "summary": "{devices, plural, one {# equipo} other {# equipos}}, {cables, plural, one {# cable} other {# cables}}",
+      "plannedCount": "{count, plural, one {# previsto} other {# previstos}}",
+      "existingCount": "{count, plural, one {# existente} other {# existentes}}",
+      "createdCount": "{count, plural, one {# destino creado} other {# destinos creados}}",
+      "existing": "existente",
+      "created": "destino creado",
+      "state": {
+        "planned": "Previsto",
+        "existing": "Destino existente",
+        "created": "Destino creado desde el plano",
+        "there": "Ya instalado, sin ser un destino"
+      },
+      "cable": {
+        "planned": "Cable previsto",
+        "there": "Cable instalado"
+      },
+      "media": {
+        "unsaid": "Sin indicar",
+        "copper": "Cobre",
+        "fibre": "Fibra",
+        "wireless": "Inalámbrico"
+      },
+      "col": {
+        "name": "Nombre",
+        "kind": "Tipo",
+        "place": "Lugar",
+        "vendor": "Fabricante",
+        "model": "Modelo",
+        "address": "Dirección",
+        "subnet": "Subred",
+        "vlan": "VLAN",
+        "port": "Puerto",
+        "media": "Medio"
+      },
+      "already": "Ya instalado",
+      "alreadyHint": "Para lo que ya está y no será un destino: el equipo de un proveedor, un switch no gestionado.",
+      "openTarget": "Abrir el destino",
+      "asPlanned": "Convertirlo en equipo previsto",
+      "takeOff": "Quitar del plano",
+      "duplicate": "Duplicar",
+      "targetGone": "Este destino ya no está en la lista.",
+      "existingHint": "Su nombre, su dirección y su lugar son los del destino: se cambian en la ventana Destinos.",
+      "cableFrom": "Trazar un cable desde aquí",
+      "add": "Añadir: {kind}",
+      "addExisting": "Añadir destinos existentes…",
+      "weakHint": "De qué dependería el resto",
+      "setup": "Ajustes del plano",
+      "setupHint": "Su nombre, su fondo, eliminarlo",
+      "help": "Arrastra un equipo para moverlo, la hoja para ir a otra parte, y usa la rueda para ampliar. Supr quita lo elegido, Ctrl+Z deshace, Ctrl+D duplica, las flechas mueven un equipo una casilla. El botón derecho ofrece el resto.",
+      "delete": "Eliminar este plano",
+      "deleteAsk": "¿Eliminar «{name}»? No se toca ningún destino.",
+      "new": {
+        "title": "Nuevo plano",
+        "name": "Nombre",
+        "from": "Empezar con",
+        "blank": "Una hoja en blanco",
+        "ofMap": "El mapa mostrado",
+        "ofPlan": "Este plano",
+        "list": "Una lista",
+        "blankHint": "Los equipos se colocan y se cablean a mano, con las herramientas bajo la hoja.",
+        "ofMapHint": "Se copia lo que muestra «{map}»: sus destinos como existentes, lo que solo nombran como ya instalado, y sus cables. El mapa queda como está.",
+        "ofPlanHint": "«{map}» se copia entero, para cambiarlo aparte.",
+        "listHint": "Un equipo por línea: su nombre, su tipo, su lugar (sede / planta / sala / rack), su dirección, su VLAN. Una primera línea con los nombres de las columnas permite otro orden.",
+        "read": "{count, plural, one {# equipo leído} other {# equipos leídos}}",
+        "left": "{count, plural, one {# línea omitida} other {# líneas omitidas}}",
+        "create": "Crear el plano"
+      },
+      "pick": {
+        "title": "Destinos existentes",
+        "hint": "El plano hace referencia a ellos: ni se copian ni se cambian, y no se les pregunta nada.",
+        "none": "Todos los destinos ya están en el plano.",
+        "add": "Añadir ({count})"
+      },
+      "create": {
+        "title": "Crear los destinos",
+        "hint": "Los equipos marcados pasan a ser destinos, con el nombre, el lugar y el grupo que les da el plano. Siguen en el plano, que dice qué destino es cada uno.",
+        "ownGroup": "El que dice el plano",
+        "all": "Todos",
+        "ready": "{count} de {total} listos",
+        "none": "Todos los equipos del plano ya son destinos.",
+        "note": "No se escribe nada antes de confirmar. No se pregunta nada a los equipos ni empieza ninguna supervisión.",
+        "do": "{count, plural, one {Crear # destino} other {Crear # destinos}}",
+        "done": "{count, plural, one {# destino creado.} other {# destinos creados.}} Todavía no hay supervisión.",
+        "link": "Vincular",
+        "fine": "Listo",
+        "noAddress": "Falta una dirección.",
+        "badAddress": "Esto no es una dirección.",
+        "known": "Ya es un destino.",
+        "twice": "Otra línea tiene esta dirección."
+      },
+      "stamp": "no es un mapa de la red real"
     }
   }
 }

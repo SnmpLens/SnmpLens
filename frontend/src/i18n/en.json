@@ -3408,7 +3408,8 @@
         "printers": "Printers",
         "upses": "Power supplies",
         "hosts": "Servers and computers",
-        "others": "Other devices"
+        "others": "Other devices",
+        "firewalls": "Firewalls"
       },
       "vlanNumber": "VLAN {id}",
       "around": "Around {name}",
@@ -4625,7 +4626,8 @@
         "groups": "Groups",
         "places": "Places",
         "identifiers": "Identifiers",
-        "settings": "Settings"
+        "settings": "Settings",
+        "plans": "Plans"
       },
       "commandLine": "The server itself",
       "mayMibs": "May change the MIBs",
@@ -7031,6 +7033,132 @@
           "within": "Then settles in"
         }
       }
+    },
+    "plan": {
+      "word": "Plan",
+      "newPlan": "New plan…",
+      "maps": "Maps",
+      "plans": "Plans",
+      "band": "Nothing here is asked, watched or counted as wrong.",
+      "onlyWhole": "Only an operator who sees every target changes the plans.",
+      "cardHint": "A network that is not there yet can be drawn without any target.",
+      "tooMany": "There are {count} plans already. Delete one first.",
+      "full": "A plan holds {devices} devices and {cables} cables at most.",
+      "note": "Nothing is sent to the network, and no target is created.",
+      "kind": {
+        "firewall": "Firewall",
+        "host": "Server",
+        "other": "Other"
+      },
+      "tool": {
+        "choose": "Choose",
+        "cable": "Cable",
+        "existing": "Existing"
+      },
+      "hint": {
+        "empty": "Choose a kind of device below, then click where it goes.",
+        "place": "Click where it goes. Hold Shift to place several.",
+        "cable": "Click the two devices, or drag from one to the other.",
+        "cableTo": "From {device}: click the device at the other end."
+      },
+      "lookTip": "How the plan is drawn: what the outlines are around, and laying it out",
+      "byHint": "The outlines are drawn around the devices where they are: nothing moves.",
+      "arrange": "Lay out by itself",
+      "arrangeHint": "Every device is given another place. It can be undone.",
+      "createTargets": "Create targets…",
+      "createOne": "Create its target…",
+      "createTip": "Make targets of the devices that are in place at last",
+      "summary": "{devices, plural, one {# device} other {# devices}}, {cables, plural, one {# cable} other {# cables}}",
+      "plannedCount": "{count} planned",
+      "existingCount": "{count} existing",
+      "createdCount": "{count, plural, one {# target created} other {# targets created}}",
+      "existing": "existing",
+      "created": "target created",
+      "state": {
+        "planned": "Planned",
+        "existing": "Existing target",
+        "created": "Target created from the plan",
+        "there": "In place already, and not a target"
+      },
+      "cable": {
+        "planned": "Planned cable",
+        "there": "Cable in place"
+      },
+      "media": {
+        "unsaid": "Not said",
+        "copper": "Copper",
+        "fibre": "Fibre",
+        "wireless": "Wireless"
+      },
+      "col": {
+        "name": "Name",
+        "kind": "Kind",
+        "place": "Place",
+        "vendor": "Vendor",
+        "model": "Model",
+        "address": "Address",
+        "subnet": "Subnet",
+        "vlan": "VLAN",
+        "port": "Port",
+        "media": "Medium"
+      },
+      "already": "Already in place",
+      "alreadyHint": "For what is there and will not be a target: a provider's box, a passive switch.",
+      "openTarget": "Open the target",
+      "asPlanned": "Make it a planned device",
+      "takeOff": "Remove from the plan",
+      "duplicate": "Duplicate",
+      "targetGone": "This target is no longer in the list.",
+      "existingHint": "Its name, its address and its place are the target's: they are changed in the Targets window.",
+      "cableFrom": "Draw a cable from here",
+      "add": "Add: {kind}",
+      "addExisting": "Add existing targets…",
+      "weakHint": "What the rest would depend on",
+      "setup": "Plan settings",
+      "setupHint": "Its name, its background, deleting it",
+      "help": "Drag a device to move it, the sheet to go elsewhere, and scroll to zoom. Delete removes what is chosen, Ctrl+Z undoes, Ctrl+D duplicates, the arrows move a device by one square. The right button offers the rest.",
+      "delete": "Delete this plan",
+      "deleteAsk": "Delete “{name}”? No target is touched.",
+      "new": {
+        "title": "New plan",
+        "name": "Name",
+        "from": "Begin with",
+        "blank": "A blank sheet",
+        "ofMap": "The map shown",
+        "ofPlan": "This plan",
+        "list": "A list",
+        "blankHint": "Devices are placed and cabled by hand, from the tools under the sheet.",
+        "ofMapHint": "What “{map}” shows is copied: its targets as existing ones, what they only name as already in place, and their cables. The map itself is left as it is.",
+        "ofPlanHint": "“{map}” is copied whole, to be changed apart.",
+        "listHint": "One device a line: its name, its kind, its place (site / floor / room / rack), its address, its VLAN. A first line that names the columns may put them in another order.",
+        "read": "{count, plural, one {# device read} other {# devices read}}",
+        "left": "{count, plural, one {# line left out} other {# lines left out}}",
+        "create": "Create the plan"
+      },
+      "pick": {
+        "title": "Existing targets",
+        "hint": "The plan refers to them: they are neither copied nor changed, and nothing is asked of them.",
+        "none": "Every target is on the plan already.",
+        "add": "Add ({count})"
+      },
+      "create": {
+        "title": "Create targets",
+        "hint": "The devices ticked become targets, with the name, the place and the group the plan gives them. They stay on the plan, which says which target each is.",
+        "ownGroup": "As the plan says",
+        "all": "All",
+        "ready": "{count} of {total} ready",
+        "none": "Every device of the plan is a target already.",
+        "note": "Nothing is written before you confirm. Nothing is asked of the devices, and no monitoring starts.",
+        "do": "{count, plural, one {Create # target} other {Create # targets}}",
+        "done": "{count, plural, one {# target created.} other {# targets created.}} Nothing watches them yet.",
+        "link": "Link to it",
+        "fine": "Ready",
+        "noAddress": "An address is needed.",
+        "badAddress": "This is not an address.",
+        "known": "Already a target.",
+        "twice": "Another line has this address."
+      },
+      "stamp": "not a live map"
     }
   }
 }

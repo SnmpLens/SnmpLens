@@ -23,6 +23,7 @@ var carriedDocs = map[string]string{
 	"snmpMonitorView":               "object",
 	"snmplens_native_wol":           "array",
 	"snmplens_native_maps":          "object",
+	"snmplens_native_plans":         "object",
 	repeatsKey:                      "object",
 }
 

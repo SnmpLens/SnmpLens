@@ -8,8 +8,8 @@ import (
 	"SnmpLens/internal/team"
 )
 
-// Two of the interface's documents are a team's (design/server.md): the settings
-// and the network maps. Not all of them: a theme, a language, how one looks at a
+// Three of the interface's documents are a team's (design/server.md): the settings,
+// the network maps and the plans. Not all of them: a theme, a language, how one looks at a
 // map are a person's, wherever they work, and which targets their operations go
 // to, the map they have on screen are theirs of one server. A window works on the
 // document whole, as it does alone, and it is divided here, where it is kept.
@@ -17,6 +17,7 @@ import (
 const (
 	settingsKey    = "settings"
 	mapsKey        = "snmplens_native_maps"
+	plansKey       = "snmplens_native_plans"
 	mapSeenKey     = "snmplens_native_map_seen"
 	monitorViewKey = "snmpMonitorView"
 )
@@ -35,6 +36,9 @@ type teamDocument struct {
 	join  func(p parts) (whole map[string]any)
 }
 
+// TeamShares are the documents a server keeps for its team, said to each window that comes.
+func TeamShares() []string { return slices.Sorted(maps.Keys(teamDocuments)) }
+
 var teamDocuments = map[string]teamDocument{
 	settingsKey: {
 		shape: team.Shape{Lines: map[string]func(string) string{"targets": lineAddress}},
@@ -44,6 +48,11 @@ var teamDocuments = map[string]teamDocument{
 		// The x of a place without its y is nobody's place.
 		shape: team.Shape{Records: [][]string{{"maps", "*", "others", "*", "spots", "*"}, {"speeds", "*"}, {"maps", "*", "part"}}},
 		split: splitMaps, join: joinMaps,
+	},
+	plansKey: {
+		// A field each, by its ID.
+		shape: team.Shape{Records: [][]string{{"*", "spots", "*"}}},
+		split: splitPlans, join: joinPlans,
 	},
 }
 
@@ -241,6 +250,34 @@ func joinMaps(p parts) map[string]any {
 	return whole
 }
 
+// splitPlans leaves to each person what they have the devices of a plan gathered by. All
+// the rest is what was drawn.
+func splitPlans(whole map[string]any) parts {
+	p := parts{team: whole, own: map[string]any{}, of: map[string]any{}}
+	by := map[string]any{}
+	for id, m := range whole {
+		if m, ok := m.(map[string]any); ok {
+			if v, ok := takeOut(m, []string{"group"}); ok {
+				by[id] = v
+			}
+		}
+	}
+	if len(by) > 0 {
+		p.of["groups"] = by
+	}
+	return p
+}
+
+func joinPlans(p parts) map[string]any {
+	by, _ := p.of["groups"].(map[string]any)
+	for id, v := range by {
+		if m, ok := p.team[id].(map[string]any); ok {
+			m["group"] = v
+		}
+	}
+	return p.team
+}
+
 // teamPart is a document less what is a person's.
 func teamPart(key, text string) (string, error) {
 	doc, err := team.Read(text)
@@ -286,6 +323,8 @@ func personal(key string, e team.Edit) bool {
 		return slices.ContainsFunc(ownSettings, func(p []string) bool { return strings.HasPrefix(at, strings.Join(p, "/")+"/") })
 	}
 	switch {
+	case key == plansKey:
+		return len(fields) > 1 && fields[1] == "group"
 	case len(fields) == 0:
 		return false
 	case fields[0] == "maps" && len(fields) > 2:

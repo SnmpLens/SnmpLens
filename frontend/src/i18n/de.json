@@ -3408,7 +3408,8 @@
         "printers": "Drucker",
         "upses": "USV",
         "hosts": "Server und Computer",
-        "others": "Andere Geräte"
+        "others": "Andere Geräte",
+        "firewalls": "Firewalls"
       },
       "vlanNumber": "VLAN {id}",
       "around": "Um {name}",
@@ -4625,7 +4626,8 @@
         "groups": "Gruppen",
         "places": "Standorte",
         "identifiers": "Zugangsdaten",
-        "settings": "Einstellungen"
+        "settings": "Einstellungen",
+        "plans": "Pläne"
       },
       "commandLine": "Am Server selbst",
       "mayMibs": "Darf die MIBs ändern",
@@ -7031,6 +7033,132 @@
           "within": "Dann stabil in"
         }
       }
+    },
+    "plan": {
+      "word": "Plan",
+      "newPlan": "Neuer Plan…",
+      "maps": "Karten",
+      "plans": "Pläne",
+      "band": "Nichts hier wird abgefragt, überwacht oder als Problem gezählt.",
+      "onlyWhole": "Nur ein Operator, der alle Ziele sieht, ändert die Pläne.",
+      "cardHint": "Ein Netzwerk, das es noch nicht gibt, lässt sich ohne Ziele zeichnen.",
+      "tooMany": "Es gibt bereits {count} Pläne. Lösche zuerst einen.",
+      "full": "Ein Plan fasst höchstens {devices} Geräte und {cables} Kabel.",
+      "note": "Es wird nichts ins Netzwerk gesendet und kein Ziel angelegt.",
+      "kind": {
+        "firewall": "Firewall",
+        "host": "Server",
+        "other": "Sonstiges"
+      },
+      "tool": {
+        "choose": "Auswählen",
+        "cable": "Kabel",
+        "existing": "Vorhanden"
+      },
+      "hint": {
+        "empty": "Wähle unten eine Geräteart und klicke dann auf die gewünschte Stelle.",
+        "place": "Klicke auf die gewünschte Stelle. Mit Umschalt lassen sich mehrere setzen.",
+        "cable": "Klicke auf die beiden Geräte oder ziehe von einem zum anderen.",
+        "cableTo": "Von {device}: Klicke auf das Gerät am anderen Ende."
+      },
+      "lookTip": "Wie der Plan gezeichnet wird: was die Umrisse umgeben und die Anordnung",
+      "byHint": "Die Umrisse werden um die Geräte gezeichnet, wo sie sind: Nichts bewegt sich.",
+      "arrange": "Automatisch anordnen",
+      "arrangeHint": "Jedes Gerät bekommt einen neuen Platz. Das lässt sich rückgängig machen.",
+      "createTargets": "Ziele anlegen…",
+      "createOne": "Ziel anlegen…",
+      "createTip": "Aus den nun vorhandenen Geräten Ziele machen",
+      "summary": "{devices, plural, one {# Gerät} other {# Geräte}}, {cables, plural, one {# Kabel} other {# Kabel}}",
+      "plannedCount": "{count} geplant",
+      "existingCount": "{count} vorhanden",
+      "createdCount": "{count, plural, one {# Ziel angelegt} other {# Ziele angelegt}}",
+      "existing": "vorhanden",
+      "created": "Ziel angelegt",
+      "state": {
+        "planned": "Geplant",
+        "existing": "Vorhandenes Ziel",
+        "created": "Aus dem Plan angelegtes Ziel",
+        "there": "Bereits vorhanden, kein Ziel"
+      },
+      "cable": {
+        "planned": "Geplantes Kabel",
+        "there": "Vorhandenes Kabel"
+      },
+      "media": {
+        "unsaid": "Nicht angegeben",
+        "copper": "Kupfer",
+        "fibre": "Glasfaser",
+        "wireless": "Funk"
+      },
+      "col": {
+        "name": "Name",
+        "kind": "Art",
+        "place": "Ort",
+        "vendor": "Hersteller",
+        "model": "Modell",
+        "address": "Adresse",
+        "subnet": "Subnetz",
+        "vlan": "VLAN",
+        "port": "Port",
+        "media": "Medium"
+      },
+      "already": "Bereits vorhanden",
+      "alreadyHint": "Für Vorhandenes, das kein Ziel wird: die Box eines Anbieters, ein einfacher Switch.",
+      "openTarget": "Ziel öffnen",
+      "asPlanned": "Zu einem geplanten Gerät machen",
+      "takeOff": "Aus dem Plan entfernen",
+      "duplicate": "Duplizieren",
+      "targetGone": "Dieses Ziel ist nicht mehr in der Liste.",
+      "existingHint": "Name, Adresse und Ort gehören zum Ziel: Sie werden im Fenster „Ziele“ geändert.",
+      "cableFrom": "Von hier ein Kabel ziehen",
+      "add": "Hinzufügen: {kind}",
+      "addExisting": "Vorhandene Ziele hinzufügen…",
+      "weakHint": "Wovon der Rest abhängen würde",
+      "setup": "Planeinstellungen",
+      "setupHint": "Name, Hintergrund, Löschen",
+      "help": "Ziehe ein Gerät, um es zu verschieben, das Blatt, um den Ausschnitt zu ändern, und scrolle zum Zoomen. Entf entfernt das Ausgewählte, Strg+Z macht rückgängig, Strg+D dupliziert, die Pfeile verschieben um ein Kästchen. Die rechte Maustaste bietet den Rest.",
+      "delete": "Diesen Plan löschen",
+      "deleteAsk": "„{name}“ löschen? Kein Ziel wird geändert.",
+      "new": {
+        "title": "Neuer Plan",
+        "name": "Name",
+        "from": "Beginnen mit",
+        "blank": "Leeres Blatt",
+        "ofMap": "Angezeigte Karte",
+        "ofPlan": "Dieser Plan",
+        "list": "Eine Liste",
+        "blankHint": "Geräte werden von Hand gesetzt und verkabelt, mit den Werkzeugen unter dem Blatt.",
+        "ofMapHint": "Was „{map}“ zeigt, wird kopiert: ihre Ziele als vorhandene, nur Genanntes als bereits vorhanden, und die Kabel. Die Karte selbst bleibt, wie sie ist.",
+        "ofPlanHint": "„{map}“ wird vollständig kopiert und lässt sich getrennt ändern.",
+        "listHint": "Ein Gerät pro Zeile: Name, Art, Ort (Standort / Etage / Raum / Rack), Adresse, VLAN. Eine erste Zeile mit den Spaltennamen erlaubt eine andere Reihenfolge.",
+        "read": "{count, plural, one {# Gerät gelesen} other {# Geräte gelesen}}",
+        "left": "{count, plural, one {# Zeile ausgelassen} other {# Zeilen ausgelassen}}",
+        "create": "Plan anlegen"
+      },
+      "pick": {
+        "title": "Vorhandene Ziele",
+        "hint": "Der Plan verweist auf sie: Sie werden weder kopiert noch geändert und nicht abgefragt.",
+        "none": "Alle Ziele sind bereits auf dem Plan.",
+        "add": "Hinzufügen ({count})"
+      },
+      "create": {
+        "title": "Ziele anlegen",
+        "hint": "Die angehakten Geräte werden Ziele, mit Name, Ort und Gruppe aus dem Plan. Sie bleiben auf dem Plan, der zeigt, welches Ziel jedes ist.",
+        "ownGroup": "Wie im Plan",
+        "all": "Alle",
+        "ready": "{count} von {total} bereit",
+        "none": "Jedes Gerät des Plans ist bereits ein Ziel.",
+        "note": "Vor der Bestätigung wird nichts geschrieben. Die Geräte werden nicht abgefragt, und keine Überwachung startet.",
+        "do": "{count, plural, one {# Ziel anlegen} other {# Ziele anlegen}}",
+        "done": "{count, plural, one {# Ziel angelegt.} other {# Ziele angelegt.}} Es wird noch nichts überwacht.",
+        "link": "Verknüpfen",
+        "fine": "Bereit",
+        "noAddress": "Eine Adresse fehlt.",
+        "badAddress": "Das ist keine Adresse.",
+        "known": "Bereits ein Ziel.",
+        "twice": "Eine andere Zeile hat diese Adresse."
+      },
+      "stamp": "keine Karte des echten Netzwerks"
     }
   }
 }

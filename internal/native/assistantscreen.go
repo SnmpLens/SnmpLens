@@ -527,6 +527,10 @@ func (u *ui) mapSaid(s *screenSaid, whole bool) {
 	if !whole || p.all == nil {
 		return
 	}
+	if p.planned() {
+		s.lines = append(s.lines, u.planAsked(p.chosenNow(), screenListed)...)
+		return
+	}
 	s.say("the map: %s", u.mapName(m))
 	if at := p.readAt(); !at.IsZero() {
 		s.say("last read at %s", at.Format(time.RFC3339))

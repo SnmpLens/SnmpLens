@@ -120,6 +120,9 @@ type Link struct {
 	Branch *Branch `json:"-"`
 	// Session is that of a link that is a protocol two routers speak.
 	Session *Session `json:"-"`
+	// Key is what a cable a person drew is known by: its ports are written later,
+	// and two devices may have several with none.
+	Key string `json:"-"`
 }
 
 // Wired says that a link is a cable, or a radio: what is drawn over those is

@@ -162,6 +162,8 @@ func topoKindIcon(kind string) string {
 		return "printer"
 	case "ups":
 		return "battery-charging"
+	case kindFirewall:
+		return "shield"
 	case topology.KindGateway, topology.KindGateways:
 		return "shield"
 	case topology.KindPeer:
@@ -193,6 +195,8 @@ func topoKindKey(kind string) string {
 		return "topology.kind.printer"
 	case "ups":
 		return "topology.kind.ups"
+	case kindFirewall:
+		return "native.plan.kind.firewall"
 	case topology.KindGateway, topology.KindGateways, topology.KindClients:
 		return "native.map.vpnEnd"
 	case topology.KindPeer:
@@ -218,14 +222,19 @@ func (u *ui) topoView(gtx C) D {
 			})
 		}
 	}
-	if len(p.targets) == 0 {
+	m := p.shown()
+	nobody := len(p.targets) == 0 && m.Plan == nil
+	if nobody && !u.mayPlan() && p.plans() == 0 {
 		return card(tr.T("topology.noTargets"))(gtx)
 	}
-	m := p.shown()
 	gap := layout.Spacer{Height: 10}.Layout
 	bare := u.aside.drawing && u.aside.bare
 	p.bar.room = gtx.Constraints.Max.Y
-	parts := []layout.Widget{u.mapToolbar}
+	bar := u.mapToolbar
+	if m.Plan != nil {
+		bar = u.planToolbar
+	}
+	parts := []layout.Widget{bar}
 	if bare {
 		parts = nil
 	}
@@ -255,7 +264,9 @@ func (u *ui) topoView(gtx C) D {
 		}
 	}
 	canvas := -1
-	if len(p.all.Nodes) == 0 {
+	if nobody {
+		parts = append(parts, gap, u.planCard)
+	} else if len(p.all.Nodes) == 0 && m.Plan == nil {
 		why := tr.T("native.map.noDevices")
 		if m.Part != nil {
 			why = tr.T("native.map.partGone", "map", u.mapName(p.lineage(m)[0]))
@@ -356,6 +367,9 @@ func (u *ui) mapSetup(gtx C) D {
 			th.Button(&p.add, kit.Tertiary, tr.T("native.map.new")).WithIcon("plus").Off(len(p.doc.Maps) >= maxMaps).Layout,
 			th.Button(&p.remove, kit.Tertiary, tr.T("native.map.delete")).WithIcon("trash-2").Off(!p.removable(p.shown())).Layout)
 	}
+	if p.planned() {
+		named = u.planNamed
+	}
 	pictures := append([]string{tr.T("native.map.noPicture")}, p.pictures...)
 	drawing := line(tr.T("native.map.drawing"), th.Checkbox(&p.moves, tr.T("native.map.animate")).Layout)
 	picture := line(tr.T("native.map.picture"), hinted(func(gtx C) D {
@@ -363,6 +377,9 @@ func (u *ui) mapSetup(gtx C) D {
 			u.forWhole(&p.addPicture, th.Button(&p.addPicture, kit.Tertiary, tr.T("native.map.addPicture")).WithIcon("image")))
 	}, tr.T("native.map.pictureHint")))
 	return th.Card(gtx, 14, func(gtx C) D {
+		if p.planned() {
+			return u.rows(gtx, 12, line(tr.T("native.map.name"), named), drawing, picture)
+		}
 		if m := p.shown(); m.Part != nil {
 			return u.rows(gtx, 12,
 				line(tr.T("native.map.name"), named),
@@ -402,11 +419,17 @@ func (u *ui) topoCanvas(gtx C) D {
 		was := [2]float64{p.w, p.h}
 		origin, fit, view := p.origin, float64(p.fit), p.view
 		dp := float64(gtx.Metric.PxPerDp)
+		p.plan.grown = topoPoint{}
 		u.settle(float64(size.X)/dp, float64(size.Y)/dp)
-		if was != [2]float64{p.w, p.h} || p.view.scale == 0 {
+		sized := was != [2]float64{p.w, p.h}
+		stays := p.planned() && p.plan.same && fit > 0 && view.scale > 0 && p.motion.shown == p.shown().ID
+		if !stays && sized || p.view.scale == 0 {
 			p.view, p.labelW, p.motion.flight = topoView{scale: 1}, map[string]float64{}, nil
 		}
 		fitted()
+		if stays && sized {
+			p.stayPut(origin, fit, view)
+		}
 		p.motion.arrive(p, gtx.Now, func(q topoPoint) topoPoint {
 			if fit <= 0 || p.fit <= 0 {
 				return q
@@ -444,8 +467,12 @@ func (u *ui) topoCanvas(gtx C) D {
 		gtx.Execute(op.InvalidateCmd{}) // it has its places now
 	}
 	p.joinLinks()
-	u.topoPointer(gtx)
-	p.swayOn(gtx)
+	if p.planned() {
+		u.planPointer(gtx)
+	} else {
+		u.topoPointer(gtx)
+		p.swayOn(gtx)
+	}
 	p.motion.step(gtx, p)
 	p.marksUpdate(gtx)
 
@@ -456,10 +483,16 @@ func (u *ui) topoCanvas(gtx C) D {
 		// and every device masked on its own.
 		defer clip.Rect(r).Push(gtx.Ops).Pop()
 		paint.Fill(gtx.Ops, c.Bg)
+		if p.planned() {
+			u.planSheet(gtx)
+		}
 		u.topoPicture(gtx)
 		u.topoDraw(gtx)
 		event.Op(gtx.Ops, p)
-		if p.drag != nil && p.drag.node == "" {
+		if p.planned() {
+			u.planOver(gtx)
+			p.planCursor().Add(gtx.Ops)
+		} else if p.drag != nil && p.drag.node == "" {
 			pointer.CursorGrabbing.Add(gtx.Ops)
 		} else {
 			pointer.CursorGrab.Add(gtx.Ops)
@@ -468,10 +501,16 @@ func (u *ui) topoCanvas(gtx C) D {
 	kit.Corners(gtx, c.Bg, r, radius)
 	kit.Outline(gtx, c.Border, r, radius, gtx.Dp(1))
 	u.mapZoom(gtx, size)
-	u.focusBar(gtx, size)
-	u.awayList(gtx, size)
+	if u.focusBar(gtx, size); p.planned() {
+		u.planBand(gtx, size)
+		u.planStrip(gtx, size)
+	} else {
+		u.awayList(gtx, size)
+	}
 	if n := p.byID[p.selected]; p.described() {
-		if n != nil || p.linkNamed() {
+		if p.planned() {
+			// Nothing on it is watched.
+		} else if n != nil || p.linkNamed() {
 			p.watch.now = gtx.Now
 			u.targetsNow(gtx)
 			u.followWatched()
@@ -484,6 +523,8 @@ func (u *ui) topoCanvas(gtx C) D {
 		dgtx.Constraints = layout.Constraints{Min: image.Pt(w, 0), Max: image.Pt(w, size.Y-2*inset)}
 		u.topoDetails(dgtx, func() []layout.Widget {
 			switch {
+			case p.planned():
+				return u.planRows()
 			case n != nil:
 				return u.deviceDetails(n)
 			case p.net != "":
@@ -592,13 +633,7 @@ func (u *ui) topoPointer(gtx C) {
 		case pointer.Leave:
 			p.plugged.over = nil
 		case pointer.Scroll:
-			if e.Scroll.Y == 0 {
-				break
-			}
-			// A notch is about ten units and zooms by a tenth, as a wheel
-			// event does in the webview; down zooms out. The point under
-			// the pointer stays under it.
-			p.zoomBy(gtx, at, math.Pow(1.1, -math.Max(-3, math.Min(3, float64(e.Scroll.Y)/10))))
+			p.wheel(gtx, at, e)
 		case pointer.Press:
 			p.motion.flight, p.views.refit = nil, false
 			if e.Buttons != pointer.ButtonPrimary {
@@ -825,7 +860,7 @@ func (u *ui) topoDraw(gtx C) {
 		if p.tiny(unit) {
 			dash = 0
 		}
-		if state != mapHeard {
+		if state != mapHeard && state != mapPlanned {
 			dash = 0
 		}
 		side := r * iconPart
@@ -915,7 +950,13 @@ func (u *ui) topoDraw(gtx C) {
 	taken = u.drawLoads(gtx, at, unit, u.drawCounts(gtx, unit, append(taken, names...)))
 	taken = u.drawBadges(gtx, at, unit, shown, taken)
 	taken = u.drawNotes(gtx, at, unit, named, shown, taken)
-	if named {
+	if p.planned() {
+		under, boxes := u.planUnder(gtx, at, unit, lits, shown)
+		if named {
+			u.planPorts(gtx, unit, chosen, append(taken, boxes...))
+		}
+		under.Add(gtx.Ops)
+	} else if named {
 		for _, i := range chosen {
 			taken = u.drawPorts(gtx, i, at, unit, taken)
 		}
@@ -1217,6 +1258,10 @@ func ringColours(state mapState, c kit.Colours) (ring, inside color.NRGBA) {
 		ring = c.Warn
 	case mapSilent:
 		ring = c.Bad
+	case mapPlanned:
+		return c.Accent, kit.Mix(c.Accent, c.Card, 0.06)
+	case mapCreated:
+		ring = c.Accent
 	default:
 		return c.Muted, c.Card
 	}
@@ -1239,7 +1284,7 @@ func topoCircle(gtx C, o f32.Point, r, width float32, col color.NRGBA) {
 // topoRing is a device's circle, in the colours of its state and as much there
 // as there says: dashed when it was only heard of.
 func topoRing(gtx C, o f32.Point, r, width float32, state mapState, c kit.Colours, dash, gap float32, there float64) {
-	if state != mapHeard {
+	if state != mapHeard && state != mapPlanned {
 		dash = 0
 	}
 	col, inside := ringColours(state, c)
@@ -1767,8 +1812,10 @@ func (u *ui) svgPaged(c kit.Colours, page svgPage) string {
 		}
 		look := p.lookOf(i, c)
 		first, last := look.first, look.last
-		title := strings.TrimSpace(p.label(l.A, anon)+" "+l.APort) + " — " + strings.TrimSpace(p.label(l.B, anon)+" "+l.BPort) +
-			" (" + cmpOr(strings.ToUpper(l.Protocol), "MAC") + ")"
+		title := strings.TrimSpace(p.label(l.A, anon)+" "+l.APort) + " — " + strings.TrimSpace(p.label(l.B, anon)+" "+l.BPort)
+		if !p.planned() {
+			title += " (" + cmpOr(strings.ToUpper(l.Protocol), "MAC") + ")"
+		}
 		if b := l.Cable; b != nil && b.Mbps > 0 {
 			title += " · " + speedText(b.Mbps)
 		}
@@ -1828,7 +1875,7 @@ func (u *ui) svgPaged(c kit.Colours, page svgPage) string {
 		}
 		ring, inside := ringColours(state, c)
 		dash, width, r := "", "2", p.radiusOf(n.ID)
-		if state == mapHeard {
+		if state == mapHeard || state == mapPlanned {
 			dash = ` stroke-dasharray="3 3"`
 		}
 		glyph, _ := icon.SVG(topoKindIcon(n.Kind))
@@ -1845,6 +1892,10 @@ func (u *ui) svgPaged(c kit.Colours, page svgPage) string {
 			num(-side/2), num(-side/2), num(side), num(side), hex(c.Text), glyph)
 		fmt.Fprintf(&b, `<text y="%s" font-size="12" text-anchor="middle" fill="%s" stroke="%s" stroke-width="3" paint-order="stroke">%s</text>`,
 			num(r+nameUnder), hex(c.Text), hex(c.Bg), esc(p.nameOf(n, anon)))
+		if d := p.shown().Plan.device(n.ID); d != nil {
+			fmt.Fprintf(&b, `<text y="%s" font-size="10" text-anchor="middle" fill="%s" stroke="%s" stroke-width="3" paint-order="stroke">%s</text>`,
+				num(r+nameUnder+13), hex(c.Muted), hex(c.Bg), esc(u.planSays(d, state)))
+		}
 		u.svgBadges(&b, n, r)
 		if mark := p.markOf(n, state); mark != "" {
 			w := 8 + 7*len(mark)
@@ -1859,6 +1910,19 @@ func (u *ui) svgPaged(c kit.Colours, page svgPage) string {
 		}
 		b.WriteString("</g>\n")
 	}
-	b.WriteString("</g>\n</svg>\n")
+	if p.planned() {
+		for i := range p.graph.Links {
+			l := &p.graph.Links[i]
+			if from, to, ok := still.ends(l, time.Time{}); ok && !still.threaded[i] {
+				a, z := beside(from, to, p.lanes[i])
+				svgPorts(&b, c, a, z, l.APort, l.BPort)
+			}
+		}
+	}
+	b.WriteString("</g>\n")
+	if p.planned() {
+		u.svgStamp(&b, c, band)
+	}
+	b.WriteString("</svg>\n")
 	return b.String()
 }

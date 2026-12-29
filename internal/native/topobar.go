@@ -5,7 +5,6 @@ import (
 	"image/color"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"gioui.org/f32"
@@ -92,7 +91,7 @@ func (u *ui) barUpdate(gtx C) {
 			p.openPanel(barPanel(i))
 		}
 	}
-	if s := u.mainShows(); p.choice.Open() || p.every.Open() || p.out.open || s.sheet || s.targets || s.settings || s.simulator || u.network.list.open {
+	if s := u.mainShows(); p.plan.modal() || p.choice.Open() || p.every.Open() || p.out.open || s.sheet || s.targets || s.settings || s.simulator || u.network.list.open {
 		b.pop.Close() // what is over the map, or a list of the bar
 	}
 	if b.foldAll.Clicked(gtx) {
@@ -205,13 +204,6 @@ func (u *ui) mapToolbar(gtx C) D {
 	c := th.C
 	width, high, gap := gtx.Constraints.Max.X, gtx.Dp(kit.BarHeight), gtx.Dp(barGap)
 
-	names := make([]string, len(p.doc.Maps))
-	for i, m := range p.doc.Maps {
-		names[i] = u.mapName(m)
-		if p.choice.Open() {
-			names[i] = strings.Repeat("    ", len(p.lineage(m))-1) + names[i] // under the one it is a part of
-		}
-	}
 	// One button whatever is being read, and where it was: what is read is said on the
 	// map (mapBusy).
 	again := func(fit barFit) kit.ButtonStyle {
@@ -270,7 +262,7 @@ func (u *ui) mapToolbar(gtx C) D {
 	if x > 0 {
 		put(0, 0, u.netOpener(fit.words).Layout)
 	}
-	x = put(x, 0, th.Select(&p.choice, names...).WithIcon("map-pin").Tall().Wide(fit.maps).Layout)
+	x = put(x, 0, u.mapPicker(fit.maps))
 	x += gap
 	kit.Fill(gtx, c.Border, image.Rect(x, high/5, x+gtx.Dp(1), high-high/5), 0)
 	x += gtx.Dp(1) + gap
@@ -536,14 +528,20 @@ func (u *ui) moreRows() []layout.Widget {
 	if a.begin != nil && !a.open {
 		rows = append(rows, th.Entry(&a.detach, "monitor", tr.T("native.map.window.detach")).Saying(tr.T("native.map.bar.windowHint")).Layout)
 	}
-	setup := th.Entry(&p.setup, "settings", tr.T("native.map.setup")).Saying(tr.T("native.map.bar.setupHint"))
-	if !u.may(accounts.Operator) {
+	setup, help := th.Entry(&p.setup, "settings", tr.T("native.map.setup")).Saying(tr.T("native.map.bar.setupHint")), tr.T("native.map.help")
+	if p.planned() {
+		rows = append(rows, th.Entry(&p.weakest, "circle-alert", tr.T("native.map.weak")).Saying(tr.T("native.plan.weakHint")).Layout)
+		setup, help = th.Entry(&p.setup, "settings", tr.T("native.plan.setup")).Saying(tr.T("native.plan.setupHint")), tr.T("native.plan.help")
+	}
+	if p.planned() && !u.mayPlan() {
+		setup = setup.Saying(u.whyNoPlan()).Off(true)
+	} else if !u.may(accounts.Operator) {
 		setup = setup.Saying(u.say(roleOnly[accounts.Operator])).Off(true)
 	}
 	return append(rows,
 		setup.Layout,
 		th.PanelRule,
-		kit.PanelPart(th.Label(12, th.C.Muted, tr.T("native.map.help")).Wrapped(14).Layout),
+		kit.PanelPart(th.Label(12, th.C.Muted, help).Wrapped(14).Layout),
 		layout.Spacer{Height: 6}.Layout)
 }
 
@@ -734,6 +732,13 @@ func (u *ui) statusParts() ([]func(C) D, func(C) D) {
 	th, tr := u.th, u.tr
 	c := th.C
 	legend := u.legendOf(13)
+	if p.planned() {
+		parts := u.planParts(legend)
+		if p.shown().gathered() && len(p.all.Nodes) > 0 && len(p.groups) == 0 {
+			parts = append(parts, th.Label(13, c.Muted, tr.T("native.map.byNone")).Layout)
+		}
+		return append(parts, u.planCableMarks(legend)...), func(C) D { return D{} }
+	}
 	n := u.countMap()
 	parts, rest := u.countParts(n, legend)
 	// What a layer found wrong opens the list of it.
@@ -822,6 +827,9 @@ func (u *ui) wholeLegend(legend func(mark func(gtx C) D, text string) func(C) D)
 // it.
 func (u *ui) pictureLegend() []func(C) D {
 	legend := u.legendOf(13)
+	if u.network.topo.planned() {
+		return append(u.planParts(legend), u.planCableMarks(legend)...)
+	}
 	n := u.countMap()
 	parts, rest := u.countParts(n, legend)
 	return slices.Concat(parts, rest, []func(C) D{u.readWords(n)}, u.wholeLegend(legend))

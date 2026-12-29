@@ -669,7 +669,7 @@ var mapKeys = []event.Filter{key.Filter{Name: key.NameF8, Optional: key.ModShift
 func (u *ui) mapKey(gtx C, e key.Event) bool {
 	p := &u.network.topo
 	back := e.Name == backKey.Name && e.Modifiers.Contain(backKey.Required)
-	if e.Name != key.NameF8 && e.Name != key.NameF9 && !back || !u.mapHere() || p.graph == nil {
+	if e.Name != key.NameF8 && e.Name != key.NameF9 && !back || !u.mapHere() || p.graph == nil || p.planned() {
 		return false
 	}
 	if back {

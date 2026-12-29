@@ -1822,6 +1822,8 @@ by a person (`netMap.Starts`, `topostart.go`) goes
 to `trees` through the layout alone, never from `ranksOf`, or what is behind a device would change with the drawing; `From`
 is what the last layout really started from, which is what is marked.
 
+**A plan is a map of a network that is not there yet**, drawn by a person (`Plan` in a `netMap`): `.claude/rules/network-plans.md`.
+
 **What runs along a link is what its port counts** (`toporates.go`, `Lifecycle.ReadPorts`, `pkg/traffic`): the octets and
 the speed of one end of each link, by its ifIndex, which `topology.Heard` and `Behind` keep for that (`Link.AIndex`,
 `BIndex`, not sent to the classic window); the end that counts nothing is left for the other (`mute`). Nothing is animated

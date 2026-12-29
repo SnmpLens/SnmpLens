@@ -950,6 +950,7 @@ func (u *ui) doneFrom(d team.Done) string {
 // first step of the way to it in the settings, whose other fields are settings.
 var changedWords = map[string]message{
 	"snmplens_native_maps":   {key: "native.server.of.maps"},
+	"snmplens_native_plans":  {key: "native.server.of.plans"},
 	"targets":                {key: "native.server.of.targets"},
 	"targetGroups":           {key: "native.server.of.groups"},
 	"targetGroupAssignments": {key: "native.server.of.groups"},

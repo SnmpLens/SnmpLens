@@ -1848,6 +1848,7 @@ field team.Welcome.name string
 field team.Welcome.provider string
 field team.Welcome.role string
 field team.Welcome.server string
+field team.Welcome.shares [string]
 field team.Welcome.team int
 field team.Welcome.token string
 field team.Welcome.until time.Time

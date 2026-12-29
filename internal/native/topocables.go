@@ -40,6 +40,9 @@ type lineLook struct {
 // dashed whatever they say.
 func (p *topoPage) lookOf(i int, c kit.Colours) lineLook {
 	l, m := &p.graph.Links[i], p.shown()
+	if m.Plan != nil {
+		return planLook(m.Plan.cable(l.Key), c)
+	}
 	var k lineLook
 	k.first, k.last = p.widthsOf(i)
 	k.col, k.dash, k.gap = linkStyle(*l, c)

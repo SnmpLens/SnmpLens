@@ -317,7 +317,7 @@ func (u *ui) openPart(part *childPart) {
 		return
 	}
 	of := p.shown()
-	if len(p.doc.Maps) >= maxMaps {
+	if p.readMapsCount() >= maxMaps {
 		u.m.tell(message{key: "native.map.tooMany", args: []any{"count", maxMaps}}, kit.StateBad)
 		return
 	}
@@ -403,6 +403,7 @@ func (p *topoPage) asOf(m *netMap) {
 // part of, or the one before.
 func (p *topoPage) dropMap(m *netMap) {
 	next := p.doc.Maps[max(0, slices.Index(p.doc.Maps, m)-1)]
+	p.plan.forget(m.ID)
 	if lineage := p.lineage(m); len(lineage) > 1 {
 		next = lineage[len(lineage)-2]
 	}

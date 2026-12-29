@@ -72,31 +72,35 @@ func (m *netMap) reads(layer string) bool {
 }
 
 // mapBook is what a map needs of the target list: the site a person wrote for each
-// target, all they wrote of where it is, and the group each is in.
+// target, all they wrote of where it is, the group each is in and its name.
 type mapBook struct {
-	sites, in, names map[string]string
-	places           map[string]topology.Place
+	sites, in, names, labels map[string]string
+	places                   map[string]topology.Place
 }
 
 // takeBook reads the target list, when the devices are gathered by what it says.
 func (p *topoPage) takeBook(book *app.TargetBook) {
 	m := p.shown()
-	if !ofBook(m.Group) && !slices.ContainsFunc(mapGatherings, func(by string) bool { return ofBook(by) && m.partBy(p, by) }) {
+	if m.Plan == nil && !ofBook(m.Group) && !slices.ContainsFunc(mapGatherings, func(by string) bool { return ofBook(by) && m.partBy(p, by) }) {
 		return
 	}
 	now := bookOf(book)
-	if !maps.Equal(now.sites, p.book.sites) || !maps.Equal(now.in, p.book.in) || !maps.Equal(now.names, p.book.names) || !maps.Equal(now.places, p.book.places) {
+	if !maps.Equal(now.sites, p.book.sites) || !maps.Equal(now.in, p.book.in) || !maps.Equal(now.names, p.book.names) ||
+		!maps.Equal(now.labels, p.book.labels) || !maps.Equal(now.places, p.book.places) {
 		p.book, p.stale = now, true
 	}
 }
 
 func bookOf(book *app.TargetBook) mapBook {
-	now := mapBook{sites: map[string]string{}, in: map[string]string{}, names: map[string]string{}, places: map[string]topology.Place{}}
+	now := mapBook{sites: map[string]string{}, in: map[string]string{}, names: map[string]string{}, labels: map[string]string{}, places: map[string]topology.Place{}}
 	for _, g := range book.Groups {
 		now.names[g.ID] = g.Name
 	}
 	for _, t := range book.List {
 		now.in[t.Address] = book.GroupOf(t.Address)
+		if t.Label != "" {
+			now.labels[t.Address] = t.Label
+		}
 		at := book.Place(t.Address)
 		if site := cmp.Or(at.Site, at.Building); site != "" {
 			now.sites[t.Address] = site
@@ -123,6 +127,11 @@ func (p *topoPage) ofTarget(id string, said map[string]string) string {
 // all the others say.
 func (p *topoPage) gather(g, whole *topology.Graph, by string) {
 	p.groups, p.sites, p.places = nil, nil, nil
+	plan := p.shown().Plan
+	if plan != nil {
+		// Where the cables lead says nothing of where a device will be.
+		whole = &topology.Graph{Nodes: whole.Nodes}
+	}
 	switch by {
 	case byNetwork:
 		for _, n := range p.nets {
@@ -131,7 +140,13 @@ func (p *topoPage) gather(g, whole *topology.Graph, by string) {
 	case bySite:
 		written := map[string]string{}
 		for i := range whole.Nodes {
-			written[whole.Nodes[i].ID] = p.ofTarget(whole.Nodes[i].ID, p.book.sites)
+			id := whole.Nodes[i].ID
+			if d := plan.device(id); d != nil {
+				at := p.planAt(d)
+				written[id] = cmp.Or(at.Site, at.Building)
+				continue
+			}
+			written[id] = p.ofTarget(id, p.book.sites)
 		}
 		var found []topology.Group
 		found, p.sites = topology.Sites(whole, written)
@@ -148,6 +163,10 @@ func (p *topoPage) gather(g, whole *topology.Graph, by string) {
 	case byFloor, byRoom, byRack:
 		p.gatherPlaces(g, whole, by)
 	case byVLAN:
+		if plan != nil {
+			p.gatherBy(g, by, p.wrote(p.shown(), planVLAN))
+			break
+		}
 		p.gatherBy(g, by, vlansOfDevices(g, p.core))
 		for i := range p.groups {
 			_, id := cutKey(p.groups[i].key)
@@ -171,6 +190,9 @@ func (p *topoPage) gather(g, whole *topology.Graph, by string) {
 		in := map[string]string{}
 		for i := range g.Nodes {
 			in[g.Nodes[i].ID] = p.ofTarget(g.Nodes[i].ID, p.book.in)
+		}
+		if plan != nil {
+			in = p.wrote(p.shown(), p.planGroup)
 		}
 		p.gatherBy(g, by, in)
 		for i := range p.groups {
@@ -255,7 +277,7 @@ func rolesOf(g *topology.Graph, tree mapTree, core map[string]bool) map[string]s
 	for _, n := range g.Nodes {
 		switch {
 		case topology.FarEnd(n.Kind):
-		case n.Kind == "router":
+		case n.Kind == "router", n.Kind == kindFirewall:
 			out[n.ID] = n.Kind
 		case core[n.ID]:
 			out[n.ID] = roleAccess
@@ -278,6 +300,8 @@ func (u *ui) roleWord(role string) string {
 		return tr.T("native.map.role.access")
 	case "router":
 		return tr.T("native.map.role.routers")
+	case kindFirewall:
+		return tr.T("native.map.role.firewalls")
 	case "ap":
 		return tr.T("native.map.role.aps")
 	case "phone":
@@ -341,6 +365,8 @@ func (u *ui) groupSaid(key string, o *mapGroup) string {
 		return nth()
 	case o.place != nil:
 		return u.placeTitle(o)
+	case by == byVLAN && p.planned() && !topology.Numbered(id) && !u.anon.on:
+		return id
 	case by == byVLAN && (o.name == "" || u.anon.on):
 		return tr.T("native.map.vlanNumber", "id", id)
 	case by == byVLAN:

@@ -74,6 +74,14 @@ func TestSomebodyHeldToAGroupSeesNothingElse(t *testing.T) {
 		{Path: at("maps", "=2"), Value: text(map[string]any{"id": "2", "name": "Paris alone", "devices": []string{paris.Target()}})},
 		{Path: at("names", "10.1.0.0/16"), Value: text("the Paris network")},
 	}}))
+	// A plan of the two sites, and one of Paris alone.
+	must(alice.ask("TeamChange", []any{"snmplens_native_plans", []team.Edit{
+		{Path: at("p1"), Value: text(map[string]any{"id": "p1", "name": "next year", "plan": map[string]any{
+			"devices": []any{map[string]any{"id": "a", "target": paris.Target()}, map[string]any{"id": "b", "name": "fw-lyon", "group": "g-lyon"},
+				map[string]any{"id": "c", "name": "Paris to come", "group": "g-paris"}},
+			"cables": []any{map[string]any{"id": "k", "a": "a", "b": "b", "notes": "to Paris"}}}})},
+		{Path: at("p2"), Value: text(map[string]any{"id": "p2", "name": "Paris alone", "plan": map[string]any{"devices": []any{map[string]any{"id": "a", "target": paris.Target()}}}})},
+	}}))
 
 	// All that she is told, in one text.
 	var told strings.Builder
@@ -87,6 +95,9 @@ func TestSomebodyHeldToAGroupSeesNothingElse(t *testing.T) {
 	}
 	var docs team.Documents
 	ask("TeamDocuments", nil, &docs)
+	if plans := docs.Docs["snmplens_native_plans"]; !strings.Contains(plans, "fw-lyon") || strings.Contains(plans, "p2") {
+		t.Errorf("the plans she sees: %s", plans)
+	}
 	var sessions []storage.Session
 	ask("MonitorLoadSessions", nil, &sessions)
 	if len(sessions) != 1 || sessions[0].ID != made["lyon"] {
@@ -187,6 +198,7 @@ func TestSomebodyHeldToAGroupSeesNothingElse(t *testing.T) {
 		"her own to another": {"settings", []team.Edit{{Path: at("targetGroupAssignments", lyon.Target()), Value: text("g-paris")}}},
 		"a group":            {"settings", []team.Edit{{Path: at("targetGroups", "=g-lyon"), Value: text(map[string]any{"id": "g-lyon", "name": "hers"})}}},
 		"the maps":           {"snmplens_native_maps", []team.Edit{{Path: at("maps", "=1")}}},
+		"a plan":             {"snmplens_native_plans", []team.Edit{{Path: at("p1", "plan", "devices", "=b", "name"), Value: text("hers")}}},
 	} {
 		if err := dora.ask("TeamChange", change); !errors.Is(err, team.NotYours) {
 			t.Errorf("she changes %s: %v", what, err)

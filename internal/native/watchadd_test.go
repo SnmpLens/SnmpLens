@@ -172,7 +172,7 @@ func TestTheModelsProposedFollowWhatIsWatched(t *testing.T) {
 	s.app.watchMu.Unlock()
 	showSessions(s, []storage.Session{{ID: "a", Targets: []string{"10.0.0.1"}, IntervalMs: 60000, Preset: &storage.SessionPreset{File: "switch.json", Name: "Switch"}}}, map[string]bool{"a": true}, nil)
 	a.of.chosen = []deviceSet{{key: allDevices, name: "All", devices: []string{"10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.9"}}}
-	s.settle("known", func() bool { return len(a.known) == 4 })
+	s.settle("known", func() bool { return a.listed && len(a.known) == 4 })
 	if got, want := rowsOf(a, s.u.snapshot()), "+linux-server.json 10.0.0.3; +switch.json 10.0.0.2; +availability.json 10.0.0.9; -disks.json 10.0.0.3; silent [], followed 1"; got != want {
 		t.Fatalf("proposed %s\nwant %s", got, want)
 	}

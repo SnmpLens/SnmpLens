@@ -292,12 +292,11 @@ func TestAMapMoves(t *testing.T) {
 		t.Error("nothing asks for the next frame")
 	}
 	time.Sleep(time.Until(m.until))
-	s.frame()
-	s.r.WakeupTime() // what is under the devices is painted at the next one
-	s.frame()
-	if at, again := s.r.WakeupTime(); again && time.Until(at) < 50*time.Millisecond {
-		t.Errorf("drawn again in %v, though nothing moves", time.Until(at))
-	}
+	// What is under the devices is painted meanwhile, then nothing asks to be drawn.
+	s.settle("still", func() bool {
+		at, again := s.r.WakeupTime()
+		return !again || time.Until(at) >= 50*time.Millisecond
+	})
 
 	// One is gone: it fades where it was.
 	place := *p.pos[phoneNode]

@@ -655,8 +655,13 @@ func TestAddingWithIdentifiersOfOnesOwnChoice(t *testing.T) {
 	p.text.SetText("10.0.0.8")
 	s.push(&p.no)
 	s.push(&d.addBtn)
-	if !slices.Equal(s.app.detected, []string{"10.0.0.7 profile p-ops1"}) || p.text.Len() != 0 {
-		t.Errorf("detected %q, text %q", s.app.detected, p.text.Text())
+	if p.text.Len() != 0 {
+		t.Errorf("text %q", p.text.Text())
+	}
+	detected := func() []string { s.app.mu.Lock(); defer s.app.mu.Unlock(); return slices.Clone(s.app.detected) }
+	s.settle("the detection", func() bool { return len(detected()) > 0 })
+	if got := detected(); !slices.Equal(got, []string{"10.0.0.7 profile p-ops1"}) {
+		t.Errorf("detected %q", got)
 	}
 }
 

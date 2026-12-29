@@ -540,6 +540,7 @@ func TestSnippetsAndSymbolsAreWrittenAtTheCaret(t *testing.T) {
 	if !strings.Contains(e.buffer, "myObject OBJECT-TYPE") || !e.dirty() {
 		t.Errorf("the snippet: %q", e.buffer)
 	}
+	s.settle("the loaded MIBs' names", func() bool { return len(e.catalogue.Symbols) > 0 })
 	if got := matchingSymbols(e.catalogue, "if"); len(got) != 2 {
 		t.Errorf("symbols: %v", got)
 	}

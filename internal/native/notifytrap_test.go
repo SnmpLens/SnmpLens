@@ -57,9 +57,7 @@ func TestATrapDestinationIsMade(t *testing.T) {
 		raw, _ := json.Marshal(got)
 		t.Errorf("saved %s", raw)
 	}
-	if !slices.Contains(s.app.ntCalls(), "test NMS") {
-		t.Error("it was not tested")
-	}
+	s.settle("tested", func() bool { return slices.Contains(s.app.ntCalls(), "test NMS") })
 
 	// In SNMPv3, its passphrases on file: the one typed is the one sent.
 	s.u.openSinkEditor(notify.SinkConfig{ID: "v3", Name: "NMS 3", Kind: "trap", Enabled: true, HasSecret: true,

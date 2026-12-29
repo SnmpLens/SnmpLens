@@ -146,9 +146,25 @@ func (f *fakeTeam) AccountFrom(name string) (accounts.Account, error) {
 	return accounts.Account{Name: strings.ToLower(name), Role: accounts.Operator, Source: accounts.FromDirectory}, f.sure("from " + name)
 }
 
-func (f *fakeTeam) UsesKeys() bool { return f.key != nil }
+// answersKeysWith is how a security key of this computer answers, nil when it uses none.
+func (f *fakeTeam) answersKeysWith(key func(context.Context, team.Ask, string) (*fido.Answer, error)) {
+	f.teamMu.Lock()
+	defer f.teamMu.Unlock()
+	f.key = key
+}
+
+func (f *fakeTeam) keyNow() func(context.Context, team.Ask, string) (*fido.Answer, error) {
+	f.teamMu.Lock()
+	defer f.teamMu.Unlock()
+	return f.key
+}
+
+func (f *fakeTeam) UsesKeys() bool { return f.keyNow() != nil }
 func (f *fakeTeam) UseKey(ctx context.Context, ask team.Ask, name string) (*fido.Answer, error) {
-	return f.key(ctx, ask, name)
+	if key := f.keyNow(); key != nil {
+		return key(ctx, ask, name)
+	}
+	return nil, fido.ErrNone
 }
 
 func (f *fakeTeam) teamSays(did string) error {

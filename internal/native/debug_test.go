@@ -95,11 +95,12 @@ func TestTheDebugPanelReadsTheLogWhileItIsOn(t *testing.T) {
 	if s.u.debug.shown || s.u.debug.stop != nil {
 		t.Fatal("the panel hidden still reads the log")
 	}
-	_, before, _, _ := s.app.fakeDebug.debugState()
-	time.Sleep(50 * time.Millisecond)
-	if _, after, _, _ := s.app.fakeDebug.debugState(); after > before+1 {
-		t.Errorf("the log was read %d more times with the panel hidden", after-before)
-	}
+	s.settle("the log left alone, once what was asked of it has come", func() bool {
+		_, before, _, _ := s.app.fakeDebug.debugState()
+		time.Sleep(10 * debugEvery)
+		_, after, _, _ := s.app.fakeDebug.debugState()
+		return after == before
+	})
 }
 
 func TestResetAsksAndThenForgetsTheSettings(t *testing.T) {

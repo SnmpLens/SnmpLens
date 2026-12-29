@@ -76,6 +76,12 @@ engine tested (the browser build, see **The project site**), `node tools/check-a
 documentation page carries the menu its one list writes), `node tools/docsnext.mjs` (what the pages say to the window that
 shows them is well formed) and `node tools/actionpins.mjs` (one SHA per action).
 
+**What only touches the site is built and tested on Linux alone** (`changed` in `ci.yml`, `tools/siteonly.mjs`): the pages are
+embedded, and the same on every platform. The list there is of what is known to be so, and anything else runs everything. A
+merge still waits for a word of Windows and macOS, which `same` gives by the same names: never give it a fixed name, since a
+skipped check counts as passed. Such a commit of `main` is green whatever the one before it was on Windows: a release is
+tagged on a commit whose three platforms ran.
+
 Four jobs are the server's. `postgresql` runs on PostgreSQL 14 and 18 every package whose tests ask `pkg/database/dbtest`
 for a database, found by that and not listed; `SNMPLENS_TEST_POSTGRES`, the address of a server, does the same at a desk,
 and without it they run on SQLite alone. `container` builds the image and runs it as `compose.yaml` says to

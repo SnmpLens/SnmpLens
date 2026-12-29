@@ -33,6 +33,26 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Whether the site alone changed: its pages are in the application, and are the same
+  # on every platform, so Linux builds and tests it and the others have nothing to add.
+  # A job below that needs this one runs whole when it has no answer.
+  changed:
+    name: What changed
+    runs-on: ubuntu-24.04
+    outputs:
+      site: ${{ steps.what.outputs.site }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: tools
+      - id: what
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: node tools/siteonly.mjs
+
   # The full application build AND the Go tests, on every platform we ship.
   #
   # The tests used to run on Linux alone, "to avoid redundant runs". They are
@@ -45,17 +65,13 @@ jobs:
   # just as possible, and would have been just as invisible.
   build:
     name: Build & test (${{ matrix.os }})
+    needs: changed
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-24.04
-            platform: linux/amd64
-          - os: windows-latest
-            platform: windows/amd64
-          - os: macos-latest
-            platform: darwin/universal
+        os: ${{ fromJSON(needs.changed.outputs.site == 'true' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "windows-latest", "macos-latest"]') }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -162,7 +178,12 @@ jobs:
         run: |
           TAGS=""
           if [ "$RUNNER_OS" = "Linux" ]; then TAGS="-tags webkit2_41"; fi
-          wails build -platform ${{ matrix.platform }} $TAGS
+          case "$RUNNER_OS" in
+            Linux) platform=linux/amd64 ;;
+            Windows) platform=windows/amd64 ;;
+            macOS) platform=darwin/universal ;;
+          esac
+          wails build -platform $platform $TAGS
 
       - name: Vet & test
         shell: bash
@@ -205,6 +226,21 @@ jobs:
             ${{ steps.gopaths.outputs.build }}
             ${{ steps.gopaths.outputs.mod }}
           key: ${{ steps.gocache.outputs.cache-primary-key }}
+
+  # A merge waits for a word of Windows and of macOS (the repository's rules), by the
+  # names of the jobs above: this gives it when they had nothing to do, from a machine
+  # there are plenty of. When they do run, this is skipped as one job whose name is not
+  # filled in, and so is never taken for them.
+  same:
+    name: Build & test (${{ matrix.os }})
+    needs: changed
+    if: ${{ needs.changed.outputs.site == 'true' }}
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - run: echo "Only the site changed. It is the same on every platform, and Linux builds and tests it."
 
   quality:
     name: Quality (lint, tests, tidy)
@@ -460,6 +496,8 @@ jobs:
   # secret and publish nothing, so they are named by version and not by digest.
   postgresql:
     name: Server on PostgreSQL ${{ matrix.version }}
+    needs: changed
+    if: ${{ !cancelled() && needs.changed.outputs.site != 'true' }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -549,6 +587,8 @@ jobs:
   # as its author read that the real ones do.
   directories:
     name: Server on real directories
+    needs: changed
+    if: ${{ !cancelled() && needs.changed.outputs.site != 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -621,6 +661,8 @@ jobs:
   # memory, which answers as this one was read to.
   provider:
     name: Server on a real provider
+    needs: changed
+    if: ${{ !cancelled() && needs.changed.outputs.site != 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -695,6 +737,8 @@ jobs:
   # nothing to run it here.
   container:
     name: Server in a container
+    needs: changed
+    if: ${{ !cancelled() && needs.changed.outputs.site != 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

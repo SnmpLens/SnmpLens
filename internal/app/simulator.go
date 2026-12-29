@@ -16,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/simulator"
@@ -139,7 +140,7 @@ func (s *simulatorService) writeBench(devices []simulator.Device, links []simula
 	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, s.path)
+	return datadir.Replace(tmp, s.path)
 }
 
 func (s *simulatorService) index(id string) int {

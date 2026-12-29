@@ -84,7 +84,7 @@ func loadConnection(dir string) (connection, bool) {
 
 // lastConnection is the server there was last, whether or not it is worked on.
 func lastConnection(dir string) (c connection, ok bool) {
-	raw, err := os.ReadFile(filepath.Join(dir, connectionFile))
+	raw, err := datadir.Read(filepath.Join(dir, connectionFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return c, false
 	}

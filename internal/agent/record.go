@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
+
+	"SnmpLens/pkg/datadir"
 )
 
 // LogName is the record's name in the SnmpLens configuration directory, one
@@ -60,7 +62,7 @@ func Record(dir string, c Call) error {
 	if info, err := os.Stat(path); err == nil && info.Size() > maxLog {
 		// Two processes may both decide to: the second finds a short file, or
 		// none, and at worst moves a few lines over the older calls.
-		if err := os.Rename(path, path+".1"); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := datadir.Replace(path, path+".1"); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}

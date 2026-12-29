@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/imagegate"
 	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/simulator"
@@ -786,7 +787,7 @@ func writeFileAtomic(name string, data []byte) error {
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, name)
+	return datadir.Replace(tmp, name)
 }
 
 // clipText shortens what an archive calls an entry to what a result line can

@@ -26,6 +26,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"SnmpLens/pkg/datadir"
 )
 
 // ServerName is the name the server is added under.
@@ -508,7 +510,7 @@ func changeFile(path string, change func(map[string]json.RawMessage) error) erro
 	if err := os.WriteFile(tmp, out.Bytes(), 0o600); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := datadir.Replace(tmp, path); err != nil {
 		_ = os.Remove(tmp)
 		return err
 	}

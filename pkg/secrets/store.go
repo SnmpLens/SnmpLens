@@ -28,6 +28,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/logs"
 )
 
@@ -275,7 +276,7 @@ func isMissingKey(err error) bool {
 func (s *fileStore) Backend() string { return s.protector.name() }
 
 func (s *fileStore) load() (map[string]string, error) {
-	raw, err := os.ReadFile(s.path)
+	raw, err := datadir.Read(s.path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return map[string]string{}, nil
@@ -337,7 +338,7 @@ func (s *fileStore) save(values map[string]string) error {
 	if err := os.WriteFile(tmp, sealed, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, s.path)
+	return datadir.Replace(tmp, s.path)
 }
 
 // Get returns the secret stored under ref.

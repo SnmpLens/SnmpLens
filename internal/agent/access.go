@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+
+	"SnmpLens/pkg/datadir"
 )
 
 // FileName is the access's name in the SnmpLens configuration directory.
@@ -54,7 +56,7 @@ func Path(dir string) string { return filepath.Join(dir, FileName) }
 // does one that cannot be read, whose error is returned beside it: a damaged
 // file must never be read as a permission.
 func Load(dir string) (Access, error) {
-	raw, err := os.ReadFile(Path(dir))
+	raw, err := datadir.Read(Path(dir))
 	if errors.Is(err, fs.ErrNotExist) {
 		return Access{Targets: []string{}}, nil
 	}
@@ -110,14 +112,5 @@ func replace(path string, body []byte) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		// Windows refuses a rename over a file the other process has open at
-		// that instant. Read half-written, it does not parse and allows
-		// nothing.
-		if errors.Is(err, fs.ErrPermission) {
-			return os.WriteFile(path, body, 0o600)
-		}
-		return err
-	}
-	return nil
+	return datadir.Replace(tmp.Name(), path)
 }

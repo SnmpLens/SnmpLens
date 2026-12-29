@@ -11,6 +11,7 @@ import (
 
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/library"
+	"SnmpLens/pkg/datadir"
 )
 
 // The files SnmpLens reads from a folder and writes in it: the MIBs, the pictures under the
@@ -163,7 +164,7 @@ func (d folder) make(f *filed) error {
 		if err != nil {
 			return err
 		}
-		return os.Rename(path, to)
+		return datadir.Replace(path, to)
 	}
 	for _, name := range f.instead {
 		other, err := d.path(name)
@@ -199,7 +200,7 @@ func (d folder) write(name string, body []byte) error {
 		err = errors.Join(err, f.Chmod(0o644))
 	}
 	if err = errors.Join(err, f.Close()); err == nil {
-		err = os.Rename(f.Name(), path)
+		err = datadir.Replace(f.Name(), path)
 	}
 	if err != nil {
 		os.Remove(f.Name())

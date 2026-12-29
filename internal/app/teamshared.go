@@ -424,7 +424,7 @@ func cutSettings(doc map[string]any, theirs map[string]bool, groups []string) {
 		}
 	}
 	doc["targets"] = serializeTargets(lines)
-	for _, k := range []string{"targetGroupAssignments", "targetOverrides", "targetLocations"} {
+	for _, k := range []string{"targetGroupAssignments", "targetOverrides", "targetLocations", assetsField} {
 		keepOnly(doc[k], is)
 	}
 	if _, ok := doc["targetGroups"]; ok {

@@ -69,6 +69,54 @@ func TestAPlaceLivesAsLongAsItsTarget(t *testing.T) {
 	}
 }
 
+// What a register of assets calls a target goes with it as its place does, and stays when a
+// version that knows nothing of it writes the places, whole.
+func TestAnAssetIDLivesAsLongAsItsTarget(t *testing.T) {
+	a := &App{dataDir: t.TempDir()}
+	saveSettings(t, a, map[string]any{
+		"targets":         "10.0.0.1\n10.0.0.2\n10.0.0.3",
+		"targetLocations": map[string]any{"10.0.0.1": map[string]any{"site": "HQ"}},
+		"targetAssets":    map[string]any{"10.0.0.1": " INV-001 ", "10.0.0.2": 12, "10.0.0.9": "INV-009"},
+	})
+	b := a.targetBook()
+	if b.Asset("10.0.0.1") != "INV-001" || b.Asset("10.0.0.2")+b.Asset("10.0.0.9") != "" || !b.Assets() {
+		t.Errorf("read %v", b.assets)
+	}
+	if !b.Place("10.0.0.3").Empty() {
+		t.Error("placed")
+	}
+	change := func(f func(*TargetBook)) *TargetBook {
+		t.Helper()
+		if err := a.changeTargets(func(b *TargetBook) error { f(b); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		return a.targetBook()
+	}
+	b = change(func(b *TargetBook) {
+		if err := b.Rename("10.0.0.1", "10.0.0.10"); err != nil {
+			t.Error(err)
+		}
+		b.SetAsset("10.0.0.3", strings.Repeat("9", MaxPlaceField+5)+"\n")
+		b.SetAsset("10.0.0.4", "of no target")
+	})
+	if b.Asset("10.0.0.10") != "INV-001" || b.Asset("10.0.0.1")+b.Asset("10.0.0.4") != "" || len(b.Asset("10.0.0.3")) != MaxPlaceField {
+		t.Errorf("after its other address: %v", b.assets)
+	}
+	// As a window of an earlier version does.
+	if err := a.changeSettings(func(d settingsDoc) error {
+		return d.set(map[string]any{"10.0.0.10": map[string]any{"site": "Lyon"}}, "targetLocations")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if b = a.targetBook(); b.Asset("10.0.0.10") != "INV-001" || b.Place("10.0.0.10").Site != "Lyon" {
+		t.Errorf("%v at %+v", b.assets, b.Place("10.0.0.10"))
+	}
+	change(func(b *TargetBook) { b.Remove("10.0.0.10"); b.SetAsset("10.0.0.3", " ") })
+	if b = change(func(b *TargetBook) { _ = b.Add("10.0.0.10", "", "", "") }); b.Assets() {
+		t.Errorf("left: %v", b.assets)
+	}
+}
+
 // Settings that never held a place are not given an empty list of them.
 func TestNoPlaceIsWrittenWhereNoneWasGiven(t *testing.T) {
 	a := &App{dataDir: t.TempDir()}
@@ -76,7 +124,7 @@ func TestNoPlaceIsWrittenWhereNoneWasGiven(t *testing.T) {
 	if err := a.changeTargets(func(b *TargetBook) error { b.SetEnabled("10.0.0.1", false); return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if docs, _ := a.StateLoad(); strings.Contains(docs["settings"], "targetLocations") {
+	if docs, _ := a.StateLoad(); strings.Contains(docs["settings"], "targetLocations") || strings.Contains(docs["settings"], assetsField) {
 		t.Errorf("written %s", docs["settings"])
 	}
 }

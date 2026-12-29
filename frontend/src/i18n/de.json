@@ -3802,7 +3802,8 @@
       "notAsked": "Nicht abgefragt",
       "refused": "Spricht SNMPv3 und akzeptiert keine Ihrer Zugangsdaten",
       "noAnswer": "Keine Antwort: nicht vorhanden oder akzeptiert keine Ihrer Zugangsdaten",
-      "itsName": "Name vom Gerät"
+      "itsName": "Name vom Gerät",
+      "asset": "Inventarnummer"
     },
     "trial": {
       "title": "Regeln ausprobieren",
@@ -4676,7 +4677,8 @@
         "places": "Standorte",
         "identifiers": "Zugangsdaten",
         "settings": "Einstellungen",
-        "plans": "Pläne"
+        "plans": "Pläne",
+        "assets": "Inventarnummern"
       },
       "commandLine": "Am Server selbst",
       "mayMibs": "Darf die MIBs ändern",

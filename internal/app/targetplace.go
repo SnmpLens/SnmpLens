@@ -67,6 +67,52 @@ func (p TargetPlace) over(q TargetPlace) TargetPlace {
 	return p
 }
 
+// assetsField is what the targets are called in a register of assets kept elsewhere, by
+// address. It is no part of targetLocations, which a version that does not know it
+// writes whole, as it reads it: naming one target from such a window would take them
+// from every other.
+const assetsField = "targetAssets"
+
+func cleanAsset(id string) string { return TargetPlace{Unit: id}.clean().Unit }
+
+// assetsOf is the document's, those of targets the list holds.
+func assetsOf(d settingsDoc, list []Target) map[string]string {
+	var raws map[string]json.RawMessage
+	field(d, &raws, assetsField)
+	out := map[string]string{}
+	for _, t := range list {
+		var id string
+		if raw, ok := raws[t.Address]; ok && json.Unmarshal(raw, &id) == nil {
+			if id = cleanAsset(id); id != "" {
+				out[t.Address] = id
+			}
+		}
+	}
+	return out
+}
+
+// Asset is what a target is called in the register of assets it is in, "" when nobody
+// said.
+func (b *TargetBook) Asset(address string) string { return b.assets[address] }
+
+// Assets says whether one target at least has one.
+func (b *TargetBook) Assets() bool { return len(b.assets) > 0 }
+
+// SetAsset says what a target is called in the register of assets, "" for nothing.
+func (b *TargetBook) SetAsset(address, id string) {
+	if b.index(address) < 0 {
+		return
+	}
+	if b.assets == nil {
+		b.assets = map[string]string{}
+	}
+	if id = cleanAsset(id); id == "" {
+		delete(b.assets, address)
+	} else {
+		b.assets[address] = id
+	}
+}
+
 func cutRunes(s string, n int) string {
 	if r := []rune(s); len(r) > n {
 		return strings.TrimSpace(string(r[:n]))

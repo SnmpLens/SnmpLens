@@ -286,7 +286,7 @@ func (u *ui) copyDevice(id string) {
 	}
 	next := *d
 	next.ID, next.Target, next.Created, next.Address = newPlanID(), "", false, ""
-	next.Place.Unit = "" // two are not in one place of a rack
+	next.Place.Unit, next.Asset = "", "" // two are not in one place of a rack, nor one asset
 	next.Name = nextName(p.planName(d), m.Plan.names)
 	p.editPlan("", func(m *netMap) {
 		m.Plan.Devices = append(m.Plan.Devices, next)

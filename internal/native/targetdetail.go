@@ -162,6 +162,19 @@ func (u *ui) placeName(field int) string {
 	}[field]
 }
 
+// assetView draws what a device is called in a register of assets, beside another field
+// or alone.
+func (u *ui) assetView(ed *widget.Editor, beside layout.Widget) layout.Widget {
+	cell := u.named(u.tr.T("native.targets.asset"), func(gtx C) D {
+		u.anon.anonMask(ed)
+		return u.th.Field(ed, "").Code().Fixed(!u.may(accounts.Operator)).Layout(gtx)
+	})
+	if beside != nil {
+		return abreast(10, beside, cell)
+	}
+	return abreast(10, cell, nil)
+}
+
 // placeView draws fields of a place two to a line, the values other targets
 // have under the line of the one being typed in.
 func (u *ui) placeView(f *placeForm, empty string, fields ...int) layout.Widget {
@@ -224,6 +237,8 @@ type targetDetail struct {
 	of            string
 	name, address widget.Editor
 	place         placeForm
+	// asset is what it is called in the register of assets of whoever looks after it.
+	asset widget.Editor
 	// typing says that one of the fields has the focus: what it holds is
 	// written when it no longer has.
 	typing bool
@@ -247,7 +262,7 @@ type targetDetail struct {
 
 // fields are those written when they are left.
 func (p *targetDetail) fields() []*widget.Editor {
-	out := []*widget.Editor{&p.name, &p.address}
+	out := []*widget.Editor{&p.name, &p.address, &p.asset}
 	for i := range p.place.eds {
 		out = append(out, &p.place.eds[i])
 	}
@@ -277,11 +292,12 @@ func (p *targetDetail) fill(b *app.TargetBook) {
 			t = one
 		}
 	}
-	for _, ed := range []*widget.Editor{&p.name, &p.address} {
+	for _, ed := range []*widget.Editor{&p.name, &p.address, &p.asset} {
 		ed.SingleLine, ed.Submit = true, true
 	}
 	putText(&p.name, t.Label)
 	putText(&p.address, t.Address)
+	putText(&p.asset, b.Asset(p.of))
 	p.place.set(b.Place(p.of))
 	p.enabled.Value = t.Enabled
 }
@@ -301,7 +317,8 @@ func (p *targetDetail) revert(b *app.TargetBook) bool {
 func (p *targetDetail) differs(b *app.TargetBook) bool {
 	for _, t := range b.List {
 		if t.Address == p.of {
-			return strings.TrimSpace(p.name.Text()) != t.Label || strings.TrimSpace(p.address.Text()) != t.Address || p.place.place() != b.Place(p.of)
+			return strings.TrimSpace(p.name.Text()) != t.Label || strings.TrimSpace(p.address.Text()) != t.Address || p.place.place() != b.Place(p.of) ||
+				strings.TrimSpace(p.asset.Text()) != b.Asset(p.of)
 		}
 	}
 	return false
@@ -311,7 +328,7 @@ func (p *targetDetail) differs(b *app.TargetBook) bool {
 // those Enter was pressed in.
 func (u *ui) updateTargetFields(gtx C) {
 	p := &u.targets.one
-	enter := submitted(gtx, &p.name, &p.address)
+	enter := submitted(gtx, &p.name, &p.address, &p.asset)
 	enter = p.place.update(gtx) || enter
 	typing := p.place.offering(gtx)
 	for _, ed := range p.fields() {
@@ -332,12 +349,13 @@ func (u *ui) keepTarget() {
 	if p.of == "" || !p.differs(d.book) {
 		return
 	}
-	of, name, place, to := p.of, p.name.Text(), p.place.place(), strings.TrimSpace(p.address.Text())
+	of, name, place, asset, to := p.of, p.name.Text(), p.place.place(), strings.TrimSpace(p.asset.Text()), strings.TrimSpace(p.address.Text())
 	t, _ := d.find(of)
-	if strings.TrimSpace(name) != t.Label || place != d.book.Place(of) {
+	if strings.TrimSpace(name) != t.Label || place != d.book.Place(of) || asset != d.book.Asset(of) {
 		_ = u.changeTargets(func(b *app.TargetBook) error {
 			b.SetLabel(of, name)
 			b.SetPlace(of, place)
+			b.SetAsset(of, asset)
 			return nil
 		})
 	}
@@ -541,7 +559,9 @@ func (u *ui) detailView(gtx C, f frame) D {
 	}
 	rows = append(rows,
 		u.paneSection("map-pin", tr.T("native.targets.place"), nil),
-		u.placeView(&p.place, "", placeSite, placeBuilding, placeFloor, placeRoom, placeRack, placeUnit, placeNotes),
+		u.placeView(&p.place, "", placeSite, placeBuilding, placeFloor, placeRoom, placeRack, placeUnit),
+		u.assetView(&p.asset, nil),
+		spaced(10, u.placeView(&p.place, "", placeNotes)),
 	)
 	if says := u.checkOf(t.Address).Location; says != "" {
 		rows = append(rows, func(gtx C) D { return u.deviceSays(gtx, says) })

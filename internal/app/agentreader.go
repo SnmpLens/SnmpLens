@@ -124,6 +124,8 @@ type AgentDevice struct {
 	// Place is where the person wrote that it is, without their notes, which are
 	// written for themselves.
 	Place TargetPlace
+	// Asset is what it is called in the person's register of assets.
+	Asset string
 }
 
 // Devices are the granted targets, in the order of the target list. One the
@@ -158,7 +160,7 @@ func (r *AgentReader) Devices() ([]AgentDevice, error) {
 			dev.Group = groups[g]
 		}
 		dev.Place = book.Place(t.Address)
-		dev.Place.Notes = ""
+		dev.Place.Notes, dev.Asset = "", book.Asset(t.Address)
 		out = append(out, dev)
 	}
 	return out, nil

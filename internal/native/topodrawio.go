@@ -179,7 +179,7 @@ func (u *ui) deviceTable() [][]string {
 			}
 		}
 	}
-	rows := [][]string{{"name", "address", "kind", "state", "alerts", "vendor", "description", "networks", "location", "site", "building", "floor", "room", "rack", "unit"}}
+	rows := [][]string{{"name", "address", "kind", "state", "alerts", "vendor", "description", "networks", "location", "site", "building", "floor", "room", "rack", "unit", "asset"}}
 	for i := range p.all.Nodes {
 		n := &p.all.Nodes[i]
 		at := places[n.ID]
@@ -191,7 +191,7 @@ func (u *ui) deviceTable() [][]string {
 		for _, part := range []string{cmp.Or(at.Site, sites[n.ID]), at.Building, at.Floor, at.Room, at.Rack, at.Unit} {
 			row = append(row, anon.shownDescr(part))
 		}
-		rows = append(rows, row)
+		rows = append(rows, append(row, anon.shownDescr(u.assetOf(p, n.ID))))
 	}
 	slices.SortStableFunc(rows[1:], func(a, b []string) int { return naturalCompare(a[0], b[0]) })
 	return rows

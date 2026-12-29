@@ -30,11 +30,11 @@ type planForm struct {
 	cab   planCable
 	focus bool // the name is to be typed, over the one it was given
 
-	name, vendor, model, address, subnet, vlan widget.Editor
-	aPort, bPort, notes                        widget.Editor
-	place                                      placeForm
-	kind, group, media                         kit.Select
-	there                                      widget.Bool
+	name, vendor, model, address, subnet, vlan, asset widget.Editor
+	aPort, bPort, notes                               widget.Editor
+	place                                             placeForm
+	kind, group, media                                kit.Select
+	there                                             widget.Bool
 
 	close, copy, remove, create, open, plain widget.Clickable
 }
@@ -42,7 +42,7 @@ type planForm struct {
 // typed are the fields a person writes in: which of them has the focus says what a change
 // is of.
 func (f *planForm) typed() []*widget.Editor {
-	out := []*widget.Editor{&f.name, &f.vendor, &f.model, &f.address, &f.subnet, &f.vlan, &f.aPort, &f.bPort, &f.notes}
+	out := []*widget.Editor{&f.name, &f.vendor, &f.model, &f.address, &f.subnet, &f.vlan, &f.asset, &f.aPort, &f.bPort, &f.notes}
 	for i := range f.place.eds {
 		out = append(out, &f.place.eds[i])
 	}
@@ -63,7 +63,7 @@ func (f *planForm) fillDevice(d *planDevice) {
 	for _, t := range []struct {
 		ed   *widget.Editor
 		text string
-	}{{&f.name, d.Name}, {&f.vendor, d.Vendor}, {&f.model, d.Model}, {&f.address, d.Address}, {&f.subnet, d.Subnet}, {&f.vlan, d.VLAN}} {
+	}{{&f.name, d.Name}, {&f.vendor, d.Vendor}, {&f.model, d.Model}, {&f.address, d.Address}, {&f.subnet, d.Subnet}, {&f.vlan, d.VLAN}, {&f.asset, d.Asset}} {
 		putText(t.ed, t.text)
 	}
 	f.place.set(d.Place)
@@ -187,7 +187,7 @@ func (u *ui) deviceFormUpdate(gtx C, d *planDevice) {
 		next.Place.Notes = f.place.place().Notes
 	} else {
 		next.Name, next.Vendor, next.Model = f.name.Text(), f.vendor.Text(), f.model.Text()
-		next.Subnet, next.VLAN, next.Place = f.subnet.Text(), f.vlan.Text(), f.place.place()
+		next.Subnet, next.VLAN, next.Asset, next.Place = f.subnet.Text(), f.vlan.Text(), f.asset.Text(), f.place.place()
 		if !d.Created {
 			next.Address = f.address.Text()
 		}
@@ -359,7 +359,7 @@ func (u *ui) planDeviceRows(d *planDevice) []layout.Widget {
 		text := d.Address
 		return th.Field(&f.address, "").Code().Fixed(fixed || d.Created).Wrong(text != "" && !app.ValidTargetAddress(text)).Layout(gtx)
 	}), field(tr.T("native.plan.col.subnet"), &f.subnet, true)))
-	add(10, abreast(10, field(tr.T("native.plan.col.vlan"), &f.vlan, true), nil))
+	add(10, u.assetView(&f.asset, field(tr.T("native.plan.col.vlan"), &f.vlan, true)))
 	add(10, u.placeView(&f.place, "", placeNotes))
 	if !d.Created {
 		add(10, th.Checkbox(&f.there, tr.T("native.plan.already")).Off(fixed).Layout)

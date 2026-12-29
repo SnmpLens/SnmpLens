@@ -153,6 +153,7 @@ type plannedDevice struct {
 	VLAN    string `json:"vlan,omitempty"`
 	Vendor  string `json:"vendor,omitempty"`
 	Model   string `json:"model,omitempty"`
+	Asset   string `json:"asset,omitempty"`
 	Group   string `json:"group,omitempty"`
 	Site    string `json:"site,omitempty"`
 	place
@@ -405,7 +406,7 @@ func (t tools) plans(_ context.Context, in plansIn) (plansOut, error) {
 		d := &p.Devices[from+i]
 		line := plannedDevice{
 			ID: d.ID, Name: d.Name, Kind: d.Kind, There: d.There || d.Refers(), Target: d.Target, Address: d.Address, Subnet: d.Subnet, VLAN: d.VLAN,
-			Vendor: d.Vendor, Model: d.Model, Group: d.Group, Site: d.Place.Site, place: placeOf("", d.Place.OnMap()),
+			Vendor: d.Vendor, Model: d.Model, Asset: d.Asset, Group: d.Group, Site: d.Place.Site, place: placeOf("", d.Place.OnMap()),
 		}
 		if dev, ok := p.Granted[d.ID]; ok {
 			line.Name, line.Address = cmp.Or(dev.Label, d.Name), dev.Address

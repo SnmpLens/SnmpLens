@@ -3802,7 +3802,8 @@
       "notAsked": "Not asked",
       "refused": "It speaks SNMPv3 and accepts none of the identifiers you keep",
       "noAnswer": "No answer: it is not there, or accepts none of your identifiers",
-      "itsName": "name given by the device"
+      "itsName": "name given by the device",
+      "asset": "Asset ID"
     },
     "trial": {
       "title": "Try the rules",
@@ -4676,7 +4677,8 @@
         "places": "Places",
         "identifiers": "Identifiers",
         "settings": "Settings",
-        "plans": "Plans"
+        "plans": "Plans",
+        "assets": "Asset IDs"
       },
       "commandLine": "The server itself",
       "mayMibs": "May change the MIBs",

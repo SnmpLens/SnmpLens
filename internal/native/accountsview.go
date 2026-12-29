@@ -955,6 +955,7 @@ var changedWords = map[string]message{
 	"targetGroups":           {key: "native.server.of.groups"},
 	"targetGroupAssignments": {key: "native.server.of.groups"},
 	"targetLocations":        {key: "native.server.of.places"},
+	"targetAssets":           {key: "native.server.of.assets"},
 	"targetOverrides":        {key: "native.server.of.identifiers"},
 	"credentialProfiles":     {key: "native.server.of.identifiers"},
 	"community":              {key: "native.server.of.identifiers"},

@@ -316,6 +316,7 @@ In the native window, the *Network* tab drops the list of all of them, sorted by
 - Multiple targets with comma or newline separation
 - **A window for them** — groups, states and sites on the left, a table to search and sort, and the target you open on the right. Change the group, identifiers, location or dashboard of several at once. In the native window
 - **Locations** — site, building, floor, room, rack and position, used to group devices on the network map
+- **Asset ID** — what your own asset register calls the device: a column to sort and search, found on the network map too, and saved with the list of targets as CSV
 - **Adding with detection** — paste addresses or open a file: each device is asked who it is, and its name, the identifiers it accepts and a dashboard are proposed
 - **Target Groups** for organizing devices
 - **Labels** — a device's label appears in operations, traps, history and events, with the address on hover

@@ -75,6 +75,8 @@ try {
   assert.deepEqual(withPlaces(places, { a: null, x: null }), { targetLocations: { b: { room: '2' } } });
   assert.deepEqual(withPlaces(places, { x: 'b' }), places);
   assert.deepEqual(withPlaces({}, { a: 'c' }), {});
+  assert.deepEqual(withPlaces({ ...places, targetAssets: { a: 'INV-1' } }, { a: 'c' }),
+    { targetLocations: { b: { room: '2' }, c: { site: 'HQ' } }, targetAssets: { c: 'INV-1' } });
   assert.deepEqual(places.targetLocations.a, { site: 'HQ' });
   console.log('ok   a target keeps its place through this window');
 } catch (e) {

@@ -28,6 +28,8 @@ func TestAQuestionFindsItsAnswer(t *testing.T) {
 		{"créer un incident", "snmp-alerting.html#incidents"},
 		{"Vorfall zuweisen", "snmp-alerting.html#incidents"},
 		{"scan my network every night", "network-discovery.html#repeated"},
+		{"asset number of a device", "targets-and-credentials.html#targets-window"},
+		{"numéro d'inventaire", "targets-and-credentials.html#targets-window"},
 		{"draw a planned network", "network-discovery.html#network-plan"},
 		{"dessiner un réseau prévu", "network-discovery.html#network-plan"},
 		{"Netzwerk planen", "network-discovery.html#network-plan"},

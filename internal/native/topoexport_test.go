@@ -291,8 +291,17 @@ func TestTheMapAsTables(t *testing.T) {
 		}
 		return rows
 	}
+	s.u.network.book.SetAsset("10.0.0.1", "INV-0042")
+	p.find.SetText("inv-00")
+	if _, found := s.u.lookedFor(); len(found) != 1 || !slices.Contains(p.asked[found[0]], "10.0.0.1") {
+		t.Errorf("by its asset ID: %v", found)
+	}
+	p.find.SetText("")
 	name, data := s.exportAs(p, exportCSV, nil)
 	rows := read(data)
+	if at := slices.Index(rows[0], "asset"); at < 0 || !slices.ContainsFunc(rows[1:], func(r []string) bool { return r[at] == "INV-0042" && r[1] == "10.0.0.1" }) {
+		t.Errorf("no asset ID in %v", rows)
+	}
 	if name != "network-map-devices.csv" || len(rows) != 1+len(p.all.Nodes) {
 		t.Fatalf("%q: %d lines for %d devices", name, len(rows), len(p.all.Nodes))
 	}

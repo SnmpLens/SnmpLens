@@ -45,7 +45,7 @@ func clamp(asked, byDefault, most int) int {
 type none struct{}
 
 type targetsIn struct {
-	Search string `json:"search,omitempty" jsonschema:"only those with this in their label or address"`
+	Search string `json:"search,omitempty" jsonschema:"only those with this in their label, their address or their asset ID"`
 	Site   string `json:"site,omitempty" jsonschema:"only those of this site, as the person wrote it or as the devices say in their sysLocation, which they are then asked"`
 	Group  string `json:"group,omitempty" jsonschema:"only those of this group"`
 	After  string `json:"after,omitempty" jsonschema:"next of the previous page, to go on from it"`
@@ -67,6 +67,7 @@ type target struct {
 	Group       string `json:"group,omitempty"`
 	Version     string `json:"version" jsonschema:"the SNMP version it is queried in"`
 	Identifiers string `json:"identifiers,omitempty" jsonschema:"the name of the credential profile used, when it has one"`
+	Asset       string `json:"asset,omitempty" jsonschema:"its ID in the person's own register of assets"`
 	Simulated   string `json:"simulated,omitempty" jsonschema:"it is no real equipment but a device SnmpLens simulates: running or stopped"`
 	place
 }
@@ -273,7 +274,7 @@ func (t tools) targets(ctx context.Context, in targetsIn) (targetsOut, error) {
 	}
 	group, search := strings.TrimSpace(in.Group), strings.ToLower(strings.TrimSpace(in.Search))
 	all = slices.DeleteFunc(all, func(d app.AgentDevice) bool {
-		return group != "" && !strings.EqualFold(d.Group, group) || !strings.Contains(strings.ToLower(d.Label+" "+d.Address), search)
+		return group != "" && !strings.EqualFold(d.Group, group) || !strings.Contains(strings.ToLower(d.Label+" "+d.Address+" "+d.Asset), search)
 	})
 	out.Total = len(all)
 	from := 0
@@ -295,7 +296,7 @@ func (t tools) targets(ctx context.Context, in targetsIn) (targetsOut, error) {
 	limit, size, more := clamp(in.Limit, targetsDefault, targetsMax), sizeOf(out), false
 	pretended := t.r.SimulatedAmong(ctx)
 	for _, d := range all[from:] {
-		line := target{Address: d.Address, Label: d.Label, Group: d.Group, Version: d.Version, Identifiers: d.Identifiers, place: placeOf(d.Place.Site, d.Place.OnMap())}
+		line := target{Address: d.Address, Label: d.Label, Group: d.Group, Version: d.Version, Identifiers: d.Identifiers, Asset: d.Asset, place: placeOf(d.Place.Site, d.Place.OnMap())}
 		if runs, ok := pretended[d.Address]; ok {
 			line.Simulated = "stopped"
 			if runs {

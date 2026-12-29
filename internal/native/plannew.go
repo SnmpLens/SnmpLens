@@ -372,6 +372,7 @@ var planColumns = []planColumn{
 	{message{key: "native.targets.group"}, []string{"group"}, func(d *planDevice) *string { return &d.Group }},
 	{message{key: "native.plan.col.vendor"}, []string{"vendor", "manufacturer"}, func(d *planDevice) *string { return &d.Vendor }},
 	{message{key: "native.plan.col.model"}, []string{"model"}, func(d *planDevice) *string { return &d.Model }},
+	{message{key: "native.targets.asset"}, []string{"asset", "asset id", "asset tag", "inventory"}, func(d *planDevice) *string { return &d.Asset }},
 	{message{key: "native.plan.col.address"}, []string{"address", "ip", "ip address"}, func(d *planDevice) *string { return &d.Address }},
 	{message{key: "native.plan.col.subnet"}, []string{"subnet", "network"}, func(d *planDevice) *string { return &d.Subnet }},
 	{message{key: "native.plan.col.vlan"}, []string{"vlan"}, func(d *planDevice) *string { return &d.VLAN }},

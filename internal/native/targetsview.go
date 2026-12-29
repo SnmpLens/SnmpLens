@@ -658,6 +658,7 @@ func (u *ui) targetStatus(gtx C) D {
 	return layout.Inset{Left: 16, Right: 16, Top: 10, Bottom: 10}.Layout(gtx, func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Flexed(1, th.Label(12, th.C.Muted, text).Wrapped(2).Layout),
+			only(d.table.Shown() > 0, layout.Rigid(th.Button(&d.csv, kit.Tertiary, "CSV").WithIcon("download").Smaller().Layout)),
 			layout.Rigid(func(gtx C) D {
 				if !d.over || ticks == 0 {
 					return D{}
@@ -748,6 +749,8 @@ func (u *ui) targetModel() kit.TableModel {
 			out.Title, out.Mono = tr.T("native.targets.address"), true
 		case colPlace:
 			out.Title, out.Grow = tr.T("native.targets.place"), 2.4
+		case colAsset:
+			out.Title, out.Grow, out.Mono = tr.T("native.targets.asset"), 0.5, true
 		case colGroup:
 			out.Title, out.Grow = tr.T("native.targets.group"), 0.5
 		case colAccess:
@@ -784,7 +787,7 @@ func (u *ui) targetModel() kit.TableModel {
 		t := d.rows[row]
 		p := d.book.Place(t.Address)
 		c := u.checkOf(t.Address)
-		return []string{t.Label, t.Address, u.groupName(t.Address), u.placeText(p, true), p.Notes, c.Name}
+		return []string{t.Label, t.Address, u.groupName(t.Address), u.placeText(p, true), d.book.Asset(t.Address), p.Notes, c.Name}
 	}
 	m.Cell = func(gtx C, row, col int) D { return u.targetCell(gtx, d.rows[row], d.cols[col]) }
 	return m
@@ -815,6 +818,8 @@ func (u *ui) targetText(t app.Target, c int) string {
 		return u.anon.shownAddr(t.Address)
 	case colPlace:
 		return u.anon.shownSecret(u.placeText(d.book.Place(t.Address), false))
+	case colAsset:
+		return u.anon.shownSecret(d.book.Asset(t.Address))
 	case colGroup:
 		return u.groupName(t.Address)
 	case colAccess:
@@ -850,7 +855,7 @@ func (u *ui) targetCell(gtx C, t app.Target, col int) D {
 		)
 	case colName:
 		return th.Label(13, fg(c.Text), text).Bold().Layout(gtx)
-	case colAddress:
+	case colAddress, colAsset:
 		return th.Code(13, fg(c.TextLight), text).Layout(gtx)
 	case colPlace:
 		if text == "" {

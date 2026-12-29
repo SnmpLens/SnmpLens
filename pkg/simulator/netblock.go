@@ -278,18 +278,35 @@ func (n *customNetwork) stack(id Identity, ifs []iface, at *liveView) (s stack, 
 		via := r.Via.in(lan)
 		s.routes = append(s.routes, route{dest: r.To, nextHop: via, ifIndex: s.ifIndexFor(via), proto: protoStatic, metric: 1})
 	}
-	for i, c := range n.Connections {
+	for i, ses := range n.sessions(id, lan, s.addrs[0].prefix.Addr()) {
 		if n.open[i] != nil && n.open[i].at(at, 1) == 0 {
 			continue
 		}
-		port := cmp.Or(c.PeerPort, uint16(49152+mix(id.Seed+uint64(90000+i))%16000))
-		peer := c.Peer.in(lan)
-		if peer == s.addrs[0].prefix.Addr() {
-			peer = peer.Next() // the number the device was given itself
-		}
-		s.sessions = append(s.sessions, session{local: c.Port, peer: netip.AddrPortFrom(peer, port)})
+		s.sessions = append(s.sessions, ses)
 	}
 	return s, lan
+}
+
+// sessions is every connection of the block, whether it is open now or not: a port
+// drawn for one is the next that is free when another has it, since two connections
+// between the same two ports are one, and it does not move when that other one closes.
+func (n *customNetwork) sessions(id Identity, lan netip.Prefix, own netip.Addr) []session {
+	out := make([]session, 0, len(n.Connections))
+	for i, c := range n.Connections {
+		peer := c.Peer.in(lan)
+		if peer == own {
+			peer = peer.Next() // the number the device was given itself
+		}
+		ses := session{local: c.Port, peer: netip.AddrPortFrom(peer, c.PeerPort)}
+		for drawn := mix(id.Seed + uint64(90000+i)); c.PeerPort == 0; drawn++ {
+			ses.peer = netip.AddrPortFrom(peer, uint16(49152+drawn%16000))
+			if !slices.Contains(out, ses) {
+				break
+			}
+		}
+		out = append(out, ses)
+	}
+	return out
 }
 
 // providerOf is the address of the provider's end of the line of the device id is,

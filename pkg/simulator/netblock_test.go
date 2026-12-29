@@ -334,3 +334,33 @@ func asInt(v any) int {
 	fmt.Sscan(fmt.Sprint(v), &n)
 	return n
 }
+
+// Two connections of a server with the same machine drew the same port once in
+// sixteen thousand devices, and such a device did not start: a socket is listed once.
+func TestTwoConnectionsWithOneMachineHaveTwoPorts(t *testing.T) {
+	m := modelOf(t, linuxServer)
+	const database, of = 5432, "1.3.6.1.2.1.6.13.1.1."
+	ports := func(seed uint64) []string {
+		tr, err := newTree(m.build(Identity{Name: "srv", Seed: seed}))
+		if err != nil {
+			t.Fatalf("seed %d: %v", seed, err)
+		}
+		var out []string
+		for _, e := range tr.entries {
+			if row, ok := strings.CutPrefix(strings.TrimPrefix(e.name, "."), of); ok && strings.Contains(row, fmt.Sprintf(".%d.", database)) && !strings.HasPrefix(row, "0.0.0.0.") {
+				out = append(out, row)
+			}
+		}
+		return out
+	}
+	met := 0
+	for seed := uint64(0); met < 3; seed++ {
+		if mix(seed+90001)%16000 != mix(seed+90002)%16000 {
+			continue
+		}
+		met++
+		if got := ports(seed); len(got) != 2 || got[0] == got[1] {
+			t.Errorf("seed %d: the sessions with the database are %v", seed, got)
+		}
+	}
+}

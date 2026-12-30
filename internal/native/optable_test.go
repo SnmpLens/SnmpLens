@@ -2,12 +2,15 @@ package native
 
 import (
 	"errors"
+	"image"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"gioui.org/io/key"
+	"gioui.org/layout"
+	"gioui.org/unit"
 
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/mib"
@@ -189,6 +192,44 @@ func TestAWalkOfATableIsDrawnAsTheTable(t *testing.T) {
 	}
 }
 
+// A column is as wide as its longest text and its title need, measured with
+// the faces the window draws them in, and no wider than the bound.
+func TestAColumnFitsWhatItHolds(t *testing.T) {
+	s := newShell(t, 1400)
+	th := s.u.th
+	width := func(l kit.LabelStyle) int {
+		gtx := s.gtx
+		gtx.Constraints = layout.Constraints{Max: image.Pt(1e6, 1e6)}
+		return l.Layout(gtx).Size.X
+	}
+	for _, x := range []struct{ title, text string }{
+		{"ifDescr", "GigabitEthernet1/0/24"},
+		{"ifSpeed", "1,000,000,000"},
+		{"ifPhysAddress", "00:1B:0D:E8:A8:08"},
+		{"ifMtu", "1500"},
+		{"ipNetToMediaPhysAddress", "1"},
+	} {
+		room := s.gtx.Dp(fitted(th, x.title, len(x.text))) - s.gtx.Dp(16)
+		if w := width(th.Code(unit.Sp(th.TextSize-1), th.C.Text, x.text)); w > room {
+			t.Errorf("%q is %d wide in %d", x.text, w, room)
+		}
+		if w := width(th.Label(unit.Sp(th.TextSize-2), th.C.Text, x.title).Bold()); w > room {
+			t.Errorf("the title %q is %d wide in %d", x.title, w, room)
+		}
+	}
+	if got := fitted(th, "sysDescr", 4000); got != 320 {
+		t.Errorf("a long text: %v", got)
+	}
+	c := walkExample(s)
+	if w := s.u.ops.shown.table.widest; !slices.Equal(w, []int{5, 1, 10, 1, 1}) {
+		t.Errorf("the longest texts: %v", w)
+	}
+	cols := s.u.conceptModel(c, s.u.ops.shown.table).Columns
+	if cols[2].Width <= cols[3].Width {
+		t.Errorf("exName is %v wide and exState %v", cols[2].Width, cols[3].Width)
+	}
+}
+
 // One column walked is drawn as the index and that column: the others were not
 // read. A walk is offered on a column and a scalar, and one asked for as a
 // table is one whatever was last chosen.
@@ -316,5 +357,16 @@ func TestARowIsCreatedAndDestroyedOnItsTarget(t *testing.T) {
 	said = s.settle("the refusal", func() bool { return !o.busy })
 	if !slices.Contains(said, "exampleTable [6] was refused: noCreation") {
 		t.Errorf("said %q", said)
+	}
+}
+
+// Read again, a table's columns do not come and go with a digit.
+func TestATableReadAgainIsNoNarrower(t *testing.T) {
+	now := &opTable{widest: []int{3, 9}}
+	now.noNarrower(&opTable{widest: []int{5, 4}})
+	now.noNarrower(&opTable{widest: []int{50}})
+	now.noNarrower(nil)
+	if !slices.Equal(now.widest, []int{5, 9}) {
+		t.Errorf("%v", now.widest)
 	}
 }

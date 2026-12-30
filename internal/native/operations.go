@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"gioui.org/widget"
 
@@ -193,7 +194,9 @@ type resultCard struct {
 	// A walk's, a GETBULK's or several OIDs': its varbinds, in a table.
 	walked []walkRow
 	walk   bool
-	table  kit.Table
+	// longName and longOID are the longest of each, in characters.
+	longName, longOID int
+	table             kit.Table
 	// plain says the card is drawn outside the Operations tab, as the
 	// varbinds alone: the conceptual table is that tab's.
 	plain bool
@@ -593,12 +596,14 @@ func (c *resultCard) named(info map[string]mib.OidInfo, locale string) bool {
 	case r.Error != "" || r.Result == nil:
 	case ok:
 		// Made anew: a goroutine may be reading the ones there were.
-		c.walked = make([]walkRow, 0, len(vbs))
+		c.walked, c.longName, c.longOID = make([]walkRow, 0, len(vbs)), 0, 0
 		for _, vb := range vbs {
 			i, known := info[vb.Oid]
 			name, vendor := nameOf(i)
 			c.walked = append(c.walked, walkRow{oid: vb.Oid, name: name, vendor: vendor, short: namedShortOfAnObject(i, known),
 				typ: vb.Type, value: valueText(vb.Value, i, vb.Type, locale), raw: rawText(vb.Value)})
+			c.longName = max(c.longName, utf8.RuneCountInString(name))
+			c.longOID = max(c.longOID, utf8.RuneCountInString(vb.Oid))
 		}
 		return true
 	default:
@@ -636,8 +641,8 @@ func (c *resultCard) model(u *ui) kit.TableModel {
 	tr := u.tr
 	return kit.TableModel{
 		Columns: []kit.TableColumn{
-			{Title: tr.T("common.name"), Width: 170, Mono: true},
-			{Title: tr.T("common.oid"), Width: 220, Mono: true},
+			{Title: tr.T("common.name"), Width: max(170, fitted(u.th, "", c.longName)), Mono: true},
+			{Title: tr.T("common.oid"), Width: fitted(u.th, tr.T("common.oid"), c.longOID), Mono: true},
 			{Title: tr.T("common.type"), Width: 110},
 			{Title: tr.T("common.value"), Width: 220, Grow: 1, Mono: true},
 		},

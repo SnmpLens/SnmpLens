@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
@@ -34,6 +35,9 @@ type opTable struct {
 	// usable says the index is drawn decoded, one column per INDEX object:
 	// the table declares one, and some instance decoded.
 	usable bool
+	// widest is the longest text of each column, in characters, over every
+	// target: their tables line up under one another.
+	widest []int
 }
 
 // conceptRow is one instance of the table, as one target answered it.
@@ -159,7 +163,52 @@ func conceptTable(src operationSource, n *mib.Node, asked string, shown *opShown
 			}
 		}
 	}
+	t.measure(shown.cards)
 	return t
+}
+
+// measure finds the longest text of each column, once: a frame reads what it
+// found.
+func (t *opTable) measure(cards []*resultCard) {
+	ni := len(t.indexTitles(""))
+	t.widest = make([]int, ni+len(t.info.Columns))
+	for _, c := range cards {
+		for _, r := range c.rows {
+			for i := range ni {
+				t.widest[i] = max(t.widest[i], utf8.RuneCountInString(t.indexText(r, i)))
+			}
+			for i, col := range t.info.Columns {
+				t.widest[ni+i] = max(t.widest[ni+i], utf8.RuneCountInString(r.cells[col.Oid].value))
+			}
+		}
+	}
+}
+
+// noNarrower keeps the columns at least as wide as those of the table read
+// before: one read again by itself would have them come and go with a digit.
+func (t *opTable) noNarrower(was *opTable) {
+	if was == nil || len(was.widest) != len(t.widest) {
+		return
+	}
+	for i, w := range was.widest {
+		t.widest[i] = max(t.widest[i], w)
+	}
+}
+
+// fitted is how wide a monospace column of the results is drawn: its longest
+// text or its title, whichever is wider, up to a bound past which the text is
+// cut, or one description would push every other column off the screen.
+func fitted(th *kit.Theme, title string, longest int) unit.Dp {
+	const (
+		padding = 16 + 2 // both sides of a cell, and what rounding takes
+		chevron = 16     // which way a sorted column is sorted
+		widest  = 320
+	)
+	// Every character of the monospace is 0.6 of its size; the title, two
+	// points under the body's size in Inter's SemiBold, about as much more.
+	cell := float32(longest) * 0.6 * (th.TextSize - 1)
+	head := float32(utf8.RuneCountInString(title))*0.62*(th.TextSize-2) + chevron
+	return unit.Dp(min(max(cell, head)+padding, widest))
 }
 
 // indexTitles are the index's columns: the INDEX objects once decoded, else
@@ -198,11 +247,11 @@ func (u *ui) conceptModel(c *resultCard, t *opTable) kit.TableModel {
 	idx := t.indexTitles(u.tr.T("results.index"))
 	ni := len(idx)
 	cols := make([]kit.TableColumn, 0, ni+len(t.info.Columns))
-	for _, name := range idx {
-		cols = append(cols, kit.TableColumn{Title: name, Width: 90, Mono: true})
+	for i, name := range idx {
+		cols = append(cols, kit.TableColumn{Title: name, Width: fitted(th, name, t.widest[i]), Mono: true})
 	}
-	for _, col := range t.info.Columns {
-		cols = append(cols, kit.TableColumn{Title: col.Name, Width: 110, Grow: 1, Mono: true})
+	for i, col := range t.info.Columns {
+		cols = append(cols, kit.TableColumn{Title: col.Name, Width: fitted(th, col.Name, t.widest[ni+i]), Grow: 1, Mono: true})
 	}
 	text := func(r, col int) string {
 		row := c.rows[r]
@@ -622,7 +671,8 @@ func (u *ui) tableView(gtx C, c *resultCard) D {
 			if o.transposed {
 				h = len(m.Columns) * gtx.Dp(29)
 			}
-			h = min(h+gtx.Dp(2), gtx.Dp(460))
+			// The bar that scrolls it across is over the end of the last line.
+			h = min(h+gtx.Dp(12), gtx.Dp(460))
 			gtx.Constraints.Min.Y, gtx.Constraints.Max.Y = h, h
 			return table.Layout(gtx)
 		},

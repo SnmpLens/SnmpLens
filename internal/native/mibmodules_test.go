@@ -219,15 +219,26 @@ func TestAModuleIsNotAnObject(t *testing.T) {
 	}
 }
 
-func TestAColumnOfTheIndexHasAKey(t *testing.T) {
-	for want, n := range map[string]*mib.Node{
-		"package":    {MibType: moduleKind},
-		"key-round":  {MibType: "Column", IsIndex: true},
-		"columns-3":  {MibType: "Column"},
-		"circle-dot": {MibType: "Scalar"},
+func TestEachKindHasItsIcon(t *testing.T) {
+	for _, c := range []struct {
+		n    mib.Node
+		open bool
+		icon string
+		hue  kit.Hue
+	}{
+		{mib.Node{MibType: moduleKind}, false, "package", kit.HueViolet},
+		{mib.Node{MibType: "Column", IsIndex: true, Access: "not-accessible"}, false, "key-round", kit.HueRed},
+		{mib.Node{MibType: "Column", Access: "read-only"}, false, "circle-dot", kit.HueNone},
+		{mib.Node{MibType: "Column", Access: "not-accessible"}, false, "eye-off", kit.HueNone},
+		{mib.Node{MibType: "Scalar", Access: "read-write"}, false, "pencil", kit.HueGreen},
+		{mib.Node{MibType: "Table"}, true, "table", kit.HueBlue},
+		{mib.Node{MibType: "Row"}, true, "rows-3", kit.HueBlue},
+		{mib.Node{MibType: "Notification"}, false, "bell", kit.HueOrange},
+		{mib.Node{MibType: "Node"}, false, "folder", kit.HueYellow},
+		{mib.Node{MibType: "Node"}, true, "folder-open", kit.HueYellow},
 	} {
-		if got := rowIcon(n); got != want {
-			t.Errorf("%+v is drawn with %s, want %s", n, got, want)
+		if icon, hue := rowIcon(&c.n, c.open); icon != c.icon || hue != c.hue {
+			t.Errorf("%+v is drawn with %s %d, want %s %d", c.n, icon, hue, c.icon, c.hue)
 		}
 	}
 }

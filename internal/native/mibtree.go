@@ -352,8 +352,9 @@ func (t *mibTree) flatten() {
 			row := kit.TreeRow{
 				Key: n, Depth: depth, Branch: len(ks) > 0, Open: t.open[t.openKey(n)],
 				Selected: t.sel != nil && t.inChain(n, end, t.sel),
-				Icon:     rowIcon(end), Label: end.Name, Snippet: snippet(end, term),
+				Label:    end.Name, Snippet: snippet(end, term),
 			}
+			row.Icon, row.Hue = rowIcon(end, row.Open && row.Branch)
 			if len(names) > 0 {
 				row.Path = strings.Join(names, ".") + "."
 				if len(ks) > 1 {

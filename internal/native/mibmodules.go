@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/mib"
 )
 
@@ -153,14 +154,33 @@ func (u *ui) setByModule(on bool) {
 	}
 }
 
-// rowIcon is what a row of the tree is drawn with: its kind's icon, but for a
-// module and for a column of its row's INDEX.
-func rowIcon(n *mib.Node) string {
-	switch {
-	case n.MibType == moduleKind:
-		return "package"
-	case n.IsIndex:
-		return "key-round"
+// rowIcon is what a row is drawn with: each kind a glyph and a colour, and
+// the values that are only read, which are most of a tree, muted.
+func rowIcon(n *mib.Node, open bool) (string, kit.Hue) {
+	switch n.MibType {
+	case moduleKind:
+		return "package", kit.HueViolet
+	case "Table":
+		return "table", kit.HueBlue
+	case "Row":
+		return "rows-3", kit.HueBlue
+	case "Notification":
+		return "bell", kit.HueOrange
+	case "Node":
+		if open {
+			return "folder-open", kit.HueYellow
+		}
+		return "folder", kit.HueYellow
+	case "Scalar", "Column":
+		switch {
+		case n.IsIndex:
+			return "key-round", kit.HueRed
+		case writable(n.Access):
+			return "pencil", kit.HueGreen
+		case normalAccess(n.Access) == "not-accessible":
+			return "eye-off", kit.HueNone
+		}
+		return "circle-dot", kit.HueNone
 	}
-	return kindIcon(n.MibType)
+	return kindIcon(n.MibType), kit.HueNone
 }

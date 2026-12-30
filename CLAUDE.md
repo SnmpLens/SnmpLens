@@ -404,8 +404,8 @@ tree does (`Menu.Update` early in the panel's frame), or Up and Enter move the t
 the compact view's, kept in the layout document: under each module what it defines and the path down to it, a node
 several modules define under each (`Node.Modules`, the definition in use first). Its nodes are copies, made only once
 asked for. `byOID` stays the tree the load returned, so a node looked up there reaches the tree through `choose` or
-`inModule`, which give its copy, and what is unfolded is kept per module (`openKey`). In both trees a column of its
-row's INDEX is drawn with a key.
+`inModule`, which give its copy, and what is unfolded is kept per module (`openKey`). Each kind has an icon and a
+colour (`rowIcon`, `kit/hue.go`), a column of its row's INDEX a key.
 
 **The Targets window is this window's own** (`internal/native/targets.go` for its state and what is done,
 `targetsview.go`, `targetdetail.go`, `targetbulk.go`, `targetadd.go`; `design/targets-window.md`), over

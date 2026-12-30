@@ -486,10 +486,10 @@ func (u *ui) tableUpdate(gtx C, ci int, c *resultCard) {
 	o := &u.ops
 	t := o.shown.table
 	if c.rawBtn.Clicked(gtx) {
-		o.shown.tableView = false
+		o.shown.tableView, o.raw = false, true
 	}
 	if c.tableBtn.Clicked(gtx) {
-		o.shown.tableView = true
+		o.shown.tableView, o.raw = true, false
 		for _, c := range o.shown.cards {
 			c.ctable.Sort = kit.TableSort{}
 		}

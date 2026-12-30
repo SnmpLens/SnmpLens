@@ -65,6 +65,7 @@ func (u *ui) openWalk() {
 			}
 			o.shown, o.tab.Selected = shown, opWalk
 			shown.loads = loads
+			shown.tableView = shown.table != nil && !o.raw
 		})
 		u.loadRecent()
 	}()
@@ -80,7 +81,6 @@ func (s *opShown) readTable(src windowSource, n *mib.Node) {
 		}
 		s.table = nil
 	}
-	s.tableView = s.table != nil
 }
 
 // tableOfFile shows the table chosen in the tree as the file opened holds it,

@@ -113,7 +113,6 @@ func shownOf(src windowSource, k int, sent app.Operation, node *mib.Node, ran ap
 	shown := resultCards(k, ran.Results, src.ResolveOids(oidsOf(ran.Results)), targetLabels(src.Targets()), locale)
 	if k == opWalk || k == opGetBulk {
 		shown.table = conceptTable(src, node, shown)
-		shown.tableView = shown.table != nil
 	}
 	sent.Resume = nil
 	shown.op, shown.node, shown.ran = sent, node, ran

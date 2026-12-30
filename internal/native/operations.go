@@ -111,9 +111,12 @@ type operations struct {
 	destroyYes, destroyNo widget.Clickable
 	// The saved queries, the recent history, and which comparisons are
 	// drawn: they stay on from one result to the next, as the webview's do.
-	queries               queryBar
-	recent                recentHistory
-	compareOn, matrixOn   bool
+	queries             queryBar
+	recent              recentHistory
+	compareOn, matrixOn bool
+	// raw says a table's walk is shown as its varbinds: what was last chosen,
+	// kept from one query to the next and in the layout document.
+	raw                   bool
 	compareBtn, matrixBtn widget.Clickable
 }
 
@@ -138,7 +141,7 @@ type opShown struct {
 	kind  int
 	cards []*resultCard
 	// table is the conceptual table a walk is of, nil for none; tableView
-	// says it is drawn instead of the varbinds, as it is at first.
+	// says it is drawn instead of the varbinds, unless raw was last chosen.
 	table     *opTable
 	tableView bool
 	// cmp is the delta view of the targets that answered, mx a walk's
@@ -421,6 +424,7 @@ func (u *ui) send(k int, op app.Operation) {
 			}
 			if shown != nil && err == nil {
 				shown.loads = loads
+				shown.tableView = shown.table != nil && !o.raw
 			}
 			if filled {
 				o.set.to(node, value)

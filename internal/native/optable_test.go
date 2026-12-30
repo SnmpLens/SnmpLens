@@ -166,6 +166,18 @@ func TestAWalkOfATableIsDrawnAsTheTable(t *testing.T) {
 		t.Errorf("turned: %q", got)
 	}
 
+	// The next walk is shown as the last one was left.
+	s.push(&c.rawBtn)
+	c = walkExample(s)
+	if o.shown.table == nil || o.shown.tableView {
+		t.Error("the next walk did not stay raw")
+	}
+	s.push(&c.tableBtn)
+	walkExample(s)
+	if !o.shown.tableView {
+		t.Error("the next walk did not stay a table")
+	}
+
 	// A walk of no table is the varbinds.
 	o.oid[opWalk].SetText("1.3.6.1.2.1.2.2.1")
 	s.frame()

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
 	"maps"
 	"math"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"testing"
 
 	"gioui.org/io/key"
+	"gioui.org/layout"
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
@@ -656,4 +658,18 @@ func (f *fakeOps) namedVendor() bool {
 	f.opsMu.Lock()
 	defer f.opsMu.Unlock()
 	return f.vendorNamed
+}
+
+// The query is one line where there is room for it, and two where there is not.
+func TestTheQueryIsOnOneLine(t *testing.T) {
+	s := newShell(t, 1400)
+	tall := func(width int) int {
+		gtx := s.gtx
+		gtx.Constraints = layout.Constraints{Max: image.Pt(width, 1000)}
+		return s.u.queryLine(gtx, frame{}).Size.Y
+	}
+	one := tall(oneLine)
+	if two := tall(oneLine - 1); one > 36 || two < 2*one {
+		t.Errorf("%d tall with room, %d without", one, two)
+	}
 }

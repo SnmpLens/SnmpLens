@@ -250,7 +250,7 @@ func (u *ui) queriesUpdate(gtx C) {
 	}
 }
 
-// queriesView is .saved-queries-bar, and the list under it when it is
+// queriesView is .saved-queries-bar, with what a GET does by itself, and the list under it when it is
 // shown and holds something.
 func (u *ui) queriesView(gtx C) D {
 	q := &u.ops.queries
@@ -276,7 +276,7 @@ func (u *ui) queriesView(gtx C) D {
 				th.Button(&q.cancel, kit.Secondary, tr.T("common.cancel")).Smaller().Layout,
 			)
 		}
-		return kit.Flow(gtx, 8, parts...)
+		return kit.Flow(gtx, 12, append(parts, u.getChoices()...)...)
 	}
 	if !q.open || len(q.list) == 0 {
 		return bar(gtx)

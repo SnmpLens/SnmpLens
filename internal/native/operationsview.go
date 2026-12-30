@@ -17,14 +17,18 @@ import (
 	"SnmpLens/pkg/snmp"
 )
 
-// operationsPage is the Operations tab: the operations, the form of the one
-// chosen, and what the last one found, target by target.
+// operationsPage is the Operations tab: the query on one line — the operation,
+// the OID, the button —, what else the operation asks for, and what the last
+// one found, target by target.
 func (u *ui) operationsPage(gtx C, f frame) D {
 	o := &u.ops
 	u.follow(u.mib.sel)
 	u.operationsUpdate(gtx, f)
 	th := u.th
-	parts := []layout.Widget{u.opTabs, u.queriesView, func(gtx C) D { return u.opForm(gtx, f) }}
+	parts := []layout.Widget{func(gtx C) D { return u.queryLine(gtx, f) }, u.queriesView}
+	if rows := u.opOptions(f); len(rows) > 0 {
+		parts = append(parts, func(gtx C) D { return u.rows(gtx, 10, rows...) })
+	}
 	if o.live != nil && o.live.seen != nil {
 		parts = append(parts, u.liveView)
 	}
@@ -208,15 +212,71 @@ func (u *ui) copyAs(gtx C, s, label string) {
 	u.saysHere().Add(u.tr.T("clipboard.copied", "label", label), kit.StateGood, gtx.Now)
 }
 
-func (u *ui) opTabs(gtx C) D {
-	tr := u.tr
-	return u.th.Tabs(&u.ops.tab, []kit.Tab{
-		{Label: tr.T("operations.get"), Icon: "download"},
-		{Label: tr.T("operations.set"), Icon: "upload"},
-		{Label: tr.T("operations.getNext"), Icon: "arrow-right-to-line"},
-		{Label: tr.T("operations.getBulk"), Icon: "layers"},
-		{Label: tr.T("operations.walk"), Icon: "footprints"},
-	}).Layout(gtx)
+// oneLine is the width, in dp, from which the query is on one line.
+const oneLine = 760
+
+// queryLine is the query: the operation, the OID and the button that sends it,
+// on one line, or the operations over the two others where there is not room.
+func (u *ui) queryLine(gtx C, f frame) D {
+	o := &u.ops
+	th, tr := u.th, u.tr
+	k := o.tab.Selected
+	ops := th.Segmented(&o.tab, tr.T("operations.get"), tr.T("operations.set"), tr.T("operations.getNext"),
+		tr.T("operations.getBulk"), tr.T("operations.walk")).Layout
+	field := th.Field(&o.oid[k], u.opPlaceholder(k)).Code().Layout
+	run := u.runButton(f)
+	gap := layout.Rigid(layout.Spacer{Width: 8}.Layout)
+	if gtx.Metric.PxToDp(gtx.Constraints.Max.X) < oneLine {
+		return u.rows(gtx, 8, ops, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, layout.Flexed(1, field), gap, layout.Rigid(run))
+		})
+	}
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Rigid(ops), gap, layout.Flexed(1, field), gap, layout.Rigid(run))
+}
+
+// opPlaceholder is an OID of the kind operation k takes.
+func (u *ui) opPlaceholder(k int) string {
+	switch k {
+	case opGet:
+		return u.tr.T("native.operations.oidsPlaceholder")
+	case opGetBulk:
+		return u.tr.T("operations.getBulkOidPlaceholder")
+	case opWalk:
+		return u.tr.T("operations.walkOidPlaceholder")
+	}
+	return u.tr.T("operations.oidPlaceholder")
+}
+
+// runButton sends the operation, and stops it once it is seen to last.
+func (u *ui) runButton(f frame) layout.Widget {
+	o := &u.ops
+	th, tr := u.th, u.tr
+	if o.live != nil && o.live.seen != nil && o.live.asking() {
+		return th.Button(&o.run, kit.Danger, tr.T("common.stop")).WithIcon("square").Off(o.live.stopping).Layout
+	}
+	label, glyph := opRunWords(u, o.tab.Selected)
+	if o.busy {
+		label, glyph = tr.T("common.working"), "loader-circle"
+	}
+	return th.Button(&o.run, kit.Primary, label).WithIcon(glyph).Off(!u.canRun(f)).Layout
+}
+
+// getChoices are what a GET does by itself.
+func (u *ui) getChoices() []func(C) D {
+	o := &u.ops
+	th, tr := u.th, u.tr
+	if o.tab.Selected != opGet {
+		return nil
+	}
+	return []func(C) D{
+		func(gtx C) D {
+			return th.Tip(&o.autoTip, tr.T("operations.autoGetHint")).Layout(gtx, th.Checkbox(&o.autoGet, tr.T("operations.autoGet")).Layout)
+		},
+		func(gtx C) D {
+			return th.Tip(&o.fillTip, tr.T("operations.autoFillSetHint")).Layout(gtx, th.Checkbox(&o.autoFill, tr.T("operations.autoFillSet")).Layout)
+		},
+	}
 }
 
 // inline is .form-group: the label on the left, at least 90 dp wide, then
@@ -231,20 +291,12 @@ func (u *ui) inline(gtx C, label string, w layout.Widget) D {
 	)
 }
 
-// opForm is the form of the operation chosen.
-func (u *ui) opForm(gtx C, f frame) D {
+// opOptions is what the operation chosen asks for beside its OID, and the one
+// target it is for.
+func (u *ui) opOptions(f frame) []layout.Widget {
 	o := &u.ops
 	th, tr := u.th, u.tr
 	k := o.tab.Selected
-	placeholder := tr.T("operations.oidPlaceholder")
-	switch k {
-	case opGet:
-		placeholder = tr.T("native.operations.oidsPlaceholder")
-	case opGetBulk:
-		placeholder = tr.T("operations.getBulkOidPlaceholder")
-	case opWalk:
-		placeholder = tr.T("operations.walkOidPlaceholder")
-	}
 	var rows []layout.Widget
 	if o.only != "" {
 		rows = append(rows, func(gtx C) D {
@@ -256,39 +308,18 @@ func (u *ui) opForm(gtx C, f frame) D {
 			})
 		})
 	}
-	rows = append(rows, func(gtx C) D {
-		return u.inline(gtx, tr.T("operations.oidLabel"), func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, th.Field(&o.oid[k], placeholder).Code().Layout),
-				layout.Rigid(func(gtx C) D {
-					if k != opGet {
-						return D{}
-					}
-					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(func(gtx C) D {
-							return layout.Inset{Left: 12}.Layout(gtx, func(gtx C) D {
-								return th.Tip(&o.autoTip, tr.T("operations.autoGetHint")).Layout(gtx, th.Checkbox(&o.autoGet, tr.T("operations.autoGet")).Layout)
-							})
-						}),
-						layout.Rigid(func(gtx C) D {
-							return layout.Inset{Left: 12}.Layout(gtx, func(gtx C) D {
-								return th.Tip(&o.fillTip, tr.T("operations.autoFillSetHint")).Layout(gtx, th.Checkbox(&o.autoFill, tr.T("operations.autoFillSet")).Layout)
-							})
-						}),
-					)
-				}),
-			)
-		})
-	})
 	switch k {
 	case opGet:
-		rows = append(rows, u.instanceRow)
+		if n := o.node; n != nil && !o.several() && canGet(n.MibType) {
+			rows = append(rows, u.instanceRow)
+		}
 	case opSet:
 		rows = append(rows, u.setRows()...)
 	case opGetNext:
 		rows = append(rows, th.Label(12, th.C.Muted, tr.T("operations.getNextHint")).Wrapped(4).Layout)
 	case opGetBulk:
 		rows = append(rows, func(gtx C) D {
+			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(420))
 			return u.formGrid(gtx,
 				u.numberField(tr.T("operations.maxRepetitions"), &o.maxRep, maxRepLimit),
 				func(gtx C) D {
@@ -310,37 +341,21 @@ func (u *ui) opForm(gtx C, f frame) D {
 				)
 			})
 		}
-	}
-	if k == opWalk {
+	case opWalk:
 		rows = append(rows, func(gtx C) D {
-			return u.formGrid(gtx,
-				func(gtx C) D {
-					return u.labelled(gtx, tr.T("operations.maxRepetitions"), func(gtx C) D {
-						_, ok := optional(&o.walkRep, maxRepLimit)
-						return th.Field(&o.walkRep, tr.T("native.operations.asTheTarget")).Wrong(!ok).Layout(gtx)
-					})
-				},
-				func(gtx C) D {
-					return layout.Inset{Top: 22}.Layout(gtx, th.Label(12, th.C.Muted, tr.T("native.operations.walkRepetitionsHint")).Wrapped(4).Layout)
-				})
+			return u.inline(gtx, tr.T("operations.maxRepetitions"), func(gtx C) D {
+				_, ok := optional(&o.walkRep, maxRepLimit)
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(th.Field(&o.walkRep, tr.T("native.operations.asTheTarget")).Wide(160).Wrong(!ok).Layout),
+					layout.Rigid(layout.Spacer{Width: 10}.Layout),
+					layout.Flexed(1, th.Label(12, th.C.Muted, tr.T("native.operations.walkRepetitionsHint")).Wrapped(4).Layout),
+					layout.Rigid(layout.Spacer{Width: 10}.Layout),
+					layout.Rigid(th.Button(&o.open, kit.Secondary, tr.T("native.operations.openFile")).WithIcon("folder-open").Off(o.busy).Layout),
+				)
+			})
 		})
 	}
-	rows = append(rows, func(gtx C) D {
-		label, glyph := opRunWords(u, k)
-		if o.busy {
-			label, glyph = tr.T("common.working"), "loader-circle"
-		}
-		run := th.Button(&o.run, kit.Primary, label).WithIcon(glyph).Off(!u.canRun(f)).Layout
-		if o.live != nil && o.live.seen != nil && o.live.asking() {
-			run = th.Button(&o.run, kit.Danger, tr.T("common.stop")).WithIcon("square").Off(o.live.stopping).Layout
-		}
-		if k != opWalk {
-			return run(gtx)
-		}
-		return kit.Flow(gtx, 10, run,
-			th.Button(&o.open, kit.Secondary, tr.T("native.operations.openFile")).WithIcon("folder-open").Off(o.busy).Layout)
-	})
-	return th.Card(gtx, 16, func(gtx C) D { return u.rows(gtx, 12, rows...) })
+	return rows
 }
 
 // opRunWords is the button of operation k, as the webview words it.

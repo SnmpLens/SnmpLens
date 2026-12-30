@@ -189,6 +189,35 @@ func TestAWalkOfATableIsDrawnAsTheTable(t *testing.T) {
 	}
 }
 
+// One column walked is drawn as the index and that column: the others were not
+// read. A walk is offered on a column and a scalar, and one asked for as a
+// table is one whatever was last chosen.
+func TestAColumnIsWalkedAlone(t *testing.T) {
+	name := exampleTable + ".1.2"
+	one := columnAlone(&exampleInfo, "."+name)
+	if len(one.Columns) != 1 || one.Columns[0].Name != "exName" || one.RowStatusOid != "" || len(one.Index) != 1 {
+		t.Errorf("one column: %+v", one)
+	}
+	for _, asked := range []string{exampleTable, exampleTable + ".1", "1.3.6"} {
+		if got := columnAlone(&exampleInfo, asked); got != &exampleInfo {
+			t.Errorf("%s: %+v", asked, got)
+		}
+	}
+	if !offersWalk("Column") || !offersWalk("Scalar") || !offersWalk("Table") || offersWalk("Notification") {
+		t.Error("the walk is not offered where it should be")
+	}
+	s := newShell(t, 1400)
+	s.u.ops.raw = true
+	s.u.act(s.gtx, actWalk, &mib.Node{Name: "exName", Oid: name, MibType: "Column"})
+	if o := &s.u.ops; !o.raw || o.tab.Selected != opWalk || o.oid[opWalk].Text() != name {
+		t.Errorf("walking a column: raw %v, tab %d, %s", o.raw, o.tab.Selected, o.oid[opWalk].Text())
+	}
+	s.u.act(s.gtx, actWalkTable, &mib.Node{Name: "exampleTable", Oid: exampleTable, MibType: "Table"})
+	if s.u.ops.raw {
+		t.Error("walked as a table, the view stays raw")
+	}
+}
+
 // A double click on a cell loads its OID into GET; the cell's menu copies,
 // and the index, the row and the column are the conceptual row's.
 func TestACellIsUsedAndCopied(t *testing.T) {

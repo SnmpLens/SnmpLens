@@ -112,7 +112,11 @@ func (u *ui) refresh(s *opShown) {
 func shownOf(src windowSource, k int, sent app.Operation, node *mib.Node, ran app.Ran, locale string) *opShown {
 	shown := resultCards(k, ran.Results, src.ResolveOids(oidsOf(ran.Results)), targetLabels(src.Targets()), locale)
 	if k == opWalk || k == opGetBulk {
-		shown.table = conceptTable(src, node, shown)
+		asked := ""
+		if k == opWalk {
+			asked = sent.OID // a GETBULK goes on past the column it was asked for
+		}
+		shown.table = conceptTable(src, node, asked, shown)
 	}
 	sent.Resume = nil
 	shown.op, shown.node, shown.ran = sent, node, ran

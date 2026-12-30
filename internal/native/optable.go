@@ -69,6 +69,22 @@ func tableNode(n *mib.Node, shown *opShown) string {
 	return ""
 }
 
+// columnAlone is info with the one column asked is, or is under, and info
+// itself when asked is more than a column: the rest of the table was not read,
+// and would be drawn empty. Nor is a row created or destroyed from there.
+func columnAlone(info *mib.TableInfo, asked string) *mib.TableInfo {
+	asked = strings.TrimPrefix(asked, ".")
+	for _, col := range info.Columns {
+		oid := strings.TrimPrefix(col.Oid, ".")
+		if asked == oid || strings.HasPrefix(asked, oid+".") {
+			one := *info
+			one.Columns, one.RowStatusOid = []mib.TableColumn{col}, ""
+			return &one
+		}
+	}
+	return info
+}
+
 // pivot is buildTableData: each varbind under the first column whose OID
 // prefixes it, the rows by instance in the order the walk met them.
 func pivot(walked []walkRow, columns []mib.TableColumn) []conceptRow {
@@ -97,8 +113,9 @@ func pivot(walked []walkRow, columns []mib.TableColumn) []conceptRow {
 // conceptTable finds the table the walk is of and pivots every target's
 // varbinds into it, the instances of all of them decoded at once: two
 // switches rarely number their interfaces alike. Nil when the walk is of no
-// table the loaded MIBs describe.
-func conceptTable(src operationSource, n *mib.Node, shown *opShown) *opTable {
+// table the loaded MIBs describe. asked is the OID walked, "" for no matter:
+// one column's is drawn as the index and that column.
+func conceptTable(src operationSource, n *mib.Node, asked string, shown *opShown) *opTable {
 	oid := tableNode(n, shown)
 	if oid == "" {
 		return nil
@@ -107,6 +124,7 @@ func conceptTable(src operationSource, n *mib.Node, shown *opShown) *opTable {
 	if err != nil || info == nil || len(info.Columns) == 0 {
 		return nil
 	}
+	info = columnAlone(info, asked)
 	var instances []string
 	seen := map[string]bool{}
 	for _, c := range shown.cards {

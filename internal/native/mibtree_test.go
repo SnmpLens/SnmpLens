@@ -254,10 +254,10 @@ func TestTheMenuOffersWhatTheNodeCanDo(t *testing.T) {
 		return b.String()
 	}
 	for oid, want := range map[string]string{
-		"1.3.6.1.2.1.1.1": "bcd|enf-go|k", // read-only scalar: SET off
-		"1.3.6.1.2.1.1.5": "bcd|enfgo|k",  // read-write
-		"1.3.6.1.2.1.2.2": "bcd|hijo|k",   // table
-		"1.3.6.1.2.1.1":   "bcd|hi|k",     // group
+		"1.3.6.1.2.1.1.1": "bcd|enf-gho|k", // read-only scalar: SET off, walked too
+		"1.3.6.1.2.1.1.5": "bcd|enfgho|k",  // read-write
+		"1.3.6.1.2.1.2.2": "bcd|hijo|k",    // table
+		"1.3.6.1.2.1.1":   "bcd|hi|k",      // group
 	} {
 		if got := offered(oid); got != want {
 			t.Errorf("%s offers %s, want %s", oid, got, want)

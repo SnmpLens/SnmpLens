@@ -549,8 +549,10 @@ func (u *ui) menuItems(n *mib.Node) ([]kit.MenuItem, []menuAction) {
 		add(actGetNext, tr.T("mib.contextMenu.snmpGetNext"), "arrow-right-to-line", false)
 		add(actSet, tr.T("mib.contextMenu.snmpSet"), "upload", !writable(n.Access) || !u.team.now.MayWrite())
 	}
-	if canWalk(n.MibType) {
+	if offersWalk(n.MibType) {
 		add(actWalk, tr.T("mib.contextMenu.snmpWalk"), "footprints", false)
+	}
+	if canWalk(n.MibType) {
 		add(actGetBulk, tr.T("mib.contextMenu.snmpGetBulk"), "layers", false)
 	}
 	if canWalkAsTable(n.MibType) {

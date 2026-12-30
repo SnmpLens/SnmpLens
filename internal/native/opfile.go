@@ -75,7 +75,7 @@ func (u *ui) openWalk() {
 // varbind is in; none when the file holds nothing of it.
 func (s *opShown) readTable(src windowSource, n *mib.Node) {
 	for _, n := range []*mib.Node{n, nil} {
-		s.table = conceptTable(src, n, s)
+		s.table = conceptTable(src, n, "", s)
 		if s.table != nil && len(s.cards[0].rows) > 0 {
 			break
 		}
@@ -97,7 +97,7 @@ func (u *ui) tableOfFile(n *mib.Node) {
 	// A copy: the rows are made off the frame.
 	of := &opShown{kind: opWalk, cards: []*resultCard{{res: c.res, walk: true, walked: c.walked}}}
 	go func() {
-		t := conceptTable(src, n, of)
+		t := conceptTable(src, n, "", of)
 		if t == nil || len(of.cards[0].rows) == 0 {
 			u.m.tell(message{key: "native.operations.notInFile", args: []any{"name", n.Name, "file", s.file}}, kit.StateWarn)
 			return

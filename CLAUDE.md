@@ -455,6 +455,11 @@ five come across the service's pipe and not every walk ever kept); the compariso
 it to the eye: what the stylesheet washes, the window mixes over its background (`kit.Mix`, whose first colour is the
 one weighed).
 
+The query is this window's: the operation, the OID and the button on one line (`queryLine`), what else it asks for under
+it. A walk is offered on a scalar and a column too (`offersWalk`), and one column's is drawn as the index and that column
+(`columnAlone`): the others were not read. A column is as wide as what it holds (`fitted`, measured once a result). Raw
+or table is what was last chosen (`operations.raw`, in the layout document).
+
 **Three things of the Operations tab are this window's own** (`oprefresh.go`, `opfile.go`, `app.Operation`). A GET's
 field may hold several OIDs (`SplitOIDs`), read in one request (`GetMany`) so that they are one instant of the device: a
 list like a walk's, an OID in error a line of type `Error` that costs the others nothing. Put together by hand or with

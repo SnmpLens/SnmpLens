@@ -148,7 +148,7 @@ try {
         <img src="../assets/img/native-walk-1200.webp"
              srcset="../assets/img/native-walk-1200.webp 1200w, ../assets/img/native-walk-2000.webp 2000w"
              sizes="(max-width: 900px) 100vw, 700px"
-             alt="对模拟 Catalyst 交换机的 ifTable 执行 WALK，结果以表格显示，每个接口一行" width="2800" height="1720" fetchpriority="high" decoding="async" />
+             alt="WALK 之后模拟 Catalyst 交换机的各个接口，以及其中一个接口的全部读取结果" width="2800" height="1720" fetchpriority="high" decoding="async" />
       </figure>
       <figure class="h-float">
         <img src="../assets/img/native-dashboard-1200.webp"
@@ -184,9 +184,9 @@ try {
           <h3>一次询问所有设备。</h3>
           <p>GET、SET、GETNEXT、GETBULK 和 WALK 可并行发往多个目标，每个目标使用自己的凭据。</p>
           <ul>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>表格按 INDEX 拆分和透视</span></li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>在 MIB 允许时创建和删除行</span></li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>保留每次请求，可比较两次 WALK</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>每个接口、传感器或磁盘按名称显示，并列出其全部读取结果</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>在读取的位置直接修改值</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>逐个接口比较多台设备</span></li>
           </ul>
           <a href="../snmp-operations.html" hreflang="en">了解原理 →</a>
         </div>
@@ -194,7 +194,7 @@ try {
           <img src="../assets/img/native-walk-1200.webp"
                srcset="../assets/img/native-walk-1200.webp 1200w, ../assets/img/native-walk-2000.webp 2000w"
                sizes="(max-width: 900px) 100vw, 760px"
-               alt="对交换机的 ifTable 执行 WALK，以表格显示" width="2800" height="1720" loading="lazy" decoding="async" />
+               alt="WALK 之后交换机的各个接口，以及其中一个接口的全部读取结果" width="2800" height="1720" loading="lazy" decoding="async" />
         </figure>
       </div>
       <div class="t-panel" role="tabpanel" id="panel-mon" aria-labelledby="tab-mon">

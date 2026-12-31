@@ -89,6 +89,14 @@ var fakeObjects = []mib.ObjectInfo{
 	{Name: "ifHCOutOctets", Oid: "1.3.6.1.2.1.31.1.1.1.10", Kind: "Column", WireType: "Counter64", Access: "read-only", Module: "IF-MIB"},
 	{Name: "ifAlias", Oid: "1.3.6.1.2.1.31.1.1.1.18", Kind: "Column", WireType: "OctetString", Access: "read-write"},
 	{Name: "tcpInSegs", Oid: "1.3.6.1.2.1.6.10", Kind: "Scalar", WireType: "Counter32", Access: "read-only"},
+	{Name: "exIndex", Oid: exampleTable + ".1.1", Kind: "Column", WireType: "Integer", Access: "read-only"},
+	{Name: "exName", Oid: exampleTable + ".1.2", Kind: "Column", Syntax: "DisplayString", WireType: "OctetString", Access: "read-write"},
+	{Name: "exState", Oid: exampleTable + ".1.3", Kind: "Column", Syntax: "INTEGER", WireType: "Integer", Access: "read-write",
+		EnumValues: map[string]int64{"up": 1, "down": 2}},
+	{Name: "exStatus", Oid: exampleTable + ".1.4", Kind: "Column", Syntax: "RowStatus", WireType: "Integer", Access: "read-write",
+		EnumValues: map[string]int64{"active": 1, "notInService": 2, "notReady": 3, "createAndGo": 4, "createAndWait": 5, "destroy": 6}},
+	{Name: "exAlias", Oid: "1.3.6.1.4.1.99999.3.1.1", Kind: "Column", Syntax: "DisplayString", WireType: "OctetString", Access: "read-write"},
+	{Name: "exOctets", Oid: "1.3.6.1.4.1.99999.3.1.2", Kind: "Column", WireType: "Counter64", Access: "read-only"},
 	{Name: "tcpCurrEstab", Oid: "1.3.6.1.2.1.6.9", Kind: "Scalar", WireType: "Gauge32", Access: "read-only"},
 }
 

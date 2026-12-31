@@ -47,8 +47,39 @@ is read as a list. The view, the table and the instance chosen are kept from one
 
 ## Several devices
 
-The list of the devices says which one is shown, then has what is about all of them: one table of every
-answer when a GET, a GETNEXT or a SET went to several (`eachView`), side by side, and the differences.
+A GET, a GETNEXT or a SET that went to several is one table of every answer (`eachView`), and the list over it
+has them side by side and the differences.
+
+A walk's devices are a list of their own (`opdevices.go`): hundreds of them, so it opens on a search. Pressed, a
+name is the device looked at; ticked, two or more are compared, and stay ticked for the next walk. The
+comparison has the same three views as one device (`opcompared.go`), or whoever reads one would have to learn
+another page:
+
+- **Instances**: what differs first, and of the one chosen only the objects that differ. Rows are the same one
+  when the devices call them the same, since two switches rarely number their ports alike; by their index when no
+  name is shared, as between two makers, whose names are then no difference.
+- **Table**: the rows of all of them, the device in the first column. It takes any number, where side by side stops
+  at eight: a column a device is no longer read past that.
+- **Raw**: OID by OID, and how far apart two numbers are.
+
+What a difference is belongs to `pkg/compare`, which the agent's `snmp_survey` reads too: a counter, an uptime or
+the address of a card is a device's own, and is never one.
+
+## Writing where it is read
+
+A SET used to be asked on its own operation, by an OID, after which the walk was run again. Somebody reading a
+table wants to change the value they are looking at (`writehere.go`):
+
+- **A pencil says what can be written**, the green one the MIB tree has for the same thing. A mark on the value
+  itself and not a colour of the row: in `ifTable`, one column of twenty-two can be. A value that can be written is
+  never folded away for being empty, or an alias nobody filled could not be found.
+- **A small panel asks beside the value**: what it is, of what, on which device, what it is now. That is everything
+  a confirmation would say, so there is no second question, and what is already there cannot be sent.
+- **It goes to that device alone**, whoever else is a target, through the same `RunOperation` as a SET: the history,
+  the timeout and the refusal's event are a SET's.
+- **A refusal is said there, in words**, with what was typed still in the field. A silence is not a refusal: the value
+  may have been taken.
+- What is shown in hexadecimal is not offered: typed back, it would be written as the letters it is shown with.
 
 ## Isolating targets
 

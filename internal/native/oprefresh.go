@@ -48,7 +48,7 @@ func (s *opShown) refreshable() bool {
 
 // menuOpen says a row's or a cell's menu is open.
 func (o *operations) menuOpen() bool {
-	return o.menu.IsOpen() || o.cellMenu.IsOpen() || o.bar.menu.IsOpen()
+	return o.menu.IsOpen() || o.cellMenu.IsOpen() || o.bar.menu.IsOpen() || o.writing.pop.IsOpen()
 }
 
 // refreshUpdate sends the operation again when it is due.
@@ -185,7 +185,7 @@ func (c *resultCard) take(n *resultCard) {
 			}
 		}
 	}
-	c.res, c.label, c.walk, c.walked = n.res, n.label, n.walk, n.walked
+	c.res, c.label, c.walk, c.walked, c.octets = n.res, n.label, n.walk, n.walked, n.octets
 	c.pivots, c.rows, c.alone = n.pivots, n.rows, n.alone
 	c.name, c.value, c.short = n.name, n.value, n.short
 	c.longName, c.longOID = n.longName, n.longOID

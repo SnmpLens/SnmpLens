@@ -2,6 +2,7 @@ package snmp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"sync"
@@ -118,7 +119,7 @@ func (c *Client) SetWatched(req SetRequest, w *Watch) []*BulkResult {
 			return nil, fmt.Errorf("set failed: %v", explain(err))
 		}
 		if packet.Error != gosnmp.NoError {
-			return nil, fmt.Errorf("set failed with error: %s", packet.Error.String())
+			return nil, errors.New(setRefused + packet.Error.String())
 		}
 		if len(packet.Variables) == 0 {
 			return nil, fmt.Errorf("the agent returned no varbinds")

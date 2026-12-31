@@ -7332,6 +7332,42 @@
         "side": "Un thème donne un côté sombre, un côté clair, ou les deux",
         "type": "Ce n'est pas du type attendu"
       }
+    },
+    "write": {
+      "menu": "Modifier la valeur…",
+      "now": "Actuellement",
+      "send": "Écrire",
+      "done": "{name} de {of} écrit sur {device} : {value}",
+      "doneAlone": "{name} écrit sur {device} : {value}",
+      "failed": "{name} n'a pas pu être écrit sur {device} : {error}",
+      "noRight": "Ces identifiants permettent de lire cette valeur, pas de l'écrire.",
+      "noSuchName": "L'appareil ne laisse rien écrire à cet endroit avec ces identifiants.",
+      "notWritable": "L'appareil ne laisse pas modifier cette valeur.",
+      "wrongLength": "L'appareil refuse cette valeur : elle est trop longue ou trop courte.",
+      "wrongValue": "L'appareil refuse cette valeur.",
+      "notNow": "L'appareil ne peut pas prendre cette valeur dans sa configuration actuelle.",
+      "itFailed": "L'appareil n'a pas réussi à écrire cette valeur.",
+      "silent": "Aucune réponse. La valeur a peut-être été écrite quand même : relisez-la avant de réessayer."
+    },
+    "compare": {
+      "find": "Rechercher un appareil…",
+      "hint": "Cochez deux appareils pour les comparer",
+      "devices": "{count, plural, one {# appareil comparé} other {# appareils comparés}}",
+      "all": "Tout cocher",
+      "none": "Décocher",
+      "differences": "Différences",
+      "missing": "{count, plural, one {# appareil} other {# appareils}} sur {total}",
+      "everything": "Tout afficher",
+      "everythingOf": "Tout afficher (+{count})",
+      "identical": "Aucune différence, compteurs et adresses MAC mis à part.",
+      "apart": "{count} sur {total} diffèrent",
+      "valuesApart": "{count, plural, one {# valeur} other {# valeurs}}",
+      "rows": "{count, plural, one {# ligne} other {# lignes}}",
+      "onAll": "Sur tous les appareils comparés",
+      "onSome": "Sur certains seulement",
+      "byIndex": "Associer les lignes par index",
+      "byIndexHint": "Sinon par le nom que chaque appareil leur donne",
+      "tooMany": "Jusqu'à {count} appareils se comparent côte à côte. Au-delà, la vue Table réunit les lignes de tous."
     }
   }
 }

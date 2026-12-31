@@ -51,6 +51,14 @@ var statusMeanings = map[gosnmp.SNMPError]string{
 		"security level below the one the user is configured with",
 }
 
+// setRefused begins what is said of a SET the device refused; its reason follows, by
+// gosnmp's name for it.
+const setRefused = "set failed with error: "
+
+// SetRefusal is the reason a device gave for not doing a SET, from what is said of it, and
+// whether that is what is said: NoAccess, WrongValue.
+func SetRefusal(why string) (status string, ok bool) { return strings.CutPrefix(why, setRefused) }
+
 // answered is the error a Response with error-status s stands for.
 func answered(s gosnmp.SNMPError) error {
 	msg := "the agent answered " + statusName(s)

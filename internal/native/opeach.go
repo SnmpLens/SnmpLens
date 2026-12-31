@@ -190,7 +190,9 @@ func (u *ui) eachModel(s *opShown) kit.TableModel {
 			if r.typ == "Error" {
 				return th.Label(13, th.C.Bad, r.value).Layout(gtx)
 			}
-			return u.marked(gtx, c.changed[r.oid], th.Code(13, th.C.Text, r.value).Layout)
+			return u.writable(gtx, c, r.oid, func() { u.writeVarbind(c, l.at) }, func(gtx C) D {
+				return u.marked(gtx, c.changed[r.oid], th.Code(13, th.C.Text, r.value).Layout)
+			})
 		},
 	}
 }

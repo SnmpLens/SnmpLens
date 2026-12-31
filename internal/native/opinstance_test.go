@@ -151,8 +151,9 @@ func TestAWalkIsReadAnInstanceAtATime(t *testing.T) {
 	if at, _ := v.chosen(); at.instance != "2" {
 		t.Errorf("the next is %+v", at)
 	}
-	// Its counter is at zero and its alias empty: they are left out, and said to be.
-	if drawn = s.drawn(); strings.Contains(drawn, "exOctets") || !strings.Contains(drawn, "+ 2 empty or zero values") {
+	// Its counter is at zero: it is left out, and said to be. Its alias is empty, and is
+	// there to be written.
+	if drawn = s.drawn(); strings.Contains(drawn, "exOctets") || !strings.Contains(drawn, "exAlias") || !strings.Contains(drawn, "+ 1 empty or zero value") {
 		t.Error("what is empty or zero is not left out")
 	}
 	s.u.ops.zeros.Value = true

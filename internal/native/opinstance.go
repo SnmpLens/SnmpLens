@@ -41,6 +41,7 @@ type instanceView struct {
 	titles  [2]string
 	also    bool
 	state   bool
+	named   bool // by a column of the table, and not by the index
 	widest  [3]int
 	madeFor instancesMade
 	// lines are the comparison's, and alike how many it leaves out.
@@ -245,7 +246,7 @@ func (v *instanceView) make(s *opShown, c *resultCard) {
 		}
 	}
 	v.titles = [2]string{indexNamed(s.table.info), ""}
-	if name != nil {
+	if v.named = name != nil; v.named {
 		v.titles[0] = name.Name
 	}
 	if also != nil {
@@ -416,14 +417,17 @@ func (v *instanceView) sheet(u *ui, c *resultCard, inst string) (pairs []kit.Pai
 			if !ok {
 				continue
 			}
-			if !u.ops.zeros.Value && dull(info, cell) {
+			// What can be written is what somebody may be here for, empty or not.
+			if !u.ops.zeros.Value && dull(info, cell) && !u.mayWriteAt(c, cell.oid) {
 				hidden++
 				continue
 			}
 			if !titled {
 				pairs, titled = append(pairs, kit.Pair{Title: true, Name: t.info.Name}), true
 			}
-			pairs = append(pairs, kit.Pair{Key: cellRef{t.oid(), col}, Name: info.Name, Value: func(gtx C) D { return u.valueCell(gtx, c, info, cell) }})
+			pairs = append(pairs, kit.Pair{Key: cellRef{t.oid(), col}, Name: info.Name, Value: func(gtx C) D {
+				return u.writable(gtx, c, cell.oid, func() { u.writeCell(c, t, row, col) }, func(gtx C) D { return u.valueCell(gtx, c, info, cell) })
+			}})
 		}
 	}
 	return pairs, hidden
@@ -591,10 +595,13 @@ func (u *ui) instanceUpdate(gtx C, ci int, c *resultCard) {
 			o.cell = cellAsk{card: ci, table: t, row: row, col: len(t.indexTitles("")) + ref.col}
 			o.cellMenu.Open(u.th)
 		case !ok:
-		case ev.Kind == kit.TreeDouble, ev.Kind == kit.TreeKey && ev.Name != "C":
-			u.useOID(cell.oid)
-		case ev.Kind == kit.TreeKey:
+		case ev.Kind == kit.TreeKey && ev.Name == "C":
 			u.copyAs(gtx, cell.value, u.tr.T("common.value"))
+		case ev.Kind != kit.TreeDouble && ev.Kind != kit.TreeKey:
+		case u.mayWriteAt(c, cell.oid):
+			u.writeCell(c, t, row, ref.col)
+		default:
+			u.useOID(cell.oid)
 		}
 	}
 }
@@ -772,7 +779,9 @@ func (u *ui) aloneView(gtx C, c *resultCard) D {
 			name = strings.TrimPrefix(w.oid, ".")
 		}
 		pairs = append(pairs, kit.Pair{Key: i, Name: name, Value: func(gtx C) D {
-			return u.marked(gtx, c.changed[w.oid], u.th.Code(unit.Sp(u.th.TextSize-1), u.th.C.Text, w.value).Wrapped(6).Layout)
+			return u.writable(gtx, c, w.oid, func() { u.writeVarbind(c, i) }, func(gtx C) D {
+				return u.marked(gtx, c.changed[w.oid], u.th.Code(unit.Sp(u.th.TextSize-1), u.th.C.Text, w.value).Wrapped(6).Layout)
+			})
 		}})
 	}
 	return u.scrolledIn(gtx, &c.inst.scroll, u.th.Pairs(&c.inst.pairs, pairs).Layout)
@@ -803,10 +812,10 @@ func (u *ui) aloneUpdate(gtx C, ci int, c *resultCard) {
 		case ev.Kind == kit.TreeMenu:
 			o.menuCard, o.menuRow = ci, i
 			o.menu.Open(u.th)
-		case ev.Kind == kit.TreeDouble, ev.Kind == kit.TreeKey && ev.Name != key.Name("C"):
-			u.useOID(c.walked[i].oid)
-		case ev.Kind == kit.TreeKey:
+		case ev.Kind == kit.TreeKey && ev.Name == key.Name("C"):
 			u.copyAs(gtx, c.walked[i].value, u.tr.T("common.value"))
+		case ev.Kind == kit.TreeDouble, ev.Kind == kit.TreeKey:
+			u.writeOrUse(c, i)
 		}
 	}
 }
@@ -873,19 +882,33 @@ func (u *ui) mayWatchOf(s *opShown) bool {
 // says in the place of what it said: the rest of the walk is not asked for. What it has no
 // more is taken out.
 func (u *ui) reread(c *resultCard, inst string) {
-	o := &u.ops
-	s := o.shown
+	s := u.ops.shown
+	u.reask(c, c.oidsOfInstance(s, s.table, inst))
+}
+
+// oidsOfInstance are the values read of an instance of t, in every table indexed alike.
+func (c *resultCard) oidsOfInstance(s *opShown, t *opTable, inst string) []string {
 	var oids []string
-	for _, t := range s.alike(s.table) {
-		if row, ok := c.inst.cells[t.oid()][inst]; ok {
-			for _, col := range t.info.Columns {
-				if cell, ok := c.pivots[t.oid()][row].cells[col.Oid]; ok {
-					oids = append(oids, strings.TrimPrefix(cell.oid, "."))
-				}
+	for _, t := range s.alike(t) {
+		rows := c.pivots[t.oid()]
+		row := slices.IndexFunc(rows, func(r conceptRow) bool { return r.instance == inst })
+		if row < 0 {
+			continue
+		}
+		for _, col := range t.info.Columns {
+			if cell, ok := rows[row].cells[col.Oid]; ok {
+				oids = append(oids, strings.TrimPrefix(cell.oid, "."))
 			}
 		}
 	}
-	if len(oids) == 0 {
+	return oids
+}
+
+// reask asks a device for some of what it said, and puts it in its place.
+func (u *ui) reask(c *resultCard, oids []string) {
+	o := &u.ops
+	s := o.shown
+	if len(oids) == 0 || s == nil || !slices.Contains(s.cards, c) || !u.mayReread() {
 		return
 	}
 	run := app.NewOpRun()

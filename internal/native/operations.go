@@ -115,11 +115,18 @@ type operations struct {
 	// across is what of several devices was last looked at, kept from one result to the
 	// next.
 	across opAcross
+	// picked are the devices of a walk laid side by side, compared how they are, and
+	// byIndex puts their rows together by their index whatever they are called.
+	picked   []string
+	compared devicesCompared
+	byIndex  widget.Bool
 	// view is how a walk of tables is shown: what was last chosen, kept from one
 	// query to the next and in the layout document. zeros has an instance show what
 	// is empty or zero too, same a comparison what is the same everywhere, and grouped
 	// the varbinds an instance at a time.
-	view                 resultsView
+	view resultsView
+	// writing asks for the new value of one that was read.
+	writing              writing
 	zeros, same, grouped widget.Bool
 }
 
@@ -160,6 +167,8 @@ type opShown struct {
 	across opAcross
 	at     int
 	each   eachView
+	// picked are the devices ticked, by their address.
+	picked []string
 	// loads is the MIB load the names were asked after: a later one names
 	// them again, as the webview's results ask ResolveOids on every load.
 	loads int
@@ -219,6 +228,8 @@ type resultCard struct {
 	ctable kit.Table
 	inst   instanceView
 	raws   rawView
+	// octets has the OIDs whose value is shown and cannot be typed back.
+	octets map[string]bool
 }
 
 // walkRow is a varbind as the walk's table shows it.
@@ -436,6 +447,7 @@ func (u *ui) send(k int, op app.Operation) {
 				shown.loads = loads
 				shown.view = o.view
 				shown.at = shown.firstThatAnswered()
+				shown.picked = o.picked
 				shown.lookAcross(o.across)
 				shown.lookAs(was)
 			}
@@ -593,8 +605,10 @@ func resultCards(k int, results []*snmp.BulkResult, info map[string]mib.OidInfo,
 		c.walk = c.named(info, locale)
 		shown.cards = append(shown.cards, c)
 	}
-	shown.cmp = buildComparison(results, info, labels)
-	shown.mx = buildMatrix(k, results, info, labels, locale)
+	if !multi(k) { // the devices of a walk are ticked, and compared as they are looked at
+		shown.cmp = buildComparison(results, info, labels)
+		shown.mx = buildMatrix(k, results, info, labels, locale)
+	}
 	return shown
 }
 
@@ -606,9 +620,12 @@ func (c *resultCard) named(info map[string]mib.OidInfo, locale string) bool {
 	case r.Error != "" || r.Result == nil:
 	case ok:
 		// Made anew: a goroutine may be reading the ones there were.
-		c.walked, c.longName, c.longOID = make([]walkRow, 0, len(vbs)), 0, 0
+		c.walked, c.longName, c.longOID, c.octets = make([]walkRow, 0, len(vbs)), 0, 0, map[string]bool{}
 		for _, vb := range vbs {
 			w := walkRowOf(vb, info, locale)
+			if !vb.Typable() {
+				c.octets[strings.TrimPrefix(vb.Oid, ".")] = true
+			}
 			c.walked = append(c.walked, w)
 			c.longName = max(c.longName, utf8.RuneCountInString(w.name))
 			c.longOID = max(c.longOID, utf8.RuneCountInString(w.oid))
@@ -617,7 +634,7 @@ func (c *resultCard) named(info map[string]mib.OidInfo, locale string) bool {
 	default:
 		w := walkRowOf(r.Result, info, locale)
 		c.name, c.short, c.value = w.name, w.short, w.value
-		c.walked = []walkRow{w}
+		c.walked, c.octets = []walkRow{w}, map[string]bool{strings.TrimPrefix(r.Result.Oid, "."): !r.Result.Typable()}
 	}
 	return false
 }

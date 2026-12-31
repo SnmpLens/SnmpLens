@@ -109,7 +109,7 @@ func TestNothingAsksAnAssistantThatIsNotThere(t *testing.T) {
 	if s.u.m.assist.open || s.u.m.assist.attached != nil {
 		t.Error("asked with no agent")
 	}
-	if n := len(s.u.opMenuItems()); n != 5 {
+	if n := len(s.u.opMenuItems()); n != 7 {
 		t.Errorf("%d entries in a walk's menu", n)
 	}
 }

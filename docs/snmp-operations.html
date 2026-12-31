@@ -305,6 +305,20 @@ try {
         Gauge32, a TimeTicks and a Counter32 are not INTEGERs on the wire, and one wrong tag
         makes an agent refuse the request.
       </p>
+      <h3 id="write-in-place" data-next hidden data-find="change edit modify value in a table writable cell pencil ifAdminStatus ifAlias shut down port set from a walk">Changing a value where you read it</h3>
+      <p data-next hidden>
+        In the native window, a green pencil stands before every value that can be written. Press
+        it, press the value twice, or choose <em data-ui="native.write.menu">Change the value…</em>
+        on the right button: a small panel shows the object, the interface or the disk it is of, the
+        device and the value there is now, and asks for the new one, among the names the MIB gives
+        when it gives some. <em data-ui="native.write.send">Write</em> sends it to that device alone,
+        whatever the other targets are, and what is said of that interface or disk is read again.
+      </p>
+      <p data-next hidden>
+        When the device refuses, the panel says why and keeps what you typed. The usual reason is
+        a community, or an SNMPv3 user, that may only read. A value that is not text, such as a MAC
+        address or a list of ports, has no pencil.
+      </p>
       <div class="note note-warn">
         <p style="margin:0">
           A SET is a write to live equipment. SnmpLens does not simulate it, ask twice, or
@@ -319,9 +333,28 @@ try {
         configuration drifted.
       </p>
       <p data-next hidden>
-        In the native window, <em data-ui="native.results.sideBySide">Side by side</em> and
-        <em data-ui="native.results.differences">Differences</em> are in the list of the devices, over
-        the results. A GET of several devices is one table, a line for each value.
+        In the native window, a GET of several devices is one table, a line for each value.
+        <em data-ui="native.results.sideBySide">Side by side</em> and
+        <em data-ui="native.results.differences">Differences</em> are in the list over the results.
+      </p>
+      <h3 id="compare-walks" data-next hidden data-find="compare two switches tables of several devices side by side which device search among hundreds configuration drift difference between interfaces">Comparing the tables of a walk</h3>
+      <p data-next hidden>
+        After a walk, the list of the devices over the results is searched by name or address.
+        Press a name to look at that device alone, or tick two or more to compare them. The list
+        of the tables beside it says how many rows each has on every device compared, and puts last
+        the tables that only some of them have.
+      </p>
+      <ul data-next hidden>
+        <li><strong data-ui="native.results.instances">Instances</strong> puts what differs first, and shows for the one you choose only the objects that are not the same. <em data-ui="native.compare.everything">Show everything</em> adds the others.</li>
+        <li><strong data-ui="native.results.table">Table</strong> has the rows of every device, with the device in the first column, to be sorted and filtered together.</li>
+        <li><strong data-ui="native.results.raw">Raw</strong> compares the values OID by OID, with how far apart the numbers are.</li>
+      </ul>
+      <p data-next hidden>
+        Interfaces are taken for the same one when the devices call them the same, whatever their
+        index. When no name is shared, as between two makers, the index decides;
+        <em data-ui="native.compare.byIndex">Match rows by index</em>, in the menu over the results,
+        asks for that at once. Counters, uptimes and MAC addresses are never a difference. Up to
+        eight devices are laid side by side, and the table takes any number.
       </p>
 
       <h3>Watching the wire</h3>

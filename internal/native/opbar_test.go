@@ -41,9 +41,10 @@ func (s *shell) barShows(which opPanel, c *widget.Clickable) bool {
 func (s *shell) lookAt(oid string) {
 	s.t.Helper()
 	sh := s.u.ops.shown
-	i := len(sh.tables)
+	list, _ := sh.tablesListed()
+	i := len(list)
 	if oid != "" {
-		i = slices.IndexFunc(sh.tables, func(t *opTable) bool { return t.oid() == strings.TrimPrefix(oid, ".") || t.info.Oid == oid })
+		i = slices.IndexFunc(list, func(t *opTable) bool { return t.oid() == strings.TrimPrefix(oid, ".") || t.info.Oid == oid })
 	}
 	if i < 0 || i >= sh.tableEntries() {
 		s.t.Fatalf("no table %q to choose among %d", oid, sh.tableEntries())
@@ -53,9 +54,18 @@ func (s *shell) lookAt(oid string) {
 	s.frame()
 }
 
-// lookOver chooses an entry of the list of the devices.
+// lookOver chooses an entry of the list of the devices: of a walk's, that is one pressed.
 func (s *shell) lookOver(across opAcross, at int) {
 	s.t.Helper()
+	if sh := s.u.ops.shown; multi(sh.kind) {
+		if across != acrossOne {
+			s.t.Fatalf("%v is not offered of a walk", across)
+		}
+		s.listDevices()
+		s.push(&s.u.ops.bar.devices.line(sh.cards[at].res.Target).show)
+		s.frame()
+		return
+	}
 	i := slices.IndexFunc(s.u.ops.shown.entries(), func(e deviceEntry) bool {
 		return e.across == across && (across != acrossOne || e.at == at)
 	})
@@ -65,6 +75,18 @@ func (s *shell) lookOver(across opAcross, at int) {
 	s.u.ops.bar.device.Choose(i)
 	s.frame()
 	s.frame()
+}
+
+// listDevices opens the list of the devices a walk was asked of.
+func (s *shell) listDevices() {
+	s.t.Helper()
+	if b := &s.u.ops.bar; !b.shows(panelDevices) {
+		s.push(&b.devices.open)
+		s.frame()
+	}
+	if !s.u.ops.bar.shows(panelDevices) {
+		s.t.Fatal("the list of the devices does not open")
+	}
 }
 
 // send runs operation k on an OID, and waits for what it finds.
@@ -279,14 +301,6 @@ func TestAWalkOfSeveralDevicesShowsOne(t *testing.T) {
 	s.frame()
 	if o.shown.at != 2 || o.shown.table.info.Name != "addrTable" {
 		t.Errorf("read again, on device %d and %s", o.shown.at, o.shown.table.info.Name)
-	}
-	s.lookOver(acrossMatrix, 0)
-	if o.shown.across != acrossMatrix || o.shown.mx.table.Shown() == 0 {
-		t.Errorf("side by side: %v, %d rows", o.shown.across, o.shown.mx.table.Shown())
-	}
-	s.send(opWalk, "1.3.6.1.4.1.99999")
-	if o.shown.across != acrossMatrix {
-		t.Error("the next walk is not laid side by side")
 	}
 }
 

@@ -196,7 +196,6 @@ func (st SelectStyle) Under(i int, head string) SelectStyle {
 func (st SelectStyle) Ending(acts ...SelectAct) SelectStyle { st.Acts = acts; return st }
 
 func (st SelectStyle) Layout(gtx C) D {
-	c := st.th.C
 	s := st.s
 	if st.Disabled {
 		gtx = gtx.Disabled()
@@ -212,14 +211,28 @@ func (st SelectStyle) Layout(gtx C) D {
 	if st.Width > 0 {
 		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(st.Width))
 	}
-	gtx.Constraints.Min.X = gtx.Constraints.Max.X
-	gtx.Constraints.Min.Y = 0
 	label := ""
 	if s.Selected >= 0 && s.Selected < len(st.Options) {
 		label = st.Options[s.Selected]
 	}
+	dims := st.field(gtx, &s.button, s.open, label)
+	if s.open {
+		// Drawn after everything else, wherever the select sits: the list
+		// covers what is under it, and a click anywhere else closes it.
+		m := op.Record(gtx.Ops)
+		st.list(gtx, dims.Size)
+		op.Defer(gtx.Ops, m.Stop())
+	}
+	return dims
+}
+
+// field is the field: what is chosen, and the chevron that says there is more.
+func (st SelectStyle) field(gtx C, click *widget.Clickable, open bool, label string) D {
+	c := st.th.C
+	gtx.Constraints.Min.X = gtx.Constraints.Max.X
+	gtx.Constraints.Min.Y = 0
 	size := unit.Sp(st.th.TextSize - 1)
-	dims := pressed(gtx, &s.button, st.Disabled, func(gtx C) D {
+	return pressed(gtx, click, st.Disabled, func(gtx C) D {
 		m := op.Record(gtx.Ops)
 		dims := layout.Inset{Left: 10, Right: 8, Top: st.th.Pad(7), Bottom: st.th.Pad(7)}.Layout(gtx, func(gtx C) D {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
@@ -245,19 +258,19 @@ func (st SelectStyle) Layout(gtx C) D {
 		}
 		r := image.Rectangle{Max: dims.Size}
 		border := c.Border
-		if s.open || gtx.Focused(&s.button) {
+		if open || gtx.Focused(click) {
 			border = c.Accent
-		} else if s.button.Hovered() && !st.Disabled {
+		} else if click.Hovered() && !st.Disabled {
 			border = c.BorderHover
 		}
 		if st.Halved {
 			bg := c.Control
-			if s.open || s.button.Hovered() && !st.Disabled {
+			if open || click.Hovered() && !st.Disabled {
 				bg = c.ControlHover
 			}
 			fillHalf(gtx, bg, r, gtx.Dp(4), false)
 			Fill(gtx, c.Bg, image.Rect(0, 0, gtx.Dp(1), r.Max.Y), 0)
-			if gtx.Focused(&s.button) {
+			if gtx.Focused(click) {
 				FocusRing(gtx, st.th, r.Max, gtx.Dp(4))
 			}
 		} else {
@@ -270,14 +283,30 @@ func (st SelectStyle) Layout(gtx C) D {
 		}
 		return dims
 	})
-	if s.open {
-		// Drawn after everything else, wherever the select sits: the list
-		// covers what is under it, and a click anywhere else closes it.
-		m := op.Record(gtx.Ops)
-		st.list(gtx, dims.Size)
-		op.Defer(gtx.Ops, m.Stop())
+}
+
+// Opener is a field drawn as a Select's that opens what the page draws: a list with more
+// to it than options.
+func (th *Theme) Opener(click *widget.Clickable, open bool, label string) OpenerStyle {
+	return OpenerStyle{st: SelectStyle{th: th}, click: click, open: open, label: label}
+}
+
+type OpenerStyle struct {
+	st    SelectStyle
+	click *widget.Clickable
+	open  bool
+	label string
+}
+
+func (o OpenerStyle) Wide(w unit.Dp) OpenerStyle    { o.st.Width = w; return o }
+func (o OpenerStyle) Tall() OpenerStyle             { o.st.InBar = true; return o }
+func (o OpenerStyle) WithIcon(n string) OpenerStyle { o.st.Icon = n; return o }
+
+func (o OpenerStyle) Layout(gtx C) D {
+	if o.st.Width > 0 {
+		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(o.st.Width))
 	}
-	return dims
+	return o.st.field(gtx, o.click, o.open, o.label)
 }
 
 // row is a line of the list, with an icon before it or a mark at its end.

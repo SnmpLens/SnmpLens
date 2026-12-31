@@ -149,6 +149,11 @@ func (t *opTable) indexText(r conceptRow, i int) string {
 // "-"; the index sorts by its numbers where it has them, a value by what was
 // read rather than what is shown.
 func (u *ui) conceptModel(c *resultCard, t *opTable) kit.TableModel {
+	return u.rowsModel(t, len(c.rows), c.version, func(r int) (*resultCard, int) { return c, r })
+}
+
+// rowsModel is n rows of the table, each some device's: at says whose, and which of its.
+func (u *ui) rowsModel(t *opTable, n, version int, at func(r int) (*resultCard, int)) kit.TableModel {
 	th := u.th
 	idx := t.indexTitles(u.tr.T("results.index"))
 	ni := len(idx)
@@ -159,8 +164,9 @@ func (u *ui) conceptModel(c *resultCard, t *opTable) kit.TableModel {
 	for i, col := range t.info.Columns {
 		cols = append(cols, kit.TableColumn{Title: col.Name, Width: fitted(th, col.Name, t.widest[ni+i]), Grow: 1, Mono: true})
 	}
+	rowOf := func(r int) conceptRow { c, i := at(r); return c.pivots[t.oid()][i] }
 	text := func(r, col int) string {
-		row := c.rows[r]
+		row := rowOf(r)
 		if col < ni {
 			return t.indexText(row, col)
 		}
@@ -168,12 +174,12 @@ func (u *ui) conceptModel(c *resultCard, t *opTable) kit.TableModel {
 	}
 	return kit.TableModel{
 		Columns: cols,
-		Rows:    len(c.rows),
-		Version: c.version,
-		Key:     func(r int) any { return c.rows[r].instance },
+		Rows:    n,
+		Version: version,
+		Key:     func(r int) any { return rowOf(r).instance },
 		Text:    text,
 		SortKey: func(r, col int) string {
-			row := c.rows[r]
+			row := rowOf(r)
 			if col >= ni {
 				return row.cells[t.info.Columns[col-ni].Oid].raw
 			}
@@ -184,7 +190,7 @@ func (u *ui) conceptModel(c *resultCard, t *opTable) kit.TableModel {
 		},
 		// What filterTableRows finds that the cells do not show.
 		Also: func(r int) []string {
-			row := c.rows[r]
+			row := rowOf(r)
 			also := []string{row.instance, row.err}
 			for _, p := range row.parts {
 				also = append(also, p.Name)
@@ -198,7 +204,7 @@ func (u *ui) conceptModel(c *resultCard, t *opTable) kit.TableModel {
 		},
 		Cell: func(gtx C, r, col int) D {
 			size := unit.Sp(th.TextSize - 1)
-			row := c.rows[r]
+			row := rowOf(r)
 			if col < ni {
 				if t.usable && row.parts == nil {
 					return th.Code(size, th.C.Muted, t.indexText(row, col)).Layout(gtx)
@@ -209,7 +215,10 @@ func (u *ui) conceptModel(c *resultCard, t *opTable) kit.TableModel {
 			if !ok {
 				return th.Code(size, th.C.Muted, "-").Layout(gtx)
 			}
-			return u.marked(gtx, c.changed[cell.oid], th.Code(size, th.C.Text, cell.value).Layout)
+			c, i := at(r)
+			return u.writable(gtx, c, cell.oid, func() { u.writeCell(c, t, i, col-ni) }, func(gtx C) D {
+				return u.marked(gtx, c.changed[cell.oid], th.Code(size, th.C.Text, cell.value).Layout)
+			})
 		},
 	}
 }
@@ -261,9 +270,11 @@ func (t *opTable) rowText(r conceptRow) string {
 
 // cellMenuItems is a table cell's menu: the copies, its instance by itself, its value
 // watched, and with a RowStatus column the destruction of the row.
-func (u *ui) cellMenuItems(hasCell, rowStatus, watched bool) []kit.MenuItem {
+func (u *ui) cellMenuItems(hasCell, writes, rowStatus, watched bool) []kit.MenuItem {
 	tr := u.tr
 	items := []kit.MenuItem{
+		{Label: tr.T("native.write.menu"), Icon: "pencil", Off: !writes},
+		{Line: true},
 		{Label: tr.T("native.operations.addToGet"), Icon: "plus", Off: !hasCell},
 		{Line: true},
 		{Label: tr.T("common.copyValue"), Icon: "copy", Off: !hasCell},
@@ -274,7 +285,7 @@ func (u *ui) cellMenuItems(hasCell, rowStatus, watched bool) []kit.MenuItem {
 		{Label: tr.T("results.copyIndex"), Icon: "copy"},
 		{Label: tr.T("results.copyColumn"), Icon: "columns-3"},
 		{Line: true},
-		{Label: tr.T("native.results.thisInstance"), Icon: "list", Off: u.ops.shown != nil && u.ops.shown.view == viewInstance},
+		{Label: tr.T("native.results.thisInstance"), Icon: "list", Off: u.ops.shown != nil && u.ops.shown.view == viewInstance && u.ops.shown.across == acrossOne},
 		{Label: tr.T("native.results.watchThis"), Icon: "activity", Off: !watched},
 	}
 	if rowStatus {
@@ -285,16 +296,17 @@ func (u *ui) cellMenuItems(hasCell, rowStatus, watched bool) []kit.MenuItem {
 
 // The menu's actions, by their place in cellMenuItems.
 const (
-	cellAddToGet     = 0
-	cellCopyValue    = 2
-	cellCopyOID      = 3
-	cellCopyOIDValue = 4
-	cellCopyRow      = 6
-	cellCopyIndex    = 7
-	cellCopyColumn   = 8
-	cellInstance     = 10
-	cellWatch        = 11
-	cellDeleteRow    = 13
+	cellWrite        = 0
+	cellAddToGet     = 2
+	cellCopyValue    = 4
+	cellCopyOID      = 5
+	cellCopyOIDValue = 6
+	cellCopyRow      = 8
+	cellCopyIndex    = 9
+	cellCopyColumn   = 10
+	cellInstance     = 12
+	cellWatch        = 13
+	cellDeleteRow    = 15
 )
 
 // cellAsk is the cell the menu was opened on.
@@ -505,7 +517,7 @@ func (u *ui) tableUpdate(gtx C, ci int, c *resultCard) {
 		switch ev.Kind {
 		case kit.TableDouble:
 			if cell, ok := t.cellAt(c, ev.Row, ev.Col); ok {
-				u.useOID(cell.oid)
+				u.writeOrUseCell(c, t, ev.Row, ev.Col, cell)
 			} else if ev.Row >= 0 && ev.Col < len(t.indexTitles("")) {
 				o.cell = cellAsk{card: ci, row: ev.Row}
 				u.cellChosen(gtx, cellInstance)
@@ -519,7 +531,7 @@ func (u *ui) tableUpdate(gtx C, ci int, c *resultCard) {
 				u.copyAs(gtx, c.ctable.Copy(m), u.tr.T("results.tableView"))
 			case (ev.Name == key.NameReturn || ev.Name == key.NameEnter) && ev.Row >= 0:
 				if cell, ok := t.cellAt(c, ev.Row, ev.Col); ok {
-					u.useOID(cell.oid)
+					u.writeOrUseCell(c, t, ev.Row, ev.Col, cell)
 				}
 			}
 		}
@@ -563,6 +575,8 @@ func (u *ui) cellChosen(gtx C, i int) {
 	cell, _ := t.cellAt(c, a.row, a.col)
 	tr := u.tr
 	switch i {
+	case cellWrite:
+		u.writeCell(c, t, a.row, a.col-len(t.indexTitles("")))
 	case cellAddToGet:
 		u.addToGet(cell.oid, t.columnName(a.col, "")+"."+row.instance)
 	case cellCopyValue:
@@ -579,6 +593,10 @@ func (u *ui) cellChosen(gtx C, i int) {
 		name := t.columnName(a.col, tr.T("results.index"))
 		u.copyAs(gtx, name, name)
 	case cellInstance:
+		if o.shown.across == acrossPicked {
+			u.pick(nil)
+			o.shown.at = a.card
+		}
 		u.show(viewInstance)
 		c.inst.make(o.shown, c)
 		c.inst.list.Search.SetText("")
@@ -733,7 +751,7 @@ func (u *ui) cellItems() []kit.MenuItem {
 		return nil
 	}
 	cell, has := t.cellAt(c, o.cell.row, o.cell.col)
-	return u.cellMenuItems(has, u.mayWriteRows() && t == o.shown.table, has && u.mayWatchOf(o.shown) && watchable(cell))
+	return u.cellMenuItems(has, has && u.mayWriteAt(c, cell.oid), u.mayWriteRows() && t == o.shown.table, has && u.mayWatchOf(o.shown) && watchable(cell))
 }
 
 // tableOverlays draws a cell's menu and a row's dialogs over the window, and

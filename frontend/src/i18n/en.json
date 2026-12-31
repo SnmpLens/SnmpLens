@@ -7332,6 +7332,42 @@
         "side": "A theme gives a dark side, a light one, or both",
         "type": "This is not of the type it has to be"
       }
+    },
+    "write": {
+      "menu": "Change the value…",
+      "now": "Now",
+      "send": "Write",
+      "done": "{name} of {of} written on {device}: {value}",
+      "doneAlone": "{name} written on {device}: {value}",
+      "failed": "{name} could not be written on {device}: {error}",
+      "noRight": "These identifiers may read this value but not write it.",
+      "noSuchName": "The device lets nothing be written there with these identifiers.",
+      "notWritable": "The device does not let this value be changed.",
+      "wrongLength": "The device refuses this value: it is too long or too short.",
+      "wrongValue": "The device refuses this value.",
+      "notNow": "The device cannot take this value as it is configured now.",
+      "itFailed": "The device could not write this value.",
+      "silent": "No answer. The value may have been written all the same: read it again before you try once more."
+    },
+    "compare": {
+      "find": "Find a device…",
+      "hint": "Tick two devices to compare them",
+      "devices": "{count, plural, one {# device} other {# devices}} compared",
+      "all": "Tick all",
+      "none": "Untick",
+      "differences": "Differences",
+      "missing": "{count} of {total} devices",
+      "everything": "Show everything",
+      "everythingOf": "Show everything (+{count})",
+      "identical": "Nothing differs, counters and MAC addresses left aside.",
+      "apart": "{count} of {total} differ",
+      "valuesApart": "{count, plural, one {# value} other {# values}}",
+      "rows": "{count, plural, one {# row} other {# rows}}",
+      "onAll": "On every device compared",
+      "onSome": "On some of them only",
+      "byIndex": "Match rows by index",
+      "byIndexHint": "Otherwise by the name each device gives them",
+      "tooMany": "Up to {count} devices are laid side by side. For more, the Table view has the rows of all of them."
     }
   }
 }

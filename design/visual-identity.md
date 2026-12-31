@@ -9,6 +9,8 @@ Chosen on 2026-12-15 among four directions drawn on the same screen (an Operatio
 logo's blue on blue-slate), Signal (graphite and orange, an instrument's look), Atlas (ink on paper, teal), and
 Lagune, which the user picked: Cobalt's structure and type with Atlas's tints.
 
+It is the native window's default among others now, which a person chooses or makes: `design/themes.md`.
+
 ## What does not change
 
 Where everything is. The header keeps the target on the left, the trap listener, the simulator and the SNMP version

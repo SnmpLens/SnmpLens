@@ -59,6 +59,8 @@ var (
 const usualMaxRep, usualNonRep = "10", "0"
 
 type operations struct {
+	hints oidField // what an OID's field proposes
+
 	// renaming is the results' names being asked again after a load.
 	renaming bool
 	tab      kit.Choice
@@ -137,6 +139,7 @@ func (o *operations) init() {
 	for _, ed := range []*widget.Editor{&o.instance, &o.maxRep, &o.nonRep, &o.walkRep} {
 		ed.SingleLine = true
 	}
+	o.instance.Submit = true
 	o.walkRep.Filter, o.walkRep.MaxLen = "0123456789", 3
 	o.instance.SetText("0")
 	o.inst = "0"
@@ -269,6 +272,8 @@ func (u *ui) follow(n *mib.Node) {
 	if n == nil || n == o.node || n.MibType == moduleKind {
 		return
 	}
+	back := u.mib.wentBack(n) // nobody chose it: nothing is sent for it
+	u.mib.back = nil
 	o.node = n
 	if n.MibType == "Column" {
 		o.instance.SetText("0")
@@ -294,7 +299,7 @@ func (u *ui) follow(n *mib.Node) {
 	// first value, as the webview's selection block sets them.
 	o.set.typ = cmpOr(n.Syntax, "string")
 	o.set.to(n, firstEnumValue(n))
-	if o.autoGet.Value && !o.busy && !o.several() && (n.MibType == "Scalar" || n.MibType == "Column") {
+	if o.autoGet.Value && !back && !o.busy && !o.several() && (n.MibType == "Scalar" || n.MibType == "Column") {
 		u.runOperation(opGet, "")
 	}
 }
@@ -370,7 +375,7 @@ func (u *ui) instanceChanged() {
 // does.
 func (u *ui) runOperation(k int, version string) {
 	o := &u.ops
-	if o.busy {
+	if o.busy || !u.inFigures(k) {
 		return
 	}
 	if k == opGetBulk && o.toEnd.Value {
@@ -408,6 +413,7 @@ func (u *ui) send(k int, op app.Operation) {
 	}
 	o.busy, o.shown = true, nil
 	o.bar.pop.Close()
+	o.hints.shut()
 	live := &liveOp{run: app.NewOpRun(), kind: k, oid: op.OID, resumes: op.Resume != nil, stops: map[string]*liveStop{}}
 	o.live = live
 	done := make(chan struct{})

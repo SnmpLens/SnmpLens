@@ -2,6 +2,7 @@ package native
 
 import (
 	"encoding/json"
+	"log"
 	"maps"
 	"slices"
 	"time"
@@ -12,9 +13,11 @@ import (
 	"SnmpLens/internal/native/kit"
 )
 
-// The sizes a person drags in this window — the MIB panel's width, the
-// problem table's height, the sides of the Targets window and its table's
-// columns, the details of a VPN, the panels of an incident and of a watched device —, whether the documentation follows, whether the MIB tree is divided by module and how a walk of tables is shown, and the tool the Network tab was left on are kept from one session to the next, as the
+// The sizes a person drags in this window — the MIB panel's width, the problem table's
+// height, the sides of the Targets window and its table's columns, the details of a VPN, the
+// panels of an incident and of a watched device —, whether the documentation follows, how the
+// MIB tree is shown, what of it is unfolded and the node chosen, how a walk of tables is
+// shown, and the tool the Network tab was left on are kept from one session to the next, as the
 // webview keeps its own in localStorage: a document of this window's, which
 // the webview neither reads nor writes, since its pixels are not these.
 
@@ -38,6 +41,11 @@ type nativeLayout struct {
 	DocsFollow bool `json:"docsFollow,omitempty"`
 	// MibByModule divides the MIB tree by module.
 	MibByModule bool `json:"mibByModule,omitempty"`
+	// MibOpen is what is unfolded in the tree and MibAt the node chosen (mibkept.go), and
+	// MibWhole that no node is folded into the row of its only child.
+	MibOpen  []string `json:"mibOpen,omitempty"`
+	MibAt    string   `json:"mibAt,omitempty"`
+	MibWhole bool     `json:"mibWhole,omitempty"`
 	// ResultsView is how a walk of tables is shown, ResultsZeros and ResultsFlat what
 	// goes with an instance and with the varbinds.
 	ResultsView  resultsView `json:"resultsView,omitempty"`
@@ -54,7 +62,7 @@ type nativeLayout struct {
 }
 
 func (l nativeLayout) equal(o nativeLayout) bool {
-	return l.NetworkTool == o.NetworkTool && l.DocsFollow == o.DocsFollow && l.MibByModule == o.MibByModule && l.ResultsView == o.ResultsView && l.ResultsZeros == o.ResultsZeros && l.ResultsFlat == o.ResultsFlat && l.MibPanelWidth == o.MibPanelWidth && l.ProblemsHeight == o.ProblemsHeight &&
+	return l.MibAt == o.MibAt && l.MibWhole == o.MibWhole && slices.Equal(l.MibOpen, o.MibOpen) && l.NetworkTool == o.NetworkTool && l.DocsFollow == o.DocsFollow && l.MibByModule == o.MibByModule && l.ResultsView == o.ResultsView && l.ResultsZeros == o.ResultsZeros && l.ResultsFlat == o.ResultsFlat && l.MibPanelWidth == o.MibPanelWidth && l.ProblemsHeight == o.ProblemsHeight &&
 		l.TargetsSide == o.TargetsSide && l.TargetsPane == o.TargetsPane && l.VPNPane == o.VPNPane && l.IncidentPane == o.IncidentPane && l.WatchPane == o.WatchPane && l.WatchBy == o.WatchBy &&
 		maps.Equal(l.WatchOpen, o.WatchOpen) && maps.Equal(l.TargetsColumns, o.TargetsColumns) && slices.Equal(l.TargetsShown, o.TargetsShown)
 }
@@ -93,6 +101,9 @@ func readNativeLayout(raw string) nativeLayout {
 	if !slices.Contains(watchGroupings, l.WatchBy) {
 		l.WatchBy = ""
 	}
+	if len(l.MibOpen) > maxKeptOpen {
+		l.MibOpen = nil
+	}
 	if len(l.WatchOpen) > maxWatchOpen {
 		l.WatchOpen = nil
 	}
@@ -117,6 +128,7 @@ type layoutKeeper struct {
 	saved   nativeLayout
 	pending nativeLayout
 	since   time.Time
+	writing chan struct{} // the last write, closed once it is done
 }
 
 // layoutSettle is how long a size stays put before it is written: a drag
@@ -138,6 +150,8 @@ func (u *ui) adoptLayout(l nativeLayout) {
 	maps.Copy(u.watching.open, l.WatchOpen)
 	u.docs.follow.Value = l.DocsFollow
 	u.setByModule(l.MibByModule)
+	u.mib.compact = !l.MibWhole
+	u.mib.takeUp(l.MibOpen, l.MibAt)
 	u.ops.view, u.ops.zeros.Value, u.ops.grouped.Value = l.ResultsView, l.ResultsZeros, !l.ResultsFlat
 	if view, ok := viewOf(l.NetworkTool); ok {
 		u.network.view, u.network.list.known = view, true
@@ -151,17 +165,7 @@ func (u *ui) keepLayout(gtx C) {
 	if !k.read {
 		return
 	}
-	d := &u.targets
-	cur := nativeLayout{MibPanelWidth: float32(u.panel.width), ProblemsHeight: float32(u.editor.table.height),
-		TargetsSide: float32(d.left.width), TargetsPane: float32(d.right.width), TargetsColumns: d.table.Widths(), TargetsShown: d.columns.kept(),
-		VPNPane: float32(u.network.vpn.side.width), IncidentPane: float32(u.incidents.side.width), DocsFollow: u.docs.follow.Value, MibByModule: u.mib.byModule, ResultsView: u.ops.view, ResultsZeros: u.ops.zeros.Value, ResultsFlat: !u.ops.grouped.Value,
-		WatchPane: float32(u.watching.side.width), WatchOpen: maps.Clone(u.watching.open)}
-	if by := u.watching.grouping(); by != watchBySite {
-		cur.WatchBy = by
-	}
-	if u.network.list.known || u.network.view != netDiscovery {
-		cur.NetworkTool = toolOf(u.network.view).id
-	}
+	cur := u.layoutNow()
 	if cur.equal(k.saved) {
 		return
 	}
@@ -177,10 +181,50 @@ func (u *ui) keepLayout(gtx C) {
 	if err != nil {
 		return
 	}
-	src := u.app
+	src, done := u.app, make(chan struct{})
+	k.writing = done
 	go func() {
+		defer close(done)
 		if err := src.StateSave(nativeLayoutKey, string(raw)); err != nil {
 			u.failed(err)
 		}
 	}()
+}
+
+// keepLayoutNow writes what has not settled yet, before the window is gone: the last node
+// chosen is most often chosen just before it is closed.
+func (u *ui) keepLayoutNow() {
+	k := &u.layoutDoc
+	if !k.read {
+		return
+	}
+	u.mib.kept = u.mib.keptOpen()
+	cur := u.layoutNow()
+	if cur.equal(k.saved) {
+		return
+	}
+	if k.saved = cur; k.writing != nil {
+		<-k.writing // or it could be written over this one
+	}
+	if raw, err := json.Marshal(cur); err == nil {
+		if err := u.app.StateSave(nativeLayoutKey, string(raw)); err != nil {
+			log.Printf("native: how the window was laid out could not be written: %v", err)
+		}
+	}
+}
+
+// layoutNow is how the window is laid out.
+func (u *ui) layoutNow() nativeLayout {
+	d := &u.targets
+	cur := nativeLayout{MibPanelWidth: float32(u.panel.width), ProblemsHeight: float32(u.editor.table.height),
+		TargetsSide: float32(d.left.width), TargetsPane: float32(d.right.width), TargetsColumns: d.table.Widths(), TargetsShown: d.columns.kept(),
+		VPNPane: float32(u.network.vpn.side.width), IncidentPane: float32(u.incidents.side.width), DocsFollow: u.docs.follow.Value, MibByModule: u.mib.byModule, MibOpen: u.mib.kept, MibAt: u.mib.keptAt(), MibWhole: !u.mib.compact, ResultsView: u.ops.view, ResultsZeros: u.ops.zeros.Value, ResultsFlat: !u.ops.grouped.Value,
+		WatchPane: float32(u.watching.side.width), WatchOpen: maps.Clone(u.watching.open)}
+	if by := u.watching.grouping(); by != watchBySite {
+		cur.WatchBy = by
+	}
+	if u.network.list.known || u.network.view != netDiscovery {
+		cur.NetworkTool = toolOf(u.network.view).id
+	}
+	return cur
 }

@@ -148,6 +148,9 @@ func (t *Tree) Update(gtx C) []TreeEvent {
 func (t *Tree) Focus(gtx C) { gtx.Execute(key.FocusCmd{Tag: t}) }
 
 // Show scrolls the list so that row i is on screen.
+// Drawn says how many rows there is room for is known.
+func (t *Tree) Drawn() bool { return t.list.Position.Count > 0 }
+
 func (t *Tree) Show(i int) {
 	p := &t.list.Position
 	switch {

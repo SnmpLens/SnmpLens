@@ -25,6 +25,28 @@ Three rules hold for whatever is added:
 3. **One place for one choice.** Which targets are asked is the header's to say, and the page has no
    second list of them.
 
+## An OID, or a name
+
+Nobody knows an OID by heart, and the tree is a long way to an object one can name. The field takes both
+(`oidhints.go`, `oidfield.go`):
+
+- **By figures it is a path**: what may come next, with the number and the name of each, and where one is above
+  the list. Tab goes into a branch, as a shell goes into a folder.
+- **By a name it is a search**, filed by what the objects are, since that is what one is looking for: values,
+  columns, tables, branches. The order is the operation's, a walk being asked of a table, and a SET is proposed only what
+  can be written. The descriptions are read when the names do not suffice, on their own and after them.
+- **What was typed whole is what was meant.** A numeric OID that is one has nothing chosen under it, so that a
+  pasted one runs at Enter as it always did. A name has its first line chosen.
+- **Taking one is choosing it in the tree**: the form follows as it does a click there, and the instance is what is
+  left to say. The field then holds the OID, which is what is sent, and says the name beside it.
+- **A name nobody has is not sent.** It says so, and leads to the sources where a MIB may have it.
+
+The operation chosen has its colour of the history, and the button that runs it keeps its own: it is what is pressed, and
+its place and its look do not change with what it does.
+
+**The tree is found as it was left** (`mibkept.go`): the same few objects are asked for day after day. The node is chosen,
+its OID is in the field, and nothing is sent. With everything unfolded, only the way to the node is kept.
+
 ## By instance
 
 A row of a table is a thing: an interface, a disk, a sensor. The view lists them by the name the device

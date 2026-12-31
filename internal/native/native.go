@@ -294,6 +294,7 @@ func loop(w *gioapp.Window, u *ui) error {
 			u.frames.Lock()
 			u.editorClosing()
 			u.keepMapsNow()
+			u.keepLayoutNow()
 			u.stopServingTime()
 			u.view = nil
 			u.frames.Unlock()

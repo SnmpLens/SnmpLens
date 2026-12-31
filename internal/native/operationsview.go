@@ -32,16 +32,31 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 	u.recentUpdate(gtx)
 	o.tab.Update(gtx)
 	k := o.tab.Selected
+	u.hintsUpdate(gtx)
+	typed := false
 	for i := range o.oid {
 		for {
 			ev, ok := o.oid[i].Update(gtx)
 			if !ok {
 				break
 			}
-			if _, ok := ev.(widget.SubmitEvent); ok && i == k && u.canRun(f) {
-				u.runOrAsk(k, f.head.version)
+			if i != k {
+				continue
+			}
+			switch ev.(type) {
+			case widget.ChangeEvent:
+				typed = true
+			case widget.SubmitEvent:
+				if o.hints.shut(); u.canRun(f) {
+					u.runOrAsk(k, f.head.version)
+				}
 			}
 		}
+	}
+	if text := o.oid[k].Text(); typed && gtx.Focused(&o.oid[k]) && text != o.filled[k] && text != o.hints.put {
+		// Typed, and not written there by SnmpLens. Once every event is read: the caret is
+		// moved by the one after the text's.
+		u.propose(&o.oid[k])
 	}
 	for {
 		ev, ok := o.instance.Update(gtx)
@@ -172,15 +187,16 @@ const oneLine = 760
 
 // opPlaceholder is an OID of the kind operation k takes.
 func (u *ui) opPlaceholder(k int) string {
+	either := func(oid, name string) string { return u.tr.T("native.operations.oidOrName", "oid", oid, "name", name) }
 	switch k {
 	case opGet:
 		return u.tr.T("native.operations.oidsPlaceholder")
-	case opGetBulk:
-		return u.tr.T("operations.getBulkOidPlaceholder")
-	case opWalk:
-		return u.tr.T("operations.walkOidPlaceholder")
+	case opSet:
+		return either("1.3.6.1.2.1.1.5.0", "sysName")
+	case opGetNext:
+		return either("1.3.6.1.2.1.1.1.0", "sysDescr")
 	}
-	return u.tr.T("operations.oidPlaceholder")
+	return either("1.3.6.1.2.1.2.2", "ifTable")
 }
 
 // runButton sends the operation, and stops it once it is seen to last.

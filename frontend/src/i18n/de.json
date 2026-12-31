@@ -2459,7 +2459,10 @@
   },
   "native": {
     "mib": {
-      "byModule": "Nach MIB-Modul aufteilen"
+      "byModule": "Nach MIB-Modul aufteilen",
+      "actions": "Aktionen für den Baum",
+      "compact": "Kompakte Ansicht",
+      "finder": "Fehlende MIB suchen…"
     },
     "otherWindow": "SnmpLens ist bereits in einem anderen Fenster geöffnet: Schließen Sie es zuerst.",
     "retention": {
@@ -2694,7 +2697,7 @@
     "operations": {
       "addToGet": "Zum GET hinzufügen",
       "added": "{name} hinzugefügt: Das GET fragt {count, plural, one {# OID} other {# OIDs}} ab",
-      "oidsPlaceholder": "Eine OID oder mehrere, durch Kommas oder Leerzeichen getrennt",
+      "oidsPlaceholder": "Eine OID oder ein Name, oder mehrere, durch Kommas oder Leerzeichen getrennt",
       "refreshOff": "Aus",
       "refreshHint": "Liest dies im gewählten Abstand erneut, solange dieser Tab offen ist. Was sich seit dem letzten Lesen geändert hat, wird markiert, und der Verlauf bleibt unverändert.",
       "readAt": "Gelesen um {time}",
@@ -2753,7 +2756,8 @@
       "never": "Nie",
       "inHistory": "Im Verlauf anzeigen",
       "fromFile": "aus einer Datei",
-      "fileHint": "Aus einer Datei gelesen: Kein Gerät wurde gefragt."
+      "fileHint": "Aus einer Datei gelesen: Kein Gerät wurde gefragt.",
+      "oidOrName": "{oid} oder ein Name: {name}"
     },
     "netlist": {
       "see": "Das Netzwerk sehen",
@@ -7374,6 +7378,20 @@
       "byIndex": "Zeilen nach Index zuordnen",
       "byIndexHint": "Sonst nach dem Namen, den jedes Gerät ihnen gibt",
       "tooMany": "Bis zu {count} Geräte werden nebeneinander gezeigt. Für mehr enthält die Tabellenansicht die Zeilen aller Geräte."
+    },
+    "hints": {
+      "values": "Werte",
+      "columns": "Tabellenspalten",
+      "tables": "Tabellen",
+      "branches": "Zweige",
+      "said": "In der Beschreibung",
+      "below": "Unter {name}",
+      "more": "{count} weitere",
+      "keys": "↑ ↓ zum Wählen  ·  Tab, um in einen Zweig zu gehen  ·  Enter zum Übernehmen  ·  Esc zum Schließen",
+      "last": "Zuletzt abgefragt",
+      "favourites": "Ihre Favoriten",
+      "none": "Kein Objekt namens „{name}“ in den geladenen MIBs.",
+      "lookSources": "In den MIB-Quellen suchen"
     },
     "versions": {
       "title": "Erlaubte SNMP-Versionen",

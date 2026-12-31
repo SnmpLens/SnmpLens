@@ -400,8 +400,9 @@ is `utils/mibNode.js`'s lists, held to them by `mibnode_test.go`. The favourites
 here: the tree reads the arrows once a row has given it the focus, so an open context menu reads them BEFORE the
 tree does (`Menu.Update` early in the panel's frame), or Up and Enter move the tree under the menu.
 
-**The tree can be divided by module** (`mibmodules.go`), this window's own and off until asked for, by a button beside
-the compact view's, kept in the layout document: under each module what it defines and the path down to it, a node
+**The tree can be divided by module** (`mibmodules.go`), this window's own and off until asked for, in the menu of
+the button beside the search (`panelhead.go`: whatever is done to the whole tree goes there), kept in the layout document
+as is what was unfolded (`mibkept.go`): under each module what it defines and the path down to it, a node
 several modules define under each (`Node.Modules`, the definition in use first). Its nodes are copies, made only once
 asked for. `byOID` stays the tree the load returned, so a node looked up there reaches the tree through `choose` or
 `inModule`, which give its copy, and what is unfolded is kept per module (`openKey`). Each kind has an icon and a

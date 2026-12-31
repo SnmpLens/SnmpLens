@@ -152,7 +152,7 @@ func autoFilled(n *mib.Node, results []*snmp.BulkResult) (value, said string, ok
 // otherwise.
 func (u *ui) askSet() {
 	o := &u.ops
-	if o.busy {
+	if o.busy || !u.inFigures(opSet) {
 		return
 	}
 	if !u.maySet(o.node) {

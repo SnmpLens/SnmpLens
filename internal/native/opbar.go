@@ -343,9 +343,9 @@ func (u *ui) askLine(gtx C, f frame) D {
 	th, tr := u.th, u.tr
 	k := o.tab.Selected
 	ops := th.Segmented(&o.tab, tr.T("operations.get"), tr.T("operations.set"), tr.T("operations.getNext"),
-		tr.T("operations.getBulk"), tr.T("operations.walk")).Layout
+		tr.T("operations.getBulk"), tr.T("operations.walk")).Filled(u.opFill(opKinds[k])).Layout
 	gap := layout.Rigid(layout.Spacer{Width: 8}.Layout)
-	rest := []layout.FlexChild{layout.Flexed(1, th.Field(&o.oid[k], u.opPlaceholder(k)).Code().Tall().Layout)}
+	rest := []layout.FlexChild{layout.Flexed(1, u.oidEntry(k))}
 	if u.asksInstance() {
 		rest = append(rest, gap, layout.Rigid(func(gtx C) D {
 			return th.Tip(&o.instTip, tr.T("operations.instanceHint")).Layout(gtx, func(gtx C) D {

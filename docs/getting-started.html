@@ -249,7 +249,7 @@ try {
         <li>Open the <strong data-ui="app.tabs.operations">SNMP Operations</strong> tab (<kbd>Ctrl 1</kbd>).</li>
         <li>Type a target — a hostname, an IPv4 address, or an IPv6 literal.</li>
         <li>Set the version and community, or the v3 credentials, in <span data-ui="app.settings">Settings</span> (<kbd>Ctrl ,</kbd>).</li>
-        <li>Pick an OID from the MIB tree on the left, or type one, and press <strong data-ui="operations.get">GET</strong>.</li>
+        <li>Pick an OID from the MIB tree on the left, or type one, and press <strong data-ui="operations.get">GET</strong>. <span data-next hidden>In the native window, its <a href="snmp-operations.html#oid-field">name</a> can be typed instead.</span></li>
       </ol>
       <p>
         Double-clicking a node in the tree performs a GET on it directly. For a whole
@@ -261,7 +261,14 @@ try {
         chosen node is: its syntax, its access, its description, the modules that define it, and
         whether it is part of the <code>INDEX</code> of its table.
       </p>
-      <p>
+      <p data-next hidden>
+        In the native window, the button beside the search of the tree has
+        <strong data-ui="native.mib.byModule">Divide by MIB module</strong>, which puts
+        each object under the module that defines it, and under each when several do. A right-click on a module opens it in the
+        <a href="mib-library.html">Library</a>. In both trees, a key marks a column that is part of its
+        table's <code>INDEX</code>.
+      </p>
+      <p data-old>
         The layers button above the tree, <strong data-ui="native.mib.byModule">Divide by MIB module</strong>, puts
         each object under the module that defines it, and under each when several do. A right-click on a module opens it in the
         <a href="mib-library.html">Library</a>. In both trees, a key marks a column that is part of its

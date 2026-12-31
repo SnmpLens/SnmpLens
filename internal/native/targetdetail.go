@@ -522,7 +522,7 @@ func (u *ui) detailView(gtx C, f frame) D {
 			return kit.Flow(gtx, 8, append(does,
 				th.Button(&p.sheet, kit.Secondary, tr.T("native.targets.sheet")).WithIcon(sheetIcon).Smaller().Off(!f.started).Layout,
 				th.Button(&p.isolate, kit.Secondary, tr.T("native.isolate.it")).WithIcon("target").Smaller().Layout,
-				th.Button(&p.test, kit.Secondary, tr.T("common.test")).WithIcon("plug").Smaller().Off(!f.started || !t.Enabled || state == targetAsked).Layout,
+				th.Button(&p.test, kit.Secondary, tr.T("common.test")).WithIcon("plug").Smaller().Off(!f.started || !t.Enabled || state == targetAsked || state == targetBarred).Layout,
 			)...)
 		}),
 		u.paneSection("tag", tr.T("native.targets.identity"), nil),
@@ -591,8 +591,10 @@ func (u *ui) testLine(t app.Target) string {
 		return tr.T("native.targets.lineNever")
 	case targetAsked:
 		return tr.T("native.targets.lineAsked")
+	case targetBarred:
+		return tr.T("native.versions.target", "version", "SNMP"+u.heldVersion(t.Address))
 	case targetSilent:
-		return tr.T("native.targets.lineSilent", "time", at, "error", u.anon.shownText(c.Error))
+		return tr.T("native.targets.lineSilent", "time", at, "error", u.whyNot(c.Error))
 	}
 	return tr.T("native.targets.lineAnswers", "took", tookText(c.Took), "time", at)
 }

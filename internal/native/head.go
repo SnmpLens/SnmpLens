@@ -8,6 +8,7 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/timewatch"
 )
 
@@ -16,11 +17,14 @@ import (
 // listening and on which port, how many simulated devices run, and the tabs'
 // badges.
 type head struct {
-	targets   int
-	version   string
-	trapPort  int
-	listening bool
-	simulated struct{ running, total int }
+	targets int
+	version string
+	// off are the versions that are not allowed, and refused those the supervision
+	// neither speaks nor hears: a service another account set up may have others.
+	off, refused snmp.Versions
+	trapPort     int
+	listening    bool
+	simulated    struct{ running, total int }
 	// polling is how many monitoring sessions are running: the Monitor
 	// tab's mark.
 	polling int
@@ -42,6 +46,8 @@ type head struct {
 // the supervision and the simulator, through the application.
 type headSource interface {
 	Settings() app.WindowSettings
+	SnmpVersionsOff() []string
+	SnmpVersionsRefused() []string
 	TrapListenerRunning() bool
 	TimeWatch() (timewatch.State, error)
 	MonitorRunning() []string
@@ -56,6 +62,8 @@ func readHead(src headSource) head {
 	h := head{
 		targets:   len(s.TargetList()),
 		version:   s.SnmpVersion,
+		off:       snmp.VersionsOf(src.SnmpVersionsOff()),
+		refused:   snmp.VersionsOf(src.SnmpVersionsRefused()),
 		trapPort:  s.TrapPort,
 		listening: src.TrapListenerRunning(),
 		polling:   len(src.MonitorRunning()),

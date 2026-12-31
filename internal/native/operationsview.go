@@ -257,7 +257,7 @@ func (u *ui) resultCardView(gtx C, c *resultCard) D {
 		rows = append(rows, func(gtx C) D {
 			return layout.Flex{}.Layout(gtx,
 				layout.Rigid(th.Label(13, th.C.Bad, tr.T("common.error")+": ").Bold().Layout),
-				layout.Flexed(1, th.Label(13, th.C.Bad, c.res.Error).Wrapped(6).Layout),
+				layout.Flexed(1, th.Label(13, th.C.Bad, u.whyCut(c.kind, c.res.Error)).Wrapped(6).Layout),
 			)
 		})
 	case c.walk:

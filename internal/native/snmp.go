@@ -31,6 +31,8 @@ type snmpSource interface {
 	SaveSnmpIdentifiers(was, is app.SnmpIdentifiers) (app.SnmpSaved, error)
 	IdentifiersKey() app.SettingsKeyState
 	TestIdentifiers(context.Context, app.TestedIdentifiers) *snmp.BulkResult
+	CanLimitVersions() bool
+	SnmpVersionsOff() []string
 }
 
 // The labels of utils/snmpSecurity.js, by value; snmp_test.go holds them to
@@ -63,8 +65,12 @@ type snmpForm struct {
 	community credential
 	v3        usmFields
 	acceptDef widget.Bool
-	profiles  []*profileRow
-	assigned  map[string]string
+	// versions are the versions allowed, a box each, and canLimit says that whoever
+	// keeps the settings would follow them.
+	versions [3]widget.Bool
+	canLimit bool
+	profiles []*profileRow
+	assigned map[string]string
 
 	addCommunity, addUsm widget.Clickable
 	// pendingDelete is the profile whose deletion is asked about in the
@@ -205,8 +211,9 @@ func (u *ui) readSnmp() {
 	go func() {
 		key := src.IdentifiersKey()
 		ids, err := src.SnmpIdentifiers()
-		book := src.Targets()
+		book, canLimit := src.Targets(), src.CanLimitVersions()
 		u.m.post(func() {
+			s.canLimit = canLimit
 			s.reading, s.read, s.key, s.locked = false, true, key, err
 			if err == nil {
 				s.load(ids, book)
@@ -220,6 +227,7 @@ func (s *snmpForm) load(ids app.SnmpIdentifiers, book *app.TargetBook) {
 	s.community.load(ids.Community, false)
 	s.v3.load(ids.V3)
 	s.acceptDef.Value = ids.AcceptDefaultUser
+	s.loadVersions(ids)
 	s.profiles = nil
 	for _, p := range ids.Profiles {
 		s.profiles = append(s.profiles, &profileRow{p: p})
@@ -229,7 +237,7 @@ func (s *snmpForm) load(ids app.SnmpIdentifiers, book *app.TargetBook) {
 		s.assigned[a] = id
 	}
 	single(&s.test.target, "")
-	s.test.version = kit.Select{Selected: 1}
+	s.test.version = kit.Select{Selected: indexIn(app.ProfileVersions, allowed(s.versionsOff(), "v2c", app.ProfileVersions...))}
 	s.initial = s.value()
 }
 
@@ -237,7 +245,7 @@ func (s *snmpForm) load(ids app.SnmpIdentifiers, book *app.TargetBook) {
 func (s *snmpForm) value() app.SnmpIdentifiers {
 	ids := app.SnmpIdentifiers{
 		Community: s.community.value(), V3: s.v3.value(), AcceptDefaultUser: s.acceptDef.Value,
-		Profiles: []app.CredentialProfile{}, Assigned: map[string]string{},
+		Profiles: []app.CredentialProfile{}, Assigned: map[string]string{}, VersionsOff: s.versionsOff().Names(),
 	}
 	for _, r := range s.profiles {
 		ids.Profiles = append(ids.Profiles, r.p)
@@ -406,7 +414,7 @@ func (u *ui) updateSnmp(gtx C, f frame) {
 	}
 	s.v3.update(gtx)
 	if s.addCommunity.Clicked(gtx) {
-		s.openEditor(app.CredentialProfile{ID: app.NewProfileID(s.list()), Version: "v2c"}, true, nil, u.anon.on)
+		s.openEditor(app.CredentialProfile{ID: app.NewProfileID(s.list()), Version: allowed(s.versionsOff(), "v2c", "v1")}, true, nil, u.anon.on)
 	}
 	if s.addUsm.Clicked(gtx) {
 		s.openEditor(app.CredentialProfile{ID: app.NewProfileID(s.list()), Version: "v3", V3: app.NewV3, AcceptTraps: true}, true, nil, u.anon.on)
@@ -582,6 +590,7 @@ func (u *ui) saveSnmp(then func()) {
 				// The Traps tab reads who is heard again, and the listener
 				// restarted with the new users refused what it refused.
 				u.traps.shown = false
+				u.m.refreshHead()
 				if saved.Trap.Restarted {
 					u.traps.refused = saved.Trap.Refused
 				}
@@ -601,6 +610,9 @@ func (u *ui) tellSaved(saved app.SnmpSaved, err error) {
 	}
 	for _, e := range saved.SessionErrors {
 		u.m.tell(message{text: e}, kit.StateBad)
+	}
+	if saved.VersionsError != "" {
+		u.m.tell(message{key: "native.versions.notTold", args: []any{"error", saved.VersionsError}}, kit.StateBad)
 	}
 	if saved.TrapError != "" {
 		u.m.tell(message{key: "traps.listenerError", args: []any{"error", saved.TrapError}}, kit.StateBad)

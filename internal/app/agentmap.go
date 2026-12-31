@@ -14,6 +14,7 @@ import (
 	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/routes"
+	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/topology"
 	"SnmpLens/pkg/traffic"
 	"SnmpLens/pkg/vpn"
@@ -65,8 +66,10 @@ type agentMapRead struct {
 	MapReading
 	said  map[string]LayerReading
 	rates map[string]map[int]traffic.Rate
-	// of and asked are the devices read, and the layers asked of them.
+	// of and asked are the devices read, and the layers asked of them; off the versions
+	// that were switched off then.
 	of, asked []string
+	off       snmp.Versions
 }
 
 // maxAgentMap is how many devices one map reads.
@@ -111,10 +114,13 @@ func (r *AgentReader) Map(ctx context.Context, devices, ask []string, fresh bool
 	}
 	slices.Sort(addresses)
 	ask = slices.Compact(slices.Sorted(slices.Values(ask)))
-	reads := r.scans.reading(addresses, ask, fresh)
-	key := fmt.Sprintf("map %q %q", reads, addresses)
+	off := r.a.versionsOff()
+	reads := r.scans.reading(addresses, ask, off, fresh)
+	key := fmt.Sprintf("map %q %q %q", reads, addresses, off.Names())
 	read, at, err := scanned(ctx, &r.scans, key, fresh, func(ctx context.Context) (agentMapRead, error) {
-		return r.readMap(ctx, addresses, reads)
+		read, err := r.readMap(ctx, addresses, reads)
+		read.off = off
+		return read, err
 	})
 	if err != nil {
 		return nil, err
@@ -138,7 +144,7 @@ func (r *AgentReader) Map(ctx context.Context, devices, ask []string, fresh bool
 // reading is what to read of some devices to answer for some layers: those, or those
 // of a map just made of the same devices that has them all, which is drawn without the
 // others.
-func (all *agentScans) reading(devices, ask []string, fresh bool) []string {
+func (all *agentScans) reading(devices, ask []string, off snmp.Versions, fresh bool) []string {
 	all.mu.Lock()
 	defer all.mu.Unlock()
 	best := ask
@@ -147,7 +153,7 @@ func (all *agentScans) reading(devices, ask []string, fresh bool) []string {
 		if !s.over() || s.err != nil || s.spent() || fresh && time.Since(s.at) > scanFresh || s.at.Before(newest) {
 			continue
 		}
-		if m, ok := s.made.(agentMapRead); ok && slices.Equal(m.of, devices) && !slices.ContainsFunc(ask, func(l string) bool { return !slices.Contains(m.asked, l) }) {
+		if m, ok := s.made.(agentMapRead); ok && m.off == off && slices.Equal(m.of, devices) && !slices.ContainsFunc(ask, func(l string) bool { return !slices.Contains(m.asked, l) }) {
 			best, newest = m.asked, s.at
 		}
 	}
@@ -230,13 +236,43 @@ func (l *Lifecycle) ratesOf(ctx context.Context, seen []topology.Sighting, over 
 	return out, err
 }
 
+// Barred says that a device of the map was not asked, the version of SNMP it is queried in
+// being switched off: that is no fault of its.
+func (m *AgentMap) Barred(id string) bool { return snmp.DisabledVersion(m.Unread[id]) != "" }
+
+// barredNamed is how many devices barredAmong names.
+const barredNamed = 10
+
+// barredAmong says which of some devices are not asked for that reason, "" when none is.
+func barredAmong(devices []AgentDevice) string {
+	var names []string
+	count, versions := 0, []string{}
+	for _, d := range devices {
+		if !d.Barred {
+			continue
+		}
+		if count++; count <= barredNamed {
+			names = append(names, cmp.Or(d.Label, d.Address))
+		}
+		versions = append(versions, d.Version)
+	}
+	if count == 0 {
+		return ""
+	}
+	if count > barredNamed {
+		names = append(names, fmt.Sprintf("and %d more", count-barredNamed))
+	}
+	slices.Sort(versions)
+	return fmt.Sprintf("SNMP version disabled by policy (%s): nothing was asked of %s", strings.Join(slices.Compact(versions), ", "), strings.Join(names, ", "))
+}
+
 // agentMap draws what was read, as the window's map is drawn.
 func agentMap(read agentMapRead, devices []AgentDevice, addresses, ask []string, places map[string]TargetPlace, own []netip.Addr) *AgentMap {
 	m := &AgentMap{Asked: map[string]AgentDevice{}, Addresses: map[string][]string{}, Unread: map[string]string{}}
 	seen := slices.Clone(read.Seen)
 	for _, a := range addresses {
 		if !slices.ContainsFunc(seen, func(s topology.Sighting) bool { return s.Address == a }) {
-			seen = append(seen, topology.Sighting{Address: a, Silent: read.Answers[a] != ""})
+			seen = append(seen, topology.Sighting{Address: a, Silent: read.Answers[a] != "" && snmp.DisabledVersion(read.Answers[a]) == ""})
 		}
 	}
 	g, at := topology.Draw(seen)
@@ -245,6 +281,9 @@ func agentMap(read agentMapRead, devices []AgentDevice, addresses, ask []string,
 	of := map[string]AgentDevice{}
 	for _, d := range devices {
 		of[d.Address] = d
+	}
+	if held := barredAmong(devices); held != "" {
+		g.Warnings = append(g.Warnings, held)
 	}
 	written, sites := map[string]topology.Place{}, map[string]string{}
 	for i, id := range at {

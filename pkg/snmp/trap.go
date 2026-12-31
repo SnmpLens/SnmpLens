@@ -506,7 +506,7 @@ func (c *Client) handleTrap(packet *gosnmp.SnmpPacket, addr *net.UDPAddr) {
 	defer c.recoverTrapHandler(addr)
 
 	source := addr.IP.String()
-	if c.refuseBelowItsLevel(packet, source) {
+	if c.refuseDisabled(packet, source) || c.refuseBelowItsLevel(packet, source) {
 		return
 	}
 
@@ -738,6 +738,9 @@ func (c *Client) sendNotification(target string, port int, community, version, t
 		g.Version = gosnmp.Version2c
 	default:
 		return false, fmt.Errorf("trap sending supports v1 and v2c only")
+	}
+	if err := c.off(version); err != nil {
+		return false, err
 	}
 
 	if err := g.Connect(); err != nil {

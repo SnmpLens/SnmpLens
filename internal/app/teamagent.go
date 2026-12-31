@@ -227,6 +227,7 @@ func agentConnection(dir string) connection {
 func newAgentReader(dir string, at connection) *AgentReader {
 	own := snmp.NewClient()
 	a := &App{dataDir: dir, snmpClient: own}
+	own.SetDisabled(a.versionsOff)
 	if at.Address != "" {
 		a.team = newTeamWindow(a, at)
 		a.team.agent = true

@@ -324,6 +324,9 @@ func (u *ui) refusalSaid(why string) string {
 	tr := u.tr
 	status, refused := snmp.SetRefusal(why)
 	if !refused {
+		if unasked(why) {
+			return u.whyNot(why)
+		}
 		if strings.Contains(why, "timeout") {
 			// It may have been taken, and its answer lost.
 			return tr.T("native.write.silent")

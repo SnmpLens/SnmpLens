@@ -45,7 +45,7 @@ func (u *ui) sheetOverlay(gtx C) {
 					var notes []layout.FlexChild
 					for _, s := range sectionsOf(p.shown) {
 						if why := p.failed[s]; why != "" {
-							notes = append(notes, layout.Rigid(u.note(u.anon.shownText(why), true)), layout.Rigid(layout.Spacer{Height: 8}.Layout))
+							notes = append(notes, layout.Rigid(u.note(u.whyNot(why), true)), layout.Rigid(layout.Spacer{Height: 8}.Layout))
 						}
 						if p.sheet.More[s] {
 							notes = append(notes, layout.Rigid(u.note(u.tr.T("native.sheet.more"), false)), layout.Rigid(layout.Spacer{Height: 8}.Layout))

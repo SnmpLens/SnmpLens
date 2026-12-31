@@ -321,7 +321,7 @@ func (t *snmpTool) view(u *ui, gtx C) D {
 // snmpTypedFields are a community, or an SNMPv3 user with what its level uses.
 func (u *ui) snmpTypedFields() []func(C) D {
 	t, tr := &u.network.pages.snmp, u.tr
-	out := []func(C) D{u.toolSelect(tr.T("settings.snmp.testVersion"), &t.version, 80, versions...)}
+	out := []func(C) D{u.toolPick(tr.T("settings.snmp.testVersion"), u.versionList(&t.version, versions).Wide(80))}
 	if versions[t.version.Selected] != "v3" {
 		return append(out, u.toolFieldWide(tr.T("settings.snmp.community"), &t.community, "", 170))
 	}

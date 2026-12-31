@@ -301,6 +301,14 @@ func (s *Switch) TimeWatch() (timewatch.State, error) {
 	return s.Current().TimeWatch()
 }
 
+func (s *Switch) SetDisabledVersions(versions []string) error {
+	return s.Current().SetDisabledVersions(versions)
+}
+
+func (s *Switch) DisabledVersions() ([]string, error) {
+	return s.Current().DisabledVersions()
+}
+
 func (s *Switch) TrapListenerRunning() bool {
 	return s.Current().TrapListenerRunning()
 }

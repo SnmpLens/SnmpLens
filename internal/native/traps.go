@@ -232,10 +232,10 @@ type trapsPage struct {
 	rows               widget.List
 	// users are who the listener hears, read when the tab is opened and
 	// after the settings are saved; shown is whether it was open last frame.
-	users                          []receptionUser
-	shown                          bool
-	userTips                       map[string]*kit.Tip
-	excludedTip, anyTip, engineTip kit.Tip
+	users                                  []receptionUser
+	shown                                  bool
+	userTips                               map[string]*kit.Tip
+	excludedTip, anyTip, offTip, engineTip kit.Tip
 
 	// gateEnds is when the current toast window ends, and more how many
 	// traps arrived in it after the first.

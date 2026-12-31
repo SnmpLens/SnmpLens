@@ -105,6 +105,8 @@ type TrapSink struct {
 	// destination's.
 	Engine    *snmp.SenderEngine
 	Listening int
+	// Disabled are the versions of SNMP that are off: nothing is sent in one.
+	Disabled snmp.Versions
 }
 
 // Check says what would keep every notification from being sent.
@@ -118,7 +120,7 @@ func (t TrapSink) Check() error {
 
 func (t TrapSink) forward() (snmp.Forward, error) {
 	f, err := t.Config.forward(t.Secret)
-	f.Engine, f.Listening = t.Engine, t.Listening
+	f.Engine, f.Listening, f.Disabled = t.Engine, t.Listening, t.Disabled
 	return f, err
 }
 

@@ -14,6 +14,7 @@ import (
 	"SnmpLens/pkg/devicesheet"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/preset"
+	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/watch"
 )
@@ -55,10 +56,31 @@ type watchedValue struct {
 	// hand says that it was asked for by hand, by nobody's model.
 	hand    bool
 	running bool
+	// held says that its session waits, its version not being allowed.
+	held bool
 
 	last   *point
 	raised time.Time
 	cond   watch.Condition
+}
+
+// polled says that it is being read.
+func (v *watchedValue) polled() bool { return v.running && !v.held }
+
+// heldAs is the version some sessions wait for, "" when one of them is read, or when none
+// runs.
+func heldAs(sessions []*storage.Session, running map[string]bool, refused snmp.Versions) string {
+	version := ""
+	for _, s := range sessions {
+		switch {
+		case !running[s.ID]:
+		case !refused.Has(s.SnmpVersion):
+			return ""
+		default:
+			version = s.SnmpVersion
+		}
+	}
+	return version
 }
 
 // rate says whether what is shown of it is how fast it goes up.
@@ -108,6 +130,8 @@ type watchedDevice struct {
 	count, hand int
 	running     bool
 	every       time.Duration
+	// held is the version that is not allowed when all that runs waits for it.
+	held string
 
 	cond watch.Condition
 	// worst is the part its line is about, nil for a device that has nothing to say but
@@ -133,6 +157,7 @@ type watchBook struct {
 	// What it was made of.
 	made     bool
 	sessions int
+	refused  snmp.Versions
 	names    string
 	latest   map[string]*round
 	stand    *standing
@@ -154,7 +179,8 @@ type naming struct {
 // anything changed.
 func (b *watchBook) follow(f frame, names string, n naming) bool {
 	changed := false
-	if !b.made || b.sessions != f.watch.rev || b.names != names {
+	if !b.made || b.sessions != f.watch.rev || b.names != names || b.refused != f.head.refused {
+		b.refused = f.head.refused
 		b.file(f.monitor, f.running, n)
 		b.made, b.sessions, b.names, b.latest, b.stand = true, f.watch.rev, names, nil, nil
 		changed = true
@@ -229,12 +255,12 @@ func (b *watchBook) file(sessions []storage.Session, running map[string]bool, n 
 			for _, reading := range s.Series() {
 				c := words[reading]
 				v := &watchedValue{session: s, curveOf: curveOf{reading, target}, own: n.word(c.own), unit: c.unit, states: c.w,
-					hand: s.ByHand(), running: running[s.ID], band: s.Thresholds[reading]}
+					hand: s.ByHand(), running: running[s.ID], held: b.refused.Has(s.SnmpVersion), band: s.Thresholds[reading]}
 				v.limits = limitsOf(v.band, c.set)
 				if was := seen[d][reading]; was != nil {
 					// Two sessions of one device may read the same thing: it is one value, of
 					// the one that polls, and of the one that holds it to something.
-					better := v.running && !was.running || v.running == was.running && was.band == nil && v.band != nil
+					better := v.polled() && !was.polled() || v.polled() == was.polled() && was.band == nil && v.band != nil
 					if !better {
 						continue
 					}
@@ -269,6 +295,7 @@ func (b *watchBook) file(sessions []storage.Session, running map[string]bool, n 
 		}
 	}
 	for _, d := range b.devices {
+		d.held = heldAs(d.sessions, running, b.refused)
 		for _, p := range d.parts {
 			p.settle(n)
 		}
@@ -582,7 +609,7 @@ func (d *watchedDevice) judge(latest map[string]*round, stand *standing) {
 				}
 			}
 			switch {
-			case !v.running:
+			case !v.polled():
 				v.cond = watch.Paused
 			case v.last == nil || v.last.err != "":
 				v.cond = watch.Unread
@@ -602,6 +629,8 @@ func (d *watchedDevice) judge(latest map[string]*round, stand *standing) {
 		}
 	}
 	switch {
+	case d.held != "":
+		d.cond = watch.Paused // and not silent: nobody asks it
 	case d.cond == watch.Silent && d.running:
 	case !d.running:
 		d.cond = watch.Paused

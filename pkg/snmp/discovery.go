@@ -140,10 +140,15 @@ func (c *Client) FindTargets(ctx context.Context, targets []string, creds []Disc
 func (c *Client) tryEach(ctx context.Context, ips []string, creds []DiscoveryCredential, port, timeoutSec int, each func(i int, r DiscoveryResult)) {
 	var users, communities []DiscoveryCredential
 	seen := map[DiscoveryCredential]bool{}
+	var off error
 	for _, cr := range creds {
 		// The same identifiers under two names are sent once.
 		same := cr
 		same.ID = ""
+		if err := c.off(cr.Version); err != nil {
+			off = err
+			continue
+		}
 		switch {
 		case seen[same]:
 		case cr.Version == "v3":
@@ -152,6 +157,13 @@ func (c *Client) tryEach(ctx context.Context, ips []string, creds []DiscoveryCre
 			communities = append(communities, cr)
 		}
 		seen[same] = true
+	}
+
+	if off != nil && len(users)+len(communities) == 0 {
+		for i, ip := range ips { // which says why nobody was asked, and not that nobody is there
+			each(i, DiscoveryResult{IP: ip, Error: off.Error()})
+		}
+		return
 	}
 
 	var wg sync.WaitGroup

@@ -474,11 +474,15 @@ func msText(ms float64) string { return worded.Millis(ms) }
 
 // toolSelect is a .form-group of the tools: its label beside a list.
 func (u *ui) toolSelect(label string, s *kit.Select, width unit.Dp, options ...string) func(C) D {
+	return u.toolPick(label, u.th.Select(s, options...).Wide(width))
+}
+
+func (u *ui) toolPick(label string, list kit.SelectStyle) func(C) D {
 	return func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(u.th.Label(13, u.th.C.TextLight, label).Layout),
 			layout.Rigid(layout.Spacer{Width: 8}.Layout),
-			layout.Rigid(u.th.Select(s, options...).Wide(width).Layout),
+			layout.Rigid(list.Layout),
 		)
 	}
 }

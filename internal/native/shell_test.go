@@ -97,10 +97,14 @@ type fakeHead struct {
 	running   []string
 	unacked   int
 	devices   []app.SimulatedDevice
+	// off are the versions switched off, and refused those the supervision refuses.
+	off, refused []string
 }
 
-func (f fakeHead) Settings() app.WindowSettings { return f.settings }
-func (f fakeHead) TrapListenerRunning() bool    { return f.listening }
+func (f fakeHead) SnmpVersionsOff() []string     { return f.off }
+func (f fakeHead) SnmpVersionsRefused() []string { return f.refused }
+func (f fakeHead) Settings() app.WindowSettings  { return f.settings }
+func (f fakeHead) TrapListenerRunning() bool     { return f.listening }
 func (f fakeHead) TimeWatch() (timewatch.State, error) {
 	return timewatch.State{Config: timewatch.Config{Servers: []string{"10.0.0.123"}}}, nil
 }

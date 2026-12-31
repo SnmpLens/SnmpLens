@@ -306,6 +306,8 @@ var refused = map[string]string{
 	"StartTrapListener":       "TeamListen: its users are the server's",
 	"UpdateTrapUsers":         "TeamChangeIdentifiers has them follow",
 	"SetTimeWatch":            "the server follows its settings",
+	"SetDisabledVersions":     "the server follows its settings",
+	"DisabledVersions":        "the settings say it",
 	"MonitorCreateSession":    "MonitorCreate: the identifiers are the server's",
 	"MonitorUpdateConnection": "TeamChangeIdentifiers has the sessions follow",
 	"MonitorUpdateSession":    "MonitorStart and MonitorStop",

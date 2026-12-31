@@ -712,7 +712,7 @@ func (u *ui) endWord(name func(string) string, h routes.Hop) string {
 	case routes.Cut:
 		return tr.T("native.map.pathCut", "count", len(u.network.topo.trace.path.Hops))
 	}
-	return tr.T("native.map.pathUnread", "device", device, "why", u.anon.shownText(w.Why))
+	return tr.T("native.map.pathUnread", "device", device, "why", u.whyNot(w.Why))
 }
 
 // endAsked is how a way goes on or ends, for the assistant.

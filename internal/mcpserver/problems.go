@@ -136,7 +136,7 @@ func (t tools) problems(ctx context.Context, in problemsIn) (problemsOut, error)
 		n := &m.Nodes[i]
 		if d := m.Asked[n.ID]; d.Address != "" && keep.node(n.ID) {
 			out.Devices++
-			if !n.Silent {
+			if !n.Silent && !m.Barred(n.ID) {
 				answer = append(answer, d.Address)
 			}
 		}

@@ -189,6 +189,10 @@ func (a *App) rendererBackup() (json.RawMessage, map[string]string, error) {
 	return state, secrets, err
 }
 
+// VersionsStay is said with the problems of a restore: a version of SNMP that is off here
+// and not in the backup stays off.
+const VersionsStay = "versionsStay"
+
 // applyRendererBackup is applyRendererState: the stores written, then the
 // settings with the backup's credentials sealed under this machine's key,
 // or without them when it cannot seal, never in the clear. It returns the
@@ -248,6 +252,9 @@ func (a *App) applyRendererBackup(state json.RawMessage, secrets map[string]stri
 	raw, err := json.Marshal(settings)
 	if err == nil {
 		a.settingsMu.Lock()
+		if d, bad := settingsText(string(raw)); bad == nil && a.versionsOff()&^versionsOffOf(d) != 0 {
+			problems = append(problems, VersionsStay)
+		}
 		a.next.restoring(func() { err = a.StateSave("settings", string(raw)) })
 		a.settingsMu.Unlock()
 	}

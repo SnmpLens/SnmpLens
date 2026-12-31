@@ -63,6 +63,9 @@ func (a *App) discoverCredentials(cidr string, profiles []string, timeout int) (
 	if len(creds) == 0 {
 		return nil, 0, errors.New("no identifiers to scan with")
 	}
+	if creds, err = a.allowedOf(creds); err != nil {
+		return nil, 0, err
+	}
 	return creds, port, nil
 }
 

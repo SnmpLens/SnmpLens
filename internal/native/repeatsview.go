@@ -100,7 +100,7 @@ func (u *ui) runWhy(why string) string {
 	case app.RepeatNoTime:
 		return u.tr.T("native.repeats.noTime")
 	}
-	return u.anon.shownText(why)
+	return u.whyNot(why)
 }
 
 func (u *ui) runColour(r scanplan.Run) color.NRGBA {

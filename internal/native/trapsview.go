@@ -16,6 +16,7 @@ import (
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/snmp"
 )
 
 // trapsPage is TrapPanel.svelte: the listener's buttons, who it hears, the
@@ -162,11 +163,22 @@ func (u *ui) receptionStrip(gtx C) D {
 				layout.Rigid(th.Label(12, c.TextLight, tr.T("traps.reception.title")).Bold().Layout),
 			)
 		},
-		group("SNMPv3", v3...),
-		func(gtx C) D {
+	}
+	// What is refused whoever sends it, then who is heard.
+	if refused := refusedAs(u.refuses); refused != "" {
+		items = append(items, func(gtx C) D {
+			return th.Tip(&p.offTip, tr.T("native.versions.notHeardTip")).Layout(gtx,
+				group(refused, th.Label(12, c.Warn, tr.T("native.versions.notHeard")).Layout))
+		})
+	}
+	if !u.refuses.Has("v3") {
+		items = append(items, group("SNMPv3", v3...))
+	}
+	if heard := refusedAs((snmp.VersionsOf([]string{"v1", "v2c"})) &^ u.refuses); heard != "" {
+		items = append(items, func(gtx C) D {
 			return th.Tip(&p.anyTip, tr.T("traps.reception.anyCommunityTitle")).Layout(gtx,
-				group("SNMPv1/v2c", th.Label(12, c.Muted, tr.T("traps.reception.anyCommunity")).Layout))
-		},
+				group(heard, th.Label(12, c.Muted, tr.T("traps.reception.anyCommunity")).Layout))
+		})
 	}
 	if p.engineID != "" {
 		items = append(items, func(gtx C) D {
@@ -244,7 +256,7 @@ func (u *ui) senderCard(gtx C) D {
 		},
 		func(gtx C) D {
 			return u.formGrid(gtx,
-				u.labelledField(tr.T("traps.versionLabel"), th.Select(&s.version, versions...).Off(inform).Layout),
+				u.labelledField(tr.T("traps.versionLabel"), u.versionList(&s.version, versions).Off(inform).Layout),
 				u.labelledField(tr.T("traps.kindLabel"), th.Select(&s.kind, tr.T("traps.kindTrap"), tr.T("traps.kindInform")).Layout),
 				u.labelledField(tr.T("traps.communityLabel"), th.Field(&s.community, u.anon.shownSecret(s.defaultCommunity)).Code().Layout))
 		},

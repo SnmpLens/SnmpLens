@@ -75,15 +75,21 @@ func (c *Client) dial(ctx context.Context, target string, req SnmpRequest, w *Wa
 	}
 	// Before Connect: gosnmp dials with DialContext, and gives itself a
 	// context when it has none.
+	ctx, cancel := context.WithCancel(ctx)
 	g.Context = ctx
 	g.MaxRepetitions = uint32(max(0, req.Repetitions)) // read by walkFrom
 	w.on(target, g)
 	if err := g.Connect(); err != nil {
+		cancel()
 		return nil, nil, fmt.Errorf("connect failed: %v", err)
 	}
 	conn := g.Conn
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
-	return g, func() { stop(); g.Conn.Close() }, nil
+	gone := c.live.add(&exchange{req.Version, cancel})
+	if err := c.off(req.Version); err != nil { // since, and before it was there to be ended
+		cancel()
+	}
+	return g, func() { gone(); stop(); cancel(); g.Conn.Close() }, nil
 }
 
 // endedBy is what ended an operation when ctx did, "" when it did not: gosnmp's
@@ -118,7 +124,9 @@ func (c *Client) operate(req SnmpRequest, w *Watch, ask func(target string, g *g
 		}
 		if err != nil {
 			why := endedBy(ctx)
-			if why == "" {
+			if off := c.off(req.Version); off != nil {
+				why = off.Error() // and not that its socket was closed
+			} else if why == "" {
 				why = err.Error()
 			}
 			if w != nil && out.Result != nil {

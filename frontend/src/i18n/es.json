@@ -1042,6 +1042,10 @@
       "system.scan_missed": "{name} no se hizo: SnmpLens estaba cerrado ({count, plural, one {# vez} other {# veces}})",
       "system.model_given": "El modelo {model} se dio a {count, plural, one {# equipo nuevo} other {# equipos nuevos}}: {devices}",
       "system.model_not_given": "No se {count, plural, one {pudo leer # equipo nuevo} other {pudieron leer # equipos nuevos}} y no se dio ningún modelo: {devices}",
+      "system.trap_refused": "{notification} SNMP{version} de {device} rechazado: versión de SNMP prohibida por la política",
+      "system.versions": "Versiones de SNMP prohibidas por la política: {off}",
+      "system.versionsAll": "Todas las versiones de SNMP están permitidas",
+      "system.versionsNone": "Todas las versiones de SNMP están prohibidas por la política: nada se lee ni se escucha",
       "operation.failed": "{operation} en {target} ha fallado",
       "system.info": "Aviso del servicio",
       "threshold": {
@@ -5177,7 +5181,8 @@
         "noSecret": "Este usuario no tiene contraseña: quien conozca su nombre puede preguntar en su lugar. Dele un nivel que firme y cifre, AuthPriv.",
         "notEncrypted": "Las respuestas van firmadas pero no cifradas: se pueden leer por el camino. AuthPriv las oculta.",
         "md5": "Este usuario firma con MD5, que está anticuado. Use SHA-256 si el equipo lo tiene; si no, SHA.",
-        "des": "Este usuario cifra con DES, que se puede romper. Use AES."
+        "des": "Este usuario cifra con DES, que se puede romper. Use AES.",
+        "notAsked": "{versions}: versión prohibida por la política en Configuración › SNMP, por lo que no se probó."
       }
     },
     "tls": {
@@ -7369,6 +7374,26 @@
       "byIndex": "Emparejar las filas por índice",
       "byIndexHint": "Si no, por el nombre que les da cada dispositivo",
       "tooMany": "Hasta {count} dispositivos se comparan lado a lado. Para más, la vista Tabla reúne las filas de todos."
+    },
+    "versions": {
+      "title": "Versiones de SNMP permitidas",
+      "hint": "Una versión sin marcar no se habla ni se escucha, diga lo que diga un objetivo o un perfil: operaciones, descubrimiento, supervisión, mapas, herramientas, Traps e INFORM. Tampoco se intenta nada en otra versión en su lugar.",
+      "none": "Ninguna versión está permitida: SnmpLens ya no consulta ningún equipo y rechaza todos los Traps e INFORM.",
+      "targetsHeld": "{count, plural, one {# objetivo usa} other {# objetivos usan}} una versión no permitida y no se {count, plural, one {consultará} other {consultarán}} más.",
+      "sessionsHeld": "{count, plural, one {# sesión de supervisión espera} other {# sesiones de supervisión esperan}} a que la versión vuelva a permitirse, y nada se anuncia como caído.",
+      "refused": "Versión de SNMP prohibida por la política: {version} está desactivada en Configuración › SNMP, y no se envió nada.",
+      "target": "Versión de SNMP prohibida por la política: este objetivo se consulta en {version}, desactivada en Configuración › SNMP.",
+      "state": "prohibida",
+      "scope": "Versión de SNMP prohibida",
+      "held": "Versión de SNMP prohibida por la política: sin lecturas hasta que {version} vuelva a permitirse",
+      "barred": "Prohibida por la política",
+      "barredTip": "{versions}: prohibida por la política, en Configuración › SNMP.",
+      "tag": "prohibida",
+      "profileOff": "{version} no está permitida: un objetivo con este perfil no se consulta.",
+      "notHeard": "rechazado por la política",
+      "notHeardTip": "Un Trap o un INFORM en esta versión se rechaza, y el diario dice de qué equipo. Permítala en Configuración › SNMP.",
+      "notTold": "Las versiones permitidas se guardaron, pero no se pudo informar a la supervisión: {error}",
+      "restored": "Las versiones de SNMP prohibidas aquí siguen prohibidas: {versions}. Una copia de seguridad nunca vuelve a permitir una."
     }
   }
 }

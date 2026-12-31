@@ -868,9 +868,9 @@ func (u *ui) underSearch(gtx C, of *kit.Table, m kit.TableModel, placeholder str
 // noAnswer is why a device gave nothing, and the way to what looks for the reason.
 func (u *ui) noAnswer(gtx C, c *resultCard, f frame) D {
 	th, tr := u.th, u.tr
-	glyph, col, said := "circle-x", th.C.Bad, c.res.Error
+	glyph, col, said := "circle-x", th.C.Bad, u.whyCut(c.kind, c.res.Error)
 	if c.res.Error == snmp.Stopped {
-		glyph, col, said = "square", th.C.Warn, u.whyCut(c.kind, c.res.Error)
+		glyph, col = "square", th.C.Warn
 	}
 	rows := []layout.Widget{func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,

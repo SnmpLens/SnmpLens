@@ -439,7 +439,7 @@ func (u *ui) threeColumns(gtx C, cells ...layout.Widget) D {
 // apart.
 func (u *ui) ownIdentifiers(gtx C) D {
 	o := &u.targets.ov
-	th, tr := u.th, u.tr
+	tr := u.tr
 	u.anon.anonMask(&o.communityEd.Editor)
 	def := u.anon.shownSecret(o.loaded.Community)
 	if app.KeptByServer(o.loaded.Community) {
@@ -447,7 +447,7 @@ func (u *ui) ownIdentifiers(gtx C) D {
 	}
 	return u.threeColumns(gtx,
 		u.toggled(&o.community, "Community", u.credentialField(&o.communityEd, def).Layout, def),
-		u.toggled(&o.version, tr.T("common.version"), th.Select(&o.versionSel, versions...).Layout, o.loaded.SnmpVersion),
+		u.toggled(&o.version, tr.T("common.version"), u.versionList(&o.versionSel, versions).Layout, o.loaded.SnmpVersion),
 		u.toggled(&o.v3, "SNMPv3", func(gtx C) D { return D{} }, tr.T("targets.overrides.useDefault")),
 	)
 }

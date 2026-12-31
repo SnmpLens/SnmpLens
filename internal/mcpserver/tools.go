@@ -69,6 +69,7 @@ type target struct {
 	Label       string `json:"label,omitempty"`
 	Group       string `json:"group,omitempty"`
 	Version     string `json:"version" jsonschema:"the SNMP version it is queried in"`
+	Barred      bool   `json:"versionDisabled,omitempty" jsonschema:"that version is disabled by policy: nothing is sent to this device, which says nothing of its health"`
 	Identifiers string `json:"identifiers,omitempty" jsonschema:"the name of the credential profile used, when it has one"`
 	Asset       string `json:"asset,omitempty" jsonschema:"its ID in the person's own register of assets"`
 	Simulated   string `json:"simulated,omitempty" jsonschema:"it is no real equipment but a device SnmpLens simulates: running or stopped"`
@@ -315,7 +316,7 @@ func (t tools) targets(ctx context.Context, in targetsIn) (targetsOut, error) {
 	limit, size, more := clamp(in.Limit, targetsDefault, targetsMax), sizeOf(out), false
 	pretended := t.r.SimulatedAmong(ctx)
 	for _, d := range all[from:] {
-		line := target{Address: d.Address, Label: d.Label, Group: d.Group, Version: d.Version, Identifiers: d.Identifiers, Asset: d.Asset, place: placeOf(d.Place.Site, d.Place.OnMap()),
+		line := target{Address: d.Address, Label: d.Label, Group: d.Group, Version: d.Version, Barred: d.Barred, Identifiers: d.Identifiers, Asset: d.Asset, place: placeOf(d.Place.Site, d.Place.OnMap()),
 			Kind: d.Said.Kind, Vendor: d.Said.Vendor, Model: d.Said.Model, LastAnswer: stamp(d.Said.At),
 			Added: dayOf(d.Since.Added), Changed: dayOf(d.Since.Changed), Origin: d.Since.From}
 		if runs, ok := pretended[d.Address]; ok {

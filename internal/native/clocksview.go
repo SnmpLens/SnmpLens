@@ -326,7 +326,7 @@ func (u *ui) clockDetails(gtx C, d *readOf[clocks.Clock]) D {
 	parts := []layout.Widget{func(gtx C) D { return u.factLines(gtx, lines) }}
 	switch {
 	case d.failed != "":
-		parts = append(parts, u.note(tr.T("native.clocks.older", "why", u.anon.shownText(d.failed)), true))
+		parts = append(parts, u.note(tr.T("native.clocks.older", "why", u.whyNot(d.failed)), true))
 	case d.stopped:
 		parts = append(parts, u.note(tr.T("native.clocks.olderStopped"), true))
 	}

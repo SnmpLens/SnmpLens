@@ -103,10 +103,7 @@ func (l eachLine) text(u *ui, s *opShown, col int) string {
 
 // silent is why a device gave nothing, in words.
 func (u *ui) silent(c *resultCard) string {
-	if c.res.Error == snmp.Stopped {
-		return u.whyCut(c.kind, c.res.Error)
-	}
-	return c.res.Error
+	return u.whyCut(c.kind, c.res.Error)
 }
 
 func (u *ui) eachModel(s *opShown) kit.TableModel {

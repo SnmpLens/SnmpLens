@@ -17,7 +17,7 @@ import (
 func (eng *Engine) buildSink(cfg notify.SinkConfig, secret string) (notify.Sink, bool) {
 	sink, ok := notify.Build(cfg, secret)
 	if t, isTrap := sink.(notify.TrapSink); isTrap {
-		t.Engine, t.Listening = eng.trapSender.Load(), eng.snmpClient.TrapListenerPort()
+		t.Engine, t.Listening, t.Disabled = eng.trapSender.Load(), eng.snmpClient.TrapListenerPort(), eng.versions.off()
 		return t, ok
 	}
 	if p, isProgram := sink.(notify.ProgramSink); isProgram {

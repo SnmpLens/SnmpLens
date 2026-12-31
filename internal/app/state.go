@@ -108,6 +108,9 @@ func (a *App) StateSave(key, value string) error {
 	if err != nil {
 		return err
 	}
+	if key == settingsKey {
+		value = neverLooser(was, value)
+	}
 	if err := docs.save(key, was, value); err != nil {
 		return err
 	}

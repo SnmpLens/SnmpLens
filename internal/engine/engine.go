@@ -88,6 +88,7 @@ type Engine struct {
 	dispatcher *notify.Dispatcher
 	pacer      *pacer
 	timeWatch  *timeWatch
+	versions   versions
 	incidents  openIncidents
 	followed   followed
 	secrets    secrets.Store
@@ -123,6 +124,7 @@ func New(opts Options) *Engine {
 	// process's still answers every call — with nothing — rather than panic.
 	eng.snmpClient = snmp.NewClient()
 	eng.snmpClient.SetEmitter(eng.emit)
+	eng.snmpClient.SetDisabled(eng.versions.off)
 	if opts.Version != "" {
 		notify.SetAppVersion(opts.Version) // the template vocabulary has it
 	}
@@ -171,6 +173,11 @@ func (eng *Engine) Open() error {
 
 		eng.timeWatch = newTimeWatch(eng)
 		eng.timeWatch.load()
+		if err := eng.loadVersions(); err != nil {
+			// None then, until a window says: one that is off would be spoken.
+			eng.versions.set.Store(uint32(snmp.VersionsOf(snmp.VersionNames)))
+			storeErr = fmt.Errorf("which versions of SNMP are allowed cannot be read: %w", err)
+		}
 
 		// Traps are journalled by the SNMP client itself, in its listener
 		// goroutine, before anything is emitted.

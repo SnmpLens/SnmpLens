@@ -64,6 +64,8 @@ type App struct {
 	// (timewatch.go).
 	timeMu   sync.Mutex
 	timeTold timewatch.Config
+	// versions are those of SNMP that are off (snmpversions.go).
+	versions versionRule
 	// forms has what the forms of a window change made one save after another (forms.go).
 	forms      sync.Mutex
 	mibService *mib.Service
@@ -160,9 +162,11 @@ func NewApp(mibs, presets fs.FS) *App {
 func (a *App) startup(ctx context.Context, desk Desktop) {
 	a.ctx = ctx
 	a.desk = desk
-	a.snmpClient = ownDevices{snmp.NewClient(), a}
+	own := snmp.NewClient()
+	own.SetDisabled(a.versionsOff)
+	a.snmpClient = ownDevices{own, a}
 	if a.team != nil {
-		a.snmpClient = farDevices{Devices: team.Devices{Asker: a.team}, own: snmp.NewClient()}
+		a.snmpClient = farDevices{Devices: team.Devices{Asker: a.team}, own: own}
 	}
 	if a.serves {
 		a.serviceCfg = a.serverConfig()

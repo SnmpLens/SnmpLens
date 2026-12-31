@@ -27,6 +27,7 @@ type fakeSnmp struct {
 	// writtenOver is what each was said to have been.
 	writtenOver []app.SnmpIdentifiers
 	withAsked   []string
+	earlier     bool
 }
 
 func (f *fakeSnmp) SnmpIdentifiers() (app.SnmpIdentifiers, error) {
@@ -45,6 +46,17 @@ func (f *fakeSnmp) SaveSnmpIdentifiers(was, ids app.SnmpIdentifiers) (app.SnmpSa
 }
 
 func (f *fakeSnmp) IdentifiersKey() app.SettingsKeyState { return f.keyState }
+
+// CanLimitVersions is false on a server of an earlier version.
+func (f *fakeSnmp) CanLimitVersions() bool { return !f.earlier }
+
+func (f *fakeSnmp) SnmpVersionsOff() []string {
+	f.snmpMu.Lock()
+	defer f.snmpMu.Unlock()
+	return f.ids.VersionsOff
+}
+
+func (f *fakeSnmp) SnmpVersionsRefused() []string { return f.SnmpVersionsOff() }
 
 // TestIdentifiers fails for 10.9.x.x, as an unreachable device does, and keeps what it
 // was asked with.

@@ -1042,6 +1042,10 @@
       "system.scan_missed": "{name} 未执行：SnmpLens 已关闭（{count} 次）",
       "system.model_given": "模型 {model} 已用于 {count} 台新设备：{devices}",
       "system.model_not_given": "{count} 台新设备无法读取，未使用任何模型：{devices}",
+      "system.trap_refused": "已拒绝来自 {device} 的 SNMP{version} {notification}：SNMP 版本已被策略禁用",
+      "system.versions": "已被策略禁用的 SNMP 版本：{off}",
+      "system.versionsAll": "已允许所有 SNMP 版本",
+      "system.versionsNone": "所有 SNMP 版本均已被策略禁用：不读取也不接收任何内容",
       "operation.failed": "{target} 上的 {operation} 失败",
       "system.info": "服务通知",
       "threshold": {
@@ -5177,7 +5181,8 @@
         "noSecret": "此用户没有密码：知道其名称的人就能以其身份询问。请使用既签名又加密的级别 AuthPriv。",
         "notEncrypted": "应答已签名但未加密：可能在途中被读取。AuthPriv 会将其隐藏。",
         "md5": "此用户使用 MD5 签名，该算法已过时。如果设备支持请使用 SHA-256，否则使用 SHA。",
-        "des": "此用户使用 DES 加密，该算法可被破解。请使用 AES。"
+        "des": "此用户使用 DES 加密，该算法可被破解。请使用 AES。",
+        "notAsked": "{versions}：已在“设置 › SNMP”中被策略禁用，因此未尝试。"
       }
     },
     "tls": {
@@ -7369,6 +7374,26 @@
       "byIndex": "按索引匹配行",
       "byIndexHint": "否则按各设备给出的名称匹配",
       "tooMany": "最多可并排比较 {count} 台设备。超过时，表格视图会列出所有设备的行。"
+    },
+    "versions": {
+      "title": "允许的 SNMP 版本",
+      "hint": "未勾选的版本既不会使用，也不会接收，无论目标或配置如何设置：操作、发现、监控、拓扑图、工具、Trap 和 INFORM 均是如此，也不会改用其他版本尝试。",
+      "none": "未允许任何版本：SnmpLens 不再查询任何设备，并拒绝所有 Trap 和 INFORM。",
+      "targetsHeld": "{count} 个目标使用已禁用的版本，将不再被查询。",
+      "sessionsHeld": "{count} 个监控会话将等待该版本重新启用，期间不会报告任何设备故障。",
+      "refused": "SNMP 版本已被策略禁用：{version} 已在“设置 › SNMP”中关闭，未发送任何内容。",
+      "target": "SNMP 版本已被策略禁用：此目标使用 {version} 查询，而该版本已在“设置 › SNMP”中关闭。",
+      "state": "已禁用",
+      "scope": "SNMP 版本已禁用",
+      "held": "SNMP 版本已被策略禁用：在重新允许 {version} 之前不会读取",
+      "barred": "已被策略禁用",
+      "barredTip": "{versions}：已在“设置 › SNMP”中被策略禁用。",
+      "tag": "已禁用",
+      "profileOff": "{version} 未被允许：使用此配置的目标不会被查询。",
+      "notHeard": "已被策略拒绝",
+      "notHeardTip": "使用此版本的 Trap 或 INFORM 会被拒绝，日志会记录来自哪台设备。可在“设置 › SNMP”中允许。",
+      "notTold": "允许的版本已保存，但无法通知监控：{error}",
+      "restored": "此处禁用的 SNMP 版本保持禁用：{versions}。备份不会重新允许任何版本。"
     }
   }
 }

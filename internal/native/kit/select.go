@@ -36,6 +36,8 @@ type Select struct {
 	placed  bool
 	pressed *image.Point
 	scroll  layout.List
+	// barred are the options that cannot be chosen, as the last frame drew them.
+	barred map[int]string
 }
 
 func (s *Select) option(i int) *widget.Clickable {
@@ -123,15 +125,21 @@ func (s *Select) update(gtx C, n int) {
 		}
 		switch e.Name {
 		case key.NameUpArrow:
-			if s.Selected > 0 {
-				s.choose(s.Selected - 1)
-			}
+			s.step(-1, n)
 		case key.NameDownArrow:
-			if s.Selected < n-1 {
-				s.choose(s.Selected + 1)
-			}
+			s.step(1, n)
 		case key.NameEscape:
 			s.open = false
+		}
+	}
+}
+
+// step chooses the option before or after, over those that cannot be.
+func (s *Select) step(by, n int) {
+	for i := s.Selected + by; i >= 0 && i < n; i += by {
+		if _, no := s.barred[i]; !no {
+			s.choose(i)
+			return
 		}
 	}
 }
@@ -165,6 +173,9 @@ type SelectStyle struct {
 	// what those that follow are. Acts end the list, each done and none chosen.
 	Heads map[int]string
 	Acts  []SelectAct
+	// Barred are the options that cannot be chosen, by their place, with why: drawn
+	// faded, and passed over by the arrows. One may be the option chosen already.
+	Barred map[int]string
 }
 
 // SelectAct is what a list offers to do beside its options: "New map". The page reads
@@ -193,6 +204,8 @@ func (st SelectStyle) Under(i int, head string) SelectStyle {
 	return st
 }
 
+func (st SelectStyle) Without(barred map[int]string) SelectStyle { st.Barred = barred; return st }
+
 func (st SelectStyle) Ending(acts ...SelectAct) SelectStyle { st.Acts = acts; return st }
 
 func (st SelectStyle) Layout(gtx C) D {
@@ -202,6 +215,7 @@ func (st SelectStyle) Layout(gtx C) D {
 		s.open = false
 		defer paint.PushOpacity(gtx.Ops, 0.5).Pop()
 	}
+	s.barred = st.Barred
 	s.update(gtx, len(st.Options))
 	if s.pressed != nil {
 		// The press the root saw is this one: none can come between a
@@ -343,6 +357,16 @@ func (st SelectStyle) row(gtx C, click *widget.Clickable, label, glyph string, f
 	})
 }
 
+// barred is an option that cannot be chosen, and why.
+func (st SelectStyle) barred(gtx C, label, why string) D {
+	return layout.Inset{Left: 8, Right: 8, Top: st.th.Pad(6), Bottom: st.th.Pad(6)}.Layout(gtx, func(gtx C) D {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(st.th.Label(unit.Sp(st.th.TextSize-1), st.th.C.Muted, label).Layout),
+			layout.Rigid(st.th.Label(11, st.th.C.Muted, why).Wrapped(3).Layout))
+	})
+}
+
 func (st SelectStyle) list(gtx C, field image.Point) {
 	c := st.th.C
 	s := st.s
@@ -385,6 +409,9 @@ func (st SelectStyle) list(gtx C, field image.Point) {
 				fg, mark = c.Accent, "check"
 			}
 			row := func(gtx C) D { return st.row(gtx, s.option(i), st.Options[i], "", fg, mark) }
+			if why, no := st.Barred[i]; no {
+				row = func(gtx C) D { return st.barred(gtx, st.Options[i], why) }
+			}
 			head := st.Heads[i]
 			if head == "" {
 				return row(gtx)

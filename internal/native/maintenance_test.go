@@ -78,6 +78,19 @@ func maintained(t *testing.T) *shell {
 
 func (s *shell) now() []maintenance.Run { return s.u.maint.page.Now }
 
+// The window is drawn before the application has started, and there is nobody to ask yet.
+func TestTheMaintenancesWaitForTheApplication(t *testing.T) {
+	s := newShell(t, 1400)
+	s.frame()
+	s.frame()
+	if s.u.maint.asking || s.u.maint.known || s.u.incidents.asking {
+		t.Fatal("they are asked for before it has started")
+	}
+	s.u.m.started = true
+	s.frame()
+	s.settle("they are read", func() bool { return s.u.maint.known })
+}
+
 // plans saves the form as it is, and waits.
 func (s *shell) plans() {
 	s.t.Helper()

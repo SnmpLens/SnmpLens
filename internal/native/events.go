@@ -633,8 +633,10 @@ func (u *ui) journalFollowed(gtx C) {
 	if another {
 		u.maint.stale, u.maint.earlier = true, false
 	}
-	u.incidentsFollow(gtx)
-	u.maintenanceFollow(gtx)
+	if u.snapshotStarted() { // before, there is no supervision to ask
+		u.incidentsFollow(gtx)
+		u.maintenanceFollow(gtx)
+	}
 	if tabs[u.tab.Selected].id == tabEvents && p.shown {
 		u.eventsFollow(gtx)
 	}

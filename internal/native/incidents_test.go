@@ -122,6 +122,7 @@ func supervised(t *testing.T, width int) *shell {
 	}
 	t.Cleanup(eng.Close)
 	s.app.fakeJournal.real = eng
+	s.u.m.started = true
 	s.u.tab.Selected = indexOf(tabEvents)
 	return s
 }

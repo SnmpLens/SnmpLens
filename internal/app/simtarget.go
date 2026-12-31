@@ -85,7 +85,7 @@ func (a *App) addSimulatedTarget(id string) (SimulatedTarget, error) {
 	}
 	added := false
 	err = a.changeTargets(func(b *TargetBook) error {
-		if b.index(target) < 0 {
+		if b.From = FromSimulator; b.index(target) < 0 {
 			if err := b.Add(target, d.Name, "", ""); err != nil {
 				return err
 			}

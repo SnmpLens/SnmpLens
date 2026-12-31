@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -475,6 +476,25 @@ func TestTheSimulatedDevicesAreRead(t *testing.T) {
 	})
 	if list.Targets[0].Simulated != "running" {
 		t.Errorf("as a target: %+v", list)
+	}
+	// How and when it came, and what it says it is once the person has tested it.
+	today := time.Now().Format(time.DateOnly)
+	if got := list.Targets[0]; got.Origin != "simulator" || got.Added != today || got.Kind != "" {
+		t.Errorf("how it came: %+v", got)
+	}
+	said, _ := json.Marshal(map[string]app.TargetSaid{target: {At: time.Now(), Kind: "ups", Vendor: "American Power Conversion Corp.", Model: "Smart-UPS"}})
+	if err := a.StateSave(app.TargetsSaidKey, string(said)); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "found by its make", func() bool {
+		b.must("targets", map[string]any{"search": "american power", "addedSince": today}, &list)
+		return len(list.Targets) == 1 && list.Targets[0].Kind == "ups" && list.Targets[0].LastAnswer != ""
+	})
+	if b.must("targets", map[string]any{"addedSince": time.Now().AddDate(0, 0, 2).Format(time.DateOnly)}, &list); len(list.Targets) != 0 {
+		t.Errorf("added since a day that is to come: %+v", list)
+	}
+	if msg := b.call("targets", map[string]any{"addedSince": "last week"}, nil); !strings.Contains(msg, "is a day") {
+		t.Errorf("no day: %q", msg)
 	}
 	b.must("targets", map[string]any{"search": "core"}, &list)
 	if len(list.Targets) != 1 || list.Targets[0].Simulated != "" {

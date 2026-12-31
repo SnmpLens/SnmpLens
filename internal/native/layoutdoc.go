@@ -48,12 +48,15 @@ type nativeLayout struct {
 	// TargetsColumns is the width given to each column of the table of targets,
 	// by targetColumnIDs.
 	TargetsColumns map[string]unit.Dp `json:"targetsColumns,omitempty"`
+	// TargetsShown are the columns of it a person chose, by the same IDs, none for the
+	// usual ones.
+	TargetsShown []string `json:"targetsShown,omitempty"`
 }
 
 func (l nativeLayout) equal(o nativeLayout) bool {
 	return l.NetworkTool == o.NetworkTool && l.DocsFollow == o.DocsFollow && l.MibByModule == o.MibByModule && l.ResultsView == o.ResultsView && l.ResultsZeros == o.ResultsZeros && l.ResultsFlat == o.ResultsFlat && l.MibPanelWidth == o.MibPanelWidth && l.ProblemsHeight == o.ProblemsHeight &&
 		l.TargetsSide == o.TargetsSide && l.TargetsPane == o.TargetsPane && l.VPNPane == o.VPNPane && l.IncidentPane == o.IncidentPane && l.WatchPane == o.WatchPane && l.WatchBy == o.WatchBy &&
-		maps.Equal(l.WatchOpen, o.WatchOpen) && maps.Equal(l.TargetsColumns, o.TargetsColumns)
+		maps.Equal(l.WatchOpen, o.WatchOpen) && maps.Equal(l.TargetsColumns, o.TargetsColumns) && slices.Equal(l.TargetsShown, o.TargetsShown)
 }
 
 // readNativeLayout reads the document, each size within the bounds its
@@ -96,6 +99,7 @@ func readNativeLayout(raw string) nativeLayout {
 	if _, ok := viewOf(l.NetworkTool); !ok {
 		l.NetworkTool = ""
 	}
+	l.TargetsShown = slices.DeleteFunc(l.TargetsShown, func(id string) bool { return !slices.Contains(targetColumnIDs[:], id) })
 	maps.DeleteFunc(l.TargetsColumns, func(id string, w unit.Dp) bool {
 		return !slices.Contains(targetColumnIDs[:], id) || w < kit.MinColumnWidth || w > kit.MaxColumnWidth
 	})
@@ -125,6 +129,7 @@ func (u *ui) adoptLayout(l nativeLayout) {
 	u.editor.table.height = unit.Dp(l.ProblemsHeight)
 	u.targets.left.width, u.targets.right.width = unit.Dp(l.TargetsSide), unit.Dp(l.TargetsPane)
 	u.targets.table.SetWidths(l.TargetsColumns)
+	u.targets.columns.adopt(l.TargetsShown)
 	u.network.vpn.side.width = unit.Dp(l.VPNPane)
 	u.incidents.side.width = unit.Dp(l.IncidentPane)
 	u.watching.side.width = unit.Dp(l.WatchPane)
@@ -148,7 +153,7 @@ func (u *ui) keepLayout(gtx C) {
 	}
 	d := &u.targets
 	cur := nativeLayout{MibPanelWidth: float32(u.panel.width), ProblemsHeight: float32(u.editor.table.height),
-		TargetsSide: float32(d.left.width), TargetsPane: float32(d.right.width), TargetsColumns: d.table.Widths(),
+		TargetsSide: float32(d.left.width), TargetsPane: float32(d.right.width), TargetsColumns: d.table.Widths(), TargetsShown: d.columns.kept(),
 		VPNPane: float32(u.network.vpn.side.width), IncidentPane: float32(u.incidents.side.width), DocsFollow: u.docs.follow.Value, MibByModule: u.mib.byModule, ResultsView: u.ops.view, ResultsZeros: u.ops.zeros.Value, ResultsFlat: !u.ops.grouped.Value,
 		WatchPane: float32(u.watching.side.width), WatchOpen: maps.Clone(u.watching.open)}
 	if by := u.watching.grouping(); by != watchBySite {

@@ -3819,6 +3819,35 @@
       "menu": {
         "copy": "Copy the address",
         "copyAll": "Copy the {count} addresses"
+      },
+      "columns": "Columns",
+      "kept": "Your records",
+      "followed": "Monitoring",
+      "dates": "Dates",
+      "usualColumns": "Back to the usual columns",
+      "paused": "paused",
+      "values": "{count, plural, one {# value} other {# values}}",
+      "upFor": "up for {time}",
+      "addedOn": "Added on {day}",
+      "addedFrom": "Added on {day} ({from})",
+      "changedOn": "changed on {day}",
+      "col": {
+        "alerts": "Alerts",
+        "watched": "Watched",
+        "took": "Response time",
+        "up": "Up for",
+        "seen": "Last answer",
+        "from": "Origin",
+        "added": "Added",
+        "changed": "Changed"
+      },
+      "from": {
+        "hand": "By hand",
+        "discovery": "Discovery",
+        "scan": "IP scanner",
+        "map": "Network map",
+        "plan": "Plan",
+        "simulator": "Simulated"
       }
     },
     "trial": {

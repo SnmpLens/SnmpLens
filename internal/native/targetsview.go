@@ -596,7 +596,9 @@ func (u *ui) targetTable(gtx C, pull bool) D {
 					return th.Label(13, th.C.Muted, text).Wrapped(4).Layout(gtx)
 				})
 			}
-			return th.Table(&d.table, u.targetModel()).Layout(gtx)
+			dims := th.Table(&d.table, u.targetModel()).Layout(gtx)
+			u.columnsButton(gtx, dims.Size)
+			return dims
 		}),
 		layout.Rigid(u.targetStatus),
 	)
@@ -736,26 +738,24 @@ func (u *ui) placeText(p app.TargetPlace, whole bool) string {
 
 // targetModel is the table's.
 func (u *ui) targetModel() kit.TableModel {
-	d, tr := &u.targets, u.tr
+	d := &u.targets
 	head := func(c int) kit.TableColumn {
-		out := kit.TableColumn{ID: targetColumnIDs[c], Width: unit.Dp(targetColumns[c])}
+		out := kit.TableColumn{ID: targetColumnIDs[c], Title: u.columnTitle(c), Width: unit.Dp(targetColumns[c])}
 		switch c {
 		case colTick:
 			out.Tick, out.NoSort = true, true
-		case colState:
-			out.Title = tr.T("native.targets.state")
 		case colName:
-			out.Title, out.Grow = tr.T("common.name"), 1
+			out.Grow = 1
 		case colAddress:
-			out.Title, out.Mono = tr.T("native.targets.address"), true
+			out.Mono, out.Grow = true, 0.6
 		case colPlace:
-			out.Title, out.Grow = tr.T("native.targets.place"), 2.4
+			out.Grow = 2.4
 		case colAsset:
-			out.Title, out.Grow, out.Mono = tr.T("native.targets.asset"), 0.5, true
-		case colGroup:
-			out.Title, out.Grow = tr.T("native.targets.group"), 0.5
+			out.Grow, out.Mono = 0.5, true
+		case colGroup, colVendor, colModel:
+			out.Grow = 0.5
 		case colAccess:
-			out.Title, out.Grow = tr.T("profiles.identifiers"), 0.6
+			out.Grow = 0.6
 		}
 		return out
 	}
@@ -763,6 +763,10 @@ func (u *ui) targetModel() kit.TableModel {
 	for _, c := range d.cols {
 		m.Columns = append(m.Columns, head(c))
 	}
+	if n := len(m.Columns); n > 0 {
+		m.Columns[n-1].Width += columnsCorner // the button's, over its header
+	}
+	m.Blank = func(row, col int) bool { return u.targetText(d.rows[row], d.cols[col]) == "" }
 	m.Text = func(row, col int) string { return u.targetText(d.rows[row], d.cols[col]) }
 	m.SortKey = func(row, col int) string {
 		t := d.rows[row]
@@ -772,12 +776,10 @@ func (u *ui) targetModel() kit.TableModel {
 			return strconv.Itoa(int(s)) + " " + strconv.FormatInt(u.checkOf(t.Address).Took.Milliseconds(), 10)
 		case colAddress:
 			return addressOrder(t.Address)
+		case colPlace, colAsset, colName, colGroup, colAccess:
+			return strings.ToLower(u.targetText(t, c))
 		default:
-			// What says nothing goes after what does.
-			if s := u.targetText(t, c); s != "" {
-				return "0 " + strings.ToLower(s)
-			}
-			return "1 " + addressOrder(t.Address)
+			return u.factKey(t, c)
 		}
 	}
 	m.Also = func(row int) []string {
@@ -826,7 +828,7 @@ func (u *ui) targetText(t app.Target, c int) string {
 	case colAccess:
 		return u.accessText(d.book.Access(t.Address))
 	}
-	return ""
+	return u.factText(t, c)
 }
 
 // targetCell draws a cell of the table; a target switched off is dimmed.
@@ -862,6 +864,8 @@ func (u *ui) targetCell(gtx C, t app.Target, col int) D {
 		if text == "" {
 			return th.Label(13, c.Muted, u.tr.T("native.targets.unplaced")).Layout(gtx)
 		}
+	case colKind, colAlerts:
+		return u.factCell(gtx, t.Address, col, fg(c.TextLight), text)
 	}
 	return th.Label(13, fg(c.TextLight), text).Layout(gtx)
 }

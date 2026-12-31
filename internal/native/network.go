@@ -224,7 +224,7 @@ func (u *ui) discoveryUpdate(gtx C) {
 			u.openSheet(r.IP, r.Credential)
 		}
 		if b := p.add[r.IP]; b != nil && b.Clicked(gtx) {
-			u.addFound(r.IP, r.Credential)
+			u.addFound(r.IP, r.Credential, app.FromDiscovery)
 		}
 	}
 }
@@ -316,8 +316,11 @@ func (p *networkPage) shownResults() []snmp.DiscoveryResult {
 
 // addFound is addToTargets: the address at the end of the list, with the
 // profile it answered to, among those the discovery tried; the IP scanner asks with none, and gives "".
-func (u *ui) addFound(ip, profile string) {
-	err := u.app.ChangeTargets(func(b *app.TargetBook) error { return b.Add(ip, "", "", profile) })
+func (u *ui) addFound(ip, profile, from string) {
+	err := u.app.ChangeTargets(func(b *app.TargetBook) error {
+		b.From = from
+		return b.Add(ip, "", "", profile)
+	})
 	u.network.bookAt = time.Time{}
 	switch {
 	case errors.Is(err, app.ErrDuplicateTarget):
@@ -335,6 +338,7 @@ func (u *ui) addReachable() {
 	p := &u.network
 	added := 0
 	err := u.app.ChangeTargets(func(b *app.TargetBook) error {
+		b.From = app.FromDiscovery
 		for _, r := range p.results {
 			if !r.Reachable {
 				continue

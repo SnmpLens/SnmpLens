@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gioui.org/io/key"
@@ -97,19 +98,6 @@ type targetQuestion struct {
 	doomed []string
 }
 
-// The columns of the table, by what they are: which of them are shown depends
-// on what there is to say and on the room.
-const (
-	colTick = iota
-	colState
-	colName
-	colAddress
-	colPlace
-	colAsset
-	colGroup
-	colAccess
-)
-
 type targetsDialog struct {
 	open bool
 	dlg  kit.Dialog
@@ -152,6 +140,8 @@ type targetsDialog struct {
 	sortBy  int
 	sortEnd bool
 	tally   targetTally
+	columns columnPick
+	told    targetTold
 
 	// at is the target open, and seen the one the table's cursor was on.
 	at, seen string
@@ -262,11 +252,13 @@ func targetAddresses(list []app.Target) []string {
 func (u *ui) openTargets(started bool) {
 	d := &u.targets
 	at, by, end, sorted, run := d.at, d.sortBy, d.sortEnd, d.table.Sort.On, d.add.run
-	left, right, widths := d.left.width, d.right.width, d.table.Widths()
+	left, right, widths, shown := d.left.width, d.right.width, d.table.Widths(), d.columns.kept()
 	*d = targetsDialog{open: true, book: u.app.Targets(), at: at, sortBy: by, sortEnd: end, stale: true}
 	// What was arranged stays from one opening to the next.
 	d.left.width, d.right.width = left, right
 	d.table.SetWidths(widths)
+	d.columns.adopt(shown)
+	u.told.stale = true
 	// A detection the window was closed on never answers this one.
 	d.add.run = run
 	if !sorted {
@@ -283,6 +275,7 @@ func (u *ui) openTargets(started bool) {
 	if !started {
 		return
 	}
+	u.readSimulated()
 	src := u.app
 	go func() {
 		list := bindable(src.ListPresets())
@@ -380,16 +373,24 @@ func (u *ui) testTargets(addresses ...string) {
 	u.targets.stale = true
 	src := u.app
 	go func() {
-		slots := make(chan struct{}, targetsAtOnce)
-		for _, address := range todo {
-			slots <- struct{}{}
-			go func() {
-				defer func() { <-slots }()
-				got := src.CheckTarget(context.Background(), address)
-				u.m.post(func() { u.targetChecked(address, got) })
-			}()
-		}
+		u.askTargets(src, todo, u.targetChecked)
 	}()
+}
+
+// askTargets asks targets what they are, so many at once, and has each answer read by the
+// window.
+func (u *ui) askTargets(src targetSource, addresses []string, answered func(string, app.TargetCheck)) {
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, targetsAtOnce)
+	for _, address := range addresses {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			got := src.CheckTarget(context.Background(), address)
+			u.m.post(func() { answered(address, got) })
+		})
+	}
+	wg.Wait()
 }
 
 // targetChecked keeps what a test gave. One alone is said by the target's own
@@ -403,11 +404,13 @@ func (u *ui) targetChecked(address string, got app.TargetCheck) {
 	// A target removed or renamed meanwhile has no result to keep.
 	if c := u.checks[address]; c != nil {
 		*c = targetCheck{TargetCheck: got}
+		u.keepAnswer(address, got)
 	}
 	u.targets.stale = true
 	if t.done < t.total {
 		return
 	}
+	u.keepSaid()
 	if t.total > 1 {
 		state := kit.StateGood
 		if t.silent > 0 {
@@ -474,6 +477,7 @@ func (m *model) follows(b presetBinding) bool {
 func (u *ui) targetRenamed(from, to string) {
 	d := &u.targets
 	u.forgetChecks(from)
+	u.forgetSaid(from, to)
 	if d.table.Ticked(from) {
 		d.table.Tick(to)
 		d.table.Untick(from)
@@ -507,6 +511,7 @@ func (u *ui) removeTargets(gone ...string) {
 		delete(u.checks, a)
 		d.table.Untick(a)
 	}
+	u.forgetSaid(gone...)
 	u.isolationKept(d.book)
 	d.showing = false
 	if slices.Contains(gone, d.at) {
@@ -567,6 +572,7 @@ func (u *ui) arrangeTargets() {
 	d.stale, d.masked = false, u.anon.on
 	d.version++
 	c := targetTally{groups: map[string]int{}}
+	d.told = targetTold{}
 	sites := map[string]int{}
 	for _, t := range d.book.List {
 		c.groups[d.book.GroupOf(t.Address)]++
@@ -581,6 +587,8 @@ func (u *ui) arrangeTargets() {
 		if t.Enabled {
 			c.on++
 		}
+		d.told.kinds = d.told.kinds || u.saidOf(t.Address).Kind != ""
+		d.told.dates = d.told.dates || !d.book.Since(t.Address).Added.IsZero()
 		p := d.book.Place(t.Address)
 		if p.Empty() {
 			c.unplaced++
@@ -614,59 +622,10 @@ func (u *ui) arrangeTargets() {
 	d.chooseColumns(d.room)
 }
 
-// targetColumns is each column's width in dp, in the order they are shown.
-var targetColumns = [...]int{colTick: 40, colState: 96, colName: 130, colAddress: 136, colPlace: 150, colAsset: 112, colGroup: 112, colAccess: 128}
-
-// targetColumnIDs is what the width a person gives each is kept under.
-var targetColumnIDs = [...]string{colTick: "tick", colState: "state", colName: "name", colAddress: "address", colPlace: "place", colAsset: "asset", colGroup: "group", colAccess: "access"}
-
-// chooseColumns is the columns there is something to say in and room for:
-// width is what the table has, in dp. Those that do not fit go, the least
-// needed first, rather than a table to scroll across: the panel says it all.
-func (d *targetsDialog) chooseColumns(width int) {
-	cols := []int{colTick, colState, colName, colAddress}
-	if d.tally.placed(len(d.book.List)) {
-		cols = append(cols, colPlace)
-	}
-	if d.book.Assets() {
-		cols = append(cols, colAsset)
-	}
-	if len(d.book.Groups) > 1 {
-		cols = append(cols, colGroup)
-	}
-	cols = append(cols, colAccess)
-	// One made narrower leaves room for the others; one made wider takes none
-	// of theirs, the table scrolling across then.
-	d.fitted = d.table.Widths()
-	takes := func(c int) int {
-		if w, ok := d.fitted[targetColumnIDs[c]]; ok {
-			return min(targetColumns[c], int(w))
-		}
-		return targetColumns[c]
-	}
-	total := 0
-	for _, c := range cols {
-		total += takes(c)
-	}
-	for _, c := range []int{colGroup, colAccess, colAsset, colPlace} {
-		if i := slices.Index(cols, c); width > 0 && total > width && i >= 0 {
-			cols, total = slices.Delete(cols, i, i+1), total-takes(c)
-		}
-	}
-	d.room, d.cols = width, cols
-	by := slices.Index(cols, d.sortBy)
-	d.table.Sort = kit.TableSort{On: true, Col: by, Desc: d.sortEnd}
-	if by < 0 {
-		d.table.Sort = kit.TableSort{On: true, Col: slices.Index(cols, colAddress)}
-	}
-	d.version++
-}
-
-// saveTargets writes the targets ticked, or else those the table shows, as CSV in the
 // order it shows them. Nothing of how they are asked is in it.
 func (u *ui) saveTargets() {
 	d, anon := &u.targets, &u.anon
-	lines := []string{"name,address,enabled,group,site,building,floor,room,rack,unit,asset,notes"}
+	lines := []string{"name,address,enabled,group,site,building,floor,room,rack,unit,asset,notes,type,vendor,model,origin,added,changed,last_answer,response_ms,up_since"}
 	for _, row := range d.table.Rows() {
 		t := d.rows[row]
 		if d.table.Ticks() > 0 && !d.table.Ticked(t.Address) {
@@ -680,6 +639,19 @@ func (u *ui) saveTargets() {
 		for _, s := range []string{p.Site, p.Building, p.Floor, p.Room, p.Rack, p.Unit, d.book.Asset(t.Address), p.Notes} {
 			cells = append(cells, anon.shownSecret(s))
 		}
+		s, since := u.saidOf(t.Address), d.book.Since(t.Address)
+		at := func(t time.Time) string {
+			if t.IsZero() {
+				return ""
+			}
+			return t.UTC().Format(time.RFC3339)
+		}
+		took := ""
+		if s.Took > 0 {
+			took = strconv.FormatInt(s.Took, 10)
+		}
+		cells = append(cells, u.factText(t, colKind), u.factText(t, colVendor), u.factText(t, colModel), u.fromText(t.Address),
+			at(since.Added), at(since.Changed), at(s.At), took, at(s.Up))
 		lines = append(lines, csvRow(cells...))
 	}
 	u.saveExport(export{name: "targets-" + fileStamp(time.Now()) + ".csv", filter: csvFilter, data: []byte(strings.Join(lines, "\n"))})
@@ -706,6 +678,8 @@ func addressOrder(address string) string {
 func (u *ui) escapeTargets(gtx C) {
 	d := &u.targets
 	switch {
+	case d.columns.pop.IsOpen():
+		d.columns.pop.Close()
 	case d.question != nil:
 		d.question = nil
 	case d.overridesFor != "":
@@ -763,6 +737,7 @@ func (u *ui) updateTargets(gtx C, f frame) {
 	if !d.open {
 		return
 	}
+	u.readTargetFacts(gtx)
 	u.arrangeTargets()
 	u.followTarget()
 }
@@ -835,6 +810,7 @@ func (u *ui) nameGroup() {
 // updateTargetsHead reads the title bar's buttons.
 func (u *ui) updateTargetsHead(gtx C, f frame) {
 	d := &u.targets
+	u.updateColumns(gtx)
 	if d.csv.Clicked(gtx) {
 		u.saveTargets()
 	}

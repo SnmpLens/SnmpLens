@@ -187,6 +187,7 @@ type ui struct {
 	// checks is what the last test of each target gave, by its address, and
 	// tests those under way: they outlive the window they are asked from.
 	checks    map[string]*targetCheck
+	told      targetFacts
 	tests     targetTests
 	sheet     sheetDialog
 	toasts    kit.Toasts

@@ -402,7 +402,7 @@ func (d teamDocs) get(key string) (string, bool, error) {
 	switch {
 	case key == mapSeenKey:
 		return "", false, nil // the server knows it (teammap.go)
-	case key == monitorViewKey:
+	case key == monitorViewKey, key == TargetsSaidKey:
 		return d.t.a.files.get(d.ofServer(key))
 	case !shared:
 		return d.local().get(key)
@@ -447,7 +447,7 @@ func (d teamDocs) save(key, was, is string) error {
 	switch {
 	case key == mapSeenKey:
 		return nil
-	case key == monitorViewKey:
+	case key == monitorViewKey, key == TargetsSaidKey:
 		return d.keep(d.ofServer(key), key, is)
 	case !shared:
 		return d.local().save(key, was, is)
@@ -547,7 +547,7 @@ func (d teamDocs) remove(key string) error {
 
 func (d teamDocs) settle(key string) error {
 	_, shared := teamDocuments[key]
-	if !shared && key != monitorViewKey {
+	if !shared && key != monitorViewKey && key != TargetsSaidKey {
 		return d.local().settle(key)
 	}
 	err := d.t.a.files.settle(d.ofServer(key))

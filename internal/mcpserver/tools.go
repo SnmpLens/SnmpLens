@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -46,9 +47,10 @@ func clamp(asked, byDefault, most int) int {
 type none struct{}
 
 type targetsIn struct {
-	Search string `json:"search,omitempty" jsonschema:"only those with this in their label, their address or their asset ID"`
+	Search string `json:"search,omitempty" jsonschema:"only those with this in their label, their address, their asset ID, or what they last said they are: a maker, a model, switch"`
 	Site   string `json:"site,omitempty" jsonschema:"only those of this site, as the person wrote it or as the devices say in their sysLocation, which they are then asked"`
 	Group  string `json:"group,omitempty" jsonschema:"only those of this group"`
+	Added  string `json:"addedSince,omitempty" jsonschema:"only those added to the list since that day, 2026-12-01"`
 	After  string `json:"after,omitempty" jsonschema:"next of the previous page, to go on from it"`
 	Limit  int    `json:"limit,omitempty" jsonschema:"devices in a page: 100 unless given, 500 at most"`
 }
@@ -70,6 +72,13 @@ type target struct {
 	Identifiers string `json:"identifiers,omitempty" jsonschema:"the name of the credential profile used, when it has one"`
 	Asset       string `json:"asset,omitempty" jsonschema:"its ID in the person's own register of assets"`
 	Simulated   string `json:"simulated,omitempty" jsonschema:"it is no real equipment but a device SnmpLens simulates: running or stopped"`
+	Kind        string `json:"kind,omitempty" jsonschema:"what it last said it is, with vendor and model: switch, router, ap, phone, host, printer, ups. Left out when it was never asked"`
+	Vendor      string `json:"vendor,omitempty"`
+	Model       string `json:"model,omitempty"`
+	LastAnswer  string `json:"lastAnswer,omitempty" jsonschema:"when it last answered the person's own checks"`
+	Added       string `json:"added,omitempty" jsonschema:"the day it was added to the list; left out for one added before that was written down"`
+	Changed     string `json:"changed,omitempty" jsonschema:"the day what the person wrote of it last changed"`
+	Origin      string `json:"origin,omitempty" jsonschema:"how it came: hand, discovery, scan, map, plan or simulator"`
 	place
 }
 
@@ -276,8 +285,15 @@ func (t tools) targets(ctx context.Context, in targetsIn) (targetsOut, error) {
 		}
 	}
 	group, search := strings.TrimSpace(in.Group), strings.ToLower(strings.TrimSpace(in.Search))
+	var since time.Time
+	if in.Added != "" {
+		if since, err = time.ParseInLocation(time.DateOnly, strings.TrimSpace(in.Added), time.Local); err != nil {
+			return out, errors.New("addedSince is a day: 2026-12-01")
+		}
+	}
 	all = slices.DeleteFunc(all, func(d app.AgentDevice) bool {
-		return group != "" && !strings.EqualFold(d.Group, group) || !strings.Contains(strings.ToLower(d.Label+" "+d.Address+" "+d.Asset), search)
+		return group != "" && !strings.EqualFold(d.Group, group) || !since.IsZero() && d.Since.Added.Before(since) ||
+			!strings.Contains(strings.ToLower(strings.Join([]string{d.Label, d.Address, d.Asset, d.Said.Kind, d.Said.Vendor, d.Said.Model}, " ")), search)
 	})
 	out.Total = len(all)
 	from := 0
@@ -299,7 +315,9 @@ func (t tools) targets(ctx context.Context, in targetsIn) (targetsOut, error) {
 	limit, size, more := clamp(in.Limit, targetsDefault, targetsMax), sizeOf(out), false
 	pretended := t.r.SimulatedAmong(ctx)
 	for _, d := range all[from:] {
-		line := target{Address: d.Address, Label: d.Label, Group: d.Group, Version: d.Version, Identifiers: d.Identifiers, Asset: d.Asset, place: placeOf(d.Place.Site, d.Place.OnMap())}
+		line := target{Address: d.Address, Label: d.Label, Group: d.Group, Version: d.Version, Identifiers: d.Identifiers, Asset: d.Asset, place: placeOf(d.Place.Site, d.Place.OnMap()),
+			Kind: d.Said.Kind, Vendor: d.Said.Vendor, Model: d.Said.Model, LastAnswer: stamp(d.Said.At),
+			Added: dayOf(d.Since.Added), Changed: dayOf(d.Since.Changed), Origin: d.Since.From}
 		if runs, ok := pretended[d.Address]; ok {
 			line.Simulated = "stopped"
 			if runs {
@@ -314,6 +332,13 @@ func (t tools) targets(ctx context.Context, in targetsIn) (targetsOut, error) {
 	}
 	out.page = pageOf(more, nil, func() string { return out.Targets[len(out.Targets)-1].Address })
 	return out, nil
+}
+
+func dayOf(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.Local().Format(time.DateOnly)
 }
 
 // errPageGone is a page whose last device is not in the list any more.

@@ -577,6 +577,7 @@ func (a *App) targetNetworkLocked(s *simulatorService, name string) ([]string, e
 				return err
 			}
 		}
+		b.From = FromSimulator
 		for i, d := range devices {
 			if b.index(all[i]) >= 0 {
 				continue

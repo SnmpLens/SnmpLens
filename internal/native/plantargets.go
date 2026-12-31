@@ -249,7 +249,7 @@ func (u *ui) makeTargets(rows []*planTargetRow) bool {
 	type made struct{ id, address string }
 	var done []made
 	err := u.changeTargets(func(b *app.TargetBook) error {
-		done = done[:0]
+		b.From, done = app.FromPlan, done[:0]
 		for _, r := range rows {
 			d := m.Plan.device(r.id)
 			if d == nil {

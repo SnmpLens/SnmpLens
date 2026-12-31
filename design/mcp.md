@@ -61,7 +61,7 @@ Taken on 2026-12-22.
 
 | Tool | What it answers | Step |
 |---|---|---|
-| `targets` | The granted targets: address, label, group, version, the profile's NAME; by name, site or group, in pages | 1, 10 |
+| `targets` | The granted targets: address, label, group, version, the profile's NAME, what each last said it is, when and how it was added; by name, make, site, group or date, in pages | 1, 10 |
 | `problems` | What is wrong in the whole network, the most severe first: the devices, the reading that shows it, since when | 10 |
 | `snmp_get` | Up to 50 objects by name or OID: the value as it came, and what it means (enumeration, duration, the object an OID names) | 1 |
 | `snmp_walk` | A subtree, a page at a time, every row named | 1 |

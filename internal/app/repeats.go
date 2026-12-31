@@ -517,6 +517,7 @@ func (r *repeater) add(plan scanplan.Plan, found []scanplan.Found) ([]scanplan.F
 		if plan.Group != "" && !b.hasGroup(plan.Group) {
 			return &repeatRefused{RepeatNoGroup, plan.Names[plan.Group]}
 		}
+		b.From = FromDiscovery
 		added = b.AddAll(list, plan.Group, TargetPlace{})
 		return nil
 	})

@@ -426,8 +426,8 @@ section's.
 
 **Where a target is** (`internal/app/targetplace.go`, #370) is `targetLocations` in the settings document, by address,
 which the classic window does not show and must keep (`withPlaces` in `utils/targets.js`: it renames and deletes targets
-too), as it must `targetAssets`, what a register of assets calls each (#429): a field of its own, since an earlier version
-writes the places whole. What the device declares, sysLocation, is another thing and is never written over it.
+too), as it must `targetAssets`, what a register of assets calls each (#429), and `targetSince`, when each was added and how:
+fields of their own, since an earlier version writes the places whole (`.claude/rules/targets-window.md`). What the device declares, sysLocation, is another thing and is never written over it.
 
 **A width is set by a line** (`internal/native/edged.go`, `kit/tablewidth.go`): `edged` is the handle of the MIB panel
 and of the two sides of the Targets window, and every `kit.Table` has one at the end of each header but the last, whose

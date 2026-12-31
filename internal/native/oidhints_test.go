@@ -157,7 +157,8 @@ func TestAnOIDIsCalledByItsObject(t *testing.T) {
 	}
 }
 
-// A vendor's folder is a hundred thousand names, and each letter typed looks at them all.
+// A vendor's folder is a hundred thousand names, and each letter typed looks at them all: they
+// are put in lower case once for a load, and what is not shown is counted and not kept.
 func TestALargeLibraryIsLookedThroughAsOneTypes(t *testing.T) {
 	roots := []*mib.Node{}
 	for m := range 200 {
@@ -171,9 +172,14 @@ func TestALargeLibraryIsLookedThroughAsOneTypes(t *testing.T) {
 	tr.init()
 	tr.load(mib.MibLoadResponse{Tree: roots})
 	tr.hintNames()
-	momenttest.Within(t, 100*time.Millisecond, func() {
+	look := func() {
 		if _, found := tr.hintsFor("o", opGet); found[0].more+len(found[0].hints) != 120000 {
 			t.Fatalf("%d found", found[0].more+len(found[0].hints))
 		}
-	})
+	}
+	if n := testing.AllocsPerRun(3, look); n > 1000 {
+		t.Errorf("%.0f allocations for a letter", n)
+	}
+	// A shared Mac under the race detector takes a seventh of it.
+	momenttest.Within(t, time.Second, look)
 }

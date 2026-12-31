@@ -1,7 +1,10 @@
 package app
 
 import (
+	"context"
+	"slices"
 	"testing"
+	"time"
 
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/team"
@@ -48,5 +51,43 @@ func TestAServerFromBeforeIsGivenNoPlan(t *testing.T) {
 	}
 	if (TeamState{Joined: true}).KeepsPlans() || !(TeamState{Joined: true, State: team.State{Welcome: team.Welcome{Shares: TeamShares()}}}).KeepsPlans() || !(TeamState{}).KeepsPlans() {
 		t.Error("which windows can draw")
+	}
+}
+
+// Nor the day a target came: an earlier server would refuse an operator the name that was
+// changed with it, and show the address to somebody who does not see the target.
+func TestAServerFromBeforeIsNotToldWhenATargetCame(t *testing.T) {
+	const was = `{"targets":"10.0.0.1 # core","targetSince":{"10.0.0.1":{"added":"2026-12-01T10:00:00Z"}}}`
+	const is = `{"targets":"10.0.0.1 # edge","targetSince":{"10.0.0.1":{"added":"2026-12-01T10:00:00Z","changed":"2026-12-02T10:00:00Z"}}}`
+	for name, c := range map[string]struct {
+		shares []string
+		sent   []string
+	}{
+		"v1.17.0":  {nil, []string{"targets"}},
+		"v1.19.0":  {[]string{mapsKey, plansKey, settingsKey}, []string{"targets"}},
+		"this one": {TeamShares(), []string{"targetSince", "targets"}},
+	} {
+		got := make(chan []team.Edit, 1)
+		w := &teamWindow{a: &App{}, shares: c.shares, shared: &team.Shared{Shapes: map[string]team.Shape{settingsKey: teamDocuments[settingsKey].shape},
+			Read: func(context.Context) (team.Documents, error) { return team.Documents{Version: 1}, nil },
+			Send: func(_ context.Context, _ string, edits []team.Edit) (int, error) { got <- edits; return 1, nil }}}
+		if err := (teamDocs{t: w}).save(settingsKey, was, is); err != nil {
+			t.Fatal(err)
+		}
+		var fields []string
+		select {
+		case edits := <-got:
+			for _, e := range edits {
+				fields = append(fields, e.Path[0].Field)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatalf("%s: nothing is sent", name)
+		}
+		if slices.Sort(fields); !slices.Equal(slices.Compact(fields), c.sent) {
+			t.Errorf("%s is sent %q", name, fields)
+		}
+		if left := w.shared.Settle(t.Context()); left != 0 {
+			t.Errorf("%s: %d changes wait", name, left)
+		}
 	}
 }

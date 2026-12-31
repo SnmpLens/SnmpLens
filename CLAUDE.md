@@ -2008,8 +2008,9 @@ through a limit, names a known folder and a plain file name, and anything else i
   `--text-on-status`. `--accent-color` filling a background is an indicator — a bar, a dot — that carries no text.
   `tests/contrast.test.mjs` holds the rule over every component and every declared pair at 4.5:1 in both themes.
   Every OID, value and identifier is `--font-mono`. The native window draws the same values by the same names
-  (`internal/native/kit/theme.go`), and `theme_test.go` reads `style.css` and fails on one that differs: a palette
-  changed in one window and not the other changes nothing in a build.
+  (`pkg/theme/themes/lagune.json`), and `theme_test.go` reads `style.css` and fails on one that differs: a palette
+  changed in one window and not the other changes nothing in a build. That window's look is a theme one chooses, a file
+  (`design/themes.md`, `.claude/rules/themes.md`).
 - **Anonymous Mode** is purely frontend masking and is intentionally **non-persistent** (always off on restart) — see `settingsStore.js` forcing `anonymousMode = false` on load. Don't make it persist.
 - **Linux runs WebKitGTK, and the captures and `editorcheck` run Chrome**, so what only WebKit does is seen by
   nobody until someone opens the built application. Three such facts, all measured in WebKitGTK 2.52. A `<tr>` with

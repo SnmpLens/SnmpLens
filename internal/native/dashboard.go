@@ -490,6 +490,10 @@ func (u *ui) boardTab(gtx C, click *widget.Clickable, active bool, b board) D {
 	} else if len(s.Targets) > 0 {
 		target = u.anon.shownTarget(targetLabels(u.known.book), s.Targets[0])
 	}
+	tint, faint := kit.Wash(u.th.C.Accent, 0.15), u.th.C.Muted
+	if active {
+		faint = u.th.C.OnTint(faint, tint)
+	}
 	return layout.Inset{Right: 6, Top: 6, Bottom: 2}.Layout(gtx, func(gtx C) D {
 		return click.Layout(gtx, func(gtx C) D {
 			m := op.Record(gtx.Ops)
@@ -504,7 +508,7 @@ func (u *ui) boardTab(gtx C, click *widget.Clickable, active bool, b board) D {
 						if target == "" {
 							return D{}
 						}
-						return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, u.th.Code(11, u.th.C.Muted, target).Layout)
+						return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, u.th.Code(11, faint, target).Layout)
 					}),
 				)
 			})
@@ -512,7 +516,7 @@ func (u *ui) boardTab(gtx C, click *widget.Clickable, active bool, b board) D {
 			r := image.Rectangle{Max: dims.Size}
 			switch {
 			case active:
-				kit.Fill(gtx, kit.Wash(u.th.C.Accent, 0.15), r, gtx.Dp(5))
+				kit.Fill(gtx, tint, r, gtx.Dp(5))
 				kit.Outline(gtx, kit.Wash(u.th.C.Accent, 0.4), r, gtx.Dp(5), gtx.Dp(1))
 			case click.Hovered():
 				kit.Fill(gtx, u.th.C.Hover(), r, gtx.Dp(5))

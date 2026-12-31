@@ -7,6 +7,7 @@ package kit
 import (
 	"image"
 	"image/color"
+	"slices"
 	"sync"
 
 	"gioui.org/font"
@@ -122,7 +123,17 @@ func (c Colours) Reads(col color.NRGBA, ratio float64) color.NRGBA {
 	if c.fits == nil {
 		return col
 	}
-	return c.fits.of(col, ratio)
+	return c.fits.of(fitted{col: col, ratio: ratio})
+}
+
+// OnTint is what is written on a tint laid over the page or a card, in the same
+// way: as it is in the default theme, and else as much further from the tint as
+// it takes to be read. A word on a tint of its own colour is the usual one.
+func (c Colours) OnTint(col, tint color.NRGBA) color.NRGBA {
+	if c.fits == nil {
+		return col
+	}
+	return c.fits.of(fitted{col: col, ratio: theme.TextRatio, tint: tint})
 }
 
 // Own is such a colour that was chosen for each side, drawn and not written.
@@ -144,16 +155,20 @@ type fits struct {
 type fitted struct {
 	col   color.NRGBA
 	ratio float64
+	tint  color.NRGBA // what is laid over the page first, nothing when it is not visible
 }
 
-func (f *fits) of(col color.NRGBA, ratio float64) color.NRGBA {
+func (f *fits) of(k fitted) color.NRGBA {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	k := fitted{col, ratio}
 	out, ok := f.was[k]
 	if !ok {
-		out = RGB(theme.Fit(hex(col), ratio, f.on...))
-		out.A = col.A
+		on := slices.Clone(f.on)
+		for i := range on {
+			on[i] = theme.Over(hex(k.tint), on[i], float64(k.tint.A)/255)
+		}
+		out = RGB(theme.Fit(hex(k.col), k.ratio, on...))
+		out.A = k.col.A
 		f.was[k] = out
 	}
 	return out
@@ -333,7 +348,7 @@ func sideOf(t *theme.Theme, dark bool) Colours {
 	}
 	tokens := t.Colours(dark)
 	c := coloursOf(tokens, dark)
-	c.fits = &fits{on: []uint32{tokens["--bg-color"], tokens["--bg-light-color"]}, was: map[fitted]color.NRGBA{}}
+	c.fits = &fits{on: []uint32{tokens["--bg-color"], tokens["--bg-light-color"], tokens["--bg-lighter-color"]}, was: map[fitted]color.NRGBA{}}
 	return c
 }
 

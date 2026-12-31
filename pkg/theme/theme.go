@@ -322,7 +322,7 @@ func shorten(s string) string {
 	return s
 }
 
-//go:embed themes
+//go:embed themes/*.json
 var files embed.FS
 
 // embedded are the themes SnmpLens comes with, the default first, then by their names.

@@ -436,12 +436,13 @@ func (u *ui) pduBadge(gtx C, pdu string) D {
 	if pdu == "Inform" {
 		col = c.Accent
 	}
+	tint := kit.Mix(col, c.Card, 0.12)
 	return layout.W.Layout(gtx, func(gtx C) D {
 		m := op.Record(gtx.Ops)
-		dims := layout.Inset{Left: 6, Right: 6, Top: 1, Bottom: 1}.Layout(gtx, u.th.Label(11, col, pdu).Bold().Layout)
+		dims := layout.Inset{Left: 6, Right: 6, Top: 1, Bottom: 1}.Layout(gtx, u.th.Label(11, c.OnTint(col, tint), pdu).Bold().Layout)
 		call := m.Stop()
 		rect := image.Rectangle{Max: dims.Size}
-		kit.Fill(gtx, kit.Mix(col, c.Card, 0.12), rect, gtx.Dp(4))
+		kit.Fill(gtx, tint, rect, gtx.Dp(4))
 		call.Add(gtx.Ops)
 		return dims
 	})

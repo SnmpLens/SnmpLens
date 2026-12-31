@@ -17,7 +17,6 @@ import (
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/events"
-	"SnmpLens/pkg/theme"
 )
 
 // eventsPageView is EventsPanel.svelte: the title and its actions, the
@@ -158,7 +157,7 @@ func (u *ui) eventsHeader(gtx C) D {
 // pill is a figure on a filled background, .unacked-pill.
 func (u *ui) pill(gtx C, text string, fg, bg color.NRGBA) D {
 	m := op.Record(gtx.Ops)
-	dims := layout.Inset{Left: 8, Right: 8, Top: 2, Bottom: 2}.Layout(gtx, u.th.Label(11, fg, text).Bold().Layout)
+	dims := layout.Inset{Left: 8, Right: 8, Top: 2, Bottom: 2}.Layout(gtx, u.th.Label(11, u.th.C.OnTint(fg, bg), text).Bold().Layout)
 	call := m.Stop()
 	kit.Fill(gtx, bg, image.Rectangle{Max: dims.Size}, dims.Size.Y/2)
 	call.Add(gtx.Ops)
@@ -173,8 +172,9 @@ func (u *ui) chip(gtx C, click *widget.Clickable, label string, on bool, tint co
 	if on {
 		fg, edge, bg = c.Accent, kit.Mix(c.Accent, c.Cell, 0.5), kit.Mix(c.Accent, c.Cell, 0.12)
 		if tinted {
-			fg, edge = c.Reads(tint, theme.TextRatio), tint
+			fg, edge = tint, tint
 		}
+		fg = c.OnTint(fg, bg)
 	}
 	return click.Layout(gtx, func(gtx C) D {
 		m := op.Record(gtx.Ops)

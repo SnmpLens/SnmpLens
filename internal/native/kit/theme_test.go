@@ -2,6 +2,7 @@ package kit
 
 import (
 	"image"
+	"image/color"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,6 +15,8 @@ import (
 	"gioui.org/layout"
 	"gioui.org/unit"
 	"gioui.org/widget"
+
+	"SnmpLens/pkg/theme"
 )
 
 // block is the declarations of the rule whose selector is sel, as the
@@ -186,6 +189,37 @@ func TestCompactTakesLessRoom(t *testing.T) {
 		}
 		if tight.X != wide.X {
 			t.Errorf("%s is %d px wide, and compact %d", name, wide.X, tight.X)
+		}
+	}
+}
+
+// A word on a tint of its own colour, and what says something of its own, are
+// read in every theme but the default, which is drawn as it always was.
+func TestATagIsReadInEveryTheme(t *testing.T) {
+	th := NewTheme()
+	for _, x := range theme.Embedded() {
+		for _, dark := range []bool{true, false} {
+			th.Wear(x)
+			th.SetDark(dark)
+			c := th.C
+			for name, col := range map[string]color.NRGBA{"muted": c.Muted, "good": c.Good, "bad": c.Bad, "warn": c.Warn, "accent": c.Accent, "oid": c.OID, "red": RGB(0xd03b3b)} {
+				tint := Wash(col, 0.2)
+				got := c.OnTint(col, tint)
+				if x.ID == theme.Default {
+					if got != col || c.Reads(col, theme.TextRatio) != col {
+						t.Errorf("the default theme's %s is %v, not %v", name, got, col)
+					}
+					continue
+				}
+				for _, ground := range []color.NRGBA{c.Bg, c.Card, c.Cell} {
+					if n := theme.Contrast(hex(got), theme.Over(hex(tint), hex(ground), 0.2)); n < theme.TextRatio {
+						t.Errorf("%s, dark %v: a %s tag is %.2f:1", x.Name, dark, name, n)
+					}
+					if n := theme.Contrast(hex(c.Reads(col, theme.TextRatio)), hex(ground)); n < theme.TextRatio {
+						t.Errorf("%s, dark %v: %s is %.2f:1", x.Name, dark, name, n)
+					}
+				}
+			}
 		}
 	}
 }

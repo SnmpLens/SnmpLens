@@ -350,11 +350,12 @@ func (u *ui) entryView(gtx C, e *histEntry) D {
 func (u *ui) valuePill(gtx C, text string, state kit.State) D {
 	c := u.th.C
 	col := c.Kind(state)
+	tint := kit.Mix(col, c.Cell, 0.14)
 	m := op.Record(gtx.Ops)
-	dims := layout.Inset{Left: 8, Right: 8, Top: 2, Bottom: 2}.Layout(gtx, u.th.Code(12, col, text).Layout)
+	dims := layout.Inset{Left: 8, Right: 8, Top: 2, Bottom: 2}.Layout(gtx, u.th.Code(12, c.OnTint(col, tint), text).Layout)
 	call := m.Stop()
 	r := image.Rectangle{Max: dims.Size}
-	kit.Fill(gtx, kit.Mix(col, c.Cell, 0.14), r, gtx.Dp(4))
+	kit.Fill(gtx, tint, r, gtx.Dp(4))
 	kit.Outline(gtx, kit.Mix(col, c.Cell, 0.4), r, gtx.Dp(4), gtx.Dp(1))
 	call.Add(gtx.Ops)
 	return dims

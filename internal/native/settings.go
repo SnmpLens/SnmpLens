@@ -753,14 +753,15 @@ func (u *ui) generalSection(gtx C, f frame) D {
 func (u *ui) anonActive(gtx C) D {
 	th := u.th
 	col := th.C.Warn
+	tint := kit.Wash(col, 0.14)
 	m := op.Record(gtx.Ops)
 	dims := layout.Inset{Left: 13, Right: 10, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		return th.Label(12, col, u.tr.T("settings.general.anonymousActive")).Wrapped(4).Layout(gtx)
+		return th.Label(12, th.C.OnTint(col, tint), u.tr.T("settings.general.anonymousActive")).Wrapped(4).Layout(gtx)
 	})
 	call := m.Stop()
 	r := image.Rectangle{Max: dims.Size}
-	kit.Fill(gtx, kit.Wash(col, 0.14), r, gtx.Dp(4))
+	kit.Fill(gtx, tint, r, gtx.Dp(4))
 	kit.Fill(gtx, col, image.Rect(0, 0, gtx.Dp(3), dims.Size.Y), 0)
 	call.Add(gtx.Ops)
 	return dims

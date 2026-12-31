@@ -147,7 +147,7 @@ func (u *ui) opBadge(gtx C, name string, bg color.NRGBA) D {
 	th := u.th
 	col := u.opColour(name)
 	m := op.Record(gtx.Ops)
-	dims := layout.Inset{Left: 8, Right: 8, Top: 2, Bottom: 2}.Layout(gtx, th.Label(11, col, name).Bold().Layout)
+	dims := layout.Inset{Left: 8, Right: 8, Top: 2, Bottom: 2}.Layout(gtx, th.Label(11, th.C.OnTint(col, kit.Mix(col, bg, 0.14)), name).Bold().Layout)
 	call := m.Stop()
 	r := image.Rectangle{Max: dims.Size}
 	kit.Fill(gtx, kit.Mix(col, bg, 0.14), r, gtx.Dp(4))

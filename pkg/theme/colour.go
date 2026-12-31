@@ -53,6 +53,17 @@ func mix(a, b uint32, f float64) uint32 {
 	return out
 }
 
+// Over is a over b by the fraction f of a, as the window blends what is translucent: in light,
+// where a tint of a fifth is near a half to the eye.
+func Over(a, b uint32, f float64) uint32 {
+	x, y := channels(a), channels(b)
+	var out uint32
+	for i := range x {
+		out = out<<8 | uint32(encoded(linear(x[i])*f+linear(y[i])*(1-f))*255+0.5)
+	}
+	return out
+}
+
 // Fit is the colour nearest to c that has the contrast asked with every one of on: c itself
 // when it has it, else c lighter or darker, whichever is the smaller change, its hue kept.
 // Where neither has it, it is the better of black and white.

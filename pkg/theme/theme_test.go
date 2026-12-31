@@ -295,11 +295,6 @@ func FuzzParse(f *testing.F) {
 // Eight curves are told apart by their colour alone, so no two of a theme's are nearer to each
 // other than those of the default nearly are.
 func TestTheCurvesAreToldApart(t *testing.T) {
-	apart := func(a, b uint32) float64 {
-		l, m, n := oklab(a)
-		x, y, z := oklab(b)
-		return math.Sqrt((l-x)*(l-x) + (m-y)*(m-y) + (n-z)*(n-z))
-	}
 	for _, th := range Embedded() {
 		for _, dark := range []bool{true, false} {
 			c := th.Colours(dark)
@@ -309,6 +304,11 @@ func TestTheCurvesAreToldApart(t *testing.T) {
 					if c != nil && apart(a, b) < 0.055 {
 						t.Errorf("%s, dark %v: curves %d and %d are %s and %s", th.Name, dark, j+1, i+1, Hex(a), Hex(b))
 					}
+				}
+			}
+			for _, p := range [][2]string{{"--success-color", "--warning-color"}, {"--warning-color", "--error-color"}, {"--success-color", "--error-color"}} {
+				if a, b := c[p[0]], c[p[1]]; c != nil && apart(a, b) < 0.065 {
+					t.Errorf("%s, dark %v: %s and %s are %s and %s, %.3f apart", th.Name, dark, p[0], p[1], Hex(a), Hex(b), apart(a, b))
 				}
 			}
 		}
@@ -338,4 +338,12 @@ func TestHighContrastIsHigh(t *testing.T) {
 			}
 		}
 	}
+}
+
+// apart is how far one colour is from another in Oklab, where the same distance is as easily
+// seen anywhere.
+func apart(a, b uint32) float64 {
+	l, m, n := oklab(a)
+	x, y, z := oklab(b)
+	return math.Sqrt((l-x)*(l-x) + (m-y)*(m-y) + (n-z)*(n-z))
 }

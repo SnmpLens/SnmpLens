@@ -224,17 +224,17 @@ export function groupTargetsByConfig(settings) {
 
 /**
  * Where the targets are (`targetLocations`, by address) and what a register of
- * assets calls them (`targetAssets`), which only the native window shows and
+ * assets calls them (`targetAssets`), and when they were added (`targetSince`), which only the native window shows and
  * changes. This one carries them along: a target given another address keeps
  * both, and one removed takes them with it, or the next target at that address
  * would be said to be there.
  * @param {object} settings
  * @param {Record<string, string|null>} moves - from address to address, or null when it is removed
- * @returns {{ targetLocations?: object, targetAssets?: object }} what to spread over the settings saved
+ * @returns {{ targetLocations?: object, targetAssets?: object, targetSince?: object }} what to spread over the settings saved
  */
 export function withPlaces(settings, moves) {
   const moved = {};
-  for (const field of ['targetLocations', 'targetAssets']) {
+  for (const field of ['targetLocations', 'targetAssets', 'targetSince']) {
     const said = settings[field];
     if (!said || typeof said !== 'object' || Array.isArray(said)) continue;
     const out = { ...said };

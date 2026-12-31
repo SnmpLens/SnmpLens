@@ -494,7 +494,7 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 	}
 	n := p.byID[p.selected]
 	if p.addTarget.Clicked(gtx) && n != nil && n.Address != "" {
-		u.addFound(n.Address, "")
+		u.addFound(n.Address, "", app.FromMap)
 		if m := p.lineage(p.shown())[0]; m.Some {
 			m.Devices = append(m.Devices, n.Address)
 			p.loadSetup()

@@ -13,6 +13,7 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/devicesheet"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/preset"
 )
@@ -343,8 +344,12 @@ func (u *ui) addTargets() {
 		u.checks = map[string]*targetCheck{}
 	}
 	var binds []presetBinding
+	var answered []string
 	for _, a := range added {
 		got, asked := p.found[a]
+		if asked && got.Reachable {
+			answered = append(answered, a)
+		}
 		// Asked with other identifiers than those it was given, it is not
 		// tested yet.
 		if asked && (access == nil || *access == got.Credential) {
@@ -370,11 +375,12 @@ func (u *ui) addTargets() {
 	d.table.Select(added[0])
 	d.seen = added[0]
 	u.bindPresets(binds...)
+	u.learnTargets(answered...)
 }
 
 // checkOfFound is what detecting an address says as a test of it.
 func checkOfFound(got app.FoundTarget) app.TargetCheck {
-	out := app.TargetCheck{At: time.Now(), Took: time.Duration(got.ResponseTime) * time.Millisecond, Name: got.SysName}
+	out := app.TargetCheck{At: time.Now(), Took: time.Duration(got.ResponseTime) * time.Millisecond, Who: devicesheet.Who{Name: got.SysName, ObjectID: got.SysObjectID, Vendor: got.Vendor}}
 	if !got.Reachable {
 		out.Error = cmpOr(got.Error, "no response")
 	}

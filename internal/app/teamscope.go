@@ -125,7 +125,7 @@ func withinScope(key string, e team.Edit, s *scope, book *TargetBook) bool {
 	switch e.Path[0].Field {
 	case "targets":
 		return s.targets[e.Path[1].Element]
-	case "targetLocations", assetsField:
+	case "targetLocations", assetsField, TargetSinceField:
 		return s.targets[e.Path[1].Field]
 	case "targetGroupAssignments":
 		if !s.targets[e.Path[1].Field] {

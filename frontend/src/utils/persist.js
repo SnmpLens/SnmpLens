@@ -54,6 +54,7 @@ export const KEYS = [
   // The native window's network maps, and what their devices last said.
   'snmplens_native_maps',
   'snmplens_native_map_seen',
+  'snmplens_native_targets_seen',
   // The networks drawn on it that are not there yet.
   'snmplens_native_plans',
   // The discoveries it does again and again, and what was done of each.

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"SnmpLens/pkg/devicesheet"
@@ -40,12 +39,8 @@ func (l *Lifecycle) ReadDevice(ctx context.Context, device, answeredTo string, s
 	q := devicesheet.Asks(section)
 	answer := devicesheet.Answer{At: time.Now(), Objects: map[string]gosnmp.SnmpPDU{}}
 	if len(q.Objects) > 0 {
-		for _, m := range l.a.snmpClient.GetMany(ctx, req.Targets, q.Objects, req.Community, req.Version, req.Port, req.Timeout, req.Retries, req.V3) {
-			for oid, r := range m.Results {
-				if p, ok := r.PDU(); ok {
-					answer.Objects[strings.TrimPrefix(oid, ".")] = p
-				}
-			}
+		if m := l.a.askObjects(ctx, req, q.Objects); m != nil {
+			answer.Objects = objectsOf(m)
 			// Every device has the first of the system's. SNMPv1 refuses the
 			// others one by one, which says nothing of the device.
 			if section == devicesheet.System && len(m.Results) == 0 {

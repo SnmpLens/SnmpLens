@@ -17,6 +17,7 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/devicesheet"
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
@@ -736,7 +737,7 @@ func TestATargetsDashboardsAreInItsPanel(t *testing.T) {
 func TestTheTargetsAreMasked(t *testing.T) {
 	s, d := openedTargets(t, 1400)
 	s.app.book.SetPlace("10.0.0.1", app.TargetPlace{Site: "Lyon", Room: "Basement", Notes: "key at the desk"})
-	s.u.checks = map[string]*targetCheck{"10.0.0.1": {TargetCheck: app.TargetCheck{At: time.Now(), Location: "rack A1", Name: "sw-core"}}}
+	s.u.checks = map[string]*targetCheck{"10.0.0.1": {TargetCheck: app.TargetCheck{At: time.Now(), Who: devicesheet.Who{Location: "rack A1", Name: "sw-core"}}}}
 	s.u.anon.on = true
 	s.u.readTargets(s.app.book)
 	s.frame()

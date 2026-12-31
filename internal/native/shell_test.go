@@ -22,6 +22,7 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/i18n"
+	"SnmpLens/pkg/devicesheet"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/storage"
@@ -143,8 +144,10 @@ type fakeApp struct {
 	// checked are the targets tested, and detected the questions asked about
 	// addresses to add; there is what each of those answers. slowCheck and
 	// slowDetect, when set, hold them until they are closed.
-	checked, detected     []string
-	there                 map[string]app.FoundTarget
+	checked, detected []string
+	there             map[string]app.FoundTarget
+	// who is what a target says of itself, sw-core when it is nobody.
+	who                   devicesheet.Who
 	slowCheck, slowDetect chan struct{}
 	mu                    sync.Mutex
 	bound                 []string
@@ -178,7 +181,7 @@ type fakeApp struct {
 
 func (f *fakeApp) Targets() *app.TargetBook { return f.book }
 func (f *fakeApp) ChangeTargets(change func(*app.TargetBook) error) error {
-	return change(f.book)
+	return f.book.Dated(change, time.Now())
 }
 
 // CheckTarget fails for 10.9.x.x, as an unreachable device does.
@@ -192,9 +195,12 @@ func (f *fakeApp) CheckTarget(ctx context.Context, address string) app.TargetChe
 		case <-ctx.Done():
 		}
 	}
-	c := app.TargetCheck{At: time.Date(2026, 12, 24, 14, 32, 0, 0, time.Local), Took: 12 * time.Millisecond, Name: "sw-core", Location: "rack A1"}
+	c := app.TargetCheck{At: time.Date(2026, 12, 24, 14, 32, 0, 0, time.Local), Took: 12 * time.Millisecond, Who: f.who}
+	if f.who == (devicesheet.Who{}) {
+		c.Who = devicesheet.Who{Name: "sw-core", Location: "rack A1"}
+	}
 	if strings.HasPrefix(address, "10.9.") {
-		c.Name, c.Location, c.Error = "", "", "request timeout"
+		c.Who, c.Error = devicesheet.Who{}, "request timeout"
 	}
 	return c
 }

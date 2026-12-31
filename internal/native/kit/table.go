@@ -65,6 +65,9 @@ type TableModel struct {
 	// SortKey, when set, is what a column is sorted by where it is not its
 	// text: a raw number shown with separators, a duration.
 	SortKey func(row, col int) string
+	// Blank, when set, says which cells say nothing: their rows are last whichever way
+	// the column is sorted.
+	Blank func(row, col int) bool
 	// Cell draws a cell; nil draws its text.
 	Cell func(gtx C, row, col int) D
 	// Also, when set, is text of a row that no cell shows and the search
@@ -875,12 +878,17 @@ func (t *Table) refresh(m TableModel) {
 	if m.SortKey != nil {
 		sortKey = m.SortKey
 	}
-	keys := make(map[int]string, len(t.view))
+	keys, blank := make(map[int]string, len(t.view)), map[int]bool{}
 	for _, r := range t.view {
-		keys[r] = sortKey(r, col)
+		if keys[r] = sortKey(r, col); m.Blank != nil && m.Blank(r, col) {
+			blank[r] = true
+		}
 	}
 	for _, lot := range t.lots() {
 		slices.SortStableFunc(lot, func(a, b int) int {
+			if blank[a] || blank[b] {
+				return cmpInt(btoi(blank[a]), btoi(blank[b]))
+			}
 			c := NaturalCompare(keys[a], keys[b])
 			if desc {
 				return -c
@@ -972,6 +980,13 @@ func cmpInt(a, b int) int {
 	case a < b:
 		return -1
 	case a > b:
+		return 1
+	}
+	return 0
+}
+
+func btoi(b bool) int {
+	if b {
 		return 1
 	}
 	return 0

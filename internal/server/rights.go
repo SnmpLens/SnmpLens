@@ -405,7 +405,11 @@ func aboutFilter(s *Server, p []json.RawMessage) string {
 // aboutChange says what of a document an edit is of, by the way to it.
 func aboutChange(_ *Server, p []json.RawMessage) string {
 	var ways []string
-	for _, e := range param[[]team.Edit](p, 1) {
+	edits := param[[]team.Edit](p, 1)
+	for _, e := range edits {
+		if len(edits) > 1 && len(e.Path) > 0 && e.Path[0].Field == app.TargetSinceField {
+			continue // the date of what the others change
+		}
 		way := make([]string, len(e.Path))
 		for i, s := range e.Path {
 			if way[i] = s.Field; s.Element != "" {

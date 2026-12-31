@@ -3819,6 +3819,35 @@
       "menu": {
         "copy": "Adresse kopieren",
         "copyAll": "{count} Adressen kopieren"
+      },
+      "columns": "Spalten",
+      "kept": "Ihre Angaben",
+      "followed": "Überwachung",
+      "dates": "Daten",
+      "usualColumns": "Zurück zu den üblichen Spalten",
+      "paused": "pausiert",
+      "values": "{count, plural, one {# Wert} other {# Werte}}",
+      "upFor": "läuft seit {time}",
+      "addedOn": "Hinzugefügt am {day}",
+      "addedFrom": "Hinzugefügt am {day} ({from})",
+      "changedOn": "geändert am {day}",
+      "col": {
+        "alerts": "Alarme",
+        "watched": "Überwacht",
+        "took": "Antwortzeit",
+        "up": "Läuft seit",
+        "seen": "Letzte Antwort",
+        "from": "Herkunft",
+        "added": "Hinzugefügt",
+        "changed": "Geändert"
+      },
+      "from": {
+        "hand": "Von Hand",
+        "discovery": "Erkennung",
+        "scan": "IP-Scanner",
+        "map": "Netzwerkkarte",
+        "plan": "Plan",
+        "simulator": "Simuliert"
       }
     },
     "trial": {

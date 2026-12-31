@@ -3819,6 +3819,35 @@
       "menu": {
         "copy": "复制地址",
         "copyAll": "复制 {count} 个地址"
+      },
+      "columns": "列",
+      "kept": "你的记录",
+      "followed": "监控",
+      "dates": "日期",
+      "usualColumns": "恢复默认列",
+      "paused": "已暂停",
+      "values": "{count, plural, other {# 个值}}",
+      "upFor": "已运行 {time}",
+      "addedOn": "添加于 {day}",
+      "addedFrom": "添加于 {day}（{from}）",
+      "changedOn": "修改于 {day}",
+      "col": {
+        "alerts": "告警",
+        "watched": "监控中",
+        "took": "响应时间",
+        "up": "运行时间",
+        "seen": "最近应答",
+        "from": "来源",
+        "added": "添加",
+        "changed": "修改"
+      },
+      "from": {
+        "hand": "手动",
+        "discovery": "发现",
+        "scan": "IP 扫描",
+        "map": "网络地图",
+        "plan": "规划",
+        "simulator": "模拟"
       }
     },
     "trial": {

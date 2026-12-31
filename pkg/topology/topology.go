@@ -250,12 +250,7 @@ func See(d Device) Sighting {
 	if chassisRaw != nil {
 		s.Chassis = chassisString(chassisSubtype, chassisRaw)
 	}
-	if hostOnly && services&64 != 0 {
-		// A machine that offers applications and forwards nothing is no router,
-		// though many a NAS says the layer 3 as well (76).
-		services &^= 4
-	}
-	if s.Kind = kindOf(caps, services); is != "" && s.Kind != "router" {
+	if s.Kind = kindOf(caps, layersOf(services, hostOnly)); is != "" && s.Kind != "router" {
 		s.Kind = is
 	}
 	for _, nb := range portmap.Neighbours(d.Walk) {
@@ -516,6 +511,21 @@ func ServesAs(services, bridged int) string {
 		return "switch"
 	}
 	return kind
+}
+
+// IsA is ServesAs of a device that was asked whether it forwards: hostOnly says that it does
+// not.
+func IsA(services, bridged int, hostOnly bool) string {
+	return ServesAs(layersOf(services, hostOnly), bridged)
+}
+
+// layersOf is sysServices as it is to be read: a machine that offers applications and
+// forwards nothing is no router, though many a NAS says the layer 3 as well (76).
+func layersOf(services int, hostOnly bool) int {
+	if hostOnly && services&64 != 0 {
+		services &^= 4
+	}
+	return services
 }
 
 // portsOfASwitch is more ports than a router with a small switch in it bridges.

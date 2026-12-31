@@ -338,7 +338,7 @@ func (u *ui) addFoundAgain(list []scanplan.Found) {
 	}
 	added := 0
 	err := u.app.ChangeTargets(func(b *app.TargetBook) error {
-		added = 0
+		b.From, added = app.FromDiscovery, 0
 		for _, f := range list {
 			group := ""
 			if x := p.plan(f.Plan); x != nil && slices.ContainsFunc(b.Groups, func(g app.TargetGroup) bool { return g.ID == x.Group }) {

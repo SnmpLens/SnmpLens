@@ -126,6 +126,10 @@ type AgentDevice struct {
 	Place TargetPlace
 	// Asset is what it is called in the person's register of assets.
 	Asset string
+	// Since is when it was added and changed and how it came, and Said what it last told
+	// SnmpLens that it is: no question is asked of it.
+	Since TargetSince
+	Said  TargetSaid
 }
 
 // Devices are the granted targets, in the order of the target list. One the
@@ -150,6 +154,11 @@ func (r *AgentReader) Devices() ([]AgentDevice, error) {
 		groups[g.ID] = g.Name
 	}
 	identity := identitiesOf(d)
+	raw, _, err := r.a.documents().get(TargetsSaidKey)
+	if err != nil {
+		return nil, err
+	}
+	said := ReadTargetsSaid(raw)
 	out := []AgentDevice{}
 	for _, t := range book.List {
 		if !acc.Allows(t.Address) {
@@ -161,6 +170,7 @@ func (r *AgentReader) Devices() ([]AgentDevice, error) {
 		}
 		dev.Place = book.Place(t.Address)
 		dev.Place.Notes, dev.Asset = "", book.Asset(t.Address)
+		dev.Since, dev.Said = book.Since(t.Address), said[t.Address]
 		out = append(out, dev)
 	}
 	return out, nil

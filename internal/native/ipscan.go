@@ -135,7 +135,7 @@ func (u *ui) ipScanUpdate(gtx C) {
 	u.ipScanLook(gtx)
 	for _, h := range p.hosts {
 		if b := p.add[h.IP]; b != nil && b.Clicked(gtx) {
-			u.addFound(h.IP, "")
+			u.addFound(h.IP, "", app.FromScan)
 		}
 		// Kept while it is awake and its MAC is known: asleep, it answers no
 		// scan (nettools.go).
@@ -257,6 +257,7 @@ func (u *ui) addScanned() {
 	p := &u.network.ips
 	added := 0
 	err := u.app.ChangeTargets(func(b *app.TargetBook) error {
+		b.From = app.FromScan
 		for _, h := range p.hosts {
 			switch err := b.Add(h.IP, "", "", ""); {
 			case err == nil:

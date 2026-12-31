@@ -352,7 +352,10 @@ func (u *ui) addSheetTarget() {
 	if p.sheet.System != nil {
 		name = p.sheet.System.Name
 	}
-	err := u.changeTargets(func(b *app.TargetBook) error { return b.Add(p.device, name, "", p.answeredTo) })
+	err := u.changeTargets(func(b *app.TargetBook) error {
+		b.From = app.FromDiscovery // a sheet is opened from what was found
+		return b.Add(p.device, name, "", p.answeredTo)
+	})
 	if err != nil && !errors.Is(err, app.ErrDuplicateTarget) {
 		return
 	}

@@ -52,6 +52,8 @@ var stateKeys = map[string]bool{
 	"snmplens_native_map_seen": true,
 	// The networks drawn on it that are not there yet.
 	"snmplens_native_plans": true,
+	// What its targets last said of themselves, on this computer or on each server.
+	"snmplens_native_targets_seen": true,
 	// The discoveries it does again and again with what they found, and what was done of
 	// each (repeats.go), and which targets wait for a model (nextmodels.go).
 	"snmplens_native_repeats":      true,

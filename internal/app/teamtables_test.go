@@ -22,6 +22,7 @@ const (
 		"targetOverrides": {"10.0.0.1": {"community": "enc:abc", "port": 1161, "large": 9007199254740993}, "10.0.0.2": {"profile": "p1"}, "10.0.0.7": {}},
 		"targetLocations": {"10.0.0.1": {"site": "Paris"}},
 		"targetAssets": {"10.0.0.1": "INV-001"},
+		"targetSince": {"10.0.0.1": {"added": "2026-12-01T10:00:00Z", "from": "hand"}},
 		"credentialProfiles": [{"id": "p2", "name": "second", "snmpVersion": "v2c", "community": "enc:def"}, {"id": "p1", "snmpVersion": "v3", "v3": {"user": "ops"}}],
 		"community": "enc:xyz", "v3": {"user": "", "level": 3}, "server": {"name": "HQ"}, "nothing": null, "off": false, "rate": 1.50
 	}`

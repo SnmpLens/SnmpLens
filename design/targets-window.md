@@ -8,8 +8,9 @@ It is a window over the whole application now, of three columns. The classic win
 
 - **On the left**, what there is, and how many of each: the groups, the states (does not answer, never tested, switched
   off), and the sites once one is named. One choice at a time; what it narrows is the table.
-- **In the middle**, the table: state, name, address, location, group, identifiers. A column nobody has anything to say
-  in is not there, and those that do not fit go, the least needed first. The search reads the notes and the whole of a
+- **In the middle**, the table: state, name, address, type, location, asset ID, group, identifiers, the day it was added.
+  A column nobody has anything to say in is not there, and those that do not fit go, the least needed first. Which are
+  shown may be chosen instead (see **The columns**). The search reads the notes and the whole of a
   location too.
 - **On the right**, the target that is open; or those chosen, from the second one on; or those being added.
 
@@ -71,3 +72,23 @@ itself: each one polls from the moment it is bound.
 "Operations" in the panel opens the tab on that target alone, which it says above the form until its × is pressed.
 Switched off, it is asked all the same, since the person named it; gone from the list, the next operation is refused and
 said, never sent to every target instead.
+
+## The columns
+
+Nineteen of them, too many for a table: a few are shown, and the button at the end of the headers lists the others. Until
+somebody chooses, they are those there is something to say in and room for; chosen, they are all there and the table
+scrolls across. The choice is kept with the widths.
+
+Half of them nobody writes:
+
+- **When and how a target came** (`targetSince`, `internal/app/targetsince.go`), in the settings beside its place, by
+  address: when it was added, when what a person wrote of it last changed, and whether it came by hand, from a discovery, a
+  scan, the map, a plan or the simulator. `TargetBook.Dated` compares the book before and after a change, so whatever writes
+  the targets dates them and nothing else has to. Switched off, a target is not changed. Those added before this was
+  written down have no date, which is said by an empty cell, last whichever way the column is sorted.
+- **What the device says** (`TargetSaid`): its type, its make, its model, how long it has been up. A test asks for it, in one
+  or two short questions after the one every agent answers (`devicesheet.AsksWho`, `AsksWhoMore`), whose time is the
+  response time. It is a document of its own, one on this computer and one for each server, since it is no setting: nobody
+  should have to test five hundred targets at each start to read what they are.
+- **What goes on**: the last answer is the newest of a test, a round of the map and a reading of the supervision; the alerts
+  are asked of the journal while their column is shown; what is watched is the Monitoring page's own count.

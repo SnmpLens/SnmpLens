@@ -8,7 +8,11 @@ import (
 	"time"
 	"unicode"
 
+	"SnmpLens/pkg/devicesheet"
 	"SnmpLens/pkg/netaddr"
+	"SnmpLens/pkg/snmp"
+
+	"github.com/gosnmp/gosnmp"
 )
 
 // What the native window's Targets dialog asks beside one change at a time:
@@ -218,46 +222,66 @@ func (b *TargetBook) AddAll(list []NewTarget, group string, place TargetPlace) (
 // TargetCheck is whether a target answered, when it was last asked, and what
 // it says of itself.
 type TargetCheck struct {
-	At    time.Time
+	At time.Time
+	// Took is what the first question took, which every agent answers.
 	Took  time.Duration
 	Error string
-	// Name and Location are its sysName and its sysLocation.
-	Name, Location string
+	devicesheet.Who
 }
 
-// checkTarget asks a target its system group with its own identifiers, once
-// and once again, as TestConnection does.
+// checkTarget asks a target what it is with its own identifiers, once and once
+// again, as TestConnection does.
 func (a *App) checkTarget(ctx context.Context, address string) TargetCheck {
-	const (
-		sysDescr    = "1.3.6.1.2.1.1.1.0"
-		sysName     = "1.3.6.1.2.1.1.5.0"
-		sysLocation = "1.3.6.1.2.1.1.6.0"
-	)
-	req, err := a.targetRequest(address)
+	req, err := a.snmpRequest(targetIdentity(a.loadSettings(), address), []string{address})
 	if err != nil {
 		return TargetCheck{At: time.Now(), Error: err.Error()}
 	}
-	list := a.snmpClient.GetMany(ctx, []string{address}, []string{sysDescr, sysName, sysLocation},
-		req.Community, req.Version, req.Port, req.Timeout, 1, req.V3)
+	req.Retries = 1
+	asked := devicesheet.AsksWho()
+	first := a.askObjects(ctx, req, asked)
 	out := TargetCheck{At: time.Now()}
-	if len(list) == 0 {
+	if first == nil {
 		out.Error = "no response"
 		return out
 	}
-	m := list[0]
-	out.Took = time.Duration(m.ResponseTimeMs) * time.Millisecond
-	if len(m.Results) == 0 {
-		out.Error = m.Errors[sysDescr]
+	out.Took = time.Duration(first.ResponseTimeMs) * time.Millisecond
+	if len(first.Results) == 0 {
+		out.Error = first.Errors[asked[0]]
 		return out
 	}
-	text := func(oid string) string {
-		if r := m.Results[oid]; r != nil {
-			if s, ok := r.Value.(string); ok {
-				return strings.Join(strings.Fields(s), " ")
-			}
-		}
-		return ""
+	answer := devicesheet.Answer{At: out.At, Objects: objectsOf(first)}
+	// It answers: what it does not say of the rest is not a failure.
+	more := devicesheet.AsksWhoMore(answer)
+	then := devicesheet.Answer{Objects: objectsOf(a.askObjects(ctx, req, more.Objects))}
+	for _, t := range more.Tables {
+		rows, _, _ := a.snmpClient.TableRows(ctx, req, t.Columns, "", t.Max)
+		then.Tables = append(then.Tables, sheetRows(rows))
 	}
-	out.Name, out.Location = text(sysName), text(sysLocation)
+	out.Who = devicesheet.ReadWho(answer.Add(then))
+	out.Name, out.Location, out.Model, out.Vendor = oneLine(out.Name), oneLine(out.Location), shortLine(out.Model), shortLine(out.Vendor)
+	return out
+}
+
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// askObjects reads objects of the one device of a request, nil when it was not asked.
+func (a *App) askObjects(ctx context.Context, req snmp.SnmpRequest, oids []string) *snmp.MultiResult {
+	for _, m := range a.snmpClient.GetMany(ctx, req.Targets, oids, req.Community, req.Version, req.Port, req.Timeout, req.Retries, req.V3) {
+		return m
+	}
+	return nil
+}
+
+// objectsOf are the objects a device has, as a sheet reads them.
+func objectsOf(m *snmp.MultiResult) map[string]gosnmp.SnmpPDU {
+	out := map[string]gosnmp.SnmpPDU{}
+	if m == nil {
+		return out
+	}
+	for oid, r := range m.Results {
+		if p, ok := r.PDU(); ok {
+			out[strings.TrimPrefix(oid, ".")] = p
+		}
+	}
 	return out
 }

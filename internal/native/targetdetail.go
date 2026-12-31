@@ -507,6 +507,13 @@ func (u *ui) detailView(gtx C, f frame) D {
 				layout.Flexed(1, th.Label(13, c.Dimmed, u.testLine(t)).Wrapped(3).Layout),
 			)
 		}),
+		func(gtx C) D {
+			lines := []layout.Widget{}
+			for _, s := range u.toldLines(t.Address) {
+				lines = append(lines, spaced(3, th.Label(12, c.Muted, s).Wrapped(2).Layout))
+			}
+			return u.rows(gtx, 0, lines...)
+		},
 		spaced(12, func(gtx C) D {
 			var does []func(C) D
 			if state == targetSilent {

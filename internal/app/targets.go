@@ -22,7 +22,7 @@ import (
 // tests read).
 //
 // A change writes the fields the targets are (targets, targetGroups,
-// targetGroupAssignments, targetOverrides, targetLocations, targetAssets) and nothing
+// targetGroupAssignments, targetOverrides, targetLocations, targetAssets, targetSince) and nothing
 // else.
 // An override is kept as written — its community and passphrases are sealed —
 // except where a change is about it: moved with its target, removed with it, or
@@ -67,6 +67,12 @@ type TargetBook struct {
 	// places are where the targets are (targetplace.go).
 	places map[string]TargetPlace
 	assets map[string]string
+	// since is when each was added and changed (targetsince.go), renamed which were
+	// given another address by the change under way, by the new one.
+	since   map[string]TargetSince
+	renamed map[string]string
+	// From is how those a change adds came, FromHand when it does not say.
+	From string
 	// base and profiles are the identifiers a target may be asked with,
 	// sealed: what Access is worked out from.
 	base     identity
@@ -134,7 +140,7 @@ func readTargetBook(d settingsDoc) *TargetBook {
 	if b.overrides == nil {
 		b.overrides = map[string]json.RawMessage{}
 	}
-	b.places, b.assets = placesOf(d, b.List), assetsOf(d, b.List)
+	b.places, b.assets, b.since = placesOf(d, b.List), assetsOf(d, b.List), sinceOf(d, b.List)
 	b.base, b.profiles = defaultIdentity(d), profilesOf(d)
 	for _, p := range b.profiles {
 		b.Profiles = append(b.Profiles, ProfileRef{ID: p.ID, Name: p.Name, Version: p.Version})
@@ -151,6 +157,11 @@ func (b *TargetBook) write(d settingsDoc) error {
 	}
 	if _, had := d[assetsField]; had || len(b.assets) > 0 {
 		if err := d.set(b.assets, assetsField); err != nil {
+			return err
+		}
+	}
+	if _, had := d[TargetSinceField]; had || len(b.since) > 0 {
+		if err := d.set(b.since, TargetSinceField); err != nil {
 			return err
 		}
 	}
@@ -291,6 +302,7 @@ func (b *TargetBook) Remove(addresses ...string) {
 		delete(b.Assignments, a)
 		delete(b.places, a)
 		delete(b.assets, a)
+		delete(b.since, a)
 	}
 	b.List = slices.DeleteFunc(b.List, func(t Target) bool { return gone[t.Address] })
 }
@@ -354,6 +366,19 @@ func (b *TargetBook) Rename(from, to string) error {
 		b.assets[to] = id
 		delete(b.assets, from)
 	}
+	if s, ok := b.since[from]; ok {
+		b.since[to] = s
+		delete(b.since, from)
+	}
+	if b.renamed == nil {
+		b.renamed = map[string]string{}
+	}
+	first := from
+	if was, again := b.renamed[from]; again {
+		first = was
+		delete(b.renamed, from)
+	}
+	b.renamed[to] = first
 	return nil
 }
 
@@ -417,7 +442,7 @@ func (a *App) targetBook() *TargetBook { return readTargetBook(a.loadSettings())
 func (a *App) changeTargets(change func(*TargetBook) error) error {
 	return a.changeSettings(func(d settingsDoc) error {
 		b := readTargetBook(d)
-		if err := change(b); err != nil {
+		if err := b.Dated(change, time.Now()); err != nil {
 			return err
 		}
 		return b.write(d)

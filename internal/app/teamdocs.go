@@ -290,7 +290,7 @@ func teamPart(key, text string) (string, error) {
 // arrangesTargets are the fields of the settings that name and arrange the targets
 // and do nothing else: an operator's to change. Every other one says who is asked,
 // how or as whom.
-var arrangesTargets = []string{"targetGroups", "targetGroupAssignments", "targetLocations", assetsField}
+var arrangesTargets = []string{"targetGroups", "targetGroupAssignments", "targetLocations", assetsField, TargetSinceField}
 
 // arranges says that an edit of a team's document only names or arranges. listed
 // says which addresses are targets: a line is named again, never added, taken away

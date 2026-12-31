@@ -479,6 +479,13 @@ func (d teamDocs) save(key, was, is string) error {
 		// team's is as it was.
 		return nil
 	}
+	if key == settingsKey && !d.t.keeps(sharesSince) {
+		// An earlier one takes a field it does not know from an administrator alone, and
+		// would refuse an operator the name that was changed with it; and it would show
+		// every address to somebody who sees a few targets.
+		delete(before.team, TargetSinceField)
+		delete(after.team, TargetSinceField)
+	}
 	from, err := team.Write(before.team)
 	if err != nil {
 		return err
@@ -487,16 +494,17 @@ func (d teamDocs) save(key, was, is string) error {
 	if err != nil || from == to {
 		return err
 	}
-	if key == plansKey && !d.t.keepsPlans() {
+	if key == plansKey && !d.t.keeps(plansKey) {
 		return team.Earlier // it would be shown, and gone once the server answered
 	}
 	return d.t.shared.Change(key, from, to)
 }
 
-func (t *teamWindow) keepsPlans() bool {
+// keeps says that the server does: a document, or what came later in one (TeamShares).
+func (t *teamWindow) keeps(what string) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return slices.Contains(t.shares, plansKey)
+	return slices.Contains(t.shares, what)
 }
 
 func splitText(doc teamDocument, text string) (parts, error) {

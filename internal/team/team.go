@@ -154,8 +154,8 @@ type Welcome struct {
 	// Format is that of the dashboards the server keeps whole (preset.FormatVersion): one
 	// from before did not say it.
 	Format int `json:"format,omitempty"`
-	// Shares are the documents the server keeps for its team: one from before the plans did
-	// not say it, and keeps none.
+	// Shares are the documents the server keeps for its team, and what of them came later than
+	// the rest: one from before the plans did not say it, and keeps none.
 	Shares []string `json:"shares,omitempty"`
 	// Token brings this window back without the password, until Until.
 	Token string    `json:"token,omitempty"`

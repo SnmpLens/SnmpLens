@@ -36,8 +36,14 @@ type teamDocument struct {
 	join  func(p parts) (whole map[string]any)
 }
 
-// TeamShares are the documents a server keeps for its team, said to each window that comes.
-func TeamShares() []string { return slices.Sorted(maps.Keys(teamDocuments)) }
+// TeamShares are the documents a server keeps for its team, said to each window that comes,
+// and what it knows in them that an earlier one does not.
+func TeamShares() []string {
+	return append(slices.Sorted(maps.Keys(teamDocuments)), sharesSince)
+}
+
+// sharesSince is a server that knows TargetSinceField.
+const sharesSince = settingsKey + "/" + TargetSinceField
 
 var teamDocuments = map[string]teamDocument{
 	settingsKey: {

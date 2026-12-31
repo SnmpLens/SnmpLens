@@ -82,6 +82,7 @@ Beside Lagune, the palettes people know from their editor and their terminal: Ca
 Alucard, its light side), Everforest, GitHub, Gruvbox, Nord, One Dark and One Light, Rosé Pine (Main and Dawn), Solarized and
 Tokyo Night. Their values were taken from each project's own files, all under the MIT licence, and `themes/LICENCES.txt` keeps
 their notices. What a palette has no colour for, a ground a little darker, a line, is another of its own greys. High contrast
-is SnmpLens's, held to 7:1 for texts and 3:1 for lines.
+is SnmpLens's, held to 7:1 for texts and 3:1 for lines. Slate & Cream is Alan Gregory's (alangregory), whose fork is where this
+began.
 
 To take one out is to delete its file, and its lines in `LICENCES.txt`: nothing else names it.

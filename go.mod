@@ -24,8 +24,8 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/oligo/gvcode v0.8.2
 	github.com/prometheus-community/pro-bing v0.9.1
-	github.com/wailsapp/go-webview2 v1.0.22
-	github.com/wailsapp/wails/v2 v2.17.2
+	github.com/wailsapp/go-webview2 v1.0.23
+	github.com/wailsapp/wails/v2 v2.17.4
 	golang.org/x/crypto v0.61.0
 	golang.org/x/image v0.47.0
 	golang.org/x/mod v0.44.0

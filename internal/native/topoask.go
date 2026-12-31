@@ -231,6 +231,13 @@ func (u *ui) linkAsked(l *topology.Link, whole bool) []string {
 			add("one of an aggregate, %d of %d links up", b.Bundle.Up, b.Bundle.Ports)
 		}
 	}
+	s := p.cableSaid(*l)
+	if s.Type != "" {
+		add("the cable is %s by what the person wrote", s.Type)
+	}
+	if s.ID != "" {
+		add("cable ID %s", s.ID)
+	}
 	if v := l.VLANs; v != nil {
 		kind := "VLAN"
 		if v.Trunk {

@@ -206,7 +206,7 @@ func TestTheToolsSayTheyOnlyRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Tools) != 48 {
+	if len(res.Tools) != 49 {
 		t.Errorf("%d tools", len(res.Tools))
 	}
 	// Those that propose are the Assistant's, and no other agent's before the

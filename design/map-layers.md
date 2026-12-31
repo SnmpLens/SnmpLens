@@ -162,6 +162,31 @@ machine made up, which is said.
 - An aggregate is one port, known by the switch at the end of any of its cables: read cable by cable, LLDP names the neighbour
   on the members and the addresses are learnt on the aggregate, and everything behind the core looked plugged into it.
 
+## What the cables are, by whoever laid them
+
+Asked for in #438. A port says copper or fibre, and a module what it is made for; none says which cable is in it, nor what
+its label says. So a person writes the type (OS2, OM4, Cat 6A, DAC, or a word of theirs) and their own ID.
+
+- **It is said of a port**, by the address the target is asked at and the port's name brought to one spelling, and read from
+  either end. A cable is no thing of a map: described once, it is so on every map, and stays when the network is read again. A
+  link with a known port at neither end has nothing to be known by, and is given nothing.
+- **It is a document of its own** (`snmplens_native_cables`), a field a cable, as the plans are and for the same reason: an earlier
+  version writes the maps' again from what it knows of it.
+- **What contradicts it is said, and nothing is refused**: a type of another medium than the ports', a fibre the module at an end
+  is not made for, an ID another cable of the map has. It is said in the link's panel and in the list, and is no fault of the
+  network's: it is counted nowhere and alerts nobody.
+- **On the map it is written with the Cabling layer**, on the line, the type and the ID, then the ID alone where there is no room
+  for both, then nothing: never over a device. The links of an aggregate have one text.
+- **Three hundred IDs are not typed one by one.** A list is read, a cable a line, and what becomes of each line is shown before
+  anything is written. The links' CSV is such a list, so that it can be exported, filled in and read back. An empty cell takes
+  nothing away.
+- **On a plan it is a field of the cable**, whose type says the medium. When targets are created, what was written goes to their
+  ports, unless something is said there already.
+- In a team an operator writes and a reader reads, each what is on the ports of the devices they see. In Anonymous Mode an ID is
+  masked on the screen and in what is exported, and finds nothing.
+
+Left out: the length, the colour of the jacket, the date it was laid, and patch panels.
+
 ## Next
 
 Nothing that was planned. What the layers know gathers the devices as well, other than by their network: `map-groups.md`.
@@ -175,3 +200,4 @@ Nothing that was planned. What the layers know gathers the devices as well, othe
 - [x] Routing
 - [x] Services
 - [x] Everything that is plugged in
+- [x] What the cables are

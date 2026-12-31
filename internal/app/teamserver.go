@@ -926,6 +926,7 @@ func (x *Answerer) TeamChange(key string, edits []team.Edit) (int, error) {
 	}
 	book := readTargetBook(settings)
 	listed := func(address string) bool { return book.index(address) >= 0 && (s == nil || s.targets[address]) }
+	edits = slices.DeleteFunc(edits, func(e team.Edit) bool { return forgets(key, e) })
 	for _, e := range edits {
 		if personal(key, e) {
 			return 0, fmt.Errorf("%q has something of a person's own", key)

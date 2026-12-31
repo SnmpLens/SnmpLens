@@ -17,6 +17,7 @@ import (
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/layers"
+	"SnmpLens/pkg/topology"
 )
 
 // What a plan says of one of its devices, of a cable or of a group, beside the sheet. What
@@ -31,7 +32,7 @@ type planForm struct {
 	focus bool // the name is to be typed, over the one it was given
 
 	name, vendor, model, address, subnet, vlan, asset widget.Editor
-	aPort, bPort, notes                               widget.Editor
+	aPort, bPort, notes, cableID, cableType           widget.Editor
 	place                                             placeForm
 	kind, group, media                                kit.Select
 	there                                             widget.Bool
@@ -42,7 +43,7 @@ type planForm struct {
 // typed are the fields a person writes in: which of them has the focus says what a change
 // is of.
 func (f *planForm) typed() []*widget.Editor {
-	out := []*widget.Editor{&f.name, &f.vendor, &f.model, &f.address, &f.subnet, &f.vlan, &f.asset, &f.aPort, &f.bPort, &f.notes}
+	out := []*widget.Editor{&f.name, &f.vendor, &f.model, &f.address, &f.subnet, &f.vlan, &f.asset, &f.aPort, &f.bPort, &f.notes, &f.cableID, &f.cableType}
 	for i := range f.place.eds {
 		out = append(out, &f.place.eds[i])
 	}
@@ -76,6 +77,8 @@ func (f *planForm) fillCable(c *planCable) {
 	putText(&f.aPort, c.APort)
 	putText(&f.bPort, c.BPort)
 	putText(&f.notes, c.Notes)
+	putText(&f.cableID, c.CableID)
+	putText(&f.cableType, c.CableType)
 	f.media.Selected = max(0, slices.Index(planMedia, c.Media))
 	f.there.Value = c.There
 	f.of, f.cab = c.ID, *c
@@ -223,7 +226,17 @@ func (u *ui) cableFormUpdate(gtx C, c *planCable) {
 	if f.there.Update(gtx) {
 		next.There = f.there.Value
 	}
+	offered := p.cables.offered(gtx)
+	if offered != "" {
+		f.cableType.SetText(offered)
+	}
 	next.APort, next.BPort, next.Notes = f.aPort.Text(), f.bPort.Text(), f.notes.Text()
+	next.SayOf(app.CableNote{Type: f.cableType.Text(), ID: f.cableID.Text()})
+	// A type says what the cable is made of, unless it is written over what was said.
+	if _, is := topology.CableType(next.CableType); is != nil && is.Medium != "" && next.CableType != c.CableType && (offered != "" || next.Media == "") {
+		next.Media = string(is.Medium)
+		f.media.Selected = slices.Index(planMedia, next.Media)
+	}
 	if next = next.Tidy(); next != *c {
 		f.cab = next
 		p.editPlan(f.typing(gtx), func(m *netMap) { *m.Plan.cable(id) = next })
@@ -436,7 +449,22 @@ func (u *ui) planCableRows(cable *planCable) []layout.Widget {
 	}
 	end(cable.A, &f.aPort)
 	end(cable.B, &f.bPort)
-	add(12, u.named(tr.T("native.plan.col.media"), th.Select(&f.media, u.mediaWords()...).Off(fixed).Layout))
+	add(10, func(gtx C) D { return th.Rule(gtx) })
+	u.anon.anonMask(&f.cableID)
+	add(10, u.named(tr.T("native.cable.id"), th.Field(&f.cableID, "").Code().Fixed(fixed).Layout))
+	add(10, abreast(10, u.named(tr.T("native.plan.col.media"), th.Select(&f.media, u.mediaWords()...).Off(fixed).Layout),
+		u.named(tr.T("native.cable.type"), th.Field(&f.cableType, "").Fixed(fixed).Layout)))
+	if cable.Media != mediumRadio && !fixed {
+		rows = append(rows, func(gtx C) D {
+			if !gtx.Focused(&f.cableType) && !p.cables.offering(gtx) {
+				return D{}
+			}
+			return layout.Inset{Top: 8}.Layout(gtx, u.typeOffers(layers.Medium(cable.Media), cable.CableType))
+		})
+	}
+	for _, why := range u.cableAgainst(p.readCables().said[cableKey(cable.ID)]) {
+		add(6, func(gtx C) D { return u.statedLines(gtx, kit.StateWarn, why) })
+	}
 	f.notes.SingleLine, f.notes.Submit = false, false
 	u.anon.anonMask(&f.notes)
 	add(10, u.named(tr.T("native.targets.notes"), th.Field(&f.notes, "").Rows(2).Fixed(fixed).Layout))

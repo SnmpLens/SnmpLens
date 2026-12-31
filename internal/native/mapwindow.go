@@ -256,9 +256,9 @@ func (u *ui) asideKeys(gtx C) {
 			if e.Name == key.NameEscape {
 				p.out.escape()
 			}
-		case p.plan.modal():
+		case p.modal():
 			if e.Name == key.NameEscape {
-				p.plan.escape()
+				p.escape()
 			}
 		case watch != nil && watch.aside:
 			if e.Name == key.NameEscape {

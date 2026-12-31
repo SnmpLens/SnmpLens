@@ -20,6 +20,7 @@ import (
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/simulator"
+	"SnmpLens/pkg/topology"
 )
 
 // What an agent's proposal comes to (internal/agent, offers.go). Each is worked out twice by
@@ -355,7 +356,10 @@ func planNetwork(p agent.PlanProposal, plans []Plan, device func(string) (AgentD
 		return "", fmt.Errorf("%d devices of the plan are named %q: give the id of one", len(found), name)
 	}
 	for _, c := range p.Cables {
-		n := PlanCable{ID: NewPlanID(), APort: c.APort, BPort: c.BPort, Media: strings.ToLower(strings.TrimSpace(c.Media)), There: c.There}
+		n := PlanCable{ID: NewPlanID(), APort: c.APort, BPort: c.BPort, Media: strings.ToLower(strings.TrimSpace(c.Media)), There: c.There, CableType: c.Type, CableID: c.Label}
+		if _, of := topology.CableType(c.Type); of != nil && n.Media == "" {
+			n.Media = string(of.Medium)
+		}
 		if !slices.Contains(PlanMedia, n.Media) {
 			return out, fmt.Errorf("there is no cable of %q: copper, fibre or wireless", c.Media)
 		}

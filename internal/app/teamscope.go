@@ -116,9 +116,12 @@ func (s *scope) sendersNow(ctx context.Context) []string {
 }
 
 // withinScope says that an edit of the settings is of what somebody held to some
-// groups sees: they name their targets, say where they are, and move them from one of
-// their groups to another.
+// groups sees: they name their targets, say where they are, move them from one of their
+// groups to another, and say which cables are in their ports.
 func withinScope(key string, e team.Edit, s *scope, book *TargetBook) bool {
+	if key == cablesKey {
+		return len(e.Path) > 0 && e.Order == nil && s.targets[cableOfDevice(e.Path[0].Field)]
+	}
 	if key != settingsKey || len(e.Path) != 2 || e.Order != nil {
 		return false
 	}

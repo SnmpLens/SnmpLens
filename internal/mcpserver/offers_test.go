@@ -408,7 +408,7 @@ func TestAnAgentFromOutsideProposes(t *testing.T) {
 	ctx, done := context.WithCancel(context.Background())
 	t.Cleanup(done)
 	go settle(ctx)
-	eventually(t, "it has the tools that propose", func() bool { return tools() == 49 })
+	eventually(t, "it has the tools that propose", func() bool { return tools() == 50 })
 
 	in := map[string]any{"tool": "settings/notify"}
 	b.refused("open_tool_propose", "classic one", in)

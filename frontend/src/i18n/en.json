@@ -2645,7 +2645,9 @@
       "maintainMoves": "Change the end",
       "maintainThen": "It would end at {time}.",
       "maintainDone": "Done",
-      "maintainGo": "Show the maintenance"
+      "maintainGo": "Show the maintenance",
+      "cablesTitle": "{count, plural, one {What # cable is} other {What # cables are}}",
+      "cablesWrite": "Write it down"
     },
     "agent": {
       "title": "AI agent access",
@@ -3160,7 +3162,7 @@
       "depthHint": "A neighbour is followed at the management address LLDP or CDP gives, and asked with its own identifiers if it is a target, the default ones otherwise. At most {count} devices.",
       "everyHop": "As far as they go",
       "everyHopHint": "Besides the targets, only a private address, or one on a network a device of the map is on, is asked. One that does not answer is asked again when you press Refresh.",
-      "find": "Find a device…",
+      "find": "Find a device or a cable…",
       "follow": "{count, plural, one {Follow # neighbour} other {Follow # neighbours}}",
       "followHint": "Asks the neighbours that gave their address who their own neighbours are: one hop further.",
       "help": "Drag a device or a group to move it, the others make room; drag the background, or with the right button, to move the map; scroll to zoom. Click a device, a link or a group to know more; right-click for what can be done with it.",
@@ -4757,7 +4759,8 @@
         "identifiers": "Identifiers",
         "settings": "Settings",
         "plans": "Plans",
-        "assets": "Asset IDs"
+        "assets": "Asset IDs",
+        "cables": "Cables"
       },
       "commandLine": "The server itself",
       "mayMibs": "May change the MIBs",
@@ -7547,6 +7550,43 @@
         "off": "Switched off",
         "over": "Over"
       }
+    },
+    "cable": {
+      "title": "Cable",
+      "id": "Cable ID",
+      "type": "Type",
+      "describe": "Type and ID of the cable…",
+      "singleMode": "Single-mode",
+      "multimode": "Multimode",
+      "twistedPair": "Copper",
+      "direct": "Direct",
+      "own": "Yours",
+      "otherMedium": "The ports say {medium}",
+      "twice": "Also the ID of {cable}",
+      "list": "{said} of {all} have an ID",
+      "noID": "no ID",
+      "import": "Import…",
+      "found": "Cables",
+      "otherFibre": "{module} is for {fibre} fibre",
+      "isMedium": "{type} is a {medium} cable",
+      "tooMany": "No more than {count} cables can be described.",
+      "importTitle": "Import the cables",
+      "listHint": "One cable a line: a device, its port, the ID of the cable, its type. A first line that names the columns may put them in another order; the links the map exports as CSV are such a list.",
+      "read": "{count, plural, one {# cable read} other {# cables read}}",
+      "importNote": "Nothing is written before you confirm. What a line leaves empty is left as it is.",
+      "bring": "{count, plural, =0 {Import} one {Import # cable} other {Import # cables}}",
+      "brought": "{count, plural, one {# cable described.} other {# cables described.}}",
+      "fate": {
+        "title": "What becomes of it",
+        "unknown": "No device of this name",
+        "several": "Several devices have this name",
+        "twice": "A line above says something else of this cable",
+        "replaces": "Replaces",
+        "later": "No link there yet: kept for later",
+        "new": "Found on the map",
+        "same": "Already said"
+      },
+      "unread": "Columns not read: {names}"
     }
   }
 }

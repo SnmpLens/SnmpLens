@@ -43,6 +43,7 @@ type topologyIn struct {
 	Targets []string `json:"targets,omitempty" jsonschema:"the devices to read, by address or label; every granted device when left out"`
 	Layers  []string `json:"layers,omitempty" jsonschema:"what to read beside the devices and their links, each longer to read: links (speed, medium, aggregates, duplex), vlans, stp (spanning tree), routing (OSPF, BGP and EIGRP sessions, shared gateways), vpn (tunnels), services (who asks whom for DNS, NTP, RADIUS and the like), traffic (how full each link is, over ten seconds)"`
 	narrowed
+	Cable string `json:"cable,omitempty" jsonschema:"keep only the cable of this ID, or whose ID has it in it, and what it joins"`
 	Fresh bool   `json:"fresh,omitempty" jsonschema:"read them again instead of answering from a map made in the last minutes"`
 	After string `json:"after,omitempty" jsonschema:"next of the previous page, to go on from it"`
 }
@@ -113,6 +114,8 @@ type link struct {
 	State     string  `json:"state,omitempty" jsonschema:"of a tunnel or a session"`
 	SpeedMbps int     `json:"speedMbps,omitempty"`
 	Medium    string  `json:"medium,omitempty"`
+	CableType string  `json:"cableType,omitempty" jsonschema:"by what the person wrote of it, as its ID is"`
+	CableID   string  `json:"cableId,omitempty"`
 	Aggregate *bundle `json:"aggregate,omitempty" jsonschema:"the aggregate it is one of the links of"`
 	VLANs     string  `json:"vlans,omitempty" jsonschema:"those that go through it, the one without a tag among them"`
 	Trunk     bool    `json:"trunk,omitempty"`
@@ -207,6 +210,9 @@ func addMap(s *mcp.Server, rs source) {
 			if len(in.Layers) > 0 {
 				what += " with " + strings.Join(in.Layers, ", ")
 			}
+			if in.Cable != "" {
+				what += ", the cable " + in.Cable
+			}
 			around := in.Around
 			if in.Around = ""; in.words() != "" {
 				what += ", " + in.words()
@@ -240,6 +246,22 @@ func (t tools) topology(ctx context.Context, in topologyIn) (topologyOut, error)
 	if err != nil {
 		return out, err
 	}
+	of := map[int]bool{}
+	if in.Cable != "" {
+		found, err := m.Labelled(in.Cable)
+		if err != nil {
+			return out, err
+		}
+		ends := map[string]bool{}
+		for _, i := range found {
+			of[i], ends[m.Links[i].A], ends[m.Links[i].B] = true, true, true
+		}
+		all := keep
+		keep = scope{
+			node: func(id string) bool { return ends[id] && all.node(id) },
+			link: func(a, b string) bool { return ends[a] && ends[b] && all.link(a, b) },
+		}
+	}
 	var nodes, links []int
 	for i := range m.Nodes {
 		if keep.node(m.Nodes[i].ID) {
@@ -247,7 +269,7 @@ func (t tools) topology(ctx context.Context, in topologyIn) (topologyOut, error)
 		}
 	}
 	for i := range m.Links {
-		if keep.link(m.Links[i].A, m.Links[i].B) {
+		if keep.link(m.Links[i].A, m.Links[i].B) && (len(of) == 0 || of[i]) {
 			links = append(links, i)
 		}
 	}
@@ -308,6 +330,9 @@ func (m mapWords) link(i int) link {
 		if b := c.Bundle; b != nil {
 			out.Aggregate = &bundle{Name: cut(firstOf(b.AtA, b.AtB), nameLength), Ports: b.Ports, Up: b.Up, Mbps: b.Mbps}
 		}
+	}
+	if n, ok := m.Cables[i]; ok {
+		out.CableType, out.CableID = n.Type, n.ID
 	}
 	if v := l.VLANs; v != nil {
 		out.VLANs, out.Trunk = idRanges(v.IDs), v.Trunk

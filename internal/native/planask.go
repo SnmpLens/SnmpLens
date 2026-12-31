@@ -103,6 +103,12 @@ func (u *ui) planCableSaid(c *planCable) string {
 	if c.Media != "" {
 		out += ", " + c.Media
 	}
+	if c.CableType != "" {
+		out += ", " + c.CableType
+	}
+	if c.CableID != "" {
+		out += ", cable ID " + c.CableID
+	}
 	if c.There {
 		return out + ", in place"
 	}

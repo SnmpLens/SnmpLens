@@ -148,6 +148,8 @@ type netMaps struct {
 	// Speeds are the real speeds of the links whose ports could carry more, by
 	// the address and the port of a device that is asked.
 	Speeds map[string]mapSpeed `json:"speeds,omitempty"`
+	// Cables are what is said of the cables, in a document of their own.
+	Cables app.CableNotes `json:"-"`
 }
 
 // mapSeen is what a device said the last time it answered, and when.
@@ -280,13 +282,11 @@ type mapsState struct {
 	dirtyAt   time.Time
 	seenDirty bool
 	keeping   mapKeeping
-	// text is the maps' document as it was last read or written here, and others that
-	// somebody else has changed it since; following is the reading of it.
-	text              string
+	// docs are the documents as they were last read or written here, docsWas as they
+	// would be written had nothing changed since, and others says that somebody else has
+	// changed one; following is the reading of them.
+	docs, docsWas     mapDocs
 	others, following bool
-	// planText and planWas are the plans' document as it was last read or written here,
-	// and as it would be written had nothing changed since.
-	planText, planWas string
 	plan              planPage
 
 	// answers has the devices asked since the window opened, with "" or why
@@ -367,10 +367,10 @@ func (p *mapsState) adoptDoc(doc netMaps, seen map[string]*mapSeen) {
 
 // adopt takes the documents read, on the window's goroutine: at start, and
 // again after a restore. text is what the maps were read from, and plans the plans.
-func (p *topoPage) adopt(doc netMaps, seen map[string]*mapSeen, text, plans string) {
+func (p *topoPage) adopt(doc netMaps, seen map[string]*mapSeen, docs mapDocs) {
 	p.ensure()
 	p.giveUp()
-	p.readFrom(doc, text, plans)
+	p.readFrom(doc, docs)
 	p.plan.forget("")
 	p.adoptDoc(doc, seen)
 	p.adopted, p.stale, p.fresh = true, true, true
@@ -469,6 +469,7 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 	u.focusUpdate(gtx)
 	u.mapWatchUpdate(gtx)
 	if p.graph != nil {
+		u.cablesUpdate(gtx)
 		u.loadUpdate(gtx)
 	}
 	u.layersUpdate(gtx)

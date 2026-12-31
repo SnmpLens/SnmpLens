@@ -20,6 +20,8 @@ a device answers, or move something by itself.
 - **It is another document** (`snmplens_native_plans`, a field a plan), because an earlier version writes the maps' again from what
   it knows. `readAllMaps` puts the two together, `texts` takes them apart, and each is written only when it changed. A document
   has to be named in all of `state.go`, `windowbackup.go`, `teamdocs.go`, `persist.js` and `backupState.js`.
+- **A field the plans gain later is always written, empty or not** (`cableType`, `cableId`): that it is missing says that an earlier
+  window wrote the cable, and the server leaves it as it was (`forgets`).
 - **Every change goes through `editPlan`**, or it cannot be undone and is not written. What is typed in one field is one step
   (`as`). Ctrl+Z in a field of the form is the plan's (`planFormUndo`): the field's own would take back what filled it.
 - **What others drew takes the steps back away** (`forget`), and so does creating targets: a step back would undo theirs, or say

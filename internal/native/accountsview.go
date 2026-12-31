@@ -955,6 +955,7 @@ func (u *ui) doneFrom(d team.Done) string {
 var changedWords = map[string]message{
 	"snmplens_native_maps":   {key: "native.server.of.maps"},
 	"snmplens_native_plans":  {key: "native.server.of.plans"},
+	"snmplens_native_cables": {key: "native.server.of.cables"},
 	"targets":                {key: "native.server.of.targets"},
 	"targetGroups":           {key: "native.server.of.groups"},
 	"targetGroupAssignments": {key: "native.server.of.groups"},

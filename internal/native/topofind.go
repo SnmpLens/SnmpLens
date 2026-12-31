@@ -273,7 +273,8 @@ func (u *ui) awayList(gtx C, size image.Point) {
 	th, tr := u.th, u.tr
 	c := th.C
 	found := u.foundAway(gtx)
-	if len(found) == 0 {
+	cables := u.cablesFound()
+	if len(found)+len(cables) == 0 {
 		return
 	}
 	inset := gtx.Dp(mapInset)
@@ -287,10 +288,12 @@ func (u *ui) awayList(gtx C, size image.Point) {
 	}
 	const shown = 4 // maps of one device
 	var rows []layout.Widget
+	rows = append(rows, u.cablesFoundRows(cables)...)
 	for i, d := range found {
-		if i > 0 {
+		if i > 0 || len(cables) > 0 {
 			rows = append(rows, func(gtx C) D { return layout.Inset{Top: 8, Bottom: 8}.Layout(gtx, th.Rule) })
-		} else {
+		}
+		if i == 0 {
 			rows = append(rows, th.Label(12, c.TextLight, tr.T("native.map.away.title")).Medium().Layout, layout.Spacer{Height: 8}.Layout)
 		}
 		rows = append(rows, func(gtx C) D {

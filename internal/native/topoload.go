@@ -620,6 +620,7 @@ func (u *ui) linkDetails(l topology.Link) []layout.Widget {
 	default:
 		add(6, th.Label(12, c.Muted, strings.ToUpper(l.Protocol)).Layout)
 	}
+	rows = append(rows, u.cableNoteRows(l)...)
 	rows = append(rows, u.cableDetails(l)...)
 	rows = append(rows, u.vlanDetails(l)...)
 	rows = append(rows, u.treeDetails(l)...)

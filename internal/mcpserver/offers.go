@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"SnmpLens/internal/agent"
+	"SnmpLens/internal/app"
 	"SnmpLens/pkg/incidents"
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/simulator"
@@ -44,7 +45,7 @@ func (o *offered) shown(id string) {
 
 // offerNames are the tools below, for an agent they are taken back from.
 var offerNames = []string{agent.ToolProposeMib, agent.ToolProposePreset, agent.ToolProposeSet, agent.ToolProposeView, agent.ToolProposeOpen,
-	agent.ToolProposeIncident, agent.ToolProposeWatch, agent.ToolProposePlan, agent.ToolProposeSimulated, agent.ToolProposeMaintain, "proposals"}
+	agent.ToolProposeIncident, agent.ToolProposeWatch, agent.ToolProposePlan, agent.ToolProposeSimulated, agent.ToolProposeMaintain, agent.ToolProposeCables, "proposals"}
 
 // presetProposed is an agent.PresetProposal whose preset is not described again: what a tool
 // takes is read by the model at every question, and preset_check, asked first, describes it.
@@ -144,6 +145,17 @@ type (
 		Devices int    `json:"devices" jsonschema:"how many are added"`
 		Cables  int    `json:"cables"`
 		offered
+	}
+	cablesOffer struct {
+		Cables []cableOffer `json:"cables"`
+		More   int          `json:"moreCables,omitempty"`
+		offered
+	}
+	cableOffer struct {
+		Device string `json:"device"`
+		Port   string `json:"port"`
+		Is     string `json:"is"`
+		Was    string `json:"was,omitempty" jsonschema:"what is written now, and would be replaced"`
 	}
 	simulatorOffer struct {
 		Device string      `json:"device,omitempty"`
@@ -270,6 +282,14 @@ func addOffers(s *mcp.Server, rs source) {
 		asked:       func(in agent.PlanProposal) (string, string) { return "", firstOf(in.Plan, in.Name) },
 		run:         tools.offerPlan,
 	})
+	add(s, rs, tool[agent.CablesProposal, cablesOffer]{
+		name: agent.ToolProposeCables, title: "Propose what the cables are",
+		description: "Shows the person the type and the ID to write down for cables of the network, from a list they gave or what they told you; SnmpLens keeps them on the ports if they agree, for every map. Never guess an ID: it is on the cable's label.",
+		asked: func(in agent.CablesProposal) (string, string) {
+			return "", fmt.Sprintf("%d cables", len(in.Cables))
+		},
+		run: tools.offerCables,
+	})
 	add(s, rs, tool[agent.SimulatorProposal, simulatorOffer]{
 		name: agent.ToolProposeSimulated, title: "Propose something with the simulated devices",
 		description: "Shows the person something to do with the devices SnmpLens pretends to be: start one, set its values, break it down, have it live by itself, add one, or a model of a device nobody has simulated yet. Read the device with the simulator tool first. A model's file is read whole before it is shown, and what is wrong with it is answered. SnmpLens does it if they agree.",
@@ -327,6 +347,23 @@ func (d tools) offerWatch(ctx context.Context, in agent.WatchProposal) (watchOff
 func (d tools) offerPlan(_ context.Context, in agent.PlanProposal) (planOffer, error) {
 	p, err := d.r.CheckPlan(in)
 	return planOffer{Plan: cut(p.Name, nameLength), Devices: len(p.Devices), Cables: len(p.Cables)}, err
+}
+
+func (d tools) offerCables(_ context.Context, in agent.CablesProposal) (cablesOffer, error) {
+	list, err := d.r.CheckCables(in)
+	if err != nil {
+		return cablesOffer{}, err
+	}
+	words := func(n app.CableNote) string { return strings.TrimSpace(n.Type + " " + n.ID) }
+	out := cablesOffer{Cables: []cableOffer{}, More: max(0, len(list)-shownOfMany)}
+	for _, c := range list[:len(list)-out.More] {
+		o := cableOffer{Device: c.Device.Address, Port: cut(c.Port, 100), Is: words(c.Is)}
+		if c.Was != c.Is {
+			o.Was = words(c.Was)
+		}
+		out.Cables = append(out.Cables, o)
+	}
+	return out, nil
 }
 
 func (d tools) offerSimulated(ctx context.Context, in agent.SimulatorProposal) (simulatorOffer, error) {

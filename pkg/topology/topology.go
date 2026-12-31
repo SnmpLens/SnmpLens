@@ -444,10 +444,10 @@ func samePort(a, b string) bool {
 	if a == "" || b == "" {
 		return false
 	}
-	return portKey(a) == portKey(b)
+	return PortKey(a) == PortKey(b)
 }
 
-func portKey(s string) string {
+func PortKey(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
 	i := strings.IndexFunc(s, func(r rune) bool { return unicode.IsDigit(r) })
 	if i < 0 {

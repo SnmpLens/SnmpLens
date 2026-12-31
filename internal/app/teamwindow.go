@@ -494,7 +494,7 @@ func (d teamDocs) save(key, was, is string) error {
 	if err != nil || from == to {
 		return err
 	}
-	if key == plansKey && !d.t.keeps(plansKey) {
+	if (key == plansKey || key == cablesKey) && !d.t.keeps(key) {
 		return team.Earlier // it would be shown, and gone once the server answered
 	}
 	return d.t.shared.Change(key, from, to)
@@ -753,6 +753,9 @@ func (s TeamState) MayMibs() bool { return !s.Joined || s.Mibs }
 // KeepsPlans says that what is drawn of a network to come is kept: a server of an earlier
 // version does not know of it.
 func (s TeamState) KeepsPlans() bool { return !s.Joined || slices.Contains(s.Shares, plansKey) }
+
+// KeepsCables says that what is said of the cables is kept.
+func (s TeamState) KeepsCables() bool { return !s.Joined || slices.Contains(s.Shares, cablesKey) }
 
 // Team is where this window is with its server.
 func (l *Lifecycle) Team() TeamState {

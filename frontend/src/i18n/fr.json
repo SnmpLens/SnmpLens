@@ -2645,7 +2645,9 @@
       "maintainMoves": "Changer la fin",
       "maintainThen": "Elle se terminerait à {time}.",
       "maintainDone": "C’est fait",
-      "maintainGo": "Voir la maintenance"
+      "maintainGo": "Voir la maintenance",
+      "cablesTitle": "{count, plural, one {Description de # câble} other {Description de # câbles}}",
+      "cablesWrite": "Enregistrer"
     },
     "agent": {
       "title": "Accès d’un agent IA",
@@ -3160,7 +3162,7 @@
       "depthHint": "Un voisin est suivi à l’adresse d’administration donnée par LLDP ou CDP, et interrogé avec ses propres identifiants si c’est une cible, ceux par défaut sinon. {count} équipements au plus.",
       "everyHop": "Aussi loin que possible",
       "everyHopHint": "En dehors des cibles, seules les adresses privées, ou celles d’un réseau où se trouve un équipement de la carte, sont interrogées. Un voisin qui ne répond pas est réinterrogé quand vous cliquez sur Actualiser.",
-      "find": "Trouver un équipement…",
+      "find": "Trouver un équipement, un câble…",
       "follow": "{count, plural, one {Suivre # voisin} other {Suivre # voisins}}",
       "followHint": "Demande aux voisins qui ont donné leur adresse quels sont leurs propres voisins : un saut plus loin.",
       "help": "Glissez un équipement ou un groupe pour le déplacer, les autres lui font de la place ; glissez le fond, ou avec le bouton droit, pour déplacer la carte ; molette pour zoomer. Cliquez sur un équipement, un lien ou un groupe pour en savoir plus ; clic droit pour ce que l’on peut en faire.",
@@ -4757,7 +4759,8 @@
         "identifiers": "Identifiants",
         "settings": "Réglages",
         "plans": "Plans",
-        "assets": "N° d'inventaire"
+        "assets": "N° d'inventaire",
+        "cables": "Câbles"
       },
       "commandLine": "Le serveur lui-même",
       "mayMibs": "Peut modifier les MIB",
@@ -7547,6 +7550,43 @@
         "off": "Désactivée",
         "over": "Terminée"
       }
+    },
+    "cable": {
+      "title": "Câble",
+      "id": "Identifiant du câble",
+      "type": "Type",
+      "describe": "Type et identifiant du câble…",
+      "singleMode": "Monomode",
+      "multimode": "Multimode",
+      "twistedPair": "Cuivre",
+      "direct": "Direct",
+      "own": "Les vôtres",
+      "otherMedium": "Les ports disent {medium}",
+      "twice": "Aussi l’identifiant de {cable}",
+      "list": "{said} sur {all} ont un identifiant",
+      "noID": "sans identifiant",
+      "import": "Importer…",
+      "found": "Câbles",
+      "otherFibre": "{module} demande de la fibre {fibre}",
+      "isMedium": "{type} est un câble {medium}",
+      "tooMany": "On ne peut pas décrire plus de {count} câbles.",
+      "importTitle": "Importer les câbles",
+      "listHint": "Un câble par ligne : un équipement, son port, l’identifiant du câble, son type. Une première ligne qui nomme les colonnes peut les mettre dans un autre ordre ; les liens que la carte exporte en CSV sont une liste de ce genre.",
+      "read": "{count, plural, one {# câble lu} other {# câbles lus}}",
+      "importNote": "Rien n’est écrit avant que vous confirmiez. Ce qu’une ligne laisse vide reste tel quel.",
+      "bring": "{count, plural, =0 {Importer} one {Importer # câble} other {Importer # câbles}}",
+      "brought": "{count, plural, one {# câble décrit.} other {# câbles décrits.}}",
+      "fate": {
+        "title": "Ce qu’il en advient",
+        "unknown": "Aucun équipement de ce nom",
+        "several": "Plusieurs équipements ont ce nom",
+        "twice": "Une ligne au-dessus dit autre chose de ce câble",
+        "replaces": "Remplace",
+        "later": "Pas encore de lien : gardé pour plus tard",
+        "new": "Trouvé sur la carte",
+        "same": "Déjà indiqué"
+      },
+      "unread": "Colonnes non lues : {names}"
     }
   }
 }

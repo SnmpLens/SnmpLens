@@ -365,6 +365,23 @@ try {
         </table>
       </div>
 
+      <h3 id="map-cables" data-find="cable type cable id label number category fibre fiber os2 om3 om4 cat5e cat6 cat6a cat7 dac single-mode multimode patch cord import cable list csv" data-next hidden>Cable types and Cable IDs</h3>
+      <p data-next hidden>
+        A device says that a port is copper or fibre. It cannot say which cable is in it, nor what is written on its label. Select a
+        link, then <strong data-ui="native.cable.describe">Type and ID of the cable…</strong> beside the map: the
+        <strong data-ui="native.cable.id">Cable ID</strong> is your organisation's own, and the type is one of those offered (OS1a, OS2,
+        OM1 to OM5, Cat 5e to Cat 8, DAC, AOC) or a word of yours, which is then offered for the next cable.
+      </p>
+      <ul data-next hidden>
+        <li>Both are kept with the port, so they are the same on every map and stay when the map is arranged or read again.</li>
+        <li>With the Cabling layer on, they are written on the links, and the panel lists every cable, those with no ID included.</li>
+        <li>The search of the map finds a cable by its ID.</li>
+        <li>A type that does not go with the module or with what the ports say, and an ID given twice, are pointed out. Nothing is refused.</li>
+        <li><strong data-ui="native.cable.import">Import…</strong>, under that list, reads a CSV or what you paste from a spreadsheet: a device, its port, the
+          ID, the type. It says what becomes of each line before anything is written. The links the map exports as CSV are such a list, so you can
+          fill that one in and read it back.</li>
+      </ul>
+
       <h3>What to ask of it</h3>
       <ul>
         <li><strong data-ui="network.traffic">Traffic</strong> on the links, each way on its own side, with the hot spots and the ports that drop packets.</li>
@@ -413,7 +430,8 @@ try {
         <li><strong>Devices</strong>: choose a kind under the sheet, then click where it goes. Hold <kbd>Shift</kbd> to place several. Beside the sheet you
           give it a name, a place, an address, a subnet, a VLAN, a make and a model, notes. None is required.</li>
         <li><strong>Cables</strong>: choose <strong data-ui="native.plan.tool.cable">Cable</strong>, then click the two devices, or drag from one to the other. A cable can say the port at each
-          end, and whether it is copper, fibre or wireless.</li>
+          end, and whether it is copper, fibre or wireless.<span data-next hidden> It can say its <a href="#map-cables">type and its Cable ID</a> as well:
+          when the targets are created, they go to the ports of those targets.</span></li>
         <li><strong data-ui="native.plan.tool.existing">Existing</strong> puts targets you already have on the plan. They are neither copied nor changed: the plan shows the name and the place they
           have now.</li>
         <li><strong data-ui="native.map.bar.look">View</strong> outlines the devices by site, floor, room, rack, subnet or group. Nothing moves:

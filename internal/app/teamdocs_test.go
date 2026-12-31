@@ -48,6 +48,11 @@ func TestATeamsDocumentsAreDividedAndPutTogether(t *testing.T) {
 			own:   `{}`,
 			of:    `{"groups":{"p1":"site"}}`,
 		},
+		cablesKey: {
+			whole: `{"10.0.0.1|gi1/0/24":{"id":"LY-F-0024","type":"OM4"},"group|x":{"id":"shown"}}`,
+			team:  `{"10.0.0.1|gi1/0/24":{"id":"LY-F-0024","type":"OM4"},"group|x":{"id":"shown"}}`,
+			own:   `{}`, of: `{}`,
+		},
 	} {
 		p := divided(t, key, c.whole)
 		for what, got := range map[string][2]string{"the team's": {written(t, p.team), c.team}, "one's own": {written(t, p.own), c.own}, "one's own of the server": {written(t, p.of), c.of}} {
@@ -145,9 +150,10 @@ func TestWhatIsAPersons(t *testing.T) {
 		"maps shown": true, "maps maps/=1/group": true, "maps maps/=1/layers/=vpn": true, "maps maps/=1/spots/a": true,
 		"plans p1/group": true, "plans p1/plan/group": false, "plans p1/plan/devices/=d1/group": false, "plans p1/spots/d1": false, "plans p1": false,
 		"maps maps/=1/others/site/spots/a": false, "maps maps/=1/name": false, "maps names/x": false, "maps every": false,
+		"cables 10.0.0.1|gi1/id": false, "cables group": false,
 	} {
 		doc, p, _ := strings.Cut(at, " ")
-		key := map[string]string{"settings": settingsKey, "maps": mapsKey, "plans": plansKey}[doc]
+		key := map[string]string{"settings": settingsKey, "maps": mapsKey, "plans": plansKey, "cables": cablesKey}[doc]
 		if got := personal(key, team.Edit{Path: path(p)}); got != want {
 			t.Errorf("%s: a person's is %v", at, got)
 		}

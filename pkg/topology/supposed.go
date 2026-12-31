@@ -144,7 +144,7 @@ func Locate(list []Learnt, g Graph) map[string]Behind {
 		if at[sw] == nil {
 			at[sw] = map[string][]string{}
 		}
-		key := portKey(port)
+		key := PortKey(port)
 		if !slices.Contains(at[sw][device], key) {
 			at[sw][device] = append(at[sw][device], key)
 		}
@@ -185,10 +185,10 @@ func Locate(list []Learnt, g Graph) map[string]Behind {
 		put(a, b, l.APort)
 		put(b, a, l.BPort)
 		if network[l.B] {
-			onwards[[2]string{a, portKey(l.APort)}] = true
+			onwards[[2]string{a, PortKey(l.APort)}] = true
 		}
 		if network[l.A] {
-			onwards[[2]string{b, portKey(l.BPort)}] = true
+			onwards[[2]string{b, PortKey(l.BPort)}] = true
 		}
 	}
 
@@ -197,12 +197,12 @@ func Locate(list []Learnt, g Graph) map[string]Behind {
 		var best *spot
 		for i := range found[d.Address] {
 			s := &found[d.Address][i]
-			key := portKey(s.Port)
+			key := PortKey(s.Port)
 			if at.between(s.Switch, key, d.Address) {
 				continue
 			}
 			s.onwards = onwards[[2]string{s.Switch, key}] || slices.ContainsFunc(learnt[s.Switch].Members[s.Port], func(m string) bool {
-				return onwards[[2]string{s.Switch, portKey(m)}]
+				return onwards[[2]string{s.Switch, PortKey(m)}]
 			})
 			if best == nil || cmp.Or(cmp.Compare(truth(s.onwards), truth(best.onwards)), cmp.Compare(s.Others, best.Others),
 				cmp.Compare(s.Switch, best.Switch), cmp.Compare(s.Port, best.Port)) < 0 {

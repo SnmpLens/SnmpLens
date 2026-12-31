@@ -316,6 +316,8 @@ func (t *TeamServer) see(key, text, settings string, s sight) (string, error) {
 		}
 	case theirs != nil && key == plansKey:
 		cutPlans(doc, theirs, s.groups)
+	case theirs != nil && key == cablesKey:
+		keepOnly(doc, func(port string) bool { return theirs[cableOfDevice(port)] })
 	case theirs != nil:
 		cutMaps(doc, theirs)
 	}
@@ -510,8 +512,7 @@ func cutMaps(doc map[string]any, theirs map[string]bool) {
 		return false
 	})
 	keepOnly(doc["speeds"], func(port string) bool {
-		a, _, _ := strings.Cut(port, "|")
-		return theirs[a]
+		return theirs[cableOfDevice(port)]
 	})
 	// One that is a part of another is what is behind a device, or a group: theirs
 	// when that device is. One of chosen devices is theirs when one of them is.

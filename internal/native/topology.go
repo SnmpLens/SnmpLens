@@ -35,9 +35,10 @@ import (
 
 // topoPage is the network maps (netmap.go) and the drawing of the one shown.
 type topoPage struct {
-	looks topoPictures
-	tiles mapTiles
-	place mapPlace
+	cables cablePage
+	looks  topoPictures
+	tiles  mapTiles
+	place  mapPlace
 	mapsState
 	mapNets
 	mapCore
@@ -768,6 +769,9 @@ func (u *ui) topoDraw(gtx C) {
 	is := make(map[string]bool, len(found))
 	for _, id := range found {
 		is[p.drawnAs(id)] = true
+	}
+	for _, l := range u.cablesFound() {
+		is[p.drawnAs(l.A)], is[p.drawnAs(l.B)] = true, true
 	}
 	const back = 0.2
 	way := map[string]bool{}
@@ -1819,6 +1823,9 @@ func (u *ui) svgPaged(c kit.Colours, page svgPage) string {
 		if b := l.Cable; b != nil && b.Mbps > 0 {
 			title += " · " + speedText(b.Mbps)
 		}
+		if said := u.noteWords(p.cableSaid(l).CableNote); said != "" {
+			title += " · " + said
+		}
 		faint := faintly(l.A, l.B)
 		if rates != nil && rates[i].known {
 			// Each way on its own side, as on the canvas.
@@ -1910,12 +1917,17 @@ func (u *ui) svgPaged(c kit.Colours, page svgPage) string {
 		}
 		b.WriteString("</g>\n")
 	}
-	if p.planned() {
-		for i := range p.graph.Links {
-			l := &p.graph.Links[i]
-			if from, to, ok := still.ends(l, time.Time{}); ok && !still.threaded[i] {
-				a, z := beside(from, to, p.lanes[i])
+	written := p.notesDrawn()
+	for i := range p.graph.Links {
+		l := &p.graph.Links[i]
+		note, noted := written[i]
+		if from, to, ok := still.ends(l, time.Time{}); ok && !still.threaded[i] && (noted || p.planned()) {
+			a, z := beside(from, to, p.lanes[i])
+			if p.planned() {
 				svgPorts(&b, c, a, z, l.APort, l.BPort)
+			}
+			if noted && !l.Lost {
+				svgNote(&b, c, a, z, u.noteWords(note))
 			}
 		}
 	}

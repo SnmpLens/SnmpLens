@@ -451,7 +451,7 @@ func (u *ui) planToolbar(gtx C) D {
 		text, found := u.lookedFor()
 		field := th.Field(&p.find, tr.T("native.map.find")).WithIcon("search").Tall().Wide(fit.find)
 		if text != "" {
-			field = field.Saying(strconv.Itoa(len(found)))
+			field = field.Saying(strconv.Itoa(len(found) + len(u.cablesFound())))
 		}
 		right = append(right, field.Layout)
 		label := ""

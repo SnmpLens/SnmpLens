@@ -1318,7 +1318,7 @@ device to go to), which is the person's to accept too: the map is theirs, and a 
 Or a network tool is opened, filled and not started (`open_tool_propose`): what takes a password or sends something for
 good stays theirs. The words it may use are `agent.MapViews`, `NetTools` and their neighbours, held to the window's own
 lists by a test. An agent connected from outside has them once the person lets it, and its cards come to the same
-panel; four more propose what is about incidents, watching, plans and the simulator: `.claude/rules/agent-proposals.md`. The
+panel; others propose what is about incidents, maintenances, watching, plans, cables and the simulator: `.claude/rules/agent-proposals.md`. The
 agent reads the editor's DRAFT when there is one (`AgentReader.MibFile`), so the draft is flushed before a question
 goes, and what became of a proposal is said in a line before the next question. `preset_format` is prose beside a
 schema: a test holds it to every widget kind and shape, and its example to `preset.Validate`.
@@ -1837,6 +1837,7 @@ to `trees` through the layout alone, never from `ranksOf`, or what is behind a d
 is what the last layout really started from, which is what is marked.
 
 **A plan is a map of a network that is not there yet**, drawn by a person (`Plan` in a `netMap`): `.claude/rules/network-plans.md`.
+**What a cable is and the ID on its label** are written by a person, and kept on its ports: `.claude/rules/cables.md`.
 
 **What runs along a link is what its port counts** (`toporates.go`, `Lifecycle.ReadPorts`, `pkg/traffic`): the octets and
 the speed of one end of each link, by its ifIndex, which `topology.Heard` and `Behind` keep for that (`Link.AIndex`,

@@ -118,7 +118,7 @@ func (u *ui) openNewPlan(gtx C) {
 	gtx.Execute(key.FocusCmd{Tag: &n.name})
 }
 
-// planOverlays draws the plans' dialogs, over the page.
+// planOverlays draws the maps' dialogs, over the page.
 func (u *ui) planOverlays(gtx C) {
 	n := &u.network.topo.plan
 	switch {
@@ -128,6 +128,8 @@ func (u *ui) planOverlays(gtx C) {
 		u.pickDialog(gtx)
 	case n.making.shown:
 		u.createDialog(gtx)
+	case u.network.topo.cables.bringing.shown:
+		u.cableImportDialog(gtx)
 	}
 }
 
@@ -181,7 +183,7 @@ func (u *ui) newPlanDialog(gtx C) {
 		return
 	}
 	if n.file.Clicked(gtx) && u.files != nil && !n.opening {
-		u.openPlanList()
+		u.openTable(&n.opening, &n.text)
 	}
 	if text := n.text.Text(); text != n.was {
 		n.was = text
@@ -248,9 +250,9 @@ func (u *ui) dialogEnd(said string, no *widget.Clickable, ok kit.ButtonStyle) la
 	}
 }
 
-func (u *ui) openPlanList() {
-	n := &u.network.topo.plan.fresh
-	n.opening = true
+// openTable puts in a field what a file holds, once one is chosen.
+func (u *ui) openTable(opening *bool, into *widget.Editor) {
+	*opening = true
 	files, title := u.files, u.tr.T("native.targets.openFile")
 	go func() {
 		path, err := files.OpenFile(app.FileDialog{Title: title, Filters: []app.FileFilter{{DisplayName: "CSV, TXT", Pattern: "*.csv;*.txt;*.tsv"}}})
@@ -259,12 +261,12 @@ func (u *ui) openPlanList() {
 			text, err = readTargetFile(path)
 		}
 		u.m.post(func() {
-			n.opening = false
+			*opening = false
 			switch {
 			case err != nil:
 				u.failed(err)
 			case path != "":
-				n.text.SetText(text)
+				into.SetText(text)
 			}
 		})
 	}()
@@ -341,6 +343,7 @@ func (u *ui) planFrom(of *netMap) *netMap {
 		if l.Cable != nil {
 			c.Media = string(l.Cable.Medium)
 		}
+		c.SayOf(p.cableSaid(l).CableNote)
 		m.Plan.Cables = append(m.Plan.Cables, c.Tidy())
 	}
 	return m
@@ -399,21 +402,7 @@ func setPlace(p *app.TargetPlace, cell string) {
 // Without one they are the name, the kind, the place, the address and the VLAN. left is how
 // many lines gave no device.
 func (u *ui) readPlanList(text string) (list []planDevice, left int) {
-	text = strings.TrimPrefix(text, "\ufeff")
-	first := ""
-	for line := range strings.Lines(text) {
-		if first = strings.TrimSpace(line); first != "" {
-			break
-		}
-	}
-	sep, most := ';', 0
-	for _, r := range "\t;," {
-		if n := strings.Count(first, string(r)); n > most {
-			sep, most = r, n
-		}
-	}
-	r := csv.NewReader(strings.NewReader(text))
-	r.Comma, r.LazyQuotes, r.FieldsPerRecord, r.TrimLeadingSpace = sep, true, -1, sep != '\t'
+	rows, left := readSheet(text)
 	kinds := map[string]string{"server": "host", "pc": "host", "computer": "host", "wifi": "ap", "wi-fi": "ap", "access point": "ap", "access-point": "ap",
 		"fw": kindFirewall, "sw": "switch", "telephone": "phone"}
 	for _, k := range planKinds {
@@ -430,28 +419,12 @@ func (u *ui) readPlanList(text string) (list []planDevice, left int) {
 		return slices.IndexFunc(planColumns, func(c planColumn) bool { return c.en[0] == []string{"name", "kind", "", "address", "vlan"}[i] })
 	}
 	columns := []int{at(0), at(1), wherePlace, at(3), at(4)}
-	begun := false
-	for {
-		row, err := r.Read()
-		if errors.Is(err, io.EOF) {
-			return list, left
+	if len(rows) > 0 {
+		if named, ok := u.planHeader(rows[0]); ok {
+			columns, rows = named, rows[1:]
 		}
-		if err != nil {
-			left++
-			if len(row) == 0 {
-				return list, left // it reads no farther
-			}
-		}
-		if !slices.ContainsFunc(row, func(s string) bool { return strings.TrimSpace(s) != "" }) || strings.HasPrefix(row[0], "#") {
-			continue
-		}
-		if !begun {
-			begun = true
-			if named, ok := u.planHeader(row); ok {
-				columns = named
-				continue
-			}
-		}
+	}
+	for _, row := range rows {
 		if len(list) == maxPlanDevices {
 			left++
 			continue
@@ -472,6 +445,43 @@ func (u *ui) readPlanList(text string) (list []planDevice, left int) {
 			continue
 		}
 		list = append(list, d)
+	}
+	return list, left
+}
+
+// readSheet reads what a spreadsheet writes: lines of cells, between tabs, semicolons or
+// commas. An empty line and one that begins with # are none; left is how many could not be
+// read.
+func readSheet(text string) (rows [][]string, left int) {
+	text = strings.TrimPrefix(text, "\ufeff")
+	first := ""
+	for line := range strings.Lines(text) {
+		if first = strings.TrimSpace(line); first != "" {
+			break
+		}
+	}
+	sep, most := ';', 0
+	for _, r := range "\t;," {
+		if n := strings.Count(first, string(r)); n > most {
+			sep, most = r, n
+		}
+	}
+	r := csv.NewReader(strings.NewReader(text))
+	r.Comma, r.LazyQuotes, r.FieldsPerRecord, r.TrimLeadingSpace = sep, true, -1, sep != '\t'
+	for {
+		row, err := r.Read()
+		if errors.Is(err, io.EOF) {
+			return rows, left
+		}
+		if err != nil {
+			left++
+			if len(row) == 0 {
+				return rows, left // it reads no farther
+			}
+		}
+		if slices.ContainsFunc(row, func(s string) bool { return strings.TrimSpace(s) != "" }) && !strings.HasPrefix(row[0], "#") {
+			rows = append(rows, row)
+		}
 	}
 }
 

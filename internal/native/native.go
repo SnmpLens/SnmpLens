@@ -214,9 +214,13 @@ func (u *ui) adoptOwn(docs map[string]string) {
 // adoptShared takes the network maps, which a team has together.
 func (u *ui) adoptShared(docs map[string]string) {
 	u.adoptTargetsSaid(docs[app.TargetsSaidKey])
-	netmaps, seen := readAllMaps(docs[mapsKey], docs[plansKey]), readMapSeen(docs[mapSeenKey])
+	var written mapDocs
+	for i, key := range mapDocKeys {
+		written[i] = docs[key]
+	}
+	netmaps, seen := readAllMaps(written), readMapSeen(docs[mapSeenKey])
 	u.m.post(func() {
-		u.network.topo.adopt(netmaps, seen, docs[mapsKey], docs[plansKey])
+		u.network.topo.adopt(netmaps, seen, written)
 	})
 }
 

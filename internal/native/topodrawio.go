@@ -131,6 +131,7 @@ func (u *ui) drawioOf() string {
 		if l.Cable != nil && l.Cable.Mbps > 0 {
 			said = speedText(l.Cable.Mbps)
 		}
+		said = joinWords([]string{said, u.noteWords(p.cableSaid(*l).CableNote)})
 		fmt.Fprintf(&b, `<mxCell id="l%d" value="%s" style="endArrow=none;rounded=0;fontSize=9;strokeWidth=%s;strokeColor=%s;%s" edge="1" parent="1" source="%s" target="%s"><mxGeometry relative="1" as="geometry"/></mxCell>`+"\n",
 			i, esc(said), num(max(width, 1)), hex(col), dash, ids[l.A], ids[l.B])
 		for _, end := range []struct{ id, port, at string }{{"a", l.APort, "-0.6"}, {"b", l.BPort, "0.6"}} {
@@ -221,7 +222,7 @@ func (u *ui) linkTable() [][]string {
 	if p.planned() {
 		return u.planCableTable()
 	}
-	rows := [][]string{{"from", "from_port", "to", "to_port", "type", "protocol", "state", "mbps", "medium", "aggregate", "vlans", "native_vlan", "stp"}}
+	rows := [][]string{{"from", "from_port", "to", "to_port", "type", "protocol", "state", "mbps", "medium", "aggregate", "vlans", "native_vlan", "stp", "cable_type", "cable_id"}}
 	for i := range p.all.Links {
 		l := &p.all.Links[i]
 		row := make([]string, len(rows[0]))
@@ -266,6 +267,8 @@ func (u *ui) linkTable() [][]string {
 				row[12] = "blocked"
 			}
 		}
+		s := p.cableSaid(*l)
+		row[13], row[14] = s.Type, anon.shownSecret(s.ID)
 		rows = append(rows, row)
 	}
 	slices.SortStableFunc(rows[1:], func(a, b []string) int {

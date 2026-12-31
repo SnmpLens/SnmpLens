@@ -54,6 +54,20 @@ func TestAServerFromBeforeIsGivenNoPlan(t *testing.T) {
 	}
 }
 
+// Nor what its cables are, while the rest of the map is kept.
+func TestAServerFromBeforeIsGivenNoCable(t *testing.T) {
+	before := &teamWindow{a: &App{}, shares: []string{mapsKey, plansKey, settingsKey}}
+	if err := (teamDocs{t: before}).save(cablesKey, "", `{"10.0.0.1|gi1":{"id":"LY-1"}}`); !team.Earlier.Is(err) {
+		t.Errorf("%v", err)
+	}
+	joined := func(shares []string) TeamState {
+		return TeamState{Joined: true, State: team.State{Welcome: team.Welcome{Shares: shares}}}
+	}
+	if joined(before.shares).KeepsCables() || !joined(TeamShares()).KeepsCables() || !(TeamState{}).KeepsCables() {
+		t.Error("which windows can describe them")
+	}
+}
+
 // Nor the day a target came: an earlier server would refuse an operator the name that was
 // changed with it, and show the address to somebody who does not see the target.
 func TestAServerFromBeforeIsNotToldWhenATargetCame(t *testing.T) {

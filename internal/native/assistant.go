@@ -45,6 +45,7 @@ type assistantSource interface {
 	KeepMaintenance(agent.MaintenanceProposal) (int64, error)
 	PlanWatch(context.Context, agent.WatchProposal) ([]app.WatchPlan, error)
 	PlanNetwork(agent.PlanProposal, []app.Plan) (app.Plan, error)
+	PlanCables(agent.CablesProposal, app.CableNotes) ([]app.CablePlan, error)
 	PlanSimulated(agent.SimulatorProposal) (app.SimulatedPlan, error)
 	DoSimulated(app.SimulatedPlan) (string, error)
 }

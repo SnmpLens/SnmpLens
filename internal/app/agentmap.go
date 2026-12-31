@@ -57,6 +57,10 @@ type AgentMap struct {
 	// at its A end counts it, or at its B end when Reversed says so.
 	Rates    map[int]traffic.Rate
 	Reversed map[int]bool
+	// Cables is what the person wrote of the cable a link is, by the same place, and labels
+	// all they wrote of the granted devices' ports.
+	Cables map[int]CableNote
+	labels CableNotes
 
 	Weak []topology.WeakPoint
 }
@@ -131,6 +135,11 @@ func (r *AgentReader) Map(ctx context.Context, devices, ask []string, fresh bool
 	}
 	m := agentMap(read, all, addresses, ask, readTargetBook(d).places, (&Lifecycle{a: r.a}).OwnAddresses())
 	m.Read = at
+	notes, err := r.a.cableNotes()
+	if err != nil {
+		return nil, err
+	}
+	m.sayCables(notes)
 	for id, d := range m.Asked {
 		if m.Unread[id] != "" {
 			if why := r.stoppedDevice(d.Address); why != nil {

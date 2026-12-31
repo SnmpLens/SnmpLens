@@ -16,6 +16,7 @@ import (
 
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/theme"
 )
 
 // The recent history is operations/RecentHistory.svelte: the last five
@@ -135,7 +136,7 @@ var opColours = map[string]color.NRGBA{
 // opColour is an operation's colour, the accent for one it does not know.
 func (u *ui) opColour(name string) color.NRGBA {
 	if c, ok := opColours[name]; ok {
-		return c
+		return u.th.C.Reads(c, theme.TextRatio)
 	}
 	return u.th.C.Accent
 }

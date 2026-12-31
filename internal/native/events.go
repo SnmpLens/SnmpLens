@@ -14,6 +14,7 @@ import (
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/mib"
+	"SnmpLens/pkg/theme"
 )
 
 // eventsSource is what the Events tab asks of the journal: the methods the
@@ -75,11 +76,11 @@ const (
 func severityColour(c kit.Colours, sev string) (color.NRGBA, bool) {
 	switch sev {
 	case "critical":
-		return kit.RGB(0xd03b3b), true
+		return c.Reads(kit.RGB(0xd03b3b), theme.GraphicRatio), true
 	case "major":
-		return kit.RGB(0xec835a), true
+		return c.Reads(kit.RGB(0xec835a), theme.GraphicRatio), true
 	case "minor":
-		return kit.RGB(0xfab219), true
+		return c.Reads(kit.RGB(0xfab219), theme.GraphicRatio), true
 	case "warning":
 		return c.Muted, true
 	}

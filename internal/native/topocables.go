@@ -75,15 +75,9 @@ func (p *topoPage) dressed() bool {
 func mediumColour(m layers.Medium, c kit.Colours) color.NRGBA {
 	switch m {
 	case layers.Copper, layers.Coax, layers.Backplane:
-		if c.Dark {
-			return kit.RGB(0xc69c72)
-		}
-		return kit.RGB(0x9c6b3f)
+		return c.Own(0xc69c72, 0x9c6b3f)
 	case layers.Fibre:
-		if c.Dark {
-			return kit.RGB(0x2fc4d6)
-		}
-		return kit.RGB(0x008ba3)
+		return c.Own(0x2fc4d6, 0x008ba3)
 	}
 	return c.Muted
 }

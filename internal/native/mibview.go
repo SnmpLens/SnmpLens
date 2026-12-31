@@ -13,6 +13,7 @@ import (
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/mib"
+	"SnmpLens/pkg/theme"
 )
 
 // The parts of the MIB panel around the tree, drawn as MibPanel.svelte and
@@ -212,7 +213,7 @@ func (u *ui) kindColour(kind string) color.NRGBA {
 	case "scalar":
 		return c.OID
 	case "table":
-		return kit.RGB(0x9b59b6)
+		return c.Reads(kit.RGB(0x9b59b6), theme.TextRatio)
 	case "column":
 		return c.Good
 	case "notification":

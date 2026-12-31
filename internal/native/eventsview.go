@@ -17,6 +17,7 @@ import (
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/theme"
 )
 
 // eventsPageView is EventsPanel.svelte: the title and its actions, the
@@ -172,7 +173,7 @@ func (u *ui) chip(gtx C, click *widget.Clickable, label string, on bool, tint co
 	if on {
 		fg, edge, bg = c.Accent, kit.Mix(c.Accent, c.Cell, 0.5), kit.Mix(c.Accent, c.Cell, 0.12)
 		if tinted {
-			fg, edge = tint, tint
+			fg, edge = c.Reads(tint, theme.TextRatio), tint
 		}
 	}
 	return click.Layout(gtx, func(gtx C) D {

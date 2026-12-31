@@ -824,7 +824,6 @@ func (u *ui) statChips(gtx C) D {
 // colourRows are the chart's curves and the palette each picks from.
 func (u *ui) colourRows(gtx C, d drawing) D {
 	e := u.dash.form
-	dark := u.m.dark()
 	var rows []layout.Widget
 	for i, r := range d.readings[:min(len(d.readings), len(e.colours))] {
 		rows = append(rows, func(gtx C) D {
@@ -835,7 +834,7 @@ func (u *ui) colourRows(gtx C, d drawing) D {
 					return clickOf(e.swatches, fmt.Sprint(i, "/", c)).Layout(gtx, func(gtx C) D {
 						side, in := gtx.Dp(24), gtx.Dp(4)
 						box := image.Rect(in, in, side-in, side-in)
-						kit.Fill(gtx, seriesColour(c-1, dark), box, gtx.Dp(3))
+						kit.Fill(gtx, u.th.C.Series(c-1), box, gtx.Dp(3))
 						if on {
 							kit.Outline(gtx, u.th.C.Text, image.Rect(1, 1, side-1, side-1), gtx.Dp(5), gtx.Dp(2))
 						}

@@ -36,10 +36,7 @@ const (
 
 // vpnColour is the tunnels' own: neither a state's nor how full a link is.
 func vpnColour(c kit.Colours) color.NRGBA {
-	if c.Dark {
-		return kit.RGB(0xc77dff)
-	}
-	return kit.RGB(0x8e24aa)
+	return c.Own(0xc77dff, 0x8e24aa)
 }
 
 // tunnelStyle is a tunnel's colour, and its dash and gap when nothing goes

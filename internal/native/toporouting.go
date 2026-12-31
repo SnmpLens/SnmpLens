@@ -42,10 +42,7 @@ func protocolColour(protocol string, c kit.Colours) color.NRGBA {
 	case layers.EIGRP:
 		dark, light = 0xd4a373, 0x8d5524
 	}
-	if c.Dark {
-		return kit.RGB(dark)
-	}
-	return kit.RGB(light)
+	return c.Own(dark, light)
 }
 
 // sessionStyle is a session's colour, and its dash and gap when it exchanges

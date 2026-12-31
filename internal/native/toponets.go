@@ -23,6 +23,7 @@ import (
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/ipscan"
 	"SnmpLens/pkg/snmp"
+	"SnmpLens/pkg/theme"
 	"SnmpLens/pkg/topology"
 )
 
@@ -201,7 +202,7 @@ func (p *topoPage) hueOf(key string, c kit.Colours) color.NRGBA {
 	if c.Dark {
 		list = darkNets
 	}
-	return list[p.hues[key]%len(list)]
+	return c.Reads(list[p.hues[key]%len(list)], theme.GraphicRatio)
 }
 
 func (a *anonymizer) shownNetwork(prefix string) string {

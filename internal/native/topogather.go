@@ -16,6 +16,7 @@ import (
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/layers"
+	"SnmpLens/pkg/theme"
 	"SnmpLens/pkg/topology"
 )
 
@@ -658,10 +659,11 @@ func (p *topoPage) tintNets() {
 }
 
 func (p *topoPage) netTint(prefix string, c kit.Colours) color.NRGBA {
+	list := lightVLANs
 	if c.Dark {
-		return darkVLANs[p.tints[prefix]]
+		list = darkVLANs
 	}
-	return lightVLANs[p.tints[prefix]]
+	return c.Reads(list[p.tints[prefix]], theme.GraphicRatio)
 }
 
 // haloWide is how far a device's halo runs from it.

@@ -31,11 +31,6 @@ type (
 	D = layout.Dimensions
 )
 
-// The chart palette of utils/chartPalette.js: series are told apart by it in
-// both themes.
-var palette = []color.NRGBA{rgb(0x3987e5), rgb(0xd95926), rgb(0x199e70), rgb(0xc98500),
-	rgb(0xd55181), rgb(0x008300), rgb(0x9085e9), rgb(0xe66767)}
-
 func rgb(c uint32) color.NRGBA {
 	return color.NRGBA{R: uint8(c >> 16), G: uint8(c >> 8), B: uint8(c), A: 0xff}
 }

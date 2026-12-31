@@ -421,7 +421,7 @@ func (u *ui) pathWhoLines(gtx C, h *network.PathHop) D {
 func (u *ui) pathChart(gtx C, r *network.PathReport, h *network.PathHop) D {
 	// What is lost is known later than what came after it.
 	times := slices.SortedFunc(slices.Values(h.Times), func(a, b network.PathTime) int { return cmp.Compare(a.S, b.S) })
-	l := line{colour: seriesColour(0, u.m.dark()), points: make([]sample, len(times))}
+	l := line{colour: u.th.C.Series(0), points: make([]sample, len(times))}
 	var lost []time.Time
 	for i := range times {
 		l.points[i].at = r.At.Add(time.Duration(times[i].S * float64(time.Second)))

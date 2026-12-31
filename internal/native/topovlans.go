@@ -13,6 +13,7 @@ import (
 
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/layers"
+	"SnmpLens/pkg/theme"
 	"SnmpLens/pkg/topology"
 )
 
@@ -34,7 +35,7 @@ func (p *topoPage) vlanColour(id int, c kit.Colours) color.NRGBA {
 		list = darkVLANs
 	}
 	i, _ := slices.BinarySearchFunc(p.vlans, id, func(u topology.VLANUse, id int) int { return u.ID - id })
-	return list[i%len(list)]
+	return c.Reads(list[i%len(list)], theme.GraphicRatio)
 }
 
 // vlanAt is what is known of a VLAN of the map, nil when it has none of that

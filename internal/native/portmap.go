@@ -29,6 +29,7 @@ type portsPage struct {
 	// want is a switch to map, asked for by its sheet, and sheets the buttons
 	// that open a neighbour's, by its address.
 	want     string
+	isolated int // the isolation the switch was last chosen for
 	sheets   map[string]*widget.Clickable
 	scanning bool
 	result   *portmap.Map
@@ -174,7 +175,10 @@ func portSpeed(mbps uint64) string {
 
 func (u *ui) portsUpdate(gtx C, book *app.TargetBook) {
 	p := &u.network.ports
-	p.targets, p.labels = enabledTargets(book)
+	p.targets, p.labels = u.askable(book)
+	if open, _ := u.opensOn(p.targets, &p.isolated); len(open) > 0 && p.want == "" {
+		p.want = open[0]
+	}
 	if p.sw.Selected >= len(p.targets) {
 		p.sw.Selected = 0
 	}

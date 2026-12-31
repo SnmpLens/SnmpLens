@@ -130,6 +130,10 @@ func (u *ui) screenNow(whole bool) screenSaid {
 	case tabMIB:
 		u.mibSaid(&s, whole)
 	}
+	if u.isolated.on() {
+		s.name(u.isolatedNames())
+		s.say("isolated, so the only targets asked by hand: %s", strings.Join(u.isolated.list[:min(len(u.isolated.list), screenListed)], ", "))
+	}
 	if u.aside.open {
 		s.name(u.tr.T("network.topology"))
 		s.say("in a window beside it: the network map")
@@ -147,13 +151,7 @@ func (u *ui) operationsSaid(s *screenSaid, whole bool) {
 	k := o.tab.Selected
 	oid := strings.TrimSpace(o.oid[k].Text())
 	s.name(kinds[k])
-	if o.only != "" {
-		s.name(cmpOr(o.onlyName, o.only))
-	}
 	s.say("the form: %s of %s", kinds[k], cmpOr(oid, "nothing yet"))
-	if o.only != "" {
-		s.say("asked of one target alone: %s", o.only)
-	}
 	if o.shown == nil || !whole {
 		return
 	}
@@ -171,6 +169,35 @@ func (u *ui) operationsSaid(s *screenSaid, whole bool) {
 		}
 		return out + ": " + c.name + " = " + c.value
 	})
+	u.lookedAtSaid(s, o.shown)
+}
+
+// lookedAtSaid is what of the results is on screen.
+func (u *ui) lookedAtSaid(s *screenSaid, r *opShown) {
+	c := r.card()
+	switch {
+	case c == nil, r.across == acrossEach:
+		return
+	case r.across != acrossOne:
+		s.say("on screen: the devices compared")
+		return
+	case len(r.cards) > 1:
+		s.say("on screen: what %s answered", c.res.Target)
+	}
+	if r.table == nil || c.res.Error != "" {
+		return
+	}
+	if r.alone && r.view != viewRaw {
+		s.say("on screen: the values that are in no table")
+		return
+	}
+	s.say("on screen: the table %s", r.table.info.Name)
+	if r.view != viewInstance {
+		return
+	}
+	if at, ok := c.inst.chosen(); ok {
+		s.say("on screen: its instance %s, %s", at.instance, at.name)
+	}
 }
 
 func (u *ui) trapsSaid(s *screenSaid, whole bool) {

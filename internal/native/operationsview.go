@@ -3,6 +3,7 @@ package native
 import (
 	"image"
 	"io"
+	"slices"
 	"strings"
 
 	"gioui.org/io/clipboard"
@@ -10,55 +11,11 @@ import (
 	"gioui.org/layout"
 	"gioui.org/unit"
 	"gioui.org/widget"
-	"gioui.org/widget/material"
 
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/snmp"
 )
-
-// operationsPage is the Operations tab: the query on one line — the operation,
-// the OID, the button —, what else the operation asks for, and what the last
-// one found, target by target.
-func (u *ui) operationsPage(gtx C, f frame) D {
-	o := &u.ops
-	u.follow(u.mib.sel)
-	u.operationsUpdate(gtx, f)
-	th := u.th
-	parts := []layout.Widget{func(gtx C) D { return u.queryLine(gtx, f) }, u.queriesView}
-	if rows := u.opOptions(f); len(rows) > 0 {
-		parts = append(parts, func(gtx C) D { return u.rows(gtx, 10, rows...) })
-	}
-	if o.live != nil && o.live.seen != nil {
-		parts = append(parts, u.liveView)
-	}
-	if o.shown != nil && len(o.shown.cards) > 0 {
-		parts = append(parts, u.resultsHeader)
-		if o.shown.file != "" {
-			parts = append(parts, u.fileLine)
-		}
-		if o.shown.ran.Cut() {
-			parts = append(parts, u.cutView)
-		}
-		if o.compareOn && o.shown.cmp != nil {
-			parts = append(parts, func(gtx C) D { return u.compareView(gtx, o.shown.cmp) })
-		}
-		if o.matrixOn && o.shown.mx != nil {
-			parts = append(parts, func(gtx C) D { return u.matrixView(gtx, o.shown.mx) })
-		} else {
-			for _, c := range o.shown.cards {
-				parts = append(parts, func(gtx C) D { return u.resultCardView(gtx, c) })
-			}
-		}
-	}
-	parts = append(parts, u.recentView)
-	o.page.Axis = layout.Vertical
-	return layout.Inset{Top: 12, Left: 16, Right: 16}.Layout(gtx, func(gtx C) D {
-		return material.List(th.Material(), &o.page).Layout(gtx, len(parts), func(gtx C, i int) D {
-			return layout.Inset{Bottom: 12}.Layout(gtx, parts[i])
-		})
-	})
-}
 
 // operationsUpdate reads what was done on the page since the last frame.
 func (u *ui) operationsUpdate(gtx C, f frame) {
@@ -85,8 +42,17 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 			}
 		}
 	}
-	if o.every.Clicked(gtx) {
-		o.only = ""
+	for {
+		ev, ok := o.instance.Update(gtx)
+		if !ok {
+			break
+		}
+		if _, ok := ev.(widget.SubmitEvent); ok && u.asksInstance() {
+			u.instanceChanged()
+			if u.canRun(f) {
+				u.runOrAsk(k, f.head.version)
+			}
+		}
 	}
 	u.instanceChanged()
 	if o.autoGet.Update(gtx) {
@@ -105,6 +71,7 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 			}
 		}()
 	}
+	o.toEnd.Update(gtx)
 	u.setUpdate(gtx)
 	if o.run.Clicked(gtx) {
 		if o.live != nil && o.live.seen != nil && o.live.asking() {
@@ -115,9 +82,7 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 	}
 	u.liveUpdate(gtx)
 	u.cutUpdate(gtx)
-	if o.open.Clicked(gtx) {
-		u.openWalk()
-	}
+	u.opBarUpdate(gtx, f)
 	if o.shown == nil {
 		return
 	}
@@ -125,18 +90,13 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 	u.renameResults()
 	u.compareUpdate(gtx)
 	u.opExportsUpdate(gtx)
-	for ci, c := range o.shown.cards {
+	s := o.shown
+	for _, c := range s.cards {
 		if c.copyOID.Clicked(gtx) && c.res.Result != nil {
 			u.copyAs(gtx, c.res.Result.Oid, u.tr.T("common.oid"))
 		}
 		if c.copyValue.Clicked(gtx) && c.res.Result != nil {
 			u.copyAs(gtx, rawText(c.res.Result.Value), u.tr.T("common.value"))
-		}
-		if c.ask.Clicked(gtx) {
-			u.askAboutResult(c)
-		}
-		if c.save.Clicked(gtx) {
-			u.saveWalk(c)
 		}
 		if c.findOID.Clicked(gtx) && c.res.Result != nil {
 			u.openFinder(c.res.Result.Oid)
@@ -147,30 +107,22 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 				u.openFinder(oid)
 			}
 		}
-		if !c.walk {
-			continue
-		}
-		if o.shown.table != nil {
-			u.tableUpdate(gtx, ci, c)
-			if o.shown.tableView {
-				continue
-			}
-		}
+	}
+	c := s.card()
+	switch {
+	case c == nil:
+	case s.across == acrossEach:
+		u.eachUpdate(gtx, s)
+	case s.across != acrossOne || !c.walk:
+	case s.table != nil && s.view != viewRaw:
+		u.tableUpdate(gtx, s.at, c)
+	default:
 		for _, ev := range c.table.Update(gtx) {
-			switch ev.Kind {
-			case kit.TableDouble:
-				u.useOID(c.walked[ev.Row].oid)
-			case kit.TableMenu:
-				o.menuCard, o.menuRow = ci, ev.Row
-				o.menu.Open(u.th)
-			case kit.TableKey:
-				switch {
-				case ev.Name == "C":
-					u.copyAs(gtx, c.table.Copy(c.model(u)), u.tr.T("results.title"))
-				case (ev.Name == key.NameReturn || ev.Name == key.NameEnter) && ev.Row >= 0:
-					u.useOID(c.walked[ev.Row].oid)
-				}
+			at := u.varbindAt(c, ev.Row)
+			if ev.Kind == kit.TableClick && at < 0 && u.byInstance(c) {
+				c.raws.fold(ev.Row)
 			}
+			u.varbindDone(gtx, s.at, c, ev, at, func() string { return c.table.Copy(u.walkModel(c)) })
 		}
 	}
 }
@@ -215,26 +167,6 @@ func (u *ui) copyAs(gtx C, s, label string) {
 // oneLine is the width, in dp, from which the query is on one line.
 const oneLine = 760
 
-// queryLine is the query: the operation, the OID and the button that sends it,
-// on one line, or the operations over the two others where there is not room.
-func (u *ui) queryLine(gtx C, f frame) D {
-	o := &u.ops
-	th, tr := u.th, u.tr
-	k := o.tab.Selected
-	ops := th.Segmented(&o.tab, tr.T("operations.get"), tr.T("operations.set"), tr.T("operations.getNext"),
-		tr.T("operations.getBulk"), tr.T("operations.walk")).Layout
-	field := th.Field(&o.oid[k], u.opPlaceholder(k)).Code().Layout
-	run := u.runButton(f)
-	gap := layout.Rigid(layout.Spacer{Width: 8}.Layout)
-	if gtx.Metric.PxToDp(gtx.Constraints.Max.X) < oneLine {
-		return u.rows(gtx, 8, ops, func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, layout.Flexed(1, field), gap, layout.Rigid(run))
-		})
-	}
-	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Rigid(ops), gap, layout.Flexed(1, field), gap, layout.Rigid(run))
-}
-
 // opPlaceholder is an OID of the kind operation k takes.
 func (u *ui) opPlaceholder(k int) string {
 	switch k {
@@ -253,30 +185,13 @@ func (u *ui) runButton(f frame) layout.Widget {
 	o := &u.ops
 	th, tr := u.th, u.tr
 	if o.live != nil && o.live.seen != nil && o.live.asking() {
-		return th.Button(&o.run, kit.Danger, tr.T("common.stop")).WithIcon("square").Off(o.live.stopping).Layout
+		return th.Button(&o.run, kit.Danger, tr.T("common.stop")).WithIcon("square").Tall().Off(o.live.stopping).Layout
 	}
-	label, glyph := opRunWords(u, o.tab.Selected)
+	label, glyph := tr.T("native.operations.run"), "play"
 	if o.busy {
 		label, glyph = tr.T("common.working"), "loader-circle"
 	}
-	return th.Button(&o.run, kit.Primary, label).WithIcon(glyph).Off(!u.canRun(f)).Layout
-}
-
-// getChoices are what a GET does by itself.
-func (u *ui) getChoices() []func(C) D {
-	o := &u.ops
-	th, tr := u.th, u.tr
-	if o.tab.Selected != opGet {
-		return nil
-	}
-	return []func(C) D{
-		func(gtx C) D {
-			return th.Tip(&o.autoTip, tr.T("operations.autoGetHint")).Layout(gtx, th.Checkbox(&o.autoGet, tr.T("operations.autoGet")).Layout)
-		},
-		func(gtx C) D {
-			return th.Tip(&o.fillTip, tr.T("operations.autoFillSetHint")).Layout(gtx, th.Checkbox(&o.autoFill, tr.T("operations.autoFillSet")).Layout)
-		},
-	}
+	return th.Button(&o.run, kit.Primary, label).WithIcon(glyph).Tall().Off(!u.canRun(f)).Layout
 }
 
 // inline is .form-group: the label on the left, at least 90 dp wide, then
@@ -291,112 +206,7 @@ func (u *ui) inline(gtx C, label string, w layout.Widget) D {
 	)
 }
 
-// opOptions is what the operation chosen asks for beside its OID, and the one
-// target it is for.
-func (u *ui) opOptions(f frame) []layout.Widget {
-	o := &u.ops
-	th, tr := u.th, u.tr
-	k := o.tab.Selected
-	var rows []layout.Widget
-	if o.only != "" {
-		rows = append(rows, func(gtx C) D {
-			return u.inline(gtx, tr.T("common.target"), func(gtx C) D {
-				return kit.Flow(gtx, 10, func(gtx C) D { return u.removable(gtx, &o.every, u.anon.shownAs(o.only, o.onlyName)) },
-					func(gtx C) D {
-						return layout.Inset{Top: 5}.Layout(gtx, th.Label(12, th.C.Muted, tr.T("native.operations.only")).Wrapped(2).Layout)
-					})
-			})
-		})
-	}
-	switch k {
-	case opGet:
-		if n := o.node; n != nil && !o.several() && canGet(n.MibType) {
-			rows = append(rows, u.instanceRow)
-		}
-	case opSet:
-		rows = append(rows, u.setRows()...)
-	case opGetNext:
-		rows = append(rows, th.Label(12, th.C.Muted, tr.T("operations.getNextHint")).Wrapped(4).Layout)
-	case opGetBulk:
-		rows = append(rows, func(gtx C) D {
-			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(420))
-			return u.formGrid(gtx,
-				u.numberField(tr.T("operations.maxRepetitions"), &o.maxRep, maxRepLimit),
-				func(gtx C) D {
-					if o.toEnd.Value {
-						gtx = gtx.Disabled() // a walk has none
-						return u.labelled(gtx, tr.T("operations.nonRepeaters"), th.Field(&o.nonRep, "").Off(true).Layout)
-					}
-					return u.numberField(tr.T("operations.nonRepeaters"), &o.nonRep, nonRepLimit)(gtx)
-				})
-		}, func(gtx C) D {
-			return th.Tip(&o.endTip, tr.T("native.operations.toEndHint")).Layout(gtx, th.Checkbox(&o.toEnd, tr.T("native.operations.toEnd")).Layout)
-		})
-		if f.head.version == "v1" {
-			rows = append(rows, func(gtx C) D {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(func(gtx C) D { return icon.Layout(gtx, "triangle-alert", 14, th.C.Warn) }),
-					layout.Rigid(layout.Spacer{Width: 6}.Layout),
-					layout.Flexed(1, th.Label(12, th.C.Warn, tr.T("operations.getBulkV1Warning")).Wrapped(4).Layout),
-				)
-			})
-		}
-	case opWalk:
-		rows = append(rows, func(gtx C) D {
-			return u.inline(gtx, tr.T("operations.maxRepetitions"), func(gtx C) D {
-				_, ok := optional(&o.walkRep, maxRepLimit)
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(th.Field(&o.walkRep, tr.T("native.operations.asTheTarget")).Wide(160).Wrong(!ok).Layout),
-					layout.Rigid(layout.Spacer{Width: 10}.Layout),
-					layout.Flexed(1, th.Label(12, th.C.Muted, tr.T("native.operations.walkRepetitionsHint")).Wrapped(4).Layout),
-					layout.Rigid(layout.Spacer{Width: 10}.Layout),
-					layout.Rigid(th.Button(&o.open, kit.Secondary, tr.T("native.operations.openFile")).WithIcon("folder-open").Off(o.busy).Layout),
-				)
-			})
-		})
-	}
-	return rows
-}
-
-// opRunWords is the button of operation k, as the webview words it.
-func opRunWords(u *ui, k int) (string, string) {
-	switch k {
-	case opSet:
-		return u.tr.T("operations.executeSet"), "upload"
-	case opGetNext:
-		return u.tr.T("operations.executeGetNext"), "arrow-right-to-line"
-	case opGetBulk:
-		return u.tr.T("operations.executeGetBulk"), "layers"
-	case opWalk:
-		return u.tr.T("operations.executeWalk"), "footprints"
-	}
-	return u.tr.T("operations.executeGet"), "download"
-}
-
-// instanceRow is the instance a GET asks for: a column's, typed in, or a
-// scalar's .0.
-func (u *ui) instanceRow(gtx C) D {
-	o := &u.ops
-	th, tr := u.th, u.tr
-	if o.node == nil || o.several() {
-		return D{}
-	}
-	switch o.node.MibType {
-	case "Column":
-		return u.inline(gtx, tr.T("operations.instanceLabel"), func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(th.Field(&o.instance, "0").Code().Wide(160).Layout),
-				layout.Rigid(layout.Spacer{Width: 10}.Layout),
-				layout.Flexed(1, th.Label(12, th.C.Muted, tr.T("operations.instanceHint")).Wrapped(4).Layout),
-			)
-		})
-	case "Scalar":
-		return u.inline(gtx, tr.T("operations.instanceLabel"), th.Code(13, th.C.Muted, tr.T("operations.scalarInstance")).Layout)
-	}
-	return D{}
-}
-
-// resultCardView is one target's answer: the target and how long it took,
+// resultCardView is one target's answer as the History tab shows it: the target and how long it took,
 // then the error, the value read, or the walk's varbinds in a table.
 func (u *ui) resultCardView(gtx C, c *resultCard) D {
 	th, tr := u.th, u.tr
@@ -434,9 +244,6 @@ func (u *ui) resultCardView(gtx C, c *resultCard) D {
 			layout.Rigid(func(gtx C) D { return u.askButton(gtx, &c.ask, &c.askTip) }),
 		)
 	}}
-	if c.missed != "" {
-		rows = append(rows, th.Label(13, th.C.Warn, tr.T("native.operations.missed", "error", c.missed)).Wrapped(3).Layout)
-	}
 	if c.res.Partial != "" {
 		rows = append(rows, th.Label(13, th.C.Warn, u.whyCut(opWalk, c.res.Partial)).Wrapped(4).Layout)
 	}
@@ -451,16 +258,7 @@ func (u *ui) resultCardView(gtx C, c *resultCard) D {
 			)
 		})
 	case c.walk:
-		rows = append(rows, u.walkSummary(c))
-		tabled := !c.plain && u.ops.shown != nil && u.ops.shown.table != nil
-		if tabled {
-			rows = append(rows, func(gtx C) D { return u.viewToggle(gtx, c) })
-		}
-		if tabled && u.ops.shown.tableView {
-			rows = append(rows, func(gtx C) D { return u.tableView(gtx, c) })
-		} else {
-			rows = append(rows, func(gtx C) D { return u.walkTable(gtx, c) })
-		}
+		rows = append(rows, u.walkSummary(c), func(gtx C) D { return u.walkTable(gtx, c) })
 	case c.res.Result != nil:
 		rows = append(rows, u.readFields(c))
 	}
@@ -528,8 +326,8 @@ func (u *ui) readFields(c *resultCard) layout.Widget {
 	}
 }
 
-// walkSummary is the walk's base OID and how many varbinds came back, and
-// the walk saved as a file. Several OIDs read at once have no base.
+// walkSummary is the walk's base OID and how many varbinds came back. Several
+// OIDs read at once have no base.
 func (u *ui) walkSummary(c *resultCard) layout.Widget {
 	th, tr := u.th, u.tr
 	return func(gtx C) D {
@@ -543,13 +341,6 @@ func (u *ui) walkSummary(c *resultCard) layout.Widget {
 			layout.Rigid(th.Code(13, th.C.Text, c.res.Result.Oid).Layout),
 			layout.Rigid(layout.Spacer{Width: 20}.Layout),
 			found,
-			layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} }),
-			layout.Rigid(func(gtx C) D {
-				if !c.savable() {
-					return D{}
-				}
-				return th.Button(&c.save, kit.Tertiary, tr.T("native.operations.saveWalk")).WithIcon("download").Smaller().Layout(gtx)
-			}),
 		)
 	}
 }
@@ -557,6 +348,70 @@ func (u *ui) walkSummary(c *resultCard) layout.Widget {
 // walkTable is a walk's varbinds: searched, sorted, their columns moved,
 // copied; a double click or Return loads a row's OID into GET.
 func (u *ui) walkTable(gtx C, c *resultCard) D {
+	return u.varbindTable(gtx, &c.table, u.walkModel(c))
+}
+
+// varbindTable is some of them, in a table with its search.
+func (u *ui) varbindTable(gtx C, of *kit.Table, m kit.TableModel) D {
+	table := u.th.Table(of, m)
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx C) D { return table.SearchField(gtx, u.tr.T("results.filterPlaceholder")) }),
+		layout.Rigid(layout.Spacer{Height: 8}.Layout),
+		layout.Rigid(func(gtx C) D {
+			// Its header and a line a varbind, as the kit draws them in
+			// monospace, up to a screenful; past that it scrolls.
+			h := min(gtx.Dp(28)+m.Rows*gtx.Dp(29)+gtx.Dp(2), gtx.Dp(420))
+			gtx.Constraints.Min.Y, gtx.Constraints.Max.Y = h, h
+			return table.Layout(gtx)
+		}),
+	)
+}
+
+// varbindDone does what was asked of the varbind at, in whatever table it is listed: into
+// GET, its menu, or the rows copied. Below zero it is of none.
+func (u *ui) varbindDone(gtx C, ci int, c *resultCard, ev kit.TableEvent, at int, copied func() string) {
+	o := &u.ops
+	switch {
+	case ev.Kind == kit.TableKey && ev.Name == "C":
+		u.copyAs(gtx, copied(), u.tr.T("results.title"))
+	case at < 0:
+	case ev.Kind == kit.TableMenu:
+		o.menuCard, o.menuRow = ci, at
+		o.menu.Open(u.th)
+	case ev.Kind == kit.TableDouble, ev.Kind == kit.TableKey && (ev.Name == key.NameReturn || ev.Name == key.NameEnter):
+		u.useOID(c.walked[at].oid)
+	}
+}
+
+// byInstance says that the card's varbinds are drawn an instance at a time.
+func (u *ui) byInstance(c *resultCard) bool {
+	s := u.ops.shown
+	return !c.plain && s != nil && s.table != nil && slices.Contains(s.cards, c)
+}
+
+// varbindAt is the varbind on row of the card's table, -1 for a title.
+func (u *ui) varbindAt(c *resultCard, row int) int {
+	if u.byInstance(c) {
+		row = c.raws.at(row)
+	}
+	if row >= len(c.walked) {
+		return -1
+	}
+	return row
+}
+
+// walkModel is the varbinds as they are drawn, an instance at a time or in one list.
+func (u *ui) walkModel(c *resultCard) kit.TableModel {
+	m := u.varbindModel(c)
+	if u.byInstance(c) {
+		c.raws.make(u, u.ops.shown, c)
+		return c.raws.grouped(u, c, m)
+	}
+	return m
+}
+
+// varbindModel is the varbinds in the order they came.
+func (u *ui) varbindModel(c *resultCard) kit.TableModel {
 	th := u.th
 	m := c.model(u)
 	m.Cell = func(gtx C, row, col int) D {
@@ -571,15 +426,7 @@ func (u *ui) walkTable(gtx C, c *resultCard) D {
 			if !r.short || c.plain {
 				return name(gtx)
 			}
-			// The finder, offered on a row the loaded MIBs name short of an
-			// object, as the webview's .btn-find-mib.
-			if c.finds == nil {
-				c.finds = map[string]*widget.Clickable{}
-			}
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, name),
-				layout.Rigid(th.IconButton(clickOf(c.finds, r.oid), "package").Smaller().Layout),
-			)
+			return u.findable(gtx, c, r.oid, name)
 		case 1:
 			return th.Code(size, th.C.Muted, r.oid).Layout(gtx)
 		case 2:
@@ -590,17 +437,18 @@ func (u *ui) walkTable(gtx C, c *resultCard) D {
 		}
 		return u.marked(gtx, c.changed[r.oid], th.Code(size, th.C.Text, r.value).Layout)
 	}
-	table := th.Table(&c.table, m)
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx C) D { return table.SearchField(gtx, u.tr.T("results.filterPlaceholder")) }),
-		layout.Rigid(layout.Spacer{Height: 8}.Layout),
-		layout.Rigid(func(gtx C) D {
-			// Its header and a line a varbind, as the kit draws them in
-			// monospace, up to a screenful; past that it scrolls.
-			h := min(gtx.Dp(28)+len(c.walked)*gtx.Dp(29)+gtx.Dp(2), gtx.Dp(420))
-			gtx.Constraints.Min.Y, gtx.Constraints.Max.Y = h, h
-			return table.Layout(gtx)
-		}),
+	return m
+}
+
+// findable is an object the loaded MIBs name short of one, with the finder beside it, as
+// the webview's .btn-find-mib.
+func (u *ui) findable(gtx C, c *resultCard, oid string, name layout.Widget) D {
+	if c.finds == nil {
+		c.finds = map[string]*widget.Clickable{}
+	}
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Flexed(1, name),
+		layout.Rigid(u.th.IconButton(clickOf(c.finds, oid), "package").Smaller().Layout),
 	)
 }
 

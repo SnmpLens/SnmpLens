@@ -40,6 +40,8 @@ type ButtonStyle struct {
 	Disabled bool
 	// Active draws a toggle's on state, as .active does.
 	Active bool
+	// Lit has a ghost's icon in the accent: what it opens is not as it usually is.
+	Lit bool
 	// InBar is as high as what stands in a bar of one line, and Halved the first
 	// half of a button whose other half is a Select.
 	InBar, Halved bool
@@ -59,6 +61,7 @@ func (b ButtonStyle) WithIcon(name string) ButtonStyle { b.Icon = name; return b
 func (b ButtonStyle) Smaller() ButtonStyle             { b.Small = true; return b }
 func (b ButtonStyle) Off(disabled bool) ButtonStyle    { b.Disabled = disabled; return b }
 func (b ButtonStyle) On(active bool) ButtonStyle       { b.Active = active; return b }
+func (b ButtonStyle) Telling(lit bool) ButtonStyle     { b.Lit = lit; return b }
 func (b ButtonStyle) Tall() ButtonStyle                { b.InBar = true; return b }
 func (b ButtonStyle) Half() ButtonStyle                { b.Halved = true; return b }
 
@@ -91,6 +94,9 @@ func (b ButtonStyle) colours() (bg, border, fg color.NRGBA) {
 		fg = c.Muted
 		if hover {
 			bg, fg = c.Hover(), c.Text
+		}
+		if b.Lit {
+			fg = c.Accent
 		}
 	}
 	if b.Active {

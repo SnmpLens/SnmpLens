@@ -6,6 +6,7 @@ package mib
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	gm "github.com/gosnmp/gomib/mib"
 )
@@ -67,19 +68,11 @@ func gomibTable(m *gm.Mib, oid string) (*gm.Node, *gm.Object, error) {
 	return n, table.Entry(), nil
 }
 
-// gomibTableInfo is Service.Table's answer from gomib.
-func gomibTableInfo(m *gm.Mib, oid string) (*TableInfo, error) {
-	n, row, err := gomibTable(m, oid)
-	if err != nil {
-		return nil, err
-	}
-	info := &TableInfo{Oid: n.OID().String(), Name: n.Name(), RowOid: row.OID().String(), RowName: row.Name()}
-	if aug := row.Augments(); aug != nil {
-		info.Augments = aug.Name()
-	}
-
-	// EffectiveIndexes follows AUGMENTS, IMPLIED included: gosmi's Table.Implied
-	// did not, and SnmpLens had to read the flag off the augmented row itself.
+// indexParts are the objects of a row's INDEX. EffectiveIndexes follows AUGMENTS, IMPLIED
+// included: gosmi's Table.Implied did not, and SnmpLens had to read the flag off the
+// augmented row itself.
+func indexParts(row *gm.Object) []IndexPart {
+	var out []IndexPart
 	indexes := row.EffectiveIndexes()
 	for i, idx := range indexes {
 		part := IndexPart{}
@@ -91,8 +84,25 @@ func gomibTableInfo(m *gm.Mib, oid string) (*TableInfo, error) {
 			part.Name, part.Syntax = idx.TypeName, idx.TypeName
 		}
 		part.Implied = idx.Implied && i == len(indexes)-1
+		out = append(out, part)
+	}
+	return out
+}
+
+// gomibTableInfo is Service.Table's answer from gomib.
+func gomibTableInfo(m *gm.Mib, oid string) (*TableInfo, error) {
+	n, row, err := gomibTable(m, oid)
+	if err != nil {
+		return nil, err
+	}
+	info := &TableInfo{Oid: n.OID().String(), Name: n.Name(), RowOid: row.OID().String(), RowName: row.Name()}
+	if aug := row.Augments(); aug != nil {
+		info.Augments = aug.Name()
+	}
+
+	info.Index = indexParts(row)
+	for _, part := range info.Index {
 		info.Implied = info.Implied || part.Implied
-		info.Index = append(info.Index, part)
 	}
 
 	inIndex := indexNames(row)
@@ -115,6 +125,53 @@ func gomibTableInfo(m *gm.Mib, oid string) (*TableInfo, error) {
 		return nil, fmt.Errorf("%s has no columns", oid)
 	}
 	return info, nil
+}
+
+// gomibTablesOf is Service.TablesOf's answer from gomib. A walk stays in a table for
+// as long as it has rows, so the last one found is asked first.
+func gomibTablesOf(m *gm.Mib, oids []string) []TableInfo {
+	var out []TableInfo
+	seen := map[string]bool{}
+	last := ""
+	for _, oid := range oids {
+		if oid = strings.TrimPrefix(oid, "."); last != "" && strings.HasPrefix(oid, last) {
+			continue
+		}
+		n, _, err := gomibTable(m, oid)
+		if err != nil {
+			continue
+		}
+		table := n.OID().String()
+		if last = table + "."; seen[table] {
+			continue
+		}
+		seen[table] = true
+		if info, err := gomibTableInfo(m, table); err == nil {
+			out = append(out, *info)
+		}
+	}
+	return out
+}
+
+// gomibTablesAlike is Service.TablesAlike's answer from gomib.
+func gomibTablesAlike(m *gm.Mib, t *TableInfo) []TableInfo {
+	var out []TableInfo
+	seen := map[string]bool{t.Oid: true}
+	key := t.IndexKey()
+	for _, o := range m.Tables() {
+		oid := o.OID().String()
+		if seen[oid] || o.Entry() == nil {
+			continue
+		}
+		seen[oid] = true
+		if (&TableInfo{Oid: oid, Index: indexParts(o.Entry())}).IndexKey() != key {
+			continue
+		}
+		if info, err := gomibTableInfo(m, oid); err == nil {
+			out = append(out, *info)
+		}
+	}
+	return out
 }
 
 // indexNames are the names in a row's INDEX, AUGMENTS followed. The table view

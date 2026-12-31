@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/snmp"
 
 	"gioui.org/widget"
@@ -80,24 +79,23 @@ func resultsText(k int, results []*snmp.BulkResult) string {
 	return strings.Join(lines, "\n")
 }
 
-// tableCard is the card whose table the table's exports write: the first
-// target's that answered a walk, as the webview takes it.
+// tableCard is the card whose table the table's exports write: the one on screen, when it
+// is shown as a table or an instance of one.
 func (s *opShown) tableCard() *resultCard {
-	if s == nil || s.table == nil || !s.tableView {
+	c := s.card()
+	if c == nil || s.across != acrossOne || s.table == nil || s.view == viewRaw || s.alone || !c.walk || c.res.Error != "" {
 		return nil
 	}
-	for _, c := range s.cards {
-		if c.walk && c.res.Error == "" {
-			return c
-		}
-	}
-	return nil
+	return c
 }
 
 // tableCSV is exportTableAsCSV: the table as the screen shows it — its rows,
 // its order, its way round — each value as it was read and the index, when
 // it is not decoded, headed Index.
 func (u *ui) tableCSV(c *resultCard, t *opTable) string {
+	if u.ops.shown.view == viewInstance {
+		return csvOf(c.inst.grid(u, c, true))
+	}
 	m := u.conceptModel(c, t)
 	ni := len(t.indexTitles(""))
 	if !t.usable {
@@ -114,7 +112,11 @@ func (u *ui) tableCSV(c *resultCard, t *opTable) string {
 		}
 		return cell.raw
 	}
-	grid := c.ctable.Grid(m, nil)
+	return csvOf(c.ctable.Grid(m, nil))
+}
+
+// csvOf is a grid as CSV.
+func csvOf(grid [][]string) string {
 	lines := make([]string, len(grid))
 	for i, row := range grid {
 		lines[i] = csvRow(row...)
@@ -135,37 +137,26 @@ func (u *ui) opExportsUpdate(gtx C) {
 		results[i] = c.res
 	}
 	name := "snmp-" + strings.ToLower(opKinds[s.kind]) + "-" + fileStamp(time.Now())
-	if x.csv.Clicked(gtx) {
+	if o.bar.done(gtx, &x.csv) {
 		u.saveExport(export{name: name + ".csv", filter: csvFilter, data: []byte(resultsCSV(s.kind, results)),
 			saved: message{key: "results.exportedCsv"}})
 	}
-	if x.text.Clicked(gtx) {
+	if o.bar.done(gtx, &x.text) {
 		u.saveExport(export{name: name + ".txt", filter: textFilter, data: []byte(resultsText(s.kind, results)),
 			saved: message{key: "results.exportedTxt"}})
 	}
 	c := s.tableCard()
-	if x.tableCSV.Clicked(gtx) && c != nil {
+	if o.bar.done(gtx, &x.tableCSV) && c != nil {
 		u.saveExport(export{name: "snmp-table-" + fileStamp(time.Now()) + ".csv", filter: csvFilter,
 			data: []byte(u.tableCSV(c, s.table)), saved: message{key: "results.exportedTable"}})
 	}
-	if x.word.Clicked(gtx) && c != nil {
+	if o.bar.done(gtx, &x.word) && c != nil {
+		if s.view == viewInstance {
+			grid := c.inst.grid(u, c, false)
+			u.copyRich(gtx, htmlTable(grid, false), tsv(grid), u.tr.T("native.results.byInstance"))
+			return
+		}
 		grid := c.ctable.Grid(u.conceptModel(c, s.table), nil)
 		u.copyRich(gtx, htmlTable(grid, o.transposed), tsv(grid), u.tr.T("results.tableView"))
 	}
-}
-
-// opExportButtons are .export-buttons' exports, after the comparisons.
-func (u *ui) opExportButtons() []func(C) D {
-	th, tr, x := u.th, u.tr, &u.ops.exports
-	btns := []func(C) D{
-		th.Button(&x.csv, kit.Tertiary, tr.T("results.csv")).Smaller().Layout,
-		th.Button(&x.text, kit.Tertiary, tr.T("results.txt")).Smaller().Layout,
-	}
-	if u.ops.shown.tableCard() != nil {
-		btns = append(btns,
-			th.Button(&x.tableCSV, kit.Tertiary, tr.T("results.tableCsv")).Smaller().Layout,
-			th.Button(&x.word, kit.Tertiary, tr.T("results.copyForWord")).WithIcon("copy").Smaller().Layout,
-		)
-	}
-	return btns
 }

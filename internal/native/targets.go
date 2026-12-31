@@ -132,6 +132,9 @@ type targetsDialog struct {
 	groupTips                      [3]kit.Tip
 
 	table kit.Table
+	// menu is a row's, and menuOf the targets it is about.
+	menu   kit.Menu
+	menuOf []string
 	// left is the column of what there is and right the panel, each as
 	// wide as it was made.
 	left, right edged
@@ -484,8 +487,8 @@ func (u *ui) targetRenamed(from, to string) {
 	if d.overridesFor == from {
 		d.overridesFor = ""
 	}
-	if u.ops.only == from {
-		u.ops.only = to
+	if i := slices.Index(u.isolated.list, from); i >= 0 {
+		u.isolated.list[i] = to
 	}
 	if u.mayPlan() {
 		u.network.topo.referTo(from, to)
@@ -503,10 +506,8 @@ func (u *ui) removeTargets(gone ...string) {
 	for _, a := range gone {
 		delete(u.checks, a)
 		d.table.Untick(a)
-		if u.ops.only == a {
-			u.ops.only = ""
-		}
 	}
+	u.isolationKept(d.book)
 	d.showing = false
 	if slices.Contains(gone, d.at) {
 		d.at, d.one.of, d.overridesFor = next, "", ""
@@ -738,6 +739,10 @@ func (u *ui) updateTargets(gtx C, f frame) {
 	// A field left is written before anything else is read: what comes next
 	// may open another target.
 	u.updateTargetFields(gtx)
+	u.updateTargetMenu(gtx, f)
+	if !d.open || d.question != nil {
+		return
+	}
 	u.updateScope(gtx)
 	u.updateTargetsHead(gtx, f)
 	u.updateTargetTable(gtx)
@@ -871,6 +876,8 @@ func (u *ui) updateTargetTable(gtx C) {
 			if ev.Row >= 0 && ev.Col >= 0 && ev.Col < len(d.cols) && d.cols[ev.Col] != colTick {
 				d.showing = true
 			}
+		case kit.TableMenu:
+			u.openTargetMenu(ev.Row)
 		case kit.TableSorted:
 			d.sortBy, d.sortEnd = d.cols[d.table.Sort.Col], d.table.Sort.Desc
 		case kit.TableKey:

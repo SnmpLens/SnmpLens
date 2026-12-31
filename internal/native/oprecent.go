@@ -66,7 +66,11 @@ func recentRows(entries []map[string]any) []*recentRow {
 			if rs, ok := e["results"].([]any); ok && len(rs) > 0 {
 				if first, ok := rs[0].(map[string]any); ok {
 					if res, ok := first["result"].(map[string]any); ok {
-						if v, ok := res["value"]; ok && v != nil {
+						switch v := res["value"].(type) {
+						case nil:
+						case []any: // of several objects
+							r.found = strconv.Itoa(len(v))
+						default:
 							r.value = jsText(v)
 						}
 					}

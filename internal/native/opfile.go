@@ -4,8 +4,6 @@ import (
 	"strings"
 	"time"
 
-	"gioui.org/layout"
-
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/mib"
@@ -53,7 +51,7 @@ func (u *ui) openWalk() {
 		}
 		shown := resultCards(opWalk, w.Results, src.ResolveOids(oidsOf(w.Results)), nil, tr.Locale())
 		shown.file = w.Targets[0]
-		shown.readTable(src, node)
+		shown.readTables(src, node)
 		if w.Skipped > 0 {
 			u.m.tell(message{key: "native.operations.walkSkipped", args: []any{"count", w.Skipped, "first", w.First}}, kit.StateWarn)
 		} else {
@@ -65,21 +63,18 @@ func (u *ui) openWalk() {
 			}
 			o.shown, o.tab.Selected = shown, opWalk
 			shown.loads = loads
-			shown.tableView = shown.table != nil && !o.raw
+			shown.view = o.view
 		})
 		u.loadRecent()
 	}()
 }
 
-// readTable gives a file's walk the table n is of, or the one its first
-// varbind is in; none when the file holds nothing of it.
-func (s *opShown) readTable(src windowSource, n *mib.Node) {
-	for _, n := range []*mib.Node{n, nil} {
-		s.table = conceptTable(src, n, "", s)
-		if s.table != nil && len(s.cards[0].rows) > 0 {
-			break
-		}
-		s.table = nil
+// readTables gives a file's walk the tables it holds, the one n is of looked at; one the
+// file holds nothing of is not drawn empty, since no row can be made in a file.
+func (s *opShown) readTables(src windowSource, n *mib.Node) {
+	s.findTables(src, n, "")
+	if s.table != nil && len(s.cards[0].rows) == 0 {
+		s.tables, s.table = nil, nil
 	}
 }
 
@@ -97,8 +92,8 @@ func (u *ui) tableOfFile(n *mib.Node) {
 	// A copy: the rows are made off the frame.
 	of := &opShown{kind: opWalk, cards: []*resultCard{{res: c.res, walk: true, walked: c.walked}}}
 	go func() {
-		t := conceptTable(src, n, "", of)
-		if t == nil || len(of.cards[0].rows) == 0 {
+		of.readTables(src, n)
+		if of.table == nil || of.table.oid() != tableNamed(src, chosenTable(n)) {
 			u.m.tell(message{key: "native.operations.notInFile", args: []any{"name", n.Name, "file", s.file}}, kit.StateWarn)
 			return
 		}
@@ -106,10 +101,12 @@ func (u *ui) tableOfFile(n *mib.Node) {
 			if o.shown != s {
 				return
 			}
-			s.table, s.tableView = t, true
-			c.rows = of.cards[0].rows
-			c.ctable = kit.Table{}
-			c.version++
+			s.tables = of.tables
+			c.pivots, c.alone = of.cards[0].pivots, of.cards[0].alone
+			s.look(of.table)
+			if s.view == viewRaw {
+				s.view = viewTable
+			}
 		})
 	}()
 }
@@ -140,18 +137,6 @@ func (u *ui) saveWalk(c *resultCard) {
 		}
 		u.saveExport(e)
 	}()
-}
-
-// fileLine says, over a file's walk, that it is one and how to read a table
-// out of it.
-func (u *ui) fileLine(gtx C) D {
-	th, tr := u.th, u.tr
-	s := u.ops.shown
-	text := tr.T("native.operations.fileHint")
-	if s.table != nil {
-		text = s.table.info.Name + ". " + text
-	}
-	return layout.Flex{}.Layout(gtx, layout.Flexed(1, th.Label(12, th.C.Muted, text).Wrapped(3).Layout))
 }
 
 // severalIn says the results are lists: a walk's, a GETBULK's, or those of a

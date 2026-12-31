@@ -53,6 +53,7 @@ func (u *ui) targetsOverlay(gtx C, f frame) {
 	u.th.Dialog(&d.dlg, u.tr.T("native.targets.title")).WithIcon("target").Large().
 		WithHead(func(gtx C) D { return u.targetsHead(gtx, f) }).
 		Layout(gtx, func(gtx C) D { return u.targetsBody(gtx, f) }, nil)
+	u.th.Menu(&d.menu, u.targetMenuItems(f)).Layout(gtx)
 	if d.question != nil {
 		u.questionDialog(gtx)
 	}

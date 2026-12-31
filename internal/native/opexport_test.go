@@ -60,7 +60,7 @@ func TestATablesExportsAreWhatTheScreenShows(t *testing.T) {
 	fd := &fakeDialogs{path: filepath.Join(dir, "table.csv")}
 	s.u.files = fd
 
-	s.push(&o.exports.tableCSV)
+	s.fromBar(panelRead, &o.exports.tableCSV)
 	s.settle("the table's CSV", func() bool { return slices.Contains(s.said, "Table exported as CSV") })
 	b, err := os.ReadFile(fd.path)
 	if err != nil {
@@ -77,7 +77,7 @@ func TestATablesExportsAreWhatTheScreenShows(t *testing.T) {
 	fd.mu.Lock()
 	fd.path = filepath.Join(dir, "walk.txt")
 	fd.mu.Unlock()
-	s.push(&o.exports.text)
+	s.fromBar(panelRead, &o.exports.text)
 	s.settle("the text", func() bool { return slices.Contains(s.said, "Results exported as text") })
 	if b, _ := os.ReadFile(fd.path); !strings.HasPrefix(string(b), "--- Target: 127.0.0.1 ---\n") {
 		t.Errorf("the text:\n%s", b)
@@ -88,7 +88,7 @@ func TestATablesExportsAreWhatTheScreenShows(t *testing.T) {
 
 	// Gio's clipboard holds text alone: on Linux the table goes as
 	// tab-separated lines, which LibreOffice pastes as a table.
-	s.push(&o.exports.word)
+	s.fromBar(panelRead, &o.exports.word)
 	if _, got, ok := s.r.WriteClipboard(); !ok || !strings.HasPrefix(string(got), "exIndex\texIndex\texName") {
 		t.Errorf("copied %q", got)
 	}
@@ -97,7 +97,7 @@ func TestATablesExportsAreWhatTheScreenShows(t *testing.T) {
 	// with the same text beside it, and Gio's clipboard is left alone.
 	var markup, plain string
 	s.u.rich = func(m, p string) error { markup, plain = m, p; return nil }
-	s.push(&o.exports.word)
+	s.fromBar(panelRead, &o.exports.word)
 	if !strings.HasPrefix(markup, "<table") || !strings.Contains(markup, "<th>exName</th>") || !strings.Contains(markup, "<td>port-10</td>") {
 		t.Errorf("the HTML offered: %q", markup)
 	}

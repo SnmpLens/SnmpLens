@@ -198,9 +198,11 @@ try {
 
       <h3 id="query" data-next hidden data-find="get set walk button where is the oid field one line query bar">The query</h3>
       <p data-next hidden>
-        In the native window, the operation, the OID and the button that sends it are on one line,
-        and what else the operation asks for is under it.
-        <em data-ui="savedQueries.save">+ Save</em> keeps a query under a name.
+        In the native window, the operation, the OID and the button that sends it are on one line.
+        The button at its end, <em data-ui="native.operations.options">Options and saved queries</em>,
+        opens the rest: what the operation can be given, your saved queries and
+        <em data-ui="native.operations.saveQuery">Save this query…</em>, the recent operations, and
+        <em data-ui="native.operations.openRecorded">Open a saved walk…</em>.
       </p>
       <h3 id="mib-tree" data-next hidden data-find="mib tree icons colours pencil green writable read-only key index folder what can be written">The MIB tree</h3>
       <p data-next hidden>
@@ -213,6 +215,13 @@ try {
       <p data-next hidden>
         A <strong data-ui="operations.walk">WALK</strong> is offered on a single object too: on a
         column it reads every row of that column alone, and shows no other.
+      </p>
+
+      <h3 id="one-target" data-next hidden data-find="isolate only one device single target focus among many query alone">Asking a few targets only</h3>
+      <p data-next hidden>
+        An operation goes to every enabled target. To ask one, or a few, without disabling the
+        others, isolate them from the <a href="targets-and-credentials.html#isolate">Targets
+        window</a>: the button of the targets turns orange, says who is asked, and its cross ends it.
       </p>
 
       <h3>Reading the results</h3>
@@ -232,6 +241,22 @@ try {
         resolved names, types and values at once — useful for finding one interface in a
         walk of two hundred.
       </p>
+      <h3 id="instances" data-next hidden data-find="interface port sensor disk row group by index instance compare interfaces ifTable ifXTable together several devices">By instance, as a table, raw</h3>
+      <p data-next hidden>
+        In the native window, the line over the results says what is shown: the device when several
+        answered, the table when the walk came through several, and one of three ways to read it.
+      </p>
+      <ul data-next hidden>
+        <li><strong data-ui="native.results.instances">Instances</strong> lists what the table describes, an interface, a sensor, a disk, by the name the device gives it. Beside the list is everything that was read of the one you choose, the tables that speak of the same things together: <code>ifTable</code> and <code>ifXTable</code> for an interface. Empty and zero values are folded into one line. Tick several to compare them: only what differs is shown.</li>
+        <li><strong data-ui="native.results.table">Table</strong> is the whole of it, a row for each and a column for each object.</li>
+        <li><strong data-ui="native.results.raw">Raw</strong> is every value as it came, with its OID and its type, gathered by instance.</li>
+      </ul>
+      <p data-next hidden>
+        The arrows beside an instance's name go to the next one, and its menu reads it again, watches
+        it or copies it. The menu at the end of the line,
+        <em data-ui="native.operations.actions">Export and more</em>, exports, copies for Word, saves
+        the walk and reads again at a period.
+      </p>
 
       <h3>Several OIDs, and reading again</h3>
       <p>
@@ -239,8 +264,15 @@ try {
         them in one request, so that the values are of the same instant.
         <em data-ui="native.operations.addToGet">Add to the GET</em> is in the menus of the MIB tree, of the results and of the tables.
       </p>
-      <p>
-        <em data-ui="native.operations.refresh">Refresh every</em> reads a GET or a table again every 5, 10, 30 or 60 seconds, while
+      <p data-next hidden>
+        The round arrow over the results reads a GET or a table once more, and
+        <em data-ui="native.operations.refreshEvery">Read again every</em>, in the menu beside it, does
+        it every 5, 10, 30 or 60 seconds, while the tab is open. The values change in place, those
+        that moved are marked, and nothing is added to the history. A round the device does not
+        answer leaves the last values, and says so.
+      </p>
+      <p data-old>
+        <em>Refresh every</em> reads a GET or a table again every 5, 10, 30 or 60 seconds, while
         the tab is open. The values change in place, those that moved are marked, and nothing is
         added to the history. A round the device does not answer leaves the last values, and
         says so.
@@ -261,7 +293,7 @@ try {
       <h3 id="walk-files">A walk as a file</h3>
       <p>
         <em data-ui="native.operations.saveWalk">Save the walk</em> writes it as a <code>.snmprec</code> file, which keeps the type of
-        each value. <em data-ui="mibEditor.openExternal">Open a file…</em> reads one back, or what
+        each value. <em data-old>Open a file…</em><em data-next hidden data-ui="native.operations.openRecorded">Open a saved walk…</em> reads one back, or what
         <code>snmpwalk -On</code> printed: a colleague's walk is named by your MIBs and drawn as
         tables, with no device asked.
       </p>
@@ -285,6 +317,11 @@ try {
         With more than one target, results can be shown side by side with the delta and the
         percentage difference between them — the quick way to find the one switch whose
         configuration drifted.
+      </p>
+      <p data-next hidden>
+        In the native window, <em data-ui="native.results.sideBySide">Side by side</em> and
+        <em data-ui="native.results.differences">Differences</em> are in the list of the devices, over
+        the results. A GET of several devices is one table, a line for each value.
       </p>
 
       <h3>Watching the wire</h3>

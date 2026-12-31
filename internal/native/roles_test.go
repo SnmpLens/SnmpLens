@@ -352,12 +352,12 @@ func TestADeviceIsWrittenToByWhoeverMay(t *testing.T) {
 		t.Error("SET is not offered to whoever may write")
 	}
 
-	c := walkExample(s)
-	if !s.shows(&c.newRowBtn) {
+	walkExample(s)
+	if !s.barShows(panelRead, &o.bar.newRow) {
 		t.Error("a new row is not offered to whoever may write")
 	}
 	writes(false)
-	if s.shows(&c.newRowBtn) {
+	if s.barShows(panelRead, &o.bar.newRow) {
 		t.Error("a new row is offered")
 	}
 	o.cell = cellAsk{card: 0, row: 0, col: 2}

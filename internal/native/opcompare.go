@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"gioui.org/layout"
-	"gioui.org/text"
 	"gioui.org/unit"
 	"gioui.org/widget"
 
@@ -391,68 +390,9 @@ func boundedTable(gtx C, t kit.TableStyle, rows int, most unit.Dp) D {
 	return t.Layout(gtx)
 }
 
-// compareView is .comparison-section: its title and the delta view.
-func (u *ui) compareView(gtx C, cmp *comparison) D {
-	th, tr := u.th, u.tr
-	m := cmp.model(th, tr, &u.anon)
-	return u.rows(gtx, 8,
-		func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, th.Label(15, th.C.Text, tr.T("results.compareTitle")+" ("+strconv.Itoa(len(cmp.rows))+" OIDs)").Bold().Layout),
-				layout.Rigid(th.Button(&cmp.export, kit.Secondary, tr.T("results.exportComparison")).Smaller().Layout),
-			)
-		},
-		func(gtx C) D { return boundedTable(gtx, th.Table(&cmp.table, m), len(cmp.rows), 500) },
-	)
-}
-
-// matrixView is .comparison-view: the matrix and what it holds.
-func (u *ui) matrixView(gtx C, mx *matrix) D {
-	th, tr := u.th, u.tr
-	m := mx.model(th, tr, &u.anon)
-	return u.rows(gtx, 8,
-		func(gtx C) D { return boundedTable(gtx, th.Table(&mx.table, m), len(mx.oids), 500) },
-		func(gtx C) D {
-			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			return th.Label(13, th.C.Muted, tr.T("results.compInfo", "oids", len(mx.oids), "targets", len(mx.labels))).Aligned(text.Middle).Layout(gtx)
-		},
-		func(gtx C) D {
-			return layout.E.Layout(gtx, th.Button(&mx.export, kit.Tertiary, tr.T("results.compCsv")).Smaller().Layout)
-		},
-	)
-}
-
-// resultsHeader is .results-header: the title, then the comparisons the
-// results allow, each on or off, then the exports.
-func (u *ui) resultsHeader(gtx C) D {
-	o := &u.ops
-	th, tr := u.th, u.tr
-	var toggles []func(C) D
-	if o.shown.mx != nil {
-		toggles = append(toggles, th.Button(&o.matrixBtn, kit.Secondary, tr.T("results.comparison")).Smaller().On(o.matrixOn).Layout)
-	}
-	if o.shown.cmp != nil {
-		toggles = append(toggles, th.Button(&o.compareBtn, kit.Secondary, tr.T("results.compare")).Smaller().On(o.compareOn).Layout)
-	}
-	toggles = append(toggles, u.opExportButtons()...)
-	if o.shown.refreshable() {
-		toggles = append(toggles, u.refreshView)
-	}
-	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Flexed(1, th.Label(15, th.C.Text, tr.T("results.title")).Bold().Layout),
-		layout.Rigid(func(gtx C) D { return kit.Flow(gtx, 6, toggles...) }),
-	)
-}
-
-// compareUpdate reads the toggles and the comparisons' tables.
+// compareUpdate reads the comparison on screen.
 func (u *ui) compareUpdate(gtx C) {
-	o := &u.ops
-	if o.matrixBtn.Clicked(gtx) {
-		o.matrixOn = !o.matrixOn
-	}
-	if o.compareBtn.Clicked(gtx) {
-		o.compareOn = !o.compareOn
-	}
+	s := u.ops.shown
 	read := func(t *kit.Table, m kit.TableModel, what string) {
 		for _, ev := range t.Update(gtx) {
 			if ev.Kind == kit.TableKey && ev.Name == "C" {
@@ -460,16 +400,19 @@ func (u *ui) compareUpdate(gtx C) {
 			}
 		}
 	}
-	if c := o.shown.cmp; c != nil && o.compareOn {
+	bar := &u.ops.bar
+	switch {
+	case s.across == acrossDelta && s.cmp != nil:
+		c := s.cmp
 		read(&c.table, c.model(u.th, u.tr, &u.anon), u.tr.T("results.compareTitle"))
-		if c.export.Clicked(gtx) {
+		if bar.done(gtx, &c.export) {
 			u.saveExport(export{name: "comparison.csv", filter: csvFilter, data: []byte(c.csv()),
 				saved: message{key: "results.exportedComparison"}})
 		}
-	}
-	if mx := o.shown.mx; mx != nil && o.matrixOn {
+	case s.across == acrossMatrix && s.mx != nil:
+		mx := s.mx
 		read(&mx.table, mx.model(u.th, u.tr, &u.anon), u.tr.T("results.comparison"))
-		if mx.export.Clicked(gtx) {
+		if bar.done(gtx, &mx.export) {
 			u.saveExport(export{name: "snmp-comparison-" + fileStamp(time.Now()) + ".csv", filter: csvFilter,
 				data: []byte(mx.csv()), saved: message{key: "results.exportedComparison"}})
 		}

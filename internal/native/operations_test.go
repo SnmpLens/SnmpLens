@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image"
 	"maps"
 	"math"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -15,7 +15,6 @@ import (
 	"testing"
 
 	"gioui.org/io/key"
-	"gioui.org/layout"
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
@@ -49,6 +48,8 @@ type fakeOps struct {
 	hold func(app.Operation, *app.OpRun) (app.Ran, error)
 	// opened is what a walk's file holds, by path.
 	opened map[string]app.OpenedWalk
+	// otherTables are the tables it knows besides the example.
+	otherTables []mib.TableInfo
 }
 
 func (f *fakeOps) OpenWalk(path string) (app.OpenedWalk, error) {
@@ -350,7 +351,7 @@ func TestAnOperationRunsAndShowsEachTargetsAnswer(t *testing.T) {
 	if len(said) != 1 || said[0] != "GET operation completed for 2 target(s)." {
 		t.Errorf("said %q", said)
 	}
-	if got := ops.asked(); len(got) != 1 || got[0] != (app.Operation{Kind: app.OpGet, OID: "1.3.6.1.2.1.1.1.0"}) {
+	if got := ops.asked(); len(got) != 1 || !reflect.DeepEqual(got[0], app.Operation{Kind: app.OpGet, OID: "1.3.6.1.2.1.1.1.0"}) {
 		t.Fatalf("asked %+v", got)
 	}
 	cards := s.u.ops.shown.cards
@@ -430,23 +431,25 @@ func TestAWalkAsksForAsManyValuesAsTheFormSays(t *testing.T) {
 	o.oid[opGetBulk].SetText(fdb)
 	o.maxRep.SetText("20")
 	s.frame()
-	if got := send(opGetBulk); got != (app.Operation{Kind: app.OpGetBulk, OID: fdb, MaxRepetitions: 20}) {
+	if got := send(opGetBulk); !reflect.DeepEqual(got, app.Operation{Kind: app.OpGetBulk, OID: fdb, MaxRepetitions: 20}) {
 		t.Errorf("one: %+v", got)
 	}
+	o.bar.show(panelAsk)
 	s.tick(&o.toEnd)
+	o.bar.pop.Close()
 	o.nonRep.SetText("99") // no part of a walk
 	s.frame()
 	if !s.u.canRun(v2c) || s.u.canRun(frame{head: head{version: "v1"}}) {
 		t.Error("it is refused in v2c, or offered in v1")
 	}
-	if got := send(opGetBulk); got != (app.Operation{Kind: app.OpWalk, OID: fdb, MaxRepetitions: 20}) || o.shown.kind != opWalk || o.tab.Selected != opGetBulk {
+	if got := send(opGetBulk); !reflect.DeepEqual(got, app.Operation{Kind: app.OpWalk, OID: fdb, MaxRepetitions: 20}) || o.shown.kind != opWalk || o.tab.Selected != opGetBulk {
 		t.Errorf("to the end: %+v, shown as %d on tab %d", got, o.shown.kind, o.tab.Selected)
 	}
 
 	o.tab.Selected = opWalk
 	o.oid[opWalk].SetText(fdb)
 	s.frame()
-	if got := send(opWalk); got != (app.Operation{Kind: app.OpWalk, OID: fdb}) {
+	if got := send(opWalk); !reflect.DeepEqual(got, app.Operation{Kind: app.OpWalk, OID: fdb}) {
 		t.Errorf("a walk told nothing: %+v", got)
 	}
 	o.walkRep.SetText("10")
@@ -537,7 +540,7 @@ func TestASetIsConfirmedThenSent(t *testing.T) {
 		return !o.busy && s.app.skipConfirm
 	})
 	want := app.Operation{Kind: app.OpSet, OID: "1.3.6.1.2.1.1.4.0", Value: "noc@example.net", ValueType: "DisplayString"}
-	if got := s.app.fakeOps.asked(); len(got) != 1 || got[0] != want {
+	if got := s.app.fakeOps.asked(); len(got) != 1 || !reflect.DeepEqual(got[0], want) {
 		t.Errorf("sent %+v", got)
 	}
 	if o.set.asking != nil || len(said) != 1 || said[0] != "SET operation completed for 2 target(s)." {
@@ -658,18 +661,4 @@ func (f *fakeOps) namedVendor() bool {
 	f.opsMu.Lock()
 	defer f.opsMu.Unlock()
 	return f.vendorNamed
-}
-
-// The query is one line where there is room for it, and two where there is not.
-func TestTheQueryIsOnOneLine(t *testing.T) {
-	s := newShell(t, 1400)
-	tall := func(width int) int {
-		gtx := s.gtx
-		gtx.Constraints = layout.Constraints{Max: image.Pt(width, 1000)}
-		return s.u.queryLine(gtx, frame{}).Size.Y
-	}
-	one := tall(oneLine)
-	if two := tall(oneLine - 1); one > 36 || two < 2*one {
-		t.Errorf("%d tall with room, %d without", one, two)
-	}
 }

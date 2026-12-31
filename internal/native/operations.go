@@ -31,6 +31,7 @@ type operationSource interface {
 	SkipSetConfirm() error
 	RecentHistory(n int) ([]map[string]any, error)
 	MibTable(oid string) (*mib.TableInfo, error)
+	TablesOf(oids []string) []mib.TableInfo
 	MibDecodeIndexes(tableOid string, instances []string) []mib.DecodedIndex
 	MibEncodeIndex(tableOid string, values []string) (string, error)
 	WriteRow(target string, vars []snmp.SetVar) (*snmp.BulkResult, error)
@@ -54,6 +55,9 @@ var (
 	nonRepLimit = app.Limit{Min: 0, Max: 10}
 )
 
+// What they hold at first.
+const usualMaxRep, usualNonRep = "10", "0"
+
 type operations struct {
 	// renaming is the results' names being asked again after a load.
 	renaming bool
@@ -68,22 +72,18 @@ type operations struct {
 	inst           string
 	maxRep, nonRep widget.Editor
 	// toEnd sends one GETBULK after another until the subtree ends, which is a walk.
-	toEnd  widget.Bool
-	endTip kit.Tip
+	toEnd widget.Bool
 	// walkRep is how many values each request of a walk asks for, empty for what
 	// the target's settings say.
 	walkRep widget.Editor
 	autoGet widget.Bool
-	autoTip kit.Tip
 	// autoFill is Auto-fill SET: a GET of a writable object fills the SET.
 	autoFill widget.Bool
-	fillTip  kit.Tip
+	instTip  kit.Tip
 	run      widget.Clickable
 	busy     bool
-	// only is the one target asked, "" for every enabled one: chosen in the
-	// Targets window, and said above the form, by its name, until it is let go.
-	only, onlyName string
-	every          widget.Clickable
+	// bar is the page's two lines and the panels they open.
+	bar opBar
 	// live is the operation under way, nil for none; cut what may be done of a
 	// walk that did not end.
 	live *liveOp
@@ -110,15 +110,17 @@ type operations struct {
 	destroying            *rowWrite
 	destroyDlg            kit.Dialog
 	destroyYes, destroyNo widget.Clickable
-	// The saved queries, the recent history, and which comparisons are
-	// drawn: they stay on from one result to the next, as the webview's do.
-	queries             queryBar
-	recent              recentHistory
-	compareOn, matrixOn bool
-	// raw says a table's walk is shown as its varbinds: what was last chosen,
-	// kept from one query to the next and in the layout document.
-	raw                   bool
-	compareBtn, matrixBtn widget.Clickable
+	queries               queryBar
+	recent                recentHistory
+	// across is what of several devices was last looked at, kept from one result to the
+	// next.
+	across opAcross
+	// view is how a walk of tables is shown: what was last chosen, kept from one
+	// query to the next and in the layout document. zeros has an instance show what
+	// is empty or zero too, same a comparison what is the same everywhere, and grouped
+	// the varbinds an instance at a time.
+	view                 resultsView
+	zeros, same, grouped widget.Bool
 }
 
 func (o *operations) init() {
@@ -131,24 +133,33 @@ func (o *operations) init() {
 	o.walkRep.Filter, o.walkRep.MaxLen = "0123456789", 3
 	o.instance.SetText("0")
 	o.inst = "0"
-	o.maxRep.SetText("10")
-	o.nonRep.SetText("0")
+	o.maxRep.SetText(usualMaxRep)
+	o.nonRep.SetText(usualNonRep)
 	o.set.value.SingleLine, o.set.value.Submit = true, true
 	o.set.typ = "string"
+	o.grouped.Value = true
 }
 
 // opShown is what an operation found, as the page shows it.
 type opShown struct {
 	kind  int
 	cards []*resultCard
-	// table is the conceptual table a walk is of, nil for none; tableView
-	// says it is drawn instead of the varbinds, unless raw was last chosen.
-	table     *opTable
-	tableView bool
+	// tables are the conceptual tables a walk came through, and table the one
+	// looked at, nil for none; alone says that the values in no table are. view is
+	// how they are shown.
+	tables []*opTable
+	table  *opTable
+	alone  bool
+	view   resultsView
 	// cmp is the delta view of the targets that answered, mx a walk's
 	// matrix across them: nil where the results allow neither.
 	cmp *comparison
 	mx  *matrix
+	// across is what of several devices is on screen, at whose answer when it is one's,
+	// and each the lines there are when it is every device's.
+	across opAcross
+	at     int
+	each   eachView
 	// loads is the MIB load the names were asked after: a later one names
 	// them again, as the webview's results ask ResolveOids on every load.
 	loads int
@@ -191,7 +202,7 @@ type resultCard struct {
 	changed map[string]bool
 	missed  string
 	save    widget.Clickable
-	// A walk's, a GETBULK's or several OIDs': its varbinds, in a table.
+	// Its varbinds, in a table when they are a walk's, a GETBULK's or several OIDs'.
 	walked []walkRow
 	walk   bool
 	// longName and longOID are the longest of each, in characters.
@@ -200,11 +211,14 @@ type resultCard struct {
 	// plain says the card is drawn outside the Operations tab, as the
 	// varbinds alone: the conceptual table is that tab's.
 	plain bool
-	// The walk as its conceptual table, and the view's buttons.
-	rows                                      []conceptRow
-	ctable                                    kit.Table
-	rawBtn, tableBtn, transposeBtn, newRowBtn widget.Clickable
-	transposeTip                              kit.Tip
+	// The walk as the conceptual tables it came through, by their OID, rows being
+	// those of the one looked at, and alone the varbinds in none.
+	pivots map[string][]conceptRow
+	rows   []conceptRow
+	alone  []int
+	ctable kit.Table
+	inst   instanceView
+	raws   rawView
 }
 
 // walkRow is a varbind as the walk's table shows it.
@@ -340,12 +354,6 @@ func (u *ui) instanceChanged() {
 	}
 }
 
-// operateOn makes the Operations tab ask one target alone, and opens it.
-func (u *ui) operateOn(address, name string) {
-	u.ops.only, u.ops.onlyName = address, name
-	u.tab.Selected = indexOf(tabOperations)
-}
-
 // runOperation sends operation k to its targets. version is the
 // one the header shows, for the GETBULK the form refuses in v1 before Go
 // does.
@@ -356,7 +364,7 @@ func (u *ui) runOperation(k int, version string) {
 	}
 	if k == opGetBulk && o.toEnd.Value {
 		k = opWalk
-		u.send(k, app.Operation{Kind: opKinds[k], Target: o.only, OID: strings.TrimSpace(o.oid[opGetBulk].Text()), MaxRepetitions: valueOf(&o.maxRep)})
+		u.send(k, app.Operation{Kind: opKinds[k], Targets: u.isolated.list, OID: strings.TrimSpace(o.oid[opGetBulk].Text()), MaxRepetitions: valueOf(&o.maxRep)})
 		return
 	}
 	u.send(k, u.operation(k))
@@ -365,7 +373,7 @@ func (u *ui) runOperation(k int, version string) {
 // operation is what the form of operation k asks for.
 func (u *ui) operation(k int) app.Operation {
 	o := &u.ops
-	op := app.Operation{Kind: opKinds[k], Target: o.only, OID: strings.TrimSpace(o.oid[k].Text())}
+	op := app.Operation{Kind: opKinds[k], Targets: u.isolated.list, OID: strings.TrimSpace(o.oid[k].Text())}
 	switch k {
 	case opGetBulk:
 		op.MaxRepetitions, _ = number(&o.maxRep, maxRepLimit)
@@ -388,6 +396,7 @@ func (u *ui) send(k int, op app.Operation) {
 		was.refresh.run.Stop("")
 	}
 	o.busy, o.shown = true, nil
+	o.bar.pop.Close()
 	live := &liveOp{run: app.NewOpRun(), kind: k, oid: op.OID, resumes: op.Resume != nil, stops: map[string]*liveStop{}}
 	o.live = live
 	done := make(chan struct{})
@@ -396,7 +405,6 @@ func (u *ui) send(k int, op app.Operation) {
 	node := o.node
 	loads := u.mib.loads
 	fill := k == opGet && o.autoFill.Value && canWrite(node)
-	only := u.anon.shownAs(op.Target, o.onlyName)
 	go func() {
 		defer close(done)
 		ran, err := src.RunOperation(op, live.run)
@@ -408,10 +416,7 @@ func (u *ui) send(k int, op app.Operation) {
 			shown = shownOf(src, k, op, node, ran, locale)
 		}
 		msg, state := u.opMessage(k, ran, err)
-		gone := op.Target != "" && errors.Is(err, app.ErrNoTargets)
-		if gone {
-			msg = message{key: "native.operations.onlyGone", args: []any{"target", only}}
-		}
+		gone := len(op.Targets) > 0 && errors.Is(err, app.ErrNoTargets)
 		value, filled := "", false
 		if fill && err == nil {
 			var said string
@@ -419,15 +424,20 @@ func (u *ui) send(k int, op app.Operation) {
 				msg = message{key: "operations.getAutoFilled", args: []any{"value", said}}
 			}
 		}
-		u.m.tell(msg, state)
+		if !gone {
+			u.m.tell(msg, state)
+		}
 		u.m.post(func() {
 			o.busy, o.live, o.shown = false, nil, shown
-			if gone && o.only == op.Target {
-				o.only = ""
+			if gone {
+				u.isolationGone(u.isolatedNames())
 			}
 			if shown != nil && err == nil {
 				shown.loads = loads
-				shown.tableView = shown.table != nil && !o.raw
+				shown.view = o.view
+				shown.at = shown.firstThatAnswered()
+				shown.lookAcross(o.across)
+				shown.lookAs(was)
 			}
 			if filled {
 				o.set.to(node, value)
@@ -598,21 +608,26 @@ func (c *resultCard) named(info map[string]mib.OidInfo, locale string) bool {
 		// Made anew: a goroutine may be reading the ones there were.
 		c.walked, c.longName, c.longOID = make([]walkRow, 0, len(vbs)), 0, 0
 		for _, vb := range vbs {
-			i, known := info[vb.Oid]
-			name, vendor := nameOf(i)
-			c.walked = append(c.walked, walkRow{oid: vb.Oid, name: name, vendor: vendor, short: namedShortOfAnObject(i, known),
-				typ: vb.Type, value: valueText(vb.Value, i, vb.Type, locale), raw: rawText(vb.Value)})
-			c.longName = max(c.longName, utf8.RuneCountInString(name))
-			c.longOID = max(c.longOID, utf8.RuneCountInString(vb.Oid))
+			w := walkRowOf(vb, info, locale)
+			c.walked = append(c.walked, w)
+			c.longName = max(c.longName, utf8.RuneCountInString(w.name))
+			c.longOID = max(c.longOID, utf8.RuneCountInString(w.oid))
 		}
 		return true
 	default:
-		i, known := info[r.Result.Oid]
-		c.name, _ = nameOf(i)
-		c.short = namedShortOfAnObject(i, known)
-		c.value = valueText(r.Result.Value, i, r.Result.Type, locale)
+		w := walkRowOf(r.Result, info, locale)
+		c.name, c.short, c.value = w.name, w.short, w.value
+		c.walked = []walkRow{w}
 	}
 	return false
+}
+
+// walkRowOf is a varbind as the results write it.
+func walkRowOf(vb *snmp.Result, info map[string]mib.OidInfo, locale string) walkRow {
+	i, known := info[vb.Oid]
+	name, vendor := nameOf(i)
+	return walkRow{oid: vb.Oid, name: name, vendor: vendor, short: namedShortOfAnObject(i, known),
+		typ: vb.Type, value: valueText(vb.Value, i, vb.Type, locale), raw: rawText(vb.Value)}
 }
 
 // rename names the cards' OIDs again after a load: what the finder fetched

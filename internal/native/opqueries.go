@@ -13,7 +13,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/unit"
 	"gioui.org/widget"
-	"gioui.org/widget/material"
 
 	"SnmpLens/internal/native/kit"
 )
@@ -41,19 +40,15 @@ type savedQuery struct {
 	Params     map[string]any `json:"params"`
 }
 
-// queryBar is the bar above the form: the list shown or not, a name being
-// typed for the query to save.
+// queryBar is the queries kept, and the name being typed for one to save.
 type queryBar struct {
 	list   []savedQuery
 	rows   []queryRow
-	open   bool
 	naming bool
 	name   widget.Editor
-	toggle widget.Clickable
 	add    widget.Clickable
 	save   widget.Clickable
 	cancel widget.Clickable
-	scroll widget.List
 }
 
 // queryRow is a query's buttons in the list.
@@ -190,7 +185,7 @@ func (u *ui) loadQuery(i int) {
 	list := append([]savedQuery(nil), q.list...)
 	list[i].LastUsedAt = isoNow()
 	u.setQueries(list)
-	q.open = false
+	o.bar.pop.Close()
 	u.m.tell(message{key: "savedQueries.loaded", args: []any{"name", saved.Name}}, kit.StateValue)
 }
 
@@ -211,12 +206,9 @@ func jsText(v any) string {
 	return rawText(v)
 }
 
-// queriesUpdate reads the bar.
+// queriesUpdate reads the panel that lists them.
 func (u *ui) queriesUpdate(gtx C) {
 	q := &u.ops.queries
-	if q.toggle.Clicked(gtx) {
-		q.open = !q.open
-	}
 	if q.add.Clicked(gtx) {
 		q.naming = true
 		q.name.SingleLine, q.name.Submit = true, true
@@ -248,48 +240,6 @@ func (u *ui) queriesUpdate(gtx C) {
 			return
 		}
 	}
-}
-
-// queriesView is .saved-queries-bar, with what a GET does by itself, and the
-// list under it when it is shown and holds something.
-func (u *ui) queriesView(gtx C) D {
-	q := &u.ops.queries
-	th, tr := u.th, u.tr
-	title := tr.T("savedQueries.title")
-	if q.open {
-		title = tr.T("savedQueries.hide")
-	}
-	bar := func(gtx C) D {
-		parts := []func(C) D{
-			th.Button(&q.toggle, kit.Secondary, title+" ("+strconv.Itoa(len(q.list))+")").Smaller().On(q.open).Layout,
-		}
-		if !q.naming {
-			parts = append(parts, th.Button(&q.add, kit.Ghost, tr.T("savedQueries.save")).Smaller().Layout)
-		} else {
-			parts = append(parts,
-				func(gtx C) D {
-					gtx.Constraints.Min.X = gtx.Dp(200)
-					gtx.Constraints.Max.X = gtx.Constraints.Min.X
-					return th.Field(&q.name, tr.T("savedQueries.namePlaceholder")).Layout(gtx)
-				},
-				th.Button(&q.save, kit.Primary, tr.T("common.save")).Smaller().Layout,
-				th.Button(&q.cancel, kit.Secondary, tr.T("common.cancel")).Smaller().Layout,
-			)
-		}
-		return kit.Flow(gtx, 12, append(parts, u.getChoices()...)...)
-	}
-	if !q.open || len(q.list) == 0 {
-		return bar(gtx)
-	}
-	return u.rows(gtx, 10, bar, func(gtx C) D {
-		return th.Card(gtx, 8, func(gtx C) D {
-			gtx.Constraints.Max.Y = min(gtx.Constraints.Max.Y, gtx.Dp(200))
-			q.scroll.Axis = layout.Vertical
-			return material.List(th.Material(), &q.scroll).Layout(gtx, len(q.list), func(gtx C, i int) D {
-				return layout.Inset{Bottom: 4}.Layout(gtx, func(gtx C) D { return u.queryRowView(gtx, i) })
-			})
-		})
-	})
 }
 
 // queryRowView is .saved-query-item: the operation, the name and the OID

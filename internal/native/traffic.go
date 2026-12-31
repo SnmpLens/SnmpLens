@@ -52,6 +52,8 @@ type trafficPage struct {
 	upOnly  widget.Bool
 	// want is a device to read, asked for by its sheet.
 	want string
+	// isolated is the isolation the device was last chosen for.
+	isolated int
 
 	// on says the ports of the device of are being read. gen numbers the
 	// readings asked for, so that one given up is not drawn as another's.
@@ -113,7 +115,10 @@ func (p *trafficPage) period() time.Duration { return trafficPeriods[p.every.Sel
 func (u *ui) trafficUpdate(gtx C, book *app.TargetBook) {
 	p := &u.network.traffic
 	p.ensure()
-	p.targets, p.labels = enabledTargets(book)
+	p.targets, p.labels = u.askable(book)
+	if open, _ := u.opensOn(p.targets, &p.isolated); len(open) > 0 {
+		p.device.Selected = slices.Index(p.targets, open[0])
+	}
 	if p.device.Selected >= len(p.targets) {
 		p.device.Selected = 0
 	}

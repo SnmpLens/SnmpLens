@@ -66,7 +66,7 @@ Taken on 2026-12-22.
 | `snmp_get` | Up to 50 objects by name or OID: the value as it came, and what it means (enumeration, duration, the object an OID names) | 1 |
 | `snmp_walk` | A subtree, a page at a time, every row named | 1 |
 | `snmp_survey` | The same objects on several devices at once, only the rows and the devices that match, numbers compared, counted | 3, 10 |
-| `snmp_table` | A conceptual table as whole rows, the columns read side by side, the INDEX decoded | 1 |
+| `snmp_table` | A conceptual table as whole rows, the columns read side by side, the INDEX decoded; or only the rows named, by what the device calls them, with the tables that speak of the same things | 1 |
 | `mib_describe` | A name or an OID: kind, syntax, access, units, enumeration, description, what is below | 1 |
 | `mib_search` | Objects of the loaded MIBs by words of their names and descriptions | 1 |
 | `mib_find_module` | The modules a name or an OID finds, loaded or in the index, with their state | 1 |

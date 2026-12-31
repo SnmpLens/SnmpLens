@@ -36,12 +36,12 @@ const (
 )
 
 // Operation is what the Operations tab asks of every enabled target, or of
-// Target alone.
+// Targets alone.
 type Operation struct {
 	Kind string
-	// Target, when set, is the only one asked, switched off or not: the person
-	// named it.
-	Target string
+	// Targets, when there are any, are the only ones asked, switched off or not:
+	// the person named them.
+	Targets []string
 	// OID is what is asked for. A GET's may be several (SplitOIDs), read in
 	// one request.
 	OID          string
@@ -133,7 +133,7 @@ func (r Ran) Cut() bool {
 	return slices.ContainsFunc(r.Results, func(b *snmp.BulkResult) bool { return b != nil && b.Partial != "" })
 }
 
-// operationRequests is groupTargetsByConfig: the enabled targets, or the one
+// operationRequests is groupTargetsByConfig: the enabled targets, or those
 // the operation names, one request per identity — the same identifiers and the
 // same transport — in the order its first target is listed, the credentials
 // opened.
@@ -149,7 +149,7 @@ func (a *App) operationRequests(d settingsDoc, op Operation) ([]snmp.SnmpRequest
 	)
 	idOf, overrides := identitiesOf(d), overridesOf(d)
 	for _, t := range readTargetBook(d).List {
-		if op.Target != "" && t.Address != op.Target || op.Target == "" && !t.Enabled {
+		if len(op.Targets) == 0 && !t.Enabled || len(op.Targets) > 0 && !slices.Contains(op.Targets, t.Address) {
 			continue
 		}
 		targets = append(targets, t.Address)

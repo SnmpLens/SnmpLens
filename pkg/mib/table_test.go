@@ -2,6 +2,7 @@ package mib
 
 import (
 	"os"
+	"slices"
 	"testing"
 )
 
@@ -571,4 +572,71 @@ END
 			t.Errorf("round trip gave %q, want %q", back, instance)
 		}
 	})
+}
+
+// What a walk comes through, each table once and in the order it is met, whatever is in none.
+func TestTheTablesOfAWalk(t *testing.T) {
+	s := loadedService(t)
+	var names []string
+	for _, info := range s.TablesOf([]string{
+		".1.3.6.1.2.1.1.5.0", ".1.3.6.1.2.1.2.1.0",
+		".1.3.6.1.2.1.2.2.1.1.1", ".1.3.6.1.2.1.2.2.1.1.2", ".1.3.6.1.2.1.2.2.1.10.1",
+		".1.3.6.1.2.1.31.1.1.1.1.1", "1.3.6.1.2.1.2.2.1.2.1", "1.3.6.1.4.1.99999.1.0",
+	}) {
+		names = append(names, info.Name)
+	}
+	if want := []string{"ifTable", "ifXTable"}; !slices.Equal(names, want) {
+		t.Errorf("came through %q, want %q", names, want)
+	}
+}
+
+// Two tables with a row for the same things are alike: ifXTable augments ifTable, and one
+// indexed by an interface under another name is about interfaces too.
+func TestTheTablesWithARowForTheSameThings(t *testing.T) {
+	s := loadedService(t)
+	of := func(oid string) (*TableInfo, []string) {
+		t.Helper()
+		info, err := s.Table(oid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, o := range s.TablesAlike(info) {
+			names = append(names, o.Name)
+		}
+		return info, names
+	}
+	ifTable, alike := of("1.3.6.1.2.1.2.2")
+	if !slices.Contains(alike, "ifXTable") || slices.Contains(alike, "ifTable") || slices.Contains(alike, "ipAddrTable") {
+		t.Errorf("like ifTable: %q", alike)
+	}
+	ifXTable, back := of("1.3.6.1.2.1.31.1.1")
+	if !slices.Contains(back, "ifTable") || ifXTable.IndexKey() != ifTable.IndexKey() {
+		t.Errorf("like ifXTable: %q, keys %q and %q", back, ifXTable.IndexKey(), ifTable.IndexKey())
+	}
+	if _, alike := of("1.3.6.1.2.1.6.13"); slices.Contains(alike, "ifTable") {
+		t.Errorf("like tcpConnTable: %q", alike)
+	}
+}
+
+// The columns that say what a row is: the name before the description, what a person wrote
+// apart, and none that is not a text.
+func TestTheColumnsThatNameRows(t *testing.T) {
+	for _, c := range []struct {
+		name, wire string
+		rank       int
+		alias, ok  bool
+	}{
+		{"ifName", "OctetString", 0, false, true},
+		{"ifDescr", "OctetString", 1, false, true},
+		{"ifAlias", "OctetString", 0, true, true},
+		{"ifIndex", "Integer", 0, false, false},
+		{"hrDeviceDescr", "OctetString", 1, false, true},
+		{"entPhysicalName", "Integer", 0, false, false},
+	} {
+		col := TableColumn{Name: c.name, WireType: c.wire}
+		if rank, alias, ok := col.NamesRows(); ok != c.ok || ok && (rank != c.rank || alias != c.alias) {
+			t.Errorf("%s: %d %v %v", c.name, rank, alias, ok)
+		}
+	}
 }

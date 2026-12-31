@@ -14,7 +14,7 @@ import (
 
 // The sizes a person drags in this window — the MIB panel's width, the
 // problem table's height, the sides of the Targets window and its table's
-// columns, the details of a VPN, the panels of an incident and of a watched device —, whether the documentation follows, whether the MIB tree is divided by module and a walk of a table shown raw, and the tool the Network tab was left on are kept from one session to the next, as the
+// columns, the details of a VPN, the panels of an incident and of a watched device —, whether the documentation follows, whether the MIB tree is divided by module and how a walk of tables is shown, and the tool the Network tab was left on are kept from one session to the next, as the
 // webview keeps its own in localStorage: a document of this window's, which
 // the webview neither reads nor writes, since its pixels are not these.
 
@@ -38,8 +38,11 @@ type nativeLayout struct {
 	DocsFollow bool `json:"docsFollow,omitempty"`
 	// MibByModule divides the MIB tree by module.
 	MibByModule bool `json:"mibByModule,omitempty"`
-	// ResultsRaw shows a walk of a table as its varbinds.
-	ResultsRaw bool `json:"resultsRaw,omitempty"`
+	// ResultsView is how a walk of tables is shown, ResultsZeros and ResultsFlat what
+	// goes with an instance and with the varbinds.
+	ResultsView  resultsView `json:"resultsView,omitempty"`
+	ResultsZeros bool        `json:"resultsZeros,omitempty"`
+	ResultsFlat  bool        `json:"resultsFlat,omitempty"`
 	// NetworkTool is the tool the Network tab was left on, "" until its list was seen.
 	NetworkTool string `json:"networkTool,omitempty"`
 	// TargetsColumns is the width given to each column of the table of targets,
@@ -48,7 +51,7 @@ type nativeLayout struct {
 }
 
 func (l nativeLayout) equal(o nativeLayout) bool {
-	return l.NetworkTool == o.NetworkTool && l.DocsFollow == o.DocsFollow && l.MibByModule == o.MibByModule && l.ResultsRaw == o.ResultsRaw && l.MibPanelWidth == o.MibPanelWidth && l.ProblemsHeight == o.ProblemsHeight &&
+	return l.NetworkTool == o.NetworkTool && l.DocsFollow == o.DocsFollow && l.MibByModule == o.MibByModule && l.ResultsView == o.ResultsView && l.ResultsZeros == o.ResultsZeros && l.ResultsFlat == o.ResultsFlat && l.MibPanelWidth == o.MibPanelWidth && l.ProblemsHeight == o.ProblemsHeight &&
 		l.TargetsSide == o.TargetsSide && l.TargetsPane == o.TargetsPane && l.VPNPane == o.VPNPane && l.IncidentPane == o.IncidentPane && l.WatchPane == o.WatchPane && l.WatchBy == o.WatchBy &&
 		maps.Equal(l.WatchOpen, o.WatchOpen) && maps.Equal(l.TargetsColumns, o.TargetsColumns)
 }
@@ -80,6 +83,9 @@ func readNativeLayout(raw string) nativeLayout {
 	}
 	if w := unit.Dp(l.WatchPane); w < minWatchPane || w > maxWatchPane {
 		l.WatchPane = 0
+	}
+	if !slices.Contains(resultsViews[:], l.ResultsView) {
+		l.ResultsView = viewTable
 	}
 	if !slices.Contains(watchGroupings, l.WatchBy) {
 		l.WatchBy = ""
@@ -127,7 +133,7 @@ func (u *ui) adoptLayout(l nativeLayout) {
 	maps.Copy(u.watching.open, l.WatchOpen)
 	u.docs.follow.Value = l.DocsFollow
 	u.setByModule(l.MibByModule)
-	u.ops.raw = l.ResultsRaw
+	u.ops.view, u.ops.zeros.Value, u.ops.grouped.Value = l.ResultsView, l.ResultsZeros, !l.ResultsFlat
 	if view, ok := viewOf(l.NetworkTool); ok {
 		u.network.view, u.network.list.known = view, true
 	}
@@ -143,7 +149,7 @@ func (u *ui) keepLayout(gtx C) {
 	d := &u.targets
 	cur := nativeLayout{MibPanelWidth: float32(u.panel.width), ProblemsHeight: float32(u.editor.table.height),
 		TargetsSide: float32(d.left.width), TargetsPane: float32(d.right.width), TargetsColumns: d.table.Widths(),
-		VPNPane: float32(u.network.vpn.side.width), IncidentPane: float32(u.incidents.side.width), DocsFollow: u.docs.follow.Value, MibByModule: u.mib.byModule, ResultsRaw: u.ops.raw,
+		VPNPane: float32(u.network.vpn.side.width), IncidentPane: float32(u.incidents.side.width), DocsFollow: u.docs.follow.Value, MibByModule: u.mib.byModule, ResultsView: u.ops.view, ResultsZeros: u.ops.zeros.Value, ResultsFlat: !u.ops.grouped.Value,
 		WatchPane: float32(u.watching.side.width), WatchOpen: maps.Clone(u.watching.open)}
 	if by := u.watching.grouping(); by != watchBySite {
 		cur.WatchBy = by

@@ -314,8 +314,9 @@ func (u *ui) docsArrived(docs map[string]bool) {
 	if docs[settingsKey] {
 		u.m.refreshHead()
 		u.network.bookAt, u.known.bookAt, u.traps.labelsAt = time.Time{}, time.Time{}, time.Time{}
-		if u.targets.open {
+		if u.targets.open || u.isolated.on() {
 			u.readTargets(u.app.Targets())
+			u.isolationKept(u.targets.book)
 		}
 	}
 	if docs[mapsKey] || docs[plansKey] {

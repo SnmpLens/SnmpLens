@@ -88,7 +88,7 @@ func (s *Storage) DeleteSink(id string) error {
 
 // ListRoutes returns every routing rule.
 func (s *Storage) ListRoutes() ([]notify.Route, error) {
-	rows, err := s.db.Query(`SELECT id, name, enabled, priority, stop, match, sink_ids, COALESCE(pace, '')
+	rows, err := s.db.Query(`SELECT id, name, enabled, priority, stop, match, sink_ids, COALESCE(pace, ''), always
 	                         FROM notify_routes ORDER BY priority, id`)
 	if err != nil {
 		return nil, err
@@ -98,13 +98,14 @@ func (s *Storage) ListRoutes() ([]notify.Route, error) {
 	out := []notify.Route{}
 	for rows.Next() {
 		var r notify.Route
-		var enabled, stop int
+		var enabled, stop, always int
 		var matchJSON, sinkJSON, paceJSON string
-		if err := rows.Scan(&r.ID, &r.Name, &enabled, &r.Priority, &stop, &matchJSON, &sinkJSON, &paceJSON); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &enabled, &r.Priority, &stop, &matchJSON, &sinkJSON, &paceJSON, &always); err != nil {
 			return nil, err
 		}
 		r.Enabled = enabled == 1
 		r.Stop = stop == 1
+		r.Always = always == 1
 		json.Unmarshal([]byte(matchJSON), &r.Match)
 		json.Unmarshal([]byte(sinkJSON), &r.SinkIDs)
 		if paceJSON != "" {
@@ -141,12 +142,12 @@ func (s *Storage) SaveRoute(r notify.Route) (notify.Route, error) {
 		}
 	}
 	_, err = s.db.Exec(`
-		INSERT INTO notify_routes (id, name, enabled, priority, stop, match, sink_ids, pace)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO notify_routes (id, name, enabled, priority, stop, match, sink_ids, pace, always)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET name = excluded.name, enabled = excluded.enabled,
 			priority = excluded.priority, stop = excluded.stop,
-			match = excluded.match, sink_ids = excluded.sink_ids, pace = excluded.pace`,
-		r.ID, r.Name, boolToInt(r.Enabled), r.Priority, boolToInt(r.Stop), match, sinks, pace)
+			match = excluded.match, sink_ids = excluded.sink_ids, pace = excluded.pace, always = excluded.always`,
+		r.ID, r.Name, boolToInt(r.Enabled), r.Priority, boolToInt(r.Stop), match, sinks, pace, boolToInt(r.Always))
 	return r, err
 }
 

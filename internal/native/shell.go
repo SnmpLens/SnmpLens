@@ -162,6 +162,10 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.sim.escape()
 			}
+		case u.maint.modal():
+			if e.Name == key.NameEscape {
+				u.maint.escape()
+			}
 		case u.sheet.open:
 			if e.Name == key.NameEscape {
 				u.sheet.escape()
@@ -447,6 +451,7 @@ func (u *ui) layout(gtx C) D {
 	u.incidentsOverlay(gtx)
 	u.watchOverlay(gtx, f)
 	u.mapMenuOverlay(gtx)
+	u.maintenanceOverlay(gtx) // asked for from the targets, the Monitoring page and the map
 	if !u.aside.open {
 		u.exportOverlay(gtx)
 		u.planOverlays(gtx)

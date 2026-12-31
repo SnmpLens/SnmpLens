@@ -284,6 +284,7 @@ try {
             <tr><td><code>snmp_diagnose</code></td><td>Why a device does not answer over SNMP, or answers badly</td></tr>
             <tr><td><code>events</code></td><td>The journal: traps, thresholds crossed, devices that stopped answering</td></tr>
             <tr><td><code>incidents</code></td><td>The <a href="snmp-alerting.html#incidents">incidents</a> you keep: what is open, what was written in one, the events it holds and how it was resolved</td></tr>
+            <tr data-next hidden><td><code>maintenances</code></td><td>The <a href="snmp-alerting.html#maintenances">maintenances</a> of the granted devices, in progress, planned and over: why, until when, the alerts that were not sent and what is still wrong</td></tr>
             <tr><td><code>alert_rules</code></td><td>Your alert rules and destinations, by name, and what they make of an event: why an alert was sent, or was not</td></tr>
             <tr><td><code>sessions</code>, <code>session_data</code></td><td>The monitoring sessions<span>, what of them is in alert now</span> and the history of their readings</td></tr>
             <tr><td><code>models</code></td><td>The <a href="snmp-monitoring.html#models">models</a> of the library, what each watches, which devices follow it, and those that suit a device</td></tr>
@@ -380,6 +381,7 @@ try {
         <li><strong>A dashboard</strong>, from the empty <span data-ui="app.tabs.dashboard">Dashboard</span> tab or <span><strong data-go="monitor/models" data-ui="app.tabs.monitor native.models.title">Monitor → Models</strong></span>. It is tried on the device first, then added to your <span>models</span>.</li>
         <li><strong>Values to write to a device</strong>, each shown beside the value the device has now. SnmpLens sends them when you press <strong data-ui="traps.send">Send</strong>, and keeps them in the history.</li>
         <li><strong>An <a href="snmp-alerting.html#incidents">incident</a></strong>: one to open, with its events and a note, or what to write in one there is, and how it was resolved.</li>
+        <li data-next hidden><strong>A <a href="snmp-alerting.html#maintenances">maintenance</a></strong>: devices to put in one, now or later, once or again and again, or one in progress to end or to extend.</li>
         <li><strong>Devices to watch</strong> with <a href="snmp-monitoring.html#models">models</a> of the library. The card says how many readings each would be asked for and how often, and which are watched already.</li>
         <li><strong>A <a href="network-discovery.html#network-plan">plan</a></strong> of a network to come, drawn from your description, or devices and cables to add to one. Undo takes back what was added.</li>
         <li><strong>Something of the <a href="snmp-simulator.html">simulator</a></strong>: a device to start, stop or add, values to set, a breakdown, its autopilot, or the file of a new device.</li>

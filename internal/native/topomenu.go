@@ -144,6 +144,7 @@ func (u *ui) deviceMenu(n *topology.Node) {
 	}
 	if target, _ := u.targetOf(id); target != "" && u.may(accounts.Operator) {
 		m.add("activity", tr.T("native.watch.add"), func(gtx C) { u.watchDevices(id) })
+		u.maintenanceEntry(id)
 	}
 }
 
@@ -236,6 +237,7 @@ func (u *ui) groupMenu(key string) {
 	}
 	if on := u.targetsAmong(p.groupAt[key].nodes); len(on) > 0 && u.may(accounts.Operator) {
 		m.add("activity", tr.T("native.watch.add"), func(gtx C) { u.watchDevices(on...) })
+		u.maintenanceEntry(on...)
 	}
 	if scannable(key) && u.may(accounts.Admin) {
 		m.add("search", tr.T("native.map.netSearch"), func(gtx C) { u.discoverIn(key) })

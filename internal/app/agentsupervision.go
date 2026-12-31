@@ -18,6 +18,7 @@ import (
 	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/incidents"
+	"SnmpLens/pkg/maintenance"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/storage"
@@ -52,6 +53,7 @@ type agentSupervision interface {
 	TrapListenerRunning() bool
 	IncidentsQuery(f incidents.Filter) (incidents.Page, error)
 	IncidentRead(number int64) (incidents.Detail, error)
+	MaintenanceQuery(f maintenance.Filter) (maintenance.Page, error)
 	TimeWatch() (timewatch.State, error)
 	alerts
 }

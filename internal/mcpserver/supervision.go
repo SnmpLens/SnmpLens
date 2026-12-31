@@ -75,6 +75,7 @@ type event struct {
 	MoreVarbinds int     `json:"moreVarbinds,omitempty" jsonschema:"how many more it carried"`
 	Acknowledged bool    `json:"acknowledged,omitempty"`
 	Incident     int64   `json:"incident,omitempty" jsonschema:"the number of the incident it is in: the incidents tool reads it"`
+	NotSent      bool    `json:"notSent,omitempty" jsonschema:"nobody was sent this alert, since its device was in maintenance"`
 	ID           string  `json:"id" jsonschema:"what alert_rules takes"`
 }
 
@@ -352,7 +353,7 @@ func (t tools) events(ctx context.Context, in eventsIn) (eventsOut, error) {
 func eventOf(mibs *mib.Service, e app.AgentEvent) event {
 	out := event{
 		Time: e.Ts, Category: e.Category, Kind: e.Kind, Severity: e.Severity, Target: e.Target,
-		OID: strings.TrimPrefix(e.OID, "."), Session: cut(e.SessionName, 200), Acknowledged: e.Acked, Incident: e.Incident, ID: e.ID,
+		OID: strings.TrimPrefix(e.OID, "."), Session: cut(e.SessionName, 200), Acknowledged: e.Acked, Incident: e.Incident, NotSent: e.Withheld, ID: e.ID,
 	}
 	if e.State != events.StateOneshot {
 		out.State = e.State

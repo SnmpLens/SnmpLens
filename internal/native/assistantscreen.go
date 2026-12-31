@@ -331,7 +331,10 @@ func (u *ui) eventsSaid(s *screenSaid, whole bool) {
 		return
 	}
 	u.incidentsSaid(s)
-	if u.incidents.all != nil {
+	for _, r := range u.maint.page.Now {
+		s.say("maintenance %d in progress: %s", r.Window, u.maintenanceReason(r.Reason))
+	}
+	if u.incidents.all != nil || u.maint.all != nil {
 		return // in the place of the journal
 	}
 	s.say("%d events listed, %d in all that nobody acknowledged", p.total, p.counts.Unacked)

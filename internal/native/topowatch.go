@@ -133,6 +133,33 @@ func (u *ui) watchDevices(ids ...string) {
 	}
 }
 
+// maintenanceEntry has the map's menu put devices in maintenance, those that are targets.
+func (u *ui) maintenanceEntry(ids ...string) {
+	if !u.canMaintain() {
+		return
+	}
+	u.network.topo.menu.add(maintenanceIcon, u.tr.T("native.maint.put")+"…", func(C) {
+		var on []string
+		for _, id := range ids {
+			if a, _ := u.targetOf(id); a != "" {
+				on = append(on, a)
+			}
+		}
+		u.planMaintenance(false, on...)
+	})
+}
+
+// maintenanceBadge says on the map that a device is in one.
+func (u *ui) maintenanceBadge(n *topology.Node) []mapBadge {
+	if len(u.maint.until) == 0 {
+		return nil
+	}
+	if _, in := u.maint.until[n.Address]; !in {
+		return nil
+	}
+	return []mapBadge{{u.tr.T("native.maint.onMap"), u.th.C.Accent}}
+}
+
 // seeWatched goes to a device on the Monitoring page.
 func (u *ui) seeWatched(address string, part *watchedPart) {
 	u.watching.pane = nil

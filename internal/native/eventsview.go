@@ -22,13 +22,17 @@ import (
 // eventsPageView is EventsPanel.svelte: the title and its actions, the
 // filters, what is selected, and the journal, newest first.
 func (u *ui) eventsPageView(gtx C) D {
-	u.incidentsUpdate(gtx) // first: its menu reads the keys before the button that opened it
+	u.incidentsUpdate(gtx)   // first: its menu reads the keys before the button that opened it
+	u.maintenanceUpdate(gtx) // its menu as well
 	u.eventsUpdate(gtx)
 	p := &u.events
 	dims := layout.Inset{Top: 12, Left: 16, Right: 16, Bottom: 12}.Layout(gtx, func(gtx C) D {
 		page := u.journalView
 		if u.incidents.all != nil {
 			page = u.incidentListView
+		}
+		if u.maint.all != nil {
+			return u.maintenancesView(gtx)
 		}
 		return u.besideIncident(gtx, page)
 	})
@@ -77,6 +81,9 @@ func (u *ui) journalView(gtx C) D {
 	parts := []layout.FlexChild{layout.Rigid(u.eventsHeader), gap}
 	if u.incidents.known {
 		parts = append(parts, layout.Rigid(u.incidentsStrip), gap)
+	}
+	if len(u.maint.page.Now) > 0 {
+		parts = append(parts, layout.Rigid(u.maintenanceBanner), gap)
 	}
 	parts = append(parts, layout.Rigid(u.eventFilters), gap)
 	if len(p.selected) > 0 {
@@ -236,6 +243,9 @@ func (u *ui) eventFilters(gtx C) D {
 	}
 	if p.incident > 0 {
 		cats = append(cats, th.Chip(&p.incidentGone, tr.T("native.incidents.number", "number", numbered(p.incident))).On(true).WithIcon("x").Layout)
+	}
+	if r := p.maintenance; r != nil {
+		cats = append(cats, th.Chip(&p.maintenanceGone, tr.T("native.maint.filter", "why", u.maintenanceReason(r.Reason))).On(true).WithIcon("x").Layout)
 	}
 	return u.rows(gtx, 8,
 		th.Field(&p.search, tr.T("events.searchPlaceholder")).WithIcon("search").Layout,
@@ -407,7 +417,12 @@ func (u *ui) eventRowView(gtx C, i int) D {
 				return th.Tip(&r.oidTip, s.tip).Layout(gtx, th.Code(11, c.OID, s.name).Layout)
 			})),
 			share(eventColumns.sum, func(gtx C) D {
-				return th.Tip(&r.sumTip, u.anon.shownText(e.Summary)).Layout(gtx, th.Label(12, c.Text, title).Layout)
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Flexed(1, func(gtx C) D { // what the tag leaves
+						gtx.Constraints.Min.X = 0
+						return th.Tip(&r.sumTip, u.anon.shownText(e.Summary)).Layout(gtx, th.Label(12, c.Text, title).Layout)
+					}),
+					layout.Rigid(func(gtx C) D { return u.notSentTag(gtx, &r.heldTip, e) }))
 			}),
 			only(u.incidents.ever(), fixed(eventColumns.incident, func(gtx C) D {
 				if e.Incident == 0 {

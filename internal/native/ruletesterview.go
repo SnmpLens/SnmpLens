@@ -355,6 +355,8 @@ func (u *ui) skipText(why string) string {
 		return u.tr.T("native.trial.skipNotTrap")
 	case engine.SkipItself:
 		return u.tr.T("native.trial.skipItself")
+	case engine.SkipMaintenance:
+		return u.tr.T("native.trial.skipMaintenance")
 	}
 	return why
 }

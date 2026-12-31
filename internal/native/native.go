@@ -260,6 +260,7 @@ type windowSource interface {
 	trapSource
 	eventsSource
 	incidentSource
+	maintenanceSource
 	historySource
 	monitorSource
 	networkSource

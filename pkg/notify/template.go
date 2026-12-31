@@ -676,12 +676,12 @@ func resolveVariable(e events.Event, sinkName, name string) (string, bool) {
 	case "duration":
 		return durationOf(e), true
 	case "count":
-		if e.Kind != KindDigest {
+		if !gathers(e) {
 			return "1", true
 		}
 		return stringifyParam(e.Params["count"]), true
 	case "digest":
-		if e.Kind != KindDigest {
+		if !gathers(e) {
 			return "", true
 		}
 		return stringifyParam(e.Params["digest"]), true

@@ -6,11 +6,13 @@ import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/incidents"
+	"SnmpLens/pkg/maintenance"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/timewatch"
+	"time"
 )
 
 func (s *Switch) MonitorCreateSession(oid string, targets []string, intervalMs int, snmpVersion string, thresholds map[string]*storage.Thresholds, name string, conn engine.MonitorConnection) (string, error) {
@@ -283,6 +285,26 @@ func (s *Switch) IncidentNote(number int64, text string, by string) error {
 
 func (s *Switch) IncidentDelete(number int64) error {
 	return s.Current().IncidentDelete(number)
+}
+
+func (s *Switch) MaintenanceQuery(f maintenance.Filter) (maintenance.Page, error) {
+	return s.Current().MaintenanceQuery(f)
+}
+
+func (s *Switch) MaintenanceSave(w maintenance.Window, by string) (maintenance.Window, error) {
+	return s.Current().MaintenanceSave(w, by)
+}
+
+func (s *Switch) MaintenanceEnd(number int64, by string) error {
+	return s.Current().MaintenanceEnd(number, by)
+}
+
+func (s *Switch) MaintenanceExtend(number int64, until time.Time, by string) error {
+	return s.Current().MaintenanceExtend(number, until, by)
+}
+
+func (s *Switch) MaintenanceDelete(number int64) error {
+	return s.Current().MaintenanceDelete(number)
 }
 
 func (s *Switch) Journal(e events.Event) {

@@ -17,6 +17,7 @@ const (
 	menuTest
 	menuSheet
 	menuWatch
+	menuMaint
 	_
 	menuCopy
 	_
@@ -70,7 +71,8 @@ func (u *ui) targetMenuItems(f frame) []kit.MenuItem {
 		menuTest:      {Label: tr.T("common.test"), Icon: "plug", Off: !f.started || !on},
 		menuSheet:     {Label: tr.T("native.targets.sheet"), Icon: sheetIcon, Off: !f.started || n != 1},
 		menuWatch:     {Label: tr.T("native.results.watch"), Icon: "activity", Off: !f.started || u.away() || !u.may(accounts.Operator)},
-		menuWatch + 1: {Line: true},
+		menuMaint:     {Label: tr.T("native.maint.put") + "…", Icon: maintenanceIcon, Off: !u.canMaintain()},
+		menuMaint + 1: {Line: true},
 		menuCopy:      {Label: say("native.targets.menu.copy", "native.targets.menu.copyAll"), Icon: "copy"},
 		menuCopy + 1:  {Line: true},
 		menuSwitch:    {Label: tr.T("common.disable"), Icon: "eye-off"},
@@ -112,6 +114,8 @@ func (u *ui) updateTargetMenu(gtx C, f frame) {
 	case menuWatch:
 		u.closeTargets()
 		u.openWatch(at...)
+	case menuMaint:
+		u.planMaintenance(false, at...)
 	case menuCopy:
 		u.copyAs(gtx, strings.Join(mapStrings(at, u.anon.shownAddr), "\n"), u.tr.T("native.targets.address"))
 	case menuSwitch:

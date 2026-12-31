@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
@@ -15,6 +16,7 @@ import (
 	"SnmpLens/pkg/dnscheck"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/incidents"
+	"SnmpLens/pkg/maintenance"
 	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/ntp"
@@ -131,6 +133,7 @@ var rights = map[string]right{
 	"EventsCounts":              {least: reader},
 	"IncidentsQuery":            {least: reader, agent: true},
 	"IncidentRead":              {least: reader, agent: true},
+	"MaintenanceQuery":          {least: reader, agent: true},
 	"SaveHistoryEntry":          {least: reader, heavy: true, things: 2_000_000}, // what they did themselves: a walk may be long
 	"RecentHistory":             {least: reader, heavy: true},
 	"HistoryEntry":              {least: reader, heavy: true},
@@ -188,6 +191,9 @@ var rights = map[string]right{
 	"IncidentLeave":              {least: operator, did: "incident.events", about: aboutIncident},
 	"IncidentChange":             {least: operator, did: "incident.change", about: aboutIncidentChange},
 	"IncidentNote":               {least: operator, did: "incident.note", about: aboutIncident},
+	"MaintenanceSave":            {least: operator, did: "maintenance.save", about: aboutPlanned},
+	"MaintenanceEnd":             {least: operator, did: "maintenance.end", about: aboutMaintenance},
+	"MaintenanceExtend":          {least: operator, did: "maintenance.extend", about: aboutExtended},
 	"People":                     {least: operator},
 	"MonitorCreate":              {least: operator, did: "session.make", about: aboutDraft},
 	"MonitorCreatePresetSession": {least: operator, did: "session.make", about: aboutDraft},
@@ -234,6 +240,7 @@ var rights = map[string]right{
 	"EventsDelete":            {least: admin, did: "events.delete", about: aboutEvents},
 	"EventsClear":             {least: admin, did: "events.clear"},
 	"IncidentDelete":          {least: admin, did: "incident.delete", about: aboutIncident},
+	"MaintenanceDelete":       {least: admin, did: "maintenance.delete", about: aboutMaintenance},
 	"ClearHistory":            {least: admin, did: "history.clear"},
 	"NotifyListSinks":         {least: admin},
 	"NotifyClearSinkSecret":   {least: admin, did: "destination.save", about: aboutSinkID},
@@ -391,6 +398,31 @@ func aboutIncidentChange(s *Server, p []json.RawMessage) string {
 		fields = append(fields, e.Field)
 	}
 	return aboutIncident(s, p) + ": " + some(fields)
+}
+
+func aboutMaintenance(s *Server, p []json.RawMessage) string {
+	return s.team.MaintenanceName(param[int64](p, 0))
+}
+
+func aboutExtended(s *Server, p []json.RawMessage) string {
+	return aboutMaintenance(s, p) + ": " + param[time.Time](p, 1).UTC().Format(time.RFC3339)
+}
+
+// aboutPlanned says which work, on what, and when it is.
+func aboutPlanned(_ *Server, p []json.RawMessage) string {
+	w := param[maintenance.Window](p, 0)
+	var devices []string
+	for _, d := range w.Devices {
+		devices = append(devices, d.Address)
+	}
+	when := w.Start.UTC().Format(time.RFC3339) + " - " + w.End.UTC().Format(time.RFC3339)
+	if w.Again != maintenance.Once {
+		when += " " + w.Again
+	}
+	if w.Off {
+		when += " (off)"
+	}
+	return w.Reason + ": " + some(devices) + ", " + when
 }
 
 func aboutFilter(s *Server, p []json.RawMessage) string {

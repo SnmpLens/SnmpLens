@@ -79,6 +79,7 @@ type target struct {
 	LastAnswer  string `json:"lastAnswer,omitempty" jsonschema:"when it last answered the person's own checks"`
 	Added       string `json:"added,omitempty" jsonschema:"the day it was added to the list; left out for one added before that was written down"`
 	Changed     string `json:"changed,omitempty" jsonschema:"the day what the person wrote of it last changed"`
+	Maintenance string `json:"maintenance,omitempty" jsonschema:"it is in maintenance now: until when and why. Its alerts are not sent meanwhile"`
 	Origin      string `json:"origin,omitempty" jsonschema:"how it came: hand, discovery, scan, map, plan or simulator"`
 	place
 }
@@ -258,6 +259,7 @@ func addTools(s *mcp.Server, rs source) {
 	addSupervisionTools(s, rs)
 	addDevices(s, rs)
 	addIncidents(s, rs)
+	addMaintenances(s, rs)
 	addModels(s, rs)
 	addSimulator(s, rs)
 	addTests(s, rs)
@@ -315,6 +317,7 @@ func (t tools) targets(ctx context.Context, in targetsIn) (targetsOut, error) {
 	}
 	limit, size, more := clamp(in.Limit, targetsDefault, targetsMax), sizeOf(out), false
 	pretended := t.r.SimulatedAmong(ctx)
+	worked, _ := t.r.Maintained(ctx) // with nothing supervising there is none
 	for _, d := range all[from:] {
 		line := target{Address: d.Address, Label: d.Label, Group: d.Group, Version: d.Version, Barred: d.Barred, Identifiers: d.Identifiers, Asset: d.Asset, place: placeOf(d.Place.Site, d.Place.OnMap()),
 			Kind: d.Said.Kind, Vendor: d.Said.Vendor, Model: d.Said.Model, LastAnswer: stamp(d.Said.At),
@@ -324,6 +327,9 @@ func (t tools) targets(ctx context.Context, in targetsIn) (targetsOut, error) {
 			if runs {
 				line.Simulated = "running"
 			}
+		}
+		if r, ok := worked[d.Address]; ok {
+			line.Maintenance = untilOf(r)
 		}
 		if size += sizeOf(line); len(out.Targets) > 0 && (len(out.Targets) == limit || size > pageBytes) {
 			more = true

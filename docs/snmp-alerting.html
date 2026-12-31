@@ -311,6 +311,75 @@ try {
       </p>
     </section>
 
+    <section id="maintenances" data-for="events/maintenances" data-toc="Maintenances" data-next hidden data-find="planned work window downtime silence mute suppress alerts snooze pause notifications during an intervention blackout schedule recurring">
+      <h2>Maintenances</h2>
+      <p>
+        Before you work on a device, put it in <strong>maintenance</strong>: none of its alerts is sent until you are done, and
+        nothing else changes. SnmpLens goes on reading it, a device that is down is shown down, and the journal keeps everything.
+      </p>
+      <p>
+        Right-click it in the <span data-go="targets">targets</span>, on the Monitor page or on the network map, then
+        <strong data-ui="native.maint.put">Put in maintenance</strong>, for one device or for all those ticked. Say why, and for how
+        long. <strong data-ui="native.maint.later">Later</strong> plans one for another time, once or again and again: every day,
+        some days of the week, a day of the month or the last one.
+      </p>
+      <h3 id="maintenance-during">While it lasts</h3>
+      <ul>
+        <li>
+          No e-mail, webhook, syslog message or forwarded trap leaves for these devices, no program runs, and the desktop shows no
+          notification. In the journal, an alert that would have left is marked
+          <strong data-ui="native.maint.notSent">not sent</strong>.
+        </li>
+        <li>
+          A line over the journal says what is in maintenance and until when, with
+          <strong data-ui="native.maint.extend">Extend</strong> and <strong data-ui="native.maint.end">End</strong>. A wrench is
+          beside the state of each of these devices, wherever that state is shown.
+        </li>
+        <li>
+          The end of an alert that had been sent before still leaves: whoever was told that a device was down is told that it is back.
+        </li>
+        <li>
+          It acknowledges nothing and closes no <a href="#incidents">incident</a>.
+        </li>
+        <li>
+          A rule can be told to <strong data-ui="native.maint.always">Send even during a maintenance</strong>, for a log collector that
+          is to have everything.
+        </li>
+      </ul>
+      <h3 id="maintenance-after">When it ends</h3>
+      <p>
+        If everything is back, nothing is sent. If something is still wrong, each destination that would have been told is sent
+        <strong>one</strong> message: which devices, what is wrong with them, since when, and how many alerts were not sent. Those are
+        never sent afterwards.
+      </p>
+      <p>
+        <span data-go="events/maintenances">All of them</span>, in progress, planned and over, are beside the journal, each with where
+        its devices stand and the alerts that were not sent. One that has begun is ended, and never deleted.
+      </p>
+      <h3 id="maintenance-know">Worth knowing</h3>
+      <ul>
+        <li>
+          One that comes again keeps its hours when the clocks change: 23:00 stays 23:00. A month that has no 31st is skipped, not
+          moved; choose <strong data-ui="native.maint.lastDay">On the last day</strong> for the end of every month.
+        </li>
+        <li>
+          A trap is known by the address it comes from: the device's own, and those the network map knows of it. One from another
+          address is sent as usual.
+        </li>
+        <li>
+          Changing one that comes again is for the next times. One in progress is ended or extended.
+        </li>
+        <li>
+          On a <a href="team-server.html">server</a> it holds for everybody. A reader sees them, an operator plans and ends them,
+          without needing the right to write to devices, and an administrator deletes them. The record says who did.
+        </li>
+        <li>
+          A backup of the settings has those that are planned. The classic window shows none of this, and the alerts are held back
+          there all the same.
+        </li>
+      </ul>
+    </section>
+
     <section id="routes" data-find="routing filter which alert goes where quiet hours night">
       <h2>Rules</h2>
       <p>

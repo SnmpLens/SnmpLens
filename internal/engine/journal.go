@@ -3,6 +3,7 @@ package engine
 import (
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/logs"
+	"SnmpLens/pkg/maintenance"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/secrets"
@@ -245,6 +246,7 @@ func (eng *Engine) recordEvent(e events.Event, payload string) error {
 	if eng.storage == nil {
 		return fmt.Errorf("storage not initialized")
 	}
+	e.Maintenance = eng.maint.during(e)
 	saved, err := eng.storage.InsertEvent(e, payload)
 	if err != nil {
 		eng.unkept.Add(1)
@@ -424,6 +426,12 @@ func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error
 	// have differed.
 	groups := map[string]*storage.RoutedGroup{}
 	var relayed *relayedTrap // the same for every destination it goes to
+	var during maintenance.Key
+	var since time.Time
+	withheld := false
+	if e.Maintenance > 0 {
+		during, since = eng.maint.timeOf(e)
+	}
 
 	for _, choice := range choices {
 		id := choice.SinkID
@@ -449,6 +457,10 @@ func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error
 		// masking inside the renderer would leave exactly those uncovered.
 		incident := notify.IncidentOf(e, pace.Pairs, varbinds)
 		ev := eng.incidents.timed(e, incident)
+		if eng.withholds(e, choice.Rule, varbinds, since) {
+			withheld = true
+			continue
+		}
 		if cfg.Redact {
 			ev = notify.RedactEvent(ev)
 		}
@@ -496,6 +508,10 @@ func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error
 	if len(ended) > 0 {
 		out = append(out, storage.RoutedGroup{Event: e, Ended: ended}) // before what it is sent to
 	}
+	if withheld {
+		eng.maint.known(during)
+		out = append(out, storage.RoutedGroup{Event: e, Withheld: during})
+	}
 	for _, g := range groups {
 		out = append(out, *g)
 	}
@@ -526,6 +542,9 @@ func (eng *Engine) routeEvent(e events.Event) {
 // wakeDelivery says that something was queued, to who sends it and, when a rule
 // holds some of it back, to who lets go of it.
 func (eng *Engine) wakeDelivery(groups []storage.RoutedGroup) {
+	if slices.ContainsFunc(groups, func(g storage.RoutedGroup) bool { return g.Withheld.Window > 0 }) {
+		eng.maint.marked.Store(true)
+	}
 	if eng.dispatcher != nil {
 		eng.dispatcher.Wake()
 	}

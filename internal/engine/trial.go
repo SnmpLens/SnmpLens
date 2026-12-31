@@ -49,6 +49,8 @@ const (
 	SkipOff     = "off"     // it is switched off
 	SkipNotTrap = "notTrap" // it is sent traps, and this is none
 	SkipItself  = "itself"  // the event says that this very destination failed
+	// SkipMaintenance is a device in maintenance then, whose alerts this rule does not send.
+	SkipMaintenance = "maintenance"
 )
 
 // TrialSend is one destination a rule chose, and what it would be sent.
@@ -211,6 +213,7 @@ func (eng *Engine) NotifyTryRules(t RuleTrial) (TrialOutcome, error) {
 	out.Rules = notify.ReadRules(routes, e, notify.RoutingTime(e, time.Local))
 
 	failing := deadLetterSink(e)
+	kept := e.Maintenance > 0 || eng.maint.during(e) > 0
 	varbinds := func() []string { return notify.VarbindOIDs(t.Carried) }
 	sent := notify.AsTest(e, eng.testID())
 	for _, read := range out.Rules {
@@ -223,6 +226,9 @@ func (eng *Engine) NotifyTryRules(t RuleTrial) (TrialOutcome, error) {
 			s := TrialSend{SinkID: id, RuleID: read.Rule.ID, Skip: whyNot(cfg, at >= 0, e)}
 			if id == failing {
 				s.Skip = SkipItself
+			}
+			if s.Skip == "" && kept && !read.Rule.Always {
+				s.Skip = SkipMaintenance
 			}
 			if s.Skip == "" {
 				s.Pace = paceOf(cfg, read.Rule)

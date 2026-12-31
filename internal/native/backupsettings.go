@@ -51,6 +51,7 @@ type backupForm struct {
 var backupItems = []struct{ item, key string }{
 	{item: "sinks", key: "backup.c.sinks"},
 	{item: "routes", key: "backup.c.routes"},
+	{item: "maintenances", key: "native.maint.kept"},
 	{item: "sessions", key: "backup.c.sessions"},
 	{item: "devices", key: "backup.c.devices"},
 	{item: "models", key: "backup.c.models"},
@@ -61,7 +62,7 @@ var backupItems = []struct{ item, key string }{
 }
 
 func countOf(c app.BackupContents, item string) int {
-	return map[string]int{"sinks": c.Sinks, "routes": c.Routes, "sessions": c.Sessions, "devices": c.Devices,
+	return map[string]int{"sinks": c.Sinks, "routes": c.Routes, "maintenances": c.Maintenances, "sessions": c.Sessions, "devices": c.Devices,
 		"models": c.Models, "presets": c.Presets, "assets": c.Assets, "mibs": c.Mibs, "themes": c.Themes}[item]
 }
 

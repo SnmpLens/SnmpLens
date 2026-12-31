@@ -70,7 +70,8 @@ type trapItem struct {
 	pdu     string // Trap or Inform
 	vars    []*trapVar
 	// v1 is an SNMPv1 trap's header: generic-trap and specific-trap.
-	v1 map[string]any
+	v1    map[string]any
+	quiet bool // its device is in maintenance
 	// raw is the payload as it came, which the exports write.
 	raw             json.RawMessage
 	open            bool
@@ -95,13 +96,15 @@ func readTrap(data any) (*trapItem, error) {
 		Timestamp string           `json:"timestamp"`
 		Variables []map[string]any `json:"variables"`
 		V1        map[string]any   `json:"v1"`
+		// Maintenance says that its device is in one: the desktop is not told.
+		Maintenance bool `json:"maintenance"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	if err := dec.Decode(&msg); err != nil {
 		return nil, err
 	}
-	t := &trapItem{source: msg.Source, version: msg.Version, pdu: msg.PduType, v1: msg.V1, raw: raw}
+	t := &trapItem{source: msg.Source, version: msg.Version, pdu: msg.PduType, v1: msg.V1, raw: raw, quiet: msg.Maintenance}
 	if t.pdu == "" {
 		t.pdu = "Trap"
 	}

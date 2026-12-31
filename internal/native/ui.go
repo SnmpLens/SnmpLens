@@ -198,6 +198,7 @@ type ui struct {
 	traps        trapsPage
 	events       eventsPage
 	incidents    incidentsPage
+	maint        maintenancePage
 	history      historyPage
 	known        knownTargets
 	watching     watchPage

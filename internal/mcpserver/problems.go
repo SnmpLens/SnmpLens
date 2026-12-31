@@ -74,6 +74,8 @@ type problem struct {
 	Site    string `json:"site,omitempty"`
 	Last    string `json:"last,omitempty" jsonschema:"when it was last said, for what the journal holds"`
 	Times   int    `json:"times,omitempty" jsonschema:"how many events say so"`
+	// Maintenance is of its device.
+	Maintenance string `json:"maintenance,omitempty" jsonschema:"somebody is working on this device: until when and why. It is to be expected"`
 }
 
 func addProblems(s *mcp.Server, rs source) {
@@ -206,10 +208,14 @@ func (t tools) problems(ctx context.Context, in problemsIn) (problemsOut, error)
 		out.Summary = summed(all)
 	}
 	sites := m.sitesOf()
+	worked, _ := t.r.Maintained(ctx) // what cannot be asked was said of the alerts
 	limit, size, more := clamp(in.Limit, problemsDefault, problemsMax), sizeOf(out), false
 	next := from
 	for _, p := range all[from:] {
 		p.Address, p.Site = m.Asked[p.at].Address, cut(sites[p.at], nameLength)
+		if r, ok := worked[p.Address]; ok {
+			p.Maintenance = untilOf(r)
+		}
 		if size += sizeOf(p); len(out.Problems) > 0 && (len(out.Problems) == limit || size > pageBytes) {
 			more = true
 			break

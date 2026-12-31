@@ -228,7 +228,8 @@ func ServerEvents(event string) bool {
 	case eventNewTrap, eventTrapError:
 		return true
 	}
-	return strings.HasPrefix(event, "monitor:") || strings.HasPrefix(event, "event:") || strings.HasPrefix(event, "incidents:") || strings.HasPrefix(event, "team:")
+	return strings.HasPrefix(event, "monitor:") || strings.HasPrefix(event, "event:") || strings.HasPrefix(event, "incidents:") ||
+		strings.HasPrefix(event, "maintenance:") || strings.HasPrefix(event, "team:")
 }
 
 const (

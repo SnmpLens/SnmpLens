@@ -80,6 +80,7 @@ func (u *ui) deviceActions(d *watchedDevice) (list []watchAction) {
 			list = append(list, watchAction{kit.MenuItem{Label: u.tr.T("native.watch.again"), Icon: "refresh-cw"}, func() { u.watchAgain(d) }})
 		}
 		p := u.watching.pane
+		list = append(list, watchAction{kit.MenuItem{Label: u.tr.T("native.maint.put") + "…", Icon: maintenanceIcon, Off: !u.canMaintain()}, func() { u.planMaintenance(false, d.address) }})
 		list = append(list, watchAction{kit.MenuItem{Label: u.tr.T("native.watch.stop"), Icon: "trash-2"}, func() { p.removing = &watchRemoval{of: d.address} }})
 	}
 	return list

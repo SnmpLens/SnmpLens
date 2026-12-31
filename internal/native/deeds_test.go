@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/agent"
@@ -16,6 +18,7 @@ import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/incidents"
+	"SnmpLens/pkg/maintenance"
 	"SnmpLens/pkg/simulator"
 )
 
@@ -27,10 +30,12 @@ type fakeDeeds struct {
 	doErr       error // of doing it
 	incident    app.IncidentPlan
 	watched     []app.WatchPlan
+	maintained  app.MaintenancePlan
 	network     app.Plan
 	plansGiven  []app.Plan
 	simulated   app.SimulatedPlan
 	keptOnes    []app.IncidentPlan
+	keptWorks   []agent.MaintenanceProposal
 	didSimulate []app.SimulatedPlan
 }
 
@@ -45,6 +50,19 @@ func (f *fakeDeeds) KeepIncident(p *app.IncidentPlan) (int64, error) {
 	defer f.deedMu.Unlock()
 	f.keptOnes = append(f.keptOnes, *p)
 	return 7, f.doErr
+}
+
+func (f *fakeDeeds) PlanMaintenance(agent.MaintenanceProposal) (app.MaintenancePlan, error) {
+	f.deedMu.Lock()
+	defer f.deedMu.Unlock()
+	return f.maintained, f.deedErr
+}
+
+func (f *fakeDeeds) KeepMaintenance(p agent.MaintenanceProposal) (int64, error) {
+	f.deedMu.Lock()
+	defer f.deedMu.Unlock()
+	f.keptWorks = append(f.keptWorks, p)
+	return 4, f.doErr
 }
 
 func (f *fakeDeeds) PlanWatch(context.Context, agent.WatchProposal) ([]app.WatchPlan, error) {
@@ -141,6 +159,47 @@ func TestAProposedIncidentIsKeptWhenAccepted(t *testing.T) {
 	if q := s.lastAsked(p, "well?"); !strings.Contains(q, "cannot be done") {
 		t.Errorf("told %q", q)
 	}
+}
+
+func TestAProposedMaintenanceIsPlannedWhenAccepted(t *testing.T) {
+	s := newShell(t, 1400).allowed()
+	s.size.Y = 1400
+	p := s.openAssistant()
+	now := time.Now().Truncate(time.Second)
+	devices := []maintenance.Device{{Address: "10.0.0.1", Name: "Core"}, {Address: "10.0.0.2"}}
+	s.app.maintained = app.MaintenancePlan{Now: true, Window: maintenance.Window{Reason: "New firmware", Devices: devices, Start: now, End: now.Add(2 * time.Hour)}}
+	in := agent.MaintenanceProposal{Devices: []string{"Core", "10.0.0.2"}, Reason: "New firmware", For: "2h", Summary: "While it restarts"}
+	pr := s.offeredCard(p, agent.ToolProposeMaintain, in)
+	s.draws("Maintenance: New firmware", "10.0.0.2", "Until ", "No alert of these devices is sent meanwhile", "While it restarts", "Put in maintenance")
+	if len(s.app.keptWorks) != 0 {
+		t.Fatal("planned before it was accepted")
+	}
+	s.push(&pr.apply)
+	s.settle("kept", func() bool { return pr.state == proposalApplied })
+	s.frame()
+	s.draws("Done", "Show the maintenance")
+	if len(s.app.keptWorks) != 1 || !reflect.DeepEqual(s.app.keptWorks[0], in) {
+		t.Errorf("done: %+v", s.app.keptWorks)
+	}
+	if q := s.lastAsked(p, "and now?"); !strings.Contains(q, "what was proposed for maintenance 4") {
+		t.Errorf("told %q", q)
+	}
+	s.push(&pr.to)
+	if tabs[s.u.tab.Selected].id != tabEvents || s.u.maint.all == nil || s.u.maint.all.shown.window != 4 {
+		t.Error("it does not lead to the maintenance")
+	}
+
+	// One that comes again, one that is ended, and one that is to last longer.
+	from := time.Date(now.Year(), now.Month(), now.Day()+7+(int(time.Friday)-int(now.Weekday())+7)%7, 23, 0, 0, 0, time.Local)
+	s.app.maintained = app.MaintenancePlan{Window: maintenance.Window{Reason: "Backup", Devices: devices[:1], Start: from, End: from.Add(3 * time.Hour), Again: maintenance.Weekly, Days: []int{5}}}
+	s.offeredCard(p, agent.ToolProposeMaintain, agent.MaintenanceProposal{Devices: []string{"Core"}, Reason: "Backup", From: from.Format("2006-01-02T15:04"), For: "3h", Repeats: "weekly"})
+	s.draws("Every week: Fri, from 23:00 to 02:00 the next day.", "First time: Fri "+from.Format("02/01")+".", "Plan")
+	s.app.maintained = app.MaintenancePlan{Of: maintenance.Run{Window: 9, Reason: "Backup", Devices: devices[:1], Start: now, End: now.Add(time.Hour)}}
+	s.offeredCard(p, agent.ToolProposeMaintain, agent.MaintenanceProposal{Number: 9})
+	s.draws("End the maintenance: Backup", "“Backup” ends at", "End now")
+	s.app.maintained.Until = now.Add(2 * time.Hour)
+	s.offeredCard(p, agent.ToolProposeMaintain, agent.MaintenanceProposal{Number: 9, For: "1h"})
+	s.draws("New end of the maintenance: Backup", "It would end at "+s.u.clockTime(now.Add(2*time.Hour), now), "Change the end")
 }
 
 func TestProposedDevicesAreWatchedWhenAccepted(t *testing.T) {
@@ -274,7 +333,7 @@ func TestWhatIsProposedOfTheSimulatorIsDoneWhenAccepted(t *testing.T) {
 		t.Errorf("on a server: %v", why)
 	}
 	s.u.team.now.Role = accounts.Reader
-	for _, d := range []deed{&incidentDeed{}, &watchDeed{}, &planDeed{}} {
+	for _, d := range []deed{&incidentDeed{}, &maintainDeed{}, &watchDeed{}, &planDeed{}} {
 		if _, barred := d.button(s.u); barred == "" {
 			t.Errorf("%T may be pressed by a reader", d)
 		}

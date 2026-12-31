@@ -419,7 +419,10 @@ func (u *ui) incidentsStrip(gtx C) D {
 		case u.may(accounts.Operator):
 			link = th.Button(&p.toNew, kit.Ghost, tr.T("native.incidents.new")).WithIcon("plus").Smaller().Layout
 		}
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, layout.Flexed(1, label.Layout), layout.Rigid(link))
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, layout.Flexed(1, label.Layout),
+			only(u.maint.known, layout.Rigid(th.Button(&u.maint.toAll, kit.Ghost, tr.T("native.maint.title")).WithIcon(maintenanceIcon).Smaller().Layout)),
+			layout.Rigid(layout.Spacer{Width: 8}.Layout),
+			layout.Rigid(link))
 	}
 	if n == 0 {
 		return head(gtx)

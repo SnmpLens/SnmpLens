@@ -43,6 +43,10 @@ type Event struct {
 	TakenAt string `json:"takenAt,omitempty"`
 	// Incident is the number of the incident it is in (pkg/incidents), 0 for none.
 	Incident int64 `json:"incident,omitempty"`
+	// Maintenance is the number of the maintenance its device was in as it came
+	// (pkg/maintenance), 0 for none, and Withheld that a rule would have sent it.
+	Maintenance int64 `json:"maintenance,omitempty"`
+	Withheld    bool  `json:"withheld,omitempty"`
 	// Test is an event nobody journals: it was made to try a rule or a
 	// destination, and whatever is sent of it says so.
 	Test bool `json:"test,omitempty"`
@@ -65,6 +69,8 @@ type Filter struct {
 	Untaken bool   `json:"untaken,omitempty"`
 	// Incident keeps the events of one, by its number.
 	Incident int64 `json:"incident,omitempty"`
+	// Maintenance keeps those one had not sent, by its number.
+	Maintenance int64 `json:"maintenance,omitempty"`
 	// IDs are certain events, and no other.
 	IDs []string `json:"ids,omitempty"`
 	// Sources and TrapSources narrow it to what concerns certain devices, by

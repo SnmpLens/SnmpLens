@@ -85,6 +85,48 @@ var Part = database.Part{Name: "monitoring", Steps: []database.Step{
 			said     TEXT NOT NULL DEFAULT ''
 		);
 		CREATE INDEX idx_in_incident ON incident_entries(incident, id);`},
+	{Name: "the maintenances", SQL: `
+		-- The maintenance an event came during, and whether a rule would have sent it.
+		ALTER TABLE events ADD COLUMN maintenance BIGINT;
+		ALTER TABLE events ADD COLUMN withheld BOOLEAN NOT NULL DEFAULT FALSE;
+		CREATE INDEX idx_ev_maintenance ON events(maintenance, seq) WHERE maintenance IS NOT NULL;
+		ALTER TABLE notify_routes ADD COLUMN always INTEGER NOT NULL DEFAULT 0;
+		-- Those that are to come, or that come again.
+		CREATE TABLE maintenances (
+			number    <number>,
+			reason    TEXT NOT NULL,
+			devices   <json> NOT NULL,
+			starts_at <time> NOT NULL,
+			ends_at   <time> NOT NULL,
+			again     TEXT NOT NULL DEFAULT '',
+			days      TEXT NOT NULL DEFAULT '',
+			last_day  BOOLEAN NOT NULL DEFAULT FALSE,
+			zone      TEXT NOT NULL DEFAULT '',
+			off       BOOLEAN NOT NULL DEFAULT FALSE,
+			made_by   TEXT NOT NULL DEFAULT '',
+			made_at   <time> NOT NULL,
+			rev       BIGINT NOT NULL DEFAULT 1,
+			-- Its times that begin after this have not begun yet.
+			seen_at   <time> NOT NULL
+		);
+		-- Each time one was, with what it was then: it outlives what it is a time of.
+		CREATE TABLE maintenance_runs (
+			maintenance BIGINT NOT NULL,
+			starts_at   <time> NOT NULL,
+			ends_at     <time> NOT NULL,
+			planned_at  <time> NOT NULL,
+			is_over     BOOLEAN NOT NULL DEFAULT FALSE,
+			reason      TEXT NOT NULL,
+			devices     <json> NOT NULL,
+			made_by     TEXT NOT NULL DEFAULT '',
+			moved_by    TEXT NOT NULL DEFAULT '',
+			held        BIGINT NOT NULL DEFAULT 0,
+			-- What had begun during it and was not over at its end.
+			remained    <json> NOT NULL,
+			more        BIGINT NOT NULL DEFAULT 0,
+			PRIMARY KEY (maintenance, starts_at)
+		);
+		CREATE INDEX idx_mr_starts ON maintenance_runs(starts_at, maintenance);`},
 }}
 
 // fillSQLite gives a database from before there were steps the columns its tables lack, and

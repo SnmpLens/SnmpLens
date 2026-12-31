@@ -54,6 +54,10 @@ func deedOf(tool, input string) (d deed, summary string) {
 		if in := (&agent.IncidentProposal{}); read(in) {
 			return &incidentDeed{in: *in}, in.Summary
 		}
+	case agent.ToolProposeMaintain:
+		if in := (&agent.MaintenanceProposal{}); read(in) {
+			return &maintainDeed{in: *in}, in.Summary
+		}
 	case agent.ToolProposeWatch:
 		if in := (&agent.WatchProposal{}); read(in) {
 			return &watchDeed{in: *in}, in.Summary
@@ -206,6 +210,102 @@ func (d *incidentDeed) named() string {
 		return "the incident proposed, which is number " + strconv.FormatInt(d.number, 10)
 	}
 	return "the incident proposed"
+}
+
+// --- A maintenance ---
+
+type maintainDeed struct {
+	in     agent.MaintenanceProposal
+	plan   app.MaintenancePlan
+	number int64
+}
+
+// ends says that it is one in progress, to be ended now.
+func (d *maintainDeed) ends() bool { return d.in.Number > 0 && d.in.Until == "" && d.in.For == "" }
+
+func (d *maintainDeed) title(u *ui) (string, string) {
+	why := u.maintenanceReason(cmpOr(d.plan.Of.Reason, d.in.Reason))
+	switch {
+	case d.in.Number == 0:
+		return u.tr.T("native.assistant.maintainNew", "why", why), maintenanceIcon
+	case d.ends():
+		return u.tr.T("native.assistant.maintainEnd", "why", why), maintenanceIcon
+	}
+	return u.tr.T("native.assistant.maintainMove", "why", why), maintenanceIcon
+}
+
+func (d *maintainDeed) prepare(u *ui, ready func(error)) {
+	src, in, plan := u.app, d.in, app.MaintenancePlan{}
+	u.apart(func() (err error) { plan, err = src.PlanMaintenance(in); return err }, func(err error) {
+		d.plan = plan
+		ready(err)
+	})
+}
+
+func (d *maintainDeed) rows(u *ui) []layout.Widget {
+	th, tr, c, now := u.th, u.tr, u.th.C, time.Now()
+	devices, others := d.plan.Window.Devices, 0
+	if d.in.Number > 0 {
+		devices, others = d.plan.Of.Devices, d.plan.Of.Others
+	}
+	rows := []layout.Widget{th.Label(12, c.Text, u.maintainedAll(devices, others, maintainedShown)).Wrapped(8).Layout}
+	said := ""
+	switch w := d.plan.Window; {
+	case len(devices) == 0: // it is still worked out, or cannot be
+		return nil
+	case d.in.Number == 0:
+		if d.plan.Now && d.in.For != "" { // counted from when the person says so
+			late := now.Sub(w.Start)
+			w.Start, w.End = now, w.End.Add(late)
+		}
+		said = strings.Join(append(u.maintenanceHours(w, d.plan.Now, now), tr.T("native.maint.says.meanwhile")), " ")
+	case !d.ends():
+		said = tr.T("native.maint.endsAt", "why", u.maintenanceReason(d.plan.Of.Reason), "time", u.clockTime(d.plan.Of.End, now)) + " " +
+			tr.T("native.assistant.maintainThen", "time", u.clockTime(d.plan.Until, now))
+	default:
+		said = tr.T("native.maint.endsAt", "why", u.maintenanceReason(d.plan.Of.Reason), "time", u.clockTime(d.plan.Of.End, now))
+	}
+	return append(rows, th.Label(12, c.TextLight, said).Wrapped(8).Layout)
+}
+
+func (d *maintainDeed) button(u *ui) (string, string) {
+	label := u.tr.T("native.assistant.maintainMoves")
+	switch {
+	case d.ends():
+		label = u.tr.T("native.maint.endNow")
+	case d.in.Number == 0 && d.plan.Now:
+		label = u.tr.T("native.maint.put")
+	case d.in.Number == 0:
+		label = u.tr.T("native.maint.plan")
+	}
+	return label, u.barredTo(accounts.Operator)
+}
+
+func (d *maintainDeed) do(u *ui, done func(string, error)) {
+	src, in, number := u.app, d.in, int64(0)
+	u.apart(func() (err error) { number, err = src.KeepMaintenance(in); return err }, func(err error) {
+		d.number = number
+		u.maint.again()
+		said := u.tr.T("native.assistant.maintainDone")
+		if d.ends() {
+			said = u.tr.T("native.maint.ended")
+		}
+		done(said, err)
+	})
+}
+
+func (d *maintainDeed) after(u *ui) (string, func()) {
+	return u.tr.T("native.assistant.maintainGo"), func() {
+		u.tab.Selected = indexOf(tabEvents)
+		u.showNumbered(d.number)
+	}
+}
+
+func (d *maintainDeed) named() string {
+	if number := max(d.in.Number, d.number); number > 0 {
+		return "what was proposed for maintenance " + strconv.FormatInt(number, 10)
+	}
+	return "the maintenance proposed"
 }
 
 // --- Devices to watch ---

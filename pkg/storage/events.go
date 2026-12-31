@@ -60,13 +60,13 @@ func (s *Storage) insertEvent(e *events.Event, params, payload string) error {
 		err := tx.QueryRow(`
 			INSERT INTO events (id, ts, category, kind, severity, state, source, oid,
 			                    session_id, session_name, dedup_key, corr_id,
-			                    title_key, params, summary, value, payload_size, acked)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			                    title_key, params, summary, value, payload_size, acked, maintenance)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (id) DO NOTHING RETURNING seq`,
 			e.ID, e.Ts, e.Category, e.Kind, int(events.ParseSeverity(e.Severity)), e.State,
 			orNull(e.Source), orNull(e.OID), orNull(e.SessionID), orNull(e.SessionName),
 			orNull(e.DedupKey), orNull(e.CorrID),
-			e.TitleKey, params, e.Summary, e.Value, e.PayloadSize, boolToInt(e.Acked),
+			e.TitleKey, params, e.Summary, e.Value, e.PayloadSize, boolToInt(e.Acked), noneOf(e.Maintenance),
 		).Scan(&e.Seq)
 		if errors.Is(err, sql.ErrNoRows) {
 			// It is there: the database went away as it was saying so.
@@ -275,6 +275,10 @@ func (s *Storage) eventWhere(f events.Filter) (string, []any) {
 		clauses = append(clauses, "incident = ?")
 		args = append(args, f.Incident)
 	}
+	if f.Maintenance > 0 {
+		clauses = append(clauses, "maintenance = ? AND withheld")
+		args = append(args, f.Maintenance)
+	}
 	if len(f.IDs) > 0 {
 		clauses = append(clauses, "id IN ("+placeholders(len(f.IDs))+")")
 		for _, id := range f.IDs {
@@ -286,6 +290,14 @@ func (s *Storage) eventWhere(f events.Filter) (string, []any) {
 		return "", args
 	}
 	return " WHERE " + strings.Join(clauses, " AND "), args
+}
+
+// noneOf is a number as a column that may hold none takes it.
+func noneOf(n int64) any {
+	if n == 0 {
+		return nil
+	}
+	return n
 }
 
 func boolToInt(b bool) int {
@@ -354,7 +366,7 @@ func (s *Storage) QueryEvents(f events.Filter) (events.Page, error) {
 // eventColumns are those scanEvent reads.
 const eventColumns = `seq, id, ts, category, kind, severity, state, source, oid,
 	session_id, session_name, dedup_key, corr_id, title_key, params, summary, value, payload_size, acked,
-	acked_by, acked_at, taken_by, taken_at, incident`
+	acked_by, acked_at, taken_by, taken_at, incident, maintenance, withheld`
 
 type rowScanner interface {
 	Scan(dest ...interface{}) error
@@ -365,19 +377,19 @@ func scanEvent(rows rowScanner) (events.Event, error) {
 	var sev, acked int
 	var source, oid, sessionID, sessionName, dedupKey, corrID sql.NullString
 	var ackedBy, ackedAt, takenBy, takenAt sql.NullString
-	var incident sql.NullInt64
+	var incident, maintenance sql.NullInt64
 	var params string
 
 	if err := rows.Scan(&e.Seq, &e.ID, &e.Ts, &e.Category, &e.Kind, &sev, &e.State,
 		&source, &oid, &sessionID, &sessionName, &dedupKey, &corrID, &e.TitleKey,
-		&params, &e.Summary, &e.Value, &e.PayloadSize, &acked, &ackedBy, &ackedAt, &takenBy, &takenAt, &incident); err != nil {
+		&params, &e.Summary, &e.Value, &e.PayloadSize, &acked, &ackedBy, &ackedAt, &takenBy, &takenAt, &incident, &maintenance, &e.Withheld); err != nil {
 		return e, err
 	}
 
 	e.Severity = events.Severity(sev).String()
 	e.Acked = acked == 1
 	e.AckedBy, e.AckedAt, e.TakenBy, e.TakenAt = ackedBy.String, ackedAt.String, takenBy.String, takenAt.String
-	e.Incident = incident.Int64
+	e.Incident, e.Maintenance = incident.Int64, maintenance.Int64
 	e.Source = source.String
 	e.OID = oid.String
 	e.SessionID = sessionID.String

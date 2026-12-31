@@ -13,6 +13,7 @@ import (
 
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/maintenance"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/theme"
 )
@@ -94,6 +95,7 @@ type eventRow struct {
 	askTip, tryTip    kit.Tip
 	srcTip, oidTip    kit.Tip
 	sumTip, sevTip    kit.Tip
+	heldTip           kit.Tip
 	payloadTip        kit.Tip
 	ackTip, takeTip   kit.Tip
 	byTip             kit.Tip
@@ -138,9 +140,12 @@ type eventsPage struct {
 	// incident keeps the events of one, 0 for all.
 	incident     int64
 	incidentGone widget.Clickable
-	selected     map[string]bool
-	rowsState    map[string]*eventRow
-	list         widget.List
+	// maintenance keeps those one had not sent, nil for all.
+	maintenance     *maintenance.Run
+	maintenanceGone widget.Clickable
+	selected        map[string]bool
+	rowsState       map[string]*eventRow
+	list            widget.List
 
 	// payload is the raw notification a row opened, in its dialog.
 	payload     *widget.Editor
@@ -176,6 +181,10 @@ const (
 func (p *eventsPage) filterNow(me string) events.Filter {
 	f := events.Filter{MinSeverity: p.minSev, Search: strings.TrimSpace(p.search.Text()),
 		UnackedOnly: p.unacked.Value, Incident: p.incident, Limit: eventsPageSize}
+	if p.maintenance != nil {
+		held := heldBy(p.maintenance, 0)
+		f.Maintenance, f.From, f.To = held.Maintenance, held.From, held.To
+	}
 	for _, c := range eventCategories {
 		if p.catOn[c] {
 			f.Categories = append(f.Categories, c)
@@ -523,6 +532,9 @@ func liveMatches(e events.Event, f events.Filter) bool {
 	if f.Incident != 0 && e.Incident != f.Incident {
 		return false // it comes into one a moment after it is journalled, and is read then
 	}
+	if f.Maintenance != 0 {
+		return false // whether a rule would have sent it is known a moment later too
+	}
 	if f.TakenBy != "" && e.TakenBy != f.TakenBy || f.Untaken && e.TakenBy != "" {
 		return false
 	}
@@ -564,7 +576,7 @@ func (u *ui) eventsArrived(gtx C, in []events.Event) {
 	for _, e := range in {
 		if !e.Acked {
 			p.counts.Unacked++
-			if e.Severity == "major" || e.Severity == "critical" {
+			if e.Maintenance == 0 && (e.Severity == "major" || e.Severity == "critical") {
 				u.announce(gtx, u.eventTitle(e), kit.StateBad)
 			}
 		}
@@ -615,7 +627,14 @@ func (u *ui) journalFollowed(gtx C) {
 		}
 		u.history.shown = false // read again if it is what is shown
 	}
+	if u.m.takeMaintenances() {
+		u.maint.stale = true
+	}
+	if another {
+		u.maint.stale, u.maint.earlier = true, false
+	}
 	u.incidentsFollow(gtx)
+	u.maintenanceFollow(gtx)
 	if tabs[u.tab.Selected].id == tabEvents && p.shown {
 		u.eventsFollow(gtx)
 	}
@@ -830,6 +849,10 @@ func (u *ui) eventsUpdate(gtx C) {
 	}
 	if p.incidentGone.Clicked(gtx) {
 		p.incident = 0
+		u.reloadEvents()
+	}
+	if p.maintenanceGone.Clicked(gtx) {
+		p.maintenance = nil
 		u.reloadEvents()
 	}
 	if p.bulkDel.Clicked(gtx) {

@@ -197,6 +197,15 @@ func (o *openIncidents) over(inc notify.Incident, e events.Event) bool {
 	return inc.Start && o.ends[inc.Key] > e.Seq
 }
 
+// beganAt is when an incident only traps tell of began, as far as it is remembered.
+func (o *openIncidents) beganAt(key string) (time.Time, bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	was, known := o.began[key]
+	at, err := time.Parse(time.RFC3339, was.at)
+	return at, known && err == nil
+}
+
 type began struct {
 	at, corrID string
 	// endedBy is the event that ended it: asked again about the same one, when a

@@ -88,6 +88,7 @@ type Engine struct {
 	dispatcher *notify.Dispatcher
 	pacer      *pacer
 	timeWatch  *timeWatch
+	maint      *maintenances
 	versions   versions
 	incidents  openIncidents
 	followed   followed
@@ -123,7 +124,7 @@ func New(opts Options) *Engine {
 	// Made here and not in Open, so an engine whose directory is another
 	// process's still answers every call — with nothing — rather than panic.
 	eng.snmpClient = snmp.NewClient()
-	eng.snmpClient.SetEmitter(eng.emit)
+	eng.snmpClient.SetEmitter(eng.heard)
 	eng.snmpClient.SetDisabled(eng.versions.off)
 	if opts.Version != "" {
 		notify.SetAppVersion(opts.Version) // the template vocabulary has it
@@ -157,6 +158,13 @@ func (eng *Engine) Open() error {
 		eng.initEvaluator()
 		eng.initDispatcher()
 
+		// Before anything is routed: what a maintenance keeps from being sent is.
+		eng.maint = newMaintenances(eng)
+		if err := eng.maint.load(); err != nil {
+			storeErr = fmt.Errorf("the maintenances cannot be read: %w", err)
+			logs.Errorf("%v", storeErr)
+		}
+
 		// The router BEFORE the recorder is wired: recordEvent hands events to
 		// it, and a producer must never find it absent and silently fall back.
 		eng.router = newEventRouter(eng)
@@ -170,6 +178,7 @@ func (eng *Engine) Open() error {
 		// What a rule holds back and was due while nothing ran leaves now.
 		eng.pacer = newPacer(eng)
 		eng.pacer.start()
+		eng.maint.loop.Start()
 
 		eng.timeWatch = newTimeWatch(eng)
 		eng.timeWatch.load()
@@ -324,6 +333,9 @@ func (eng *Engine) close() {
 	}
 	if eng.timeWatch != nil {
 		eng.timeWatch.again.Close()
+	}
+	if eng.maint != nil {
+		eng.maint.loop.Close()
 	}
 	// Then the router: every producer is stopped, so what it has queued is all
 	// there will ever be. Anything it cannot write stays above the watermark

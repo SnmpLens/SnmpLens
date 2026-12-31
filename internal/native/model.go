@@ -122,6 +122,7 @@ type model struct {
 	docsIn              map[string]bool
 	eventsDone, another bool
 	incidentsDone       bool // something was done to an incident, by whomever
+	maintenancesDone    bool // the same of a maintenance, which may also have begun or ended
 	// filesIn are the kinds of the team's files that are not as they were (teamfiles.go).
 	filesIn map[library.Kind]bool
 
@@ -185,6 +186,15 @@ func (m *model) takeIncidents() bool {
 	defer m.mu.Unlock()
 	done := m.incidentsDone
 	m.incidentsDone = false
+	return done
+}
+
+// takeMaintenances says whether something happened to a maintenance since the last frame.
+func (m *model) takeMaintenances() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	done := m.maintenancesDone
+	m.maintenancesDone = false
 	return done
 }
 
@@ -434,6 +444,11 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		m.eventsDone = true
 		m.mu.Unlock()
 		m.refreshHead()
+		m.invalidate()
+	case "maintenance:changed":
+		m.mu.Lock()
+		m.maintenancesDone = true
+		m.mu.Unlock()
 		m.invalidate()
 	case "incidents:changed":
 		m.mu.Lock()

@@ -25,6 +25,7 @@ import (
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/incidents"
+	"SnmpLens/pkg/maintenance"
 	"SnmpLens/pkg/snmp"
 )
 
@@ -170,6 +171,20 @@ var refusals = map[string]message{
 	incidents.ErrNoEvent.ErrorCode(): {key: "native.team.refusal.incidentNoEvent"},
 	incidents.ErrNoNote.ErrorCode():  {key: "native.team.refusal.incidentNoNote"},
 	incidents.ErrNobody.ErrorCode():  {key: "native.team.refusal.incidentNobody"},
+
+	maintenance.ErrNoReason.ErrorCode(): {key: "native.team.refusal.maintReason"},
+	maintenance.ErrNoDevice.ErrorCode(): {key: "native.team.refusal.maintDevice"},
+	maintenance.ErrTooMany.ErrorCode():  {key: "native.team.refusal.maintMany"},
+	maintenance.ErrEnds.ErrorCode():     {key: "native.team.refusal.maintEnds"},
+	maintenance.ErrTooLong.ErrorCode():  {key: "native.team.refusal.maintLong"},
+	maintenance.ErrADay.ErrorCode():     {key: "native.team.refusal.maintADay"},
+	maintenance.ErrPast.ErrorCode():     {key: "native.team.refusal.maintPast"},
+	maintenance.ErrNoDay.ErrorCode():    {key: "native.team.refusal.maintNoDay"},
+	maintenance.ErrZone.ErrorCode():     {key: "native.team.refusal.maintZone"},
+	maintenance.ErrAgain.ErrorCode():    {key: "native.team.refusal.maintAgain"},
+	maintenance.ErrNotNow.ErrorCode():   {key: "native.team.refusal.maintNotNow"},
+	maintenance.ErrBegun.ErrorCode():    {key: "native.team.refusal.maintBegun"},
+	maintenance.ErrRunning.ErrorCode():  {key: "native.team.refusal.maintRunning"},
 
 	library.ErrStandard.ErrorCode(): {key: "native.team.refusal.standardMib"},
 	library.ErrThere.ErrorCode():    {key: "native.team.refusal.fileThere"},

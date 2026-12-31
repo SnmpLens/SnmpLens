@@ -11,6 +11,7 @@ import (
 
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/maintenance"
 	"SnmpLens/pkg/notify"
 )
 
@@ -73,6 +74,8 @@ type pacing struct {
 	now     time.Time
 	stmts   map[string]*database.Stmt
 	windows map[string]*window
+	// withheld is how many events each maintenance kept from being sent.
+	withheld map[maintenance.Key]int
 }
 
 // window is a group as notify_windows has it.
@@ -86,7 +89,7 @@ type window struct {
 }
 
 func newPacing(tx *database.Tx, now time.Time) *pacing {
-	return &pacing{tx: tx, now: now, stmts: map[string]*database.Stmt{}, windows: map[string]*window{}}
+	return &pacing{tx: tx, now: now, stmts: map[string]*database.Stmt{}, windows: map[string]*window{}, withheld: map[maintenance.Key]int{}}
 }
 
 // prepared is a statement of the transaction, which closes it when it ends.
@@ -129,6 +132,26 @@ func (p *pacing) end(keys []string) error {
 			DroppedEnded, opaque(k)); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// withhold marks an event that a maintenance kept from being sent, and counts it in it. One
+// that is marked was counted: it is routed again.
+func (p *pacing) withhold(g RoutedGroup) error {
+	if g.Withheld.Window == 0 {
+		return nil
+	}
+	st, err := p.prepared(`UPDATE events SET withheld = TRUE WHERE id = ? AND NOT withheld`)
+	if err != nil {
+		return err
+	}
+	res, err := st.Exec(g.Event.ID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err == nil && n > 0 {
+		p.withheld[maintenance.Key{Window: g.Withheld.Window, Start: g.Withheld.Start.UTC()}]++
 	}
 	return nil
 }
@@ -272,6 +295,11 @@ func (p *pacing) place(r pacedRow) (state string, next time.Time, thread string,
 
 // flush writes the windows the transaction changed.
 func (p *pacing) flush() error {
+	for k, n := range p.withheld {
+		if err := p.exec(`UPDATE maintenance_runs SET held = held + ? WHERE maintenance = ? AND starts_at = ?`, n, k.Window, stamp(k.Start)); err != nil {
+			return err
+		}
+	}
 	for group, w := range p.windows {
 		if !w.changed {
 			continue

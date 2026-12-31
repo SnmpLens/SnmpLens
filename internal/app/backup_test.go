@@ -8,9 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"SnmpLens/pkg/backup"
 	"SnmpLens/pkg/calc"
+	"SnmpLens/pkg/maintenance"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/service"
@@ -60,6 +62,10 @@ func fillForBackup(t *testing.T, a *App) (sinkID, sessionID, deviceID string) {
 		t.Fatal(err)
 	}
 
+	if _, err := a.localEngine().MaintenanceSave(weeklyBackup(), "alice"); err != nil {
+		t.Fatal(err)
+	}
+
 	dev, err := a.SimulatorSaveDevice(simDevice())
 	if err != nil {
 		t.Fatal(err)
@@ -83,6 +89,12 @@ func fillForBackup(t *testing.T, a *App) (sinkID, sessionID, deviceID string) {
 		t.Fatal(err)
 	}
 	return sink.ID, sessionID, dev.ID
+}
+
+// weeklyBackup is a maintenance that has come every week for some time.
+func weeklyBackup() maintenance.Window {
+	from := time.Date(2026, 3, 6, 23, 0, 0, 0, time.UTC)
+	return maintenance.Window{Reason: "Backup", Devices: []maintenance.Device{{Address: "10.0.0.1", Name: "nas"}}, Start: from, End: from.Add(time.Hour), Again: maintenance.Weekly, Days: []int{5}, Zone: "Europe/Paris"}
 }
 
 func exportFrom(t *testing.T, a *App, withSecrets bool) []byte {
@@ -112,7 +124,7 @@ func TestABackupRestoresEverythingItHoldsOnAnotherMachine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := BackupContents{Settings: true, Sinks: 1, Routes: 1, Sessions: 1, Devices: 1, Presets: 1, Assets: 1,
+	want := BackupContents{Settings: true, Sinks: 1, Routes: 1, Maintenances: 1, Sessions: 1, Devices: 1, Presets: 1, Assets: 1,
 		Service: true, TrapEngine: true}
 	if sum.Contents != want || !sum.Secrets || sum.Automatic {
 		t.Fatalf("summary = %+v", sum)
@@ -138,6 +150,16 @@ func TestABackupRestoresEverythingItHoldsOnAnotherMachine(t *testing.T) {
 	}
 	if routes, _ := dst.localEngine().Storage().ListRoutes(); len(routes) != 1 || routes[0].SinkIDs[0] != sinkID {
 		t.Errorf("routes = %+v", routes)
+	}
+	if works, _ := dst.localEngine().Storage().Maintenances(); len(works) != 1 || !works[0].Same(weeklyBackup()) || works[0].Devices[0].Name != "nas" || works[0].By != "alice" {
+		t.Errorf("maintenances = %+v", works)
+	}
+	var again BackupRestoreResult
+	over := weeklyBackup()
+	over.Again, over.Days, over.Reason = maintenance.Once, nil, "Done in March"
+	dst.restoreMaintenances([]maintenance.Window{weeklyBackup(), over}, &again, func(f string, args ...any) { t.Errorf(f, args...) })
+	if again.Restored.Maintenances != 0 {
+		t.Error("one that is there is planned again, or one that is over")
 	}
 	sessions, _ := dst.localEngine().Storage().ListSessions()
 	if len(sessions) != 1 || sessions[0].ID != sessionID || sessions[0].Active {

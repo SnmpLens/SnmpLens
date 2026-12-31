@@ -484,6 +484,9 @@ func (u *ui) routeRow(r notify.Route) layout.Widget {
 		if s := u.paceSummary(r.Pace); s != "" {
 			detail += " · " + s
 		}
+		if r.Always {
+			detail += " · " + tr.T("native.maint.alwaysShort")
+		}
 		var to []string
 		for _, id := range r.SinkIDs {
 			to = append(to, sinkName(id, f.sinks))
@@ -587,7 +590,7 @@ type routeEditor struct {
 	sinkIDs                                      []string
 	sinkClicks                                   map[string]*widget.Clickable
 	clearQuiet                                   widget.Clickable
-	enabled, stop                                widget.Bool
+	enabled, stop, always                        widget.Bool
 	pace                                         paceForm
 	cancel, save, try                            widget.Clickable
 	saving                                       bool
@@ -607,7 +610,7 @@ func (u *ui) openRouteEditor(r notify.Route) {
 	e.severity.Selected = slices.Index(routeSeverities, r.Match.MinSeverity) + 1
 	e.categories = slices.Clone(r.Match.Categories)
 	e.sinkIDs = slices.Clone(r.SinkIDs)
-	e.enabled.Value, e.stop.Value = r.Enabled, r.Stop
+	e.enabled.Value, e.stop.Value, e.always.Value = r.Enabled, r.Stop, r.Always
 	e.pace.open(r.Pace, u.writtenOf)
 	e.was = e.route()
 	if pace, wrong := e.pace.pace(u.oidWritten); wrong == nil {
@@ -656,7 +659,7 @@ func priorityOf(s string) int {
 // kept.
 func (e *routeEditor) route() notify.Route {
 	r := e.base
-	r.Name, r.Enabled, r.Stop = strings.TrimSpace(e.name.Text()), e.enabled.Value, e.stop.Value
+	r.Name, r.Enabled, r.Stop, r.Always = strings.TrimSpace(e.name.Text()), e.enabled.Value, e.stop.Value, e.always.Value
 	r.Priority = priorityOf(e.priority.Text())
 	r.Match.Categories = slices.Clone(e.categories)
 	r.Match.MinSeverity = ""
@@ -810,6 +813,8 @@ func (u *ui) routeEditorDialog(gtx C) {
 			th.Checkbox(&e.enabled, tr.T("notify.enabled")).Layout,
 			th.Checkbox(&e.stop, tr.T("notify.stopAfter")).Layout,
 			u.sub(tr.T("notify.stopHint")),
+			th.Checkbox(&e.always, tr.T("native.maint.always")).Layout,
+			u.sub(tr.T("native.maint.alwaysHint")),
 		)
 	}
 	th.Dialog(&e.dlg, tr.T("notify.routeEditor")).WithIcon("route").Wide(560).Layout(gtx,

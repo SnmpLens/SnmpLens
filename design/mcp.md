@@ -234,7 +234,7 @@ evolve, where only totals and a rate over ten seconds are read.
 - [x] **12. Everything SnmpLens has gained, and proposals from outside.** Asked for on 2026-12-29: each feature is to be
   within an agent's reach, in as few calls and as few words as it can be. Six tools read what none did, and four more
   propose; the rest extends tools there were.
-  - **Read**: `incidents`, `alert_rules`, `models`, `discoveries`, `plans`, `simulator`. `events` says which incident one is
+  - **Read**: `incidents`, `maintenances`, `alert_rules`, `models`, `discoveries`, `plans`, `simulator`. `events` says which incident one is
     in, `sessions` what is in alert now and the model a session follows, `clocks` how the watch of the time servers
     stands and `problems` what it alerts about, `targets` which devices are simulated, `mib_describe` which other modules
     define an object.

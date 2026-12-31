@@ -58,6 +58,9 @@ type Route struct {
 	Stop bool `json:"stop"`
 	// Pace is what an alert waits for, and how often a message may leave.
 	Pace Pace `json:"pace,omitzero"`
+	// Always sends what comes during a maintenance too (pkg/maintenance): to a collector
+	// that keeps everything, say.
+	Always bool `json:"always,omitempty"`
 }
 
 // Choice is one destination an event goes to, and the rule that sends it there:

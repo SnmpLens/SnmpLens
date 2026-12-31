@@ -19,6 +19,7 @@ import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/pkg/backup"
 	"SnmpLens/pkg/logs"
+	"SnmpLens/pkg/maintenance"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/service"
@@ -76,18 +77,20 @@ type BackupExportRequest struct {
 
 // BackupContents counts what a backup holds, section by section.
 type BackupContents struct {
-	Settings   bool `json:"settings"`
-	Sinks      int  `json:"sinks"`
-	Routes     int  `json:"routes"`
-	Sessions   int  `json:"sessions"`
-	Devices    int  `json:"devices"`
-	Models     int  `json:"models"`
-	Presets    int  `json:"presets"`
-	Assets     int  `json:"assets"`
-	Mibs       int  `json:"mibs"`
-	Themes     int  `json:"themes"`
-	Service    bool `json:"service"`
-	TrapEngine bool `json:"trapEngine"`
+	Settings bool `json:"settings"`
+	Sinks    int  `json:"sinks"`
+	Routes   int  `json:"routes"`
+	// Maintenances are those planned: the times they were are history.
+	Maintenances int  `json:"maintenances"`
+	Sessions     int  `json:"sessions"`
+	Devices      int  `json:"devices"`
+	Models       int  `json:"models"`
+	Presets      int  `json:"presets"`
+	Assets       int  `json:"assets"`
+	Mibs         int  `json:"mibs"`
+	Themes       int  `json:"themes"`
+	Service      bool `json:"service"`
+	TrapEngine   bool `json:"trapEngine"`
 }
 
 // BackupExportResult says where a backup went.
@@ -146,8 +149,9 @@ type backupSecrets struct {
 }
 
 type notifySection struct {
-	Sinks  []notify.SinkConfig `json:"sinks"`
-	Routes []notify.Route      `json:"routes"`
+	Sinks        []notify.SinkConfig  `json:"sinks"`
+	Routes       []notify.Route       `json:"routes"`
+	Maintenances []maintenance.Window `json:"maintenances,omitempty"`
 }
 
 type simulatorSection struct {
@@ -238,8 +242,16 @@ func (a *App) buildBackup(req BackupExportRequest) ([]byte, BackupContents, erro
 				sec.Sinks[sinks[i].ID] = s
 			}
 		}
-		sections[sectionNotify] = notifySection{Sinks: nonNil(sinks), Routes: nonNil(routes)}
-		c.Sinks, c.Routes = len(sinks), len(routes)
+		works, err := a.engineStorage().Maintenances()
+		if err != nil {
+			return nil, c, fmt.Errorf("reading the maintenances: %w", err)
+		}
+		n := notifySection{Sinks: nonNil(sinks), Routes: nonNil(routes)}
+		for _, w := range works {
+			n.Maintenances = append(n.Maintenances, w.Window)
+		}
+		sections[sectionNotify] = n
+		c.Sinks, c.Routes, c.Maintenances = len(sinks), len(routes), len(works)
 
 		sessions, err := a.engineStorage().ListSessions()
 		if err != nil {
@@ -454,7 +466,7 @@ func contentsOf(ar *backup.Archive) BackupContents {
 	_, c.Settings = ar.Sections[sectionRenderer]
 	var n notifySection
 	if ok, _ := ar.Section(sectionNotify, &n); ok {
-		c.Sinks, c.Routes = len(n.Sinks), len(n.Routes)
+		c.Sinks, c.Routes, c.Maintenances = len(n.Sinks), len(n.Routes), len(n.Maintenances)
 	}
 	var sessions []storage.Session
 	if ok, _ := ar.Section(sectionSessions, &sessions); ok {
@@ -708,6 +720,9 @@ func (a *App) restoreArchive(ar *backup.Archive, sec backupSecrets) BackupRestor
 			} else {
 				res.Restored.Routes++
 			}
+		}
+		if a.engineStorage() != nil && len(n.Maintenances) > 0 {
+			a.restoreMaintenances(n.Maintenances, &res, problem)
 		}
 	}
 

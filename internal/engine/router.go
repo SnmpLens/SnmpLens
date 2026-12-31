@@ -243,6 +243,27 @@ func (r *eventRouter) settle(seqs []int64, single int64) int64 {
 	return r.confirmed
 }
 
+// caughtUp waits until what was accepted before it is asked has been routed, and for as long
+// as it is given at most.
+func (r *eventRouter) caughtUp(within time.Duration) {
+	owed := func(upTo int64) bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		for seq := range r.inflight {
+			if seq <= upTo {
+				return true
+			}
+		}
+		return false
+	}
+	r.mu.Lock()
+	last := r.highest
+	r.mu.Unlock()
+	for until := time.Now().Add(within); owed(last) && time.Now().Before(until); {
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func (r *eventRouter) start() {
 	r.loop.Add(1)
 	go func() {
@@ -268,6 +289,7 @@ func (r *eventRouter) start() {
 			case <-ticker.C:
 				r.takeDeferred(&batch)
 				r.flush(&batch)
+				r.eng.maint.tell(time.Now())
 				r.watchPool()
 			}
 		}

@@ -10,6 +10,7 @@ import (
 
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/maintenance"
 	"SnmpLens/pkg/notify"
 )
 
@@ -36,6 +37,9 @@ type RoutedGroup struct {
 	// Ended are the incidents this event ends, whatever it is sent to: a rule
 	// that asks for major alerts waits for an end that is only information.
 	Ended []string
+	// Withheld is the maintenance that kept it from being sent, one that a rule sends all
+	// the same included: it is marked, and counted once.
+	Withheld maintenance.Key
 }
 
 // RoutedThrough returns the seq routing has been carried through.
@@ -122,6 +126,9 @@ func (s *Storage) EnqueueRouted(groups []RoutedGroup, watermark int64) error {
 		p := newPacing(tx, at)
 		for _, g := range groups {
 			if err := p.end(g.Ended); err != nil {
+				return err
+			}
+			if err := p.withhold(g); err != nil {
 				return err
 			}
 			if len(g.SinkIDs) == 0 {

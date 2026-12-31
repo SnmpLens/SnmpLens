@@ -6,11 +6,13 @@ import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/incidents"
+	"SnmpLens/pkg/maintenance"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/timewatch"
+	"time"
 )
 
 func (c *Client) MonitorCreateSession(oid string, targets []string, intervalMs int, snmpVersion string, thresholds map[string]*storage.Thresholds, name string, conn engine.MonitorConnection) (string, error) {
@@ -388,6 +390,33 @@ func (c *Client) IncidentNote(number int64, text string, by string) error {
 
 func (c *Client) IncidentDelete(number int64) error {
 	err := c.call("IncidentDelete", []any{number})
+	return err
+}
+
+func (c *Client) MaintenanceQuery(f maintenance.Filter) (maintenance.Page, error) {
+	var r0 maintenance.Page
+	err := c.call("MaintenanceQuery", []any{f}, &r0)
+	return r0, err
+}
+
+func (c *Client) MaintenanceSave(w maintenance.Window, by string) (maintenance.Window, error) {
+	var r0 maintenance.Window
+	err := c.call("MaintenanceSave", []any{w, by}, &r0)
+	return r0, err
+}
+
+func (c *Client) MaintenanceEnd(number int64, by string) error {
+	err := c.call("MaintenanceEnd", []any{number, by})
+	return err
+}
+
+func (c *Client) MaintenanceExtend(number int64, until time.Time, by string) error {
+	err := c.call("MaintenanceExtend", []any{number, until, by})
+	return err
+}
+
+func (c *Client) MaintenanceDelete(number int64) error {
+	err := c.call("MaintenanceDelete", []any{number})
 	return err
 }
 

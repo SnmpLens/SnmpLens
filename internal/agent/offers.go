@@ -9,6 +9,7 @@ import (
 
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/incidents"
+	"SnmpLens/pkg/maintenance"
 )
 
 // What else is proposed: an incident, devices to watch, a network that is not there yet, and
@@ -20,6 +21,7 @@ const (
 	ToolProposeWatch     = "watch_propose"
 	ToolProposePlan      = "plan_propose"
 	ToolProposeSimulated = "simulator_propose"
+	ToolProposeMaintain  = "maintenance_propose"
 )
 
 // IncidentProposal is an incident to open, or what to add to one.
@@ -249,7 +251,7 @@ var Places = map[string]string{
 	"operations": WithNothing, "get": WithObject, "set": WithObject, "getnext": WithObject, "getbulk": WithObject, "walk": WithObject,
 	"traps": WithNothing, "traps/send": WithNothing, "history": WithNothing,
 	"monitor": WithNothing, "monitor/watch": WithNothing, "monitor/models": WithNothing, "dashboard": WithNothing, "dashboard/new": WithNothing,
-	"events": WithNothing, "events/incidents": WithNothing, "rules/try": WithNothing,
+	"events": WithNothing, "events/incidents": WithNothing, "events/maintenances": WithNothing, "rules/try": WithNothing,
 	"mib/library": WithName, "mib/editor": WithNothing, "mib/finder": WithObject,
 	"network/plan": WithNothing, "targets": WithNothing, "sheet": WithDevice,
 	"simulator": WithNothing, "simulator/network": WithNothing, "simulator/device": WithName,
@@ -259,3 +261,52 @@ var Places = map[string]string{
 }
 
 func placeNames() string { return strings.Join(slices.Sorted(maps.Keys(Places)), ", ") }
+
+// MaintenanceProposal is some work to plan on devices, whose alerts are not sent meanwhile,
+// or what to do with one that is in progress.
+type MaintenanceProposal struct {
+	Number  int64    `json:"number,omitempty" jsonschema:"one in progress, to end it now or, with until or for, to have it end then; leave it out to plan one"`
+	Devices []string `json:"devices,omitempty" jsonschema:"of a new one: the devices, by address or label"`
+	Reason  string   `json:"reason,omitempty" jsonschema:"of a new one: what is done to them, in a few words"`
+	From    string   `json:"from,omitempty" jsonschema:"of a new one: when it begins, 2027-01-15T23:00 on the clocks of the person's computer; now when left out"`
+	Until   string   `json:"until,omitempty" jsonschema:"when it ends, written the same way"`
+	For     string   `json:"for,omitempty" jsonschema:"how long it lasts instead: 30m, 2h, 1h30m; of one in progress, how much longer"`
+	Repeats string   `json:"repeats,omitempty" jsonschema:"of a new one: daily, weekly or monthly at the same hours; once when left out"`
+	Days    []string `json:"days,omitempty" jsonschema:"for weekly: mon, tue, wed, thu, fri, sat, sun; the day it begins when left out"`
+	LastDay bool     `json:"lastDayOfMonth,omitempty" jsonschema:"for monthly: the last day of each month, whichever it is; else a month without that day is skipped"`
+	Summary string   `json:"summary,omitempty" jsonschema:"why, in a line, in the person's language"`
+}
+
+// WeekDays are how the days of a weekly one are written, Monday first.
+var WeekDays = []string{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
+
+func (p MaintenanceProposal) Check() error {
+	switch {
+	case p.Until != "" && p.For != "":
+		return errors.New("give until or for, not both")
+	case p.Number < 0:
+		return fmt.Errorf("there is no maintenance %d", p.Number)
+	case p.Number > 0 && (len(p.Devices) > 0 || p.Reason != "" || p.From != "" || p.Repeats != "" || len(p.Days) > 0 || p.LastDay):
+		return errors.New("one in progress is ended, or ends at another time: with a number, give until, for or nothing. What else it is, the person changes in SnmpLens")
+	case p.Number > 0:
+		return nil
+	case len(p.Devices) == 0:
+		return errors.New("say which devices, by address or label")
+	case strings.TrimSpace(p.Reason) == "":
+		return errors.New("a maintenance needs a reason: what is done to these devices")
+	case p.Until == "" && p.For == "":
+		return errors.New("say when it ends: until, or for how long. Ask the person when they did not say")
+	case p.Repeats != "" && !slices.Contains(maintenance.Agains[1:], p.Repeats):
+		return fmt.Errorf("it repeats %s, not %q", strings.Join(maintenance.Agains[1:], ", "), p.Repeats)
+	case len(p.Days) > 0 && p.Repeats != maintenance.Weekly:
+		return errors.New("days are for a weekly one")
+	case p.LastDay && p.Repeats != maintenance.Monthly:
+		return errors.New("the last day of the month is for a monthly one")
+	}
+	for _, d := range p.Days {
+		if !slices.Contains(WeekDays, d) {
+			return fmt.Errorf("%q is no day: %s", d, strings.Join(WeekDays, ", "))
+		}
+	}
+	return nil
+}

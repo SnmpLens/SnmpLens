@@ -44,7 +44,7 @@ func (o *offered) shown(id string) {
 
 // offerNames are the tools below, for an agent they are taken back from.
 var offerNames = []string{agent.ToolProposeMib, agent.ToolProposePreset, agent.ToolProposeSet, agent.ToolProposeView, agent.ToolProposeOpen,
-	agent.ToolProposeIncident, agent.ToolProposeWatch, agent.ToolProposePlan, agent.ToolProposeSimulated, "proposals"}
+	agent.ToolProposeIncident, agent.ToolProposeWatch, agent.ToolProposePlan, agent.ToolProposeSimulated, agent.ToolProposeMaintain, "proposals"}
 
 // presetProposed is an agent.PresetProposal whose preset is not described again: what a tool
 // takes is read by the model at every question, and preset_check, asked first, describes it.
@@ -244,6 +244,17 @@ func addOffers(s *mcp.Server, rs source) {
 			return in.Device, in.Title
 		},
 		run: tools.offerIncident,
+	})
+	add(s, rs, tool[agent.MaintenanceProposal, maintenanceOffer]{
+		name: agent.ToolProposeMaintain, title: "Propose a maintenance",
+		description: "Shows the person planned work on devices, now or later, once or again and again: SnmpLens goes on reading them and sends none of their alerts meanwhile. Or ends one in progress, or has it end at another time. It is planned if they agree. The maintenances tool says which there are and what time it is there.",
+		asked: func(in agent.MaintenanceProposal) (string, string) {
+			if in.Number > 0 {
+				return "", "#" + strconv.FormatInt(in.Number, 10)
+			}
+			return cut(strings.Join(in.Devices, " "), 200), in.Reason
+		},
+		run: tools.offerMaintenance,
 	})
 	add(s, rs, tool[agent.WatchProposal, watchOffer]{
 		name: agent.ToolProposeWatch, title: "Propose to watch devices",

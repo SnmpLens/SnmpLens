@@ -47,7 +47,7 @@ func renderDefault(e events.Event) (subject, body string) {
 	writeField(&b, "Kind", e.Kind)
 	writeField(&b, "State", e.State)
 	writeField(&b, "Time", e.Ts)
-	if e.Kind != KindDigest {
+	if !gathers(e) {
 		writeField(&b, "Started", stringifyParam(e.Params["startedAt"]))
 		writeField(&b, "Ended", stringifyParam(e.Params["endedAt"]))
 		writeField(&b, "Lasted", durationOf(e))

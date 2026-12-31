@@ -868,7 +868,8 @@ func (u *ui) targetCell(gtx C, t app.Target, col int) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx C) D { return u.targetMark(gtx, s) }),
 			layout.Rigid(layout.Spacer{Width: 6}.Layout),
-			layout.Flexed(1, th.Label(13, ink, text).Layout),
+			layout.Rigid(th.Label(13, ink, text).Layout),
+			layout.Rigid(func(gtx C) D { return u.maintenanceMark(gtx, "targets", t.Address) }),
 		)
 	case colName:
 		return th.Label(13, fg(c.Text), text).Bold().Layout(gtx)

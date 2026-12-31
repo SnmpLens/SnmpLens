@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
@@ -13,6 +14,7 @@ import (
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/incidents"
+	"SnmpLens/pkg/maintenance"
 	"SnmpLens/pkg/simulator"
 	"SnmpLens/pkg/simulator/simtest"
 	"SnmpLens/pkg/snmp"
@@ -145,6 +147,29 @@ func TestSomebodyHeldToAGroupSeesNothingElse(t *testing.T) {
 	}
 	var detail incidents.Detail
 	ask("IncidentRead", []any{hers.Number}, &detail)
+	// A maintenance of her device, one of another's, and one of both.
+	planned := func(reason string, devices ...string) maintenance.Window {
+		w := maintenance.Window{Reason: reason, Start: time.Now(), End: time.Now().Add(time.Hour)}
+		for _, d := range devices {
+			w.Devices = append(w.Devices, maintenance.Device{Address: d})
+		}
+		return w
+	}
+	work := map[string]maintenance.Window{}
+	for reason, devices := range map[string][]string{"lyon": {lyon.Target()}, "elsewhere": {paris.Target()}, "both": {lyon.Target(), paris.Target()}} {
+		var w maintenance.Window
+		must(alice.ask("MaintenanceSave", []any{planned(reason, devices...), ""}, &w))
+		work[reason] = w
+	}
+	for _, f := range []maintenance.Filter{{}, {Devices: []string{paris.Target(), lyon.Target()}}} {
+		var page maintenance.Page
+		ask("MaintenanceQuery", []any{f}, &page)
+		if len(page.Now) != 2 || len(page.Windows) != 2 || slices.ContainsFunc(page.Now, func(r maintenance.Run) bool {
+			return len(r.Devices) != 1 || (r.Others == 1) != (r.Reason == "both")
+		}) {
+			t.Errorf("the maintenances she sees: %+v", page)
+		}
+	}
 	var alerts []storage.SourceAlerts
 	ask("OpenAlerts", []any{[]string{paris.Target(), lyon.Target(), "127.0.0.1"}}, &alerts)
 	var round app.MapReading
@@ -182,9 +207,11 @@ func TestSomebodyHeldToAGroupSeesNothingElse(t *testing.T) {
 		"MonitorCreatePresetSession": {engine.SessionDraft{Name: "x", OIDs: []string{uptime}, Targets: []string{lyon.Target(), paris.Target()}, IntervalMs: 1000}},
 		"DeviceMany":                 {where, []string{name}}, "DeviceRecord": {where, []string{"1.3"}}, "DeviceSet": {where, write},
 		"IncidentRead": {both.Number}, "IncidentNote": {others.Number, "hers", ""}, "IncidentJoin": {hers.Number, []string{theirs}, ""},
-		"IncidentOpen":       {incidents.Draft{Title: "x", Events: []string{theirs}}, ""},
-		"IncidentLeave":      {both.Number, []string{theirs}, ""},
-		"IncidentChange":     {hers.Number, []incidents.Edit{{Field: incidents.DidDevice, Was: lyon.Target(), Is: paris.Target()}}, "", ""},
+		"IncidentOpen":    {incidents.Draft{Title: "x", Events: []string{theirs}}, ""},
+		"IncidentLeave":   {both.Number, []string{theirs}, ""},
+		"IncidentChange":  {hers.Number, []incidents.Edit{{Field: incidents.DidDevice, Was: lyon.Target(), Is: paris.Target()}}, "", ""},
+		"MaintenanceSave": {planned("hers", lyon.Target(), paris.Target()), ""}, "MaintenanceEnd": {work["both"].Number, ""},
+		"MaintenanceExtend":  {work["both"].Number, time.Now().Add(3 * time.Hour), ""},
 		"DeleteHistoryEntry": {"alice/lyon"}, "DeleteHistoryEntries": {[]string{"dora/mine", "alice/paris"}},
 	} {
 		if err := dora.ask(method, params); !errors.Is(err, team.NotYours) && !errors.Is(err, team.NotListed) {
@@ -210,6 +237,7 @@ func TestSomebodyHeldToAGroupSeesNothingElse(t *testing.T) {
 	// What is hers she does, and it stops there.
 	must(dora.ask("TeamChange", []any{"settings", []team.Edit{{Path: at("targets", "="+lyon.Target()), Value: text(lyon.Target() + " # the Lyon core")}}}))
 	must(dora.ask("EventsAckAll", []any{events.Filter{}}))
+	must(dora.ask("MaintenanceEnd", []any{work["lyon"].Number, ""}))
 	must(dora.ask("EventsTake", []any{events.Filter{IDs: []string{theirs}}, "dora"}))
 	must(alice.ask("EventsQuery", []any{events.Filter{Categories: []string{events.CategoryOperation}, Limit: 100}}, &all))
 	for _, e := range all.Items {

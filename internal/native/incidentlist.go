@@ -48,6 +48,7 @@ func (u *ui) allIncidents() {
 		l.chips[s] = &widget.Clickable{}
 	}
 	u.incidents.all = l
+	u.maint.all = nil
 	u.askAllIncidents(false)
 }
 

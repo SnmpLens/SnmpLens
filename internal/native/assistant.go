@@ -41,6 +41,8 @@ type assistantSource interface {
 	SendSet(app.SetPlan) error
 	PlanIncident(agent.IncidentProposal) (app.IncidentPlan, error)
 	KeepIncident(*app.IncidentPlan) (int64, error)
+	PlanMaintenance(agent.MaintenanceProposal) (app.MaintenancePlan, error)
+	KeepMaintenance(agent.MaintenanceProposal) (int64, error)
 	PlanWatch(context.Context, agent.WatchProposal) ([]app.WatchPlan, error)
 	PlanNetwork(agent.PlanProposal, []app.Plan) (app.Plan, error)
 	PlanSimulated(agent.SimulatorProposal) (app.SimulatedPlan, error)

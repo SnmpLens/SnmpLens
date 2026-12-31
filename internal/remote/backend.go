@@ -11,9 +11,12 @@
 package remote
 
 import (
+	"time"
+
 	"SnmpLens/internal/engine"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/incidents"
+	"SnmpLens/pkg/maintenance"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/snmp"
@@ -136,6 +139,14 @@ type Host interface {
 	IncidentChange(number int64, edits []incidents.Edit, text, by string) error
 	IncidentNote(number int64, text, by string) error
 	IncidentDelete(number int64) error
+	// The maintenances, during which the alerts of some devices do not leave
+	// (design/maintenance.md): the native window's. by is who does, "" where one person
+	// has the application to themselves.
+	MaintenanceQuery(f maintenance.Filter) (maintenance.Page, error)
+	MaintenanceSave(w maintenance.Window, by string) (maintenance.Window, error)
+	MaintenanceEnd(number int64, by string) error
+	MaintenanceExtend(number int64, until time.Time, by string) error
+	MaintenanceDelete(number int64) error
 	// Journal records an event of the window's own: a refused SET.
 	Journal(e events.Event)
 	// RecordSystemEvent journals a system event: a MIB that did not load.

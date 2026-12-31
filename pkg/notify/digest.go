@@ -14,6 +14,9 @@ import (
 // in the outbox alone, and stands for the alerts it lists.
 const KindDigest = "digest"
 
+// gathers says that a message is about several alerts, which it lists.
+func gathers(e events.Event) bool { return e.Kind == KindDigest || e.Kind == KindMaintenance }
+
 // How many lines a gathered message has: a syslog collector takes one message
 // for one line, and a datagram has an end.
 const (
@@ -250,7 +253,7 @@ func durationOf(e events.Event) string {
 // receiver, and one "<" ends a paragraph in an HTML mail and takes the rest of
 // the message with it.
 func RenderFor(cfg SinkConfig, e events.Event) (subject, body string) {
-	if e.Kind == KindDigest {
+	if gathers(e) {
 		return renderDigest(cfg, e)
 	}
 	return renderOne(cfg, e, cfg.Template)

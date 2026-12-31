@@ -612,7 +612,9 @@ func (u *ui) watchTable(gtx C) D {
 			case watchState:
 				return u.condMark(gtx, d.cond)
 			case watchName:
-				return th.Label(13, c.Text, said(row, col)).Bold().Layout(gtx)
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(th.Label(13, c.Text, said(row, col)).Bold().Layout),
+					layout.Rigid(func(gtx C) D { return u.maintenanceMark(gtx, "watched", d.address) }))
 			case watchWorst:
 				ink := c.TextLight
 				if d.cond >= watch.Attention {

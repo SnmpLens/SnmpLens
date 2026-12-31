@@ -82,7 +82,10 @@ func (d *desk) offer(x any) {
 	if d == nil {
 		return
 	}
-	if _, ok := x.(*trapItem); ok {
+	if t, ok := x.(*trapItem); ok {
+		if t.quiet {
+			return
+		}
 		// Whether the window is in front is read as the trap arrives, as
 		// trapStore reads document.hasFocus().
 		d.mu.Lock()
@@ -206,10 +209,10 @@ func (d *desk) summary() {
 }
 
 // event is eventsStore's announce: a major or critical event not yet
-// acknowledged, at most one every thirty seconds — the pause taken before the
+// acknowledged, of a device that is not in maintenance, at most one every thirty seconds — the pause taken before the
 // settings are read, as the webview takes it — with the sound when asked.
 func (d *desk) event(e events.Event) {
-	if e.Acked || (e.Severity != "major" && e.Severity != "critical") {
+	if e.Acked || e.Maintenance > 0 || (e.Severity != "major" && e.Severity != "critical") {
 		return
 	}
 	now := d.now()

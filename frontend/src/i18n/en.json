@@ -1042,6 +1042,10 @@
       "system.scan_missed": "{name} was not done: SnmpLens was closed ({count, plural, one {# time} other {# times}})",
       "system.model_given": "The model {model} was given to {count, plural, one {# new device} other {# new devices}}: {devices}",
       "system.model_not_given": "{count, plural, one {# new device} other {# new devices}} could not be read, and no model was given: {devices}",
+      "system.trap_refused": "Refused an SNMP{version} {notification} from {device}: SNMP version disabled by policy",
+      "system.versions": "SNMP versions disabled by policy: {off}",
+      "system.versionsAll": "Every SNMP version is allowed",
+      "system.versionsNone": "Every SNMP version is disabled by policy: nothing is read or heard",
       "operation.failed": "{operation} on {target} failed",
       "system.info": "Service notice",
       "threshold": {
@@ -5176,7 +5180,8 @@
         "noSecret": "This user has no password: whoever knows its name can ask as it. Give it a level that signs and encrypts, AuthPriv.",
         "notEncrypted": "The answers are signed and not encrypted: they can be read on the way. AuthPriv hides them.",
         "md5": "This user signs with MD5, which is outdated. Take SHA-256 if the device has it, SHA otherwise.",
-        "des": "This user encrypts with DES, which can be broken. Take AES."
+        "des": "This user encrypts with DES, which can be broken. Take AES.",
+        "notAsked": "{versions}: disabled by policy in Settings › SNMP, and so not tried."
       }
     },
     "tls": {
@@ -7368,6 +7373,26 @@
       "byIndex": "Match rows by index",
       "byIndexHint": "Otherwise by the name each device gives them",
       "tooMany": "Up to {count} devices are laid side by side. For more, the Table view has the rows of all of them."
+    },
+    "versions": {
+      "title": "Allowed SNMP versions",
+      "hint": "A version that is not ticked is neither spoken nor heard, whatever a target or a profile says: operations, discovery, monitoring, maps, tools, traps and INFORMs. Nothing is tried in another version instead.",
+      "none": "No version is allowed: SnmpLens no longer asks any device anything, and refuses every trap and INFORM.",
+      "targetsHeld": "{count, plural, one {# target uses} other {# targets use}} a version that is off, and will not be asked.",
+      "sessionsHeld": "{count, plural, one {# monitoring session waits} other {# monitoring sessions wait}} until the version is allowed again, and nothing is reported as down.",
+      "refused": "SNMP version disabled by policy: {version} is switched off in Settings › SNMP, and nothing was sent.",
+      "target": "SNMP version disabled by policy: this target is asked in {version}, which is switched off in Settings › SNMP.",
+      "state": "not allowed",
+      "scope": "SNMP version disabled by policy",
+      "held": "SNMP version disabled by policy: not read until {version} is allowed again",
+      "barred": "Disabled by policy",
+      "barredTip": "{versions}: disabled by policy, in Settings › SNMP.",
+      "tag": "disabled by policy",
+      "profileOff": "{version} is not allowed: a target given this profile is not asked.",
+      "notHeard": "refused by policy",
+      "notHeardTip": "A trap or an INFORM in this version is refused, and the journal says from which device. Allow it in Settings › SNMP.",
+      "notTold": "The allowed versions were saved, but the monitoring could not be told of them: {error}",
+      "restored": "SNMP versions disabled here stay disabled: {versions}. A backup never allows one again."
     }
   }
 }

@@ -36,7 +36,7 @@ func (u *ui) snmpArgs(f snmpdiag.Finding) []any {
 		case "address", "asked":
 			args[i+1] = u.anon.shownAddr(text)
 		case "error":
-			args[i+1] = u.anon.shownText(text)
+			args[i+1] = u.whyNot(text)
 		case "protocol":
 			args[i+1] = cmpOr(protocolLabels[text], text)
 		case "version", "answers":
@@ -122,6 +122,8 @@ func (u *ui) snmpAnsweredText(code string, args []any) string {
 	switch code {
 	case "late":
 		return tr.T("native.snmpdiag.found.late", args...)
+	case "notAsked":
+		return tr.T("native.snmpdiag.found.notAsked", args...)
 	case "otherVersion":
 		return tr.T("native.snmpdiag.found.otherVersion", args...)
 	case "answers":

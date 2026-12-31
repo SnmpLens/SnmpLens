@@ -144,6 +144,11 @@ type Host interface {
 	// supervises, whose clock dates the events. TimeWatch is how that stands.
 	SetTimeWatch(watch timewatch.Config) error
 	TimeWatch() (timewatch.State, error)
+	// SetDisabledVersions says which versions of SNMP the supervision neither speaks nor
+	// hears, and DisabledVersions which it does not: another account of this computer may
+	// have told a service so.
+	SetDisabledVersions(versions []string) error
+	DisabledVersions() ([]string, error)
 	// TrapListenerRunning reports whether the trap listener is listening.
 	TrapListenerRunning() bool
 	// NotifyProgramRules, NotifySaveProgram, NotifyRestoreProgram and

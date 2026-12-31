@@ -259,7 +259,11 @@ func (c *Client) getManyOne(target string, req SnmpRequest, oids []string, w *Wa
 		readOIDs(ctx, g.Get, oids, m.Results, m.Errors)
 		end()
 	}
-	if why := endedBy(ctx); why != "" {
+	why := endedBy(ctx)
+	if off := c.off(req.Version); off != nil {
+		why = off.Error()
+	}
+	if why != "" {
 		for oid := range m.Errors {
 			m.Errors[oid] = why
 		}

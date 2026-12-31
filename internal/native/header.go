@@ -281,6 +281,9 @@ func (u *ui) statusCluster(gtx C, h head, compact bool) D {
 // versionSwitch is the version the targets on the default identifiers are asked in,
 // which on a server is everybody's.
 func (u *ui) versionSwitch() layout.Widget {
+	if u.may(accounts.Admin) {
+		return u.versionChoice(&u.hdr.version, versions, u.off)
+	}
 	sw := u.th.Segmented(&u.hdr.version, versions...)
 	return u.held(&u.hdr.version, accounts.Admin, sw.Layout, sw.Off(true).Layout)
 }

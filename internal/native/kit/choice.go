@@ -75,6 +75,9 @@ type SegmentedStyle struct {
 	Stretch bool
 	// Disabled draws it faded, and it takes no input.
 	Disabled bool
+	// Barred are the options that cannot be chosen, by their place: drawn faded. The
+	// page says why.
+	Barred map[int]string
 }
 
 func (th *Theme) Segmented(c *Choice, options ...string) SegmentedStyle {
@@ -84,6 +87,14 @@ func (th *Theme) Segmented(c *Choice, options ...string) SegmentedStyle {
 func (s SegmentedStyle) WithIcons(names ...string) SegmentedStyle { s.Icons = names; return s }
 func (s SegmentedStyle) Stretched() SegmentedStyle                { s.Stretch = true; return s }
 func (s SegmentedStyle) Off(disabled bool) SegmentedStyle         { s.Disabled = disabled; return s }
+
+func (s SegmentedStyle) Without(barred map[int]string) SegmentedStyle { s.Barred = barred; return s }
+
+// off says that option i takes no input.
+func (s SegmentedStyle) off(i int) bool {
+	_, no := s.Barred[i]
+	return no || s.Disabled
+}
 
 // Layout draws App.svelte's .version-switcher: a bordered group, a line
 // between two options, the chosen one filled.
@@ -108,8 +119,11 @@ func (s SegmentedStyle) Layout(gtx C) D {
 			fg := c.Muted
 			if on {
 				fg = c.OnFill
-			} else if click.Hovered() && !s.Disabled {
+			} else if click.Hovered() && !s.off(i) {
 				fg = c.Text
+			}
+			if s.off(i) && !s.Disabled {
+				fg.A /= 2
 			}
 			m := op.Record(gtx.Ops)
 			g := gtx
@@ -157,11 +171,15 @@ func (s SegmentedStyle) Layout(gtx C) D {
 	for i, o := range opts {
 		size := image.Pt(o.size.X, h)
 		st := op.Offset(image.Pt(x, line)).Push(gtx.Ops)
-		pressed(gtx, o.click, s.Disabled, func(gtx C) D {
+		pressed(gtx, o.click, s.off(i), func(gtx C) D {
 			switch {
 			case o.on:
-				paint.FillShape(gtx.Ops, c.Fill, clip.Rect{Max: size}.Op())
-			case o.click.Hovered() && !s.Disabled:
+				fill := c.Fill
+				if s.off(i) && !s.Disabled {
+					fill.A /= 2
+				}
+				paint.FillShape(gtx.Ops, fill, clip.Rect{Max: size}.Op())
+			case o.click.Hovered() && !s.off(i):
 				paint.FillShape(gtx.Ops, c.Hover(), clip.Rect{Max: size}.Op())
 			}
 			lo := op.Offset(image.Pt(0, (h-o.size.Y)/2)).Push(gtx.Ops)
@@ -170,7 +188,7 @@ func (s SegmentedStyle) Layout(gtx C) D {
 			if gtx.Focused(o.click) {
 				Outline(gtx, c.Accent, image.Rectangle{Max: size}, 0, gtx.Dp(2))
 			}
-			if !s.Disabled {
+			if !s.off(i) {
 				pointer.CursorPointer.Add(gtx.Ops)
 			}
 			return D{Size: size}

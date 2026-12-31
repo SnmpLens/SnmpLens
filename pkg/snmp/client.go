@@ -94,6 +94,9 @@ type DebugEntry struct {
 type Client struct {
 	// scans are the sockets the scans under way share.
 	scans sockets
+	// disabled says which versions are off (SetDisabled), and live is what is open.
+	disabled func() Versions
+	live     underWay
 
 	// trapMu guards trapListener, which is written by StartTrapListener on the
 	// caller's goroutine, set to nil by the listener goroutine when Listen
@@ -132,6 +135,8 @@ type Client struct {
 	// refusals keeps a notification refused for its security level from being
 	// logged once per datagram (refuseBelowItsLevel).
 	refusals quietLog
+	// unheard are the notifications refused for their version (refuseDisabled).
+	unheard refusedVersions
 	// trapLife serialises the listener's LIFECYCLE — start, stop, and a change
 	// of users, which is a stop and a start back to back; another start or
 	// stop landing between the two would be undone by the second. Separate
@@ -224,6 +229,10 @@ func concurrentExecute(targets []string, fn func(target string) *BulkResult) []*
 
 // newGoSNMP creates and configures a GoSNMP instance.
 func (c *Client) newGoSNMP(target, community, version string, port, timeoutSec, retries int, v3 V3Params) (*gosnmp.GoSNMP, error) {
+	// Everything that asks a device goes through here, a scan's attempts included.
+	if err := c.off(version); err != nil {
+		return nil, err
+	}
 	// A target may name its own port ("127.0.0.1:1162"), which then wins over
 	// the port field (netaddr.SplitTarget).
 	host, port := netaddr.SplitTarget(target, port)

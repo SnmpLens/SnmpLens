@@ -34,6 +34,8 @@ type Report struct {
 	// Bare is the same user again without the context it is asked in, which is tried when it
 	// is met with silence: an agent need not say that it has no such context.
 	Bare *Try `json:"bare,omitempty"`
+	// Off are the versions that were not asked, being switched off in the settings.
+	Off []string `json:"off,omitempty"`
 	// Unusable says why the identifiers cannot be asked with at all.
 	Unusable string    `json:"unusable,omitempty"`
 	Device   *Device   `json:"device,omitempty"`

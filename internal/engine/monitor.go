@@ -306,6 +306,9 @@ func (eng *Engine) buildFetch(sess storage.Session) monitor.FetchFunc {
 	// window closed, and the scheduler could only check for a stop between
 	// OIDs, so it could not be interrupted.
 	return func(ctx context.Context, oids []string, targets []string) []monitor.Reading {
+		if eng.versions.off().Has(version) {
+			return nil // nothing was asked: a device nobody may ask is not one that is down
+		}
 		if eng.asks != nil {
 			targets = slices.DeleteFunc(slices.Clone(targets), func(t string) bool { return !eng.asks(t) })
 		}
@@ -351,6 +354,9 @@ func (eng *Engine) buildFetch(sess storage.Session) monitor.FetchFunc {
 		// target, so without it a stop waited for every remaining chunk's
 		// timeout — measured at 12.0 s for 90 OIDs against a silent device.
 		results := eng.snmpClient.GetMany(ctx, targets, oids, creds.Community, version, port, timeout, retries, v3)
+		if eng.versions.off().Has(version) {
+			return nil // switched off meanwhile, which ended the round
+		}
 		readings := make([]monitor.Reading, 0, len(results)*len(oids))
 		for _, m := range results {
 			for _, oid := range oids {

@@ -803,7 +803,7 @@ func (p *topoPage) drawnFrom(from *netMap) (g topology.Graph, seen []topology.Si
 			seen[i] = k.Sighting
 		}
 		seen[i].Address = address
-		seen[i].Silent = p.answers[address] != ""
+		seen[i].Silent = silentWhy(p.answers[address])
 		if from.Told {
 			seen[i].Behind = nil
 		}
@@ -1107,7 +1107,7 @@ func (u *ui) readMap(m *netMap, devices []string, links, asked bool) {
 func (p *topoPage) took(id string, r app.MapReading) {
 	now, moved := time.Now(), false
 	for address, why := range r.Answers {
-		if was, asked := p.answers[address]; asked && (was == "") != (why == "") {
+		if was, asked := p.answers[address]; asked && (was == "") != (why == "") && !unasked(why) {
 			moved = true
 			p.motion.changed(address)
 		}
@@ -1280,7 +1280,7 @@ func (p *topoPage) stateOf(n *topology.Node) mapState {
 	for _, address := range p.asked[n.ID] {
 		why, asked := p.answers[address]
 		switch {
-		case !asked:
+		case !asked, unasked(why):
 		case why == "":
 			state = mapAnswers
 		case state == mapUnasked:

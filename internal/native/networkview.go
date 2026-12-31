@@ -253,7 +253,7 @@ func (u *ui) discoveryTable(gtx C) D {
 				return tr.T("native.discovery.refused")
 			}
 			if r.SysDescr == "" && r.Error != "" {
-				return r.Error
+				return u.whyNot(r.Error)
 			}
 			return dashed(u.anon.shownDescr(r.SysDescr))
 		case 4:

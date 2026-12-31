@@ -129,7 +129,7 @@ func (u *ui) trapSinkConfig(e *sinkEditor, secretHint, clear layout.Widget, onFi
 				layout.Rigid(layout.Spacer{Width: 12}.Layout),
 				layout.Rigid(u.fld(tr.T("notify.port"), th.Field(&f.port, "162").Code().Wide(90).Layout, "")),
 				layout.Rigid(layout.Spacer{Width: 12}.Layout),
-				layout.Rigid(u.fld(tr.T("profiles.version"), th.Select(&f.version, app.ProfileVersions...).Wide(110).Layout, "")),
+				layout.Rigid(u.fld(tr.T("profiles.version"), u.versionList(&f.version, app.ProfileVersions).Wide(110).Layout, "")),
 			)
 		},
 	}

@@ -596,7 +596,7 @@ func (u *ui) proposalsView(gtx C, a *watchAdd, rows []*modelRow, of, asking int,
 		if i == 5 {
 			break
 		}
-		parts = append(parts, th.Label(12, c.Bad, u.anon.shownText(why)).Wrapped(2).Layout)
+		parts = append(parts, th.Label(12, c.Bad, u.whyNot(why)).Wrapped(2).Layout)
 	}
 	return u.rows(gtx, 10, parts...)
 }
@@ -733,7 +733,7 @@ func (u *ui) modelDevices(gtx C, a *watchAdd, r *modelRow) D {
 		ink := c.Muted
 		if t := a.drafts[modelOn{r.File, d}]; t != nil && t.done {
 			if t.problem != "" {
-				about, ink = u.anon.shownText(t.problem), c.Bad
+				about, ink = u.whyNot(t.problem), c.Bad
 			} else {
 				about = tr.T("native.watch.values", "count", t.values) + " · " + about
 			}

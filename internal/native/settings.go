@@ -415,7 +415,7 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 						case "general":
 							return u.generalSection(gtx, f)
 						case "snmp":
-							return u.snmpSection(gtx)
+							return u.snmpSection(gtx, f)
 						case "server":
 							return u.serverSection(gtx)
 						case "service":

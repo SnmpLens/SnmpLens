@@ -118,6 +118,8 @@ type AgentDevice struct {
 	Label   string
 	Group   string
 	Version string
+	// Barred says that this version is switched off: nothing is sent to it.
+	Barred bool
 	// Identifiers is the credential profile's name; empty for the default
 	// identifiers or the target's own.
 	Identifiers string
@@ -153,7 +155,7 @@ func (r *AgentReader) Devices() ([]AgentDevice, error) {
 	for _, g := range book.Groups {
 		groups[g.ID] = g.Name
 	}
-	identity := identitiesOf(d)
+	identity, off := identitiesOf(d), versionsOffOf(d)
 	raw, _, err := r.a.documents().get(TargetsSaidKey)
 	if err != nil {
 		return nil, err
@@ -165,6 +167,7 @@ func (r *AgentReader) Devices() ([]AgentDevice, error) {
 			continue
 		}
 		dev := AgentDevice{Address: t.Address, Label: t.Label, Version: identity(t.Address).SnmpVersion, Identifiers: names[book.Profile(t.Address)]}
+		dev.Barred = off.Has(dev.Version)
 		if g := book.GroupOf(t.Address); g != defaultGroup {
 			dev.Group = groups[g]
 		}

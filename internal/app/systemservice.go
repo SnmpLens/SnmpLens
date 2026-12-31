@@ -215,6 +215,12 @@ func (a *App) openLocal() {
 		eng.RecordSystemEvent(events.KindSystemInfo, "warning",
 			"The system service runs and this window may not drive it ("+reason+"): this window polls nothing and listens for nothing beside it.")
 	} else {
+		if d, err := a.readSettings(); err == nil && !a.serves {
+			// Before anything is sent or heard, whatever it was told last.
+			if err := eng.SetDisabledVersions(versionsOffOf(d).Names()); err != nil {
+				logs.Errorf("the supervision could not be told which versions of SNMP are off: %v", err)
+			}
+		}
 		eng.Start()
 	}
 	// Not over a directory this engine could not open: another process holds
@@ -230,6 +236,7 @@ func (a *App) openLocal() {
 	a.link.Set(eng)
 	if !a.serves {
 		a.followTime(true) // a server's settings are not read yet
+		_ = a.followVersions(true)
 	}
 	a.refreshTrayStatus()
 }
@@ -258,6 +265,7 @@ func (a *App) useService(c *remote.Client) {
 	a.svc.mu.Unlock()
 	a.link.Set(c)
 	a.followTime(true)
+	_ = a.followVersions(true)
 	a.refreshTrayStatus()
 }
 

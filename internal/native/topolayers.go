@@ -520,7 +520,7 @@ func (u *ui) unreadNote() string {
 		return ""
 	}
 	return u.tr.T("native.map.layersUnread", "count", len(quiet), "device", u.anon.shownTarget(p.labels, quiet[0]),
-		"why", u.anon.shownText(p.layers.wrong[quiet[0]]))
+		"why", u.whyNot(p.layers.wrong[quiet[0]]))
 }
 
 // boardLayersRows is what each layer that is on found, and what of it needs looking

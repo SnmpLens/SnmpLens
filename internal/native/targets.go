@@ -72,6 +72,7 @@ const (
 	scopeOff
 	scopeSite
 	scopeUnplaced
+	scopeBarred // their version is not allowed
 )
 
 // targetScope is what the table shows: every target, those of a group, those
@@ -89,7 +90,8 @@ const (
 	targetUntested
 	targetAnswers
 	targetOff
-	targetAsked // a test is under way
+	targetAsked  // a test is under way
+	targetBarred // its version is not allowed: it is not asked
 )
 
 // targetQuestion is what the window asks before deleting: a group, or targets.
@@ -142,6 +144,8 @@ type targetsDialog struct {
 	tally   targetTally
 	columns columnPick
 	told    targetTold
+	// held are the targets whose version is not allowed, with that version.
+	held map[string]string
 
 	// at is the target open, and seen the one the table's cursor was on.
 	at, seen string
@@ -174,9 +178,9 @@ type targetsDialog struct {
 
 // targetTally is what the left column counts.
 type targetTally struct {
-	on, silent, untested, off, unplaced int
-	groups                              map[string]int
-	sites                               []siteTally
+	on, silent, untested, off, barred, unplaced int
+	groups                                      map[string]int
+	sites                                       []siteTally
 }
 
 type siteTally struct {
@@ -329,6 +333,8 @@ func (u *ui) stateOf(t app.Target) targetState {
 	switch {
 	case !t.Enabled:
 		return targetOff
+	case u.heldVersion(t.Address) != "":
+		return targetBarred
 	case c.running:
 		return targetAsked
 	case c.At.IsZero():
@@ -351,6 +357,13 @@ func (u *ui) forgetChecks(addresses ...string) {
 // testTargets asks each of these targets whether it answers, with its own
 // identifiers, several at once.
 func (u *ui) testTargets(addresses ...string) {
+	if some := u.mayAsk(addresses); len(some) < len(addresses) {
+		if len(some) == 0 {
+			u.m.tell(message{key: "native.versions.target", args: []any{"version", "SNMP" + u.heldVersion(addresses[0])}}, kit.StateWarn)
+			return
+		}
+		addresses = some // the others are said to be held in the list
+	}
 	var todo []string
 	if u.checks == nil {
 		u.checks = map[string]*targetCheck{}
@@ -554,6 +567,8 @@ func (u *ui) inScope(t app.Target) bool {
 		return u.stateOf(t) == targetUntested
 	case scopeOff:
 		return !t.Enabled
+	case scopeBarred:
+		return u.stateOf(t) == targetBarred
 	case scopeSite:
 		return strings.EqualFold(d.book.Place(t.Address).Site, d.scope.id)
 	case scopeUnplaced:
@@ -571,6 +586,7 @@ func (u *ui) arrangeTargets() {
 	}
 	d.stale, d.masked = false, u.anon.on
 	d.version++
+	u.findHeld()
 	c := targetTally{groups: map[string]int{}}
 	d.told = targetTold{}
 	sites := map[string]int{}
@@ -583,6 +599,8 @@ func (u *ui) arrangeTargets() {
 			c.silent++
 		case targetUntested:
 			c.untested++
+		case targetBarred:
+			c.barred++
 		}
 		if t.Enabled {
 			c.on++
@@ -610,6 +628,7 @@ func (u *ui) arrangeTargets() {
 	switch k := d.scope; {
 	case k.kind == scopeGroup && !slices.ContainsFunc(d.book.Groups, func(g app.TargetGroup) bool { return g.ID == k.id }),
 		k.kind == scopeSite && !slices.ContainsFunc(c.sites, func(s siteTally) bool { return strings.EqualFold(s.name, k.id) }),
+		k.kind == scopeBarred && c.barred == 0,
 		k.kind == scopeUnplaced && !c.placed(len(d.book.List)):
 		d.scope = targetScope{}
 	}

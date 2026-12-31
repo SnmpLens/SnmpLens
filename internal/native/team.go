@@ -25,6 +25,7 @@ import (
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/incidents"
+	"SnmpLens/pkg/snmp"
 )
 
 // This window as one of several of a server (design/server.md): where the connection
@@ -341,6 +342,9 @@ func (u *ui) reason(err error) string {
 			}
 			return w
 		}
+	}
+	if v := snmp.DisabledVersion(err.Error()); v != "" {
+		return u.spoken.Load().T("native.versions.refused", "version", "SNMP"+v)
 	}
 	return err.Error()
 }

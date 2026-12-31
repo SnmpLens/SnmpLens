@@ -45,7 +45,7 @@ func (a *App) diagnosis(q SNMPDiagnosis) (snmpdiag.Request, error) {
 		return snmpdiag.Request{}, err
 	}
 	id, profiles := targetIdentity(d, q.Target), profilesOf(d)
-	r := snmpdiag.Request{Target: q.Target, Port: id.Port, Wait: time.Duration(id.Timeout) * time.Second, Walk: id.Repetitions, Whose: q.Whose}
+	r := snmpdiag.Request{Target: q.Target, Port: id.Port, Wait: time.Duration(id.Timeout) * time.Second, Walk: id.Repetitions, Whose: q.Whose, Disabled: versionsOffOf(d)}
 	named := func(ref string) (i int) {
 		if i = slices.IndexFunc(profiles, func(p profile) bool { return p.ID == ref }); i >= 0 {
 			r.Whose, r.Name = snmpdiag.WhoseProfile, profiles[i].Name

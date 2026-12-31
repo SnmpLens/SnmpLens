@@ -55,6 +55,9 @@ type SnmpIdentifiers struct {
 	// Assigned is the profile each target is given, by address; a profile
 	// not saved yet is named by its index in Profiles, as "#2".
 	Assigned map[string]string `json:"assigned"`
+	// VersionsOff are the versions of SNMP neither spoken nor heard, whoever asks and
+	// whatever a profile or a target says (snmpversions.go).
+	VersionsOff []string `json:"versionsOff"`
 }
 
 // ProfileProblem is one thing wrong with a profile, or worth knowing about
@@ -261,7 +264,7 @@ func (a *App) openIdentifiers(ids *SnmpIdentifiers) error {
 // sealedIdentifiers are the section's fields as the document holds them.
 func sealedIdentifiers(d settingsDoc) SnmpIdentifiers {
 	def := defaultIdentity(d)
-	ids := SnmpIdentifiers{Community: def.Community, V3: def.V3, AcceptDefaultUser: true, Assigned: map[string]string{}}
+	ids := SnmpIdentifiers{Community: def.Community, V3: def.V3, AcceptDefaultUser: true, Assigned: map[string]string{}, VersionsOff: versionsOffOf(d).Names()}
 	var accept *bool
 	field(d, &accept, "traps", "acceptDefaultUser")
 	if accept != nil {
@@ -352,6 +355,8 @@ type SnmpSaved struct {
 	SessionErrors []string
 	Trap          snmp.TrapListenerInfo
 	TrapError     string
+	// VersionsError is why the supervision could not be told which versions are off.
+	VersionsError string
 }
 
 // storedCommunity and storedV3 are a profile as credentialProfiles.js writes
@@ -427,6 +432,12 @@ func (a *App) saveSnmpIdentifiers(next SnmpIdentifiers) (SnmpSaved, error) {
 		if err := d.set(sealed.AcceptDefaultUser, "traps", "acceptDefaultUser"); err != nil {
 			return err
 		}
+		off := snmp.VersionsOf(sealed.VersionsOff)
+		if _, said := d[versionsField]; said || off != 0 {
+			if err := d.set(off.Names(), versionsField); err != nil {
+				return err
+			}
+		}
 		list := make([]any, 0, len(sealed.Profiles))
 		for _, p := range sealed.Profiles {
 			if p.Version == "v3" {
@@ -456,7 +467,12 @@ func (a *App) saveSnmpIdentifiers(next SnmpIdentifiers) (SnmpSaved, error) {
 	if err != nil {
 		return SnmpSaved{}, err
 	}
-	return a.followIdentifiers(before, saved), nil
+	err = a.followVersions(false)
+	r := a.followIdentifiers(before, saved)
+	if err != nil {
+		r.VersionsError = err.Error()
+	}
+	return r, nil
 }
 
 // identityKey is a set of identifiers as one comparable string, field by

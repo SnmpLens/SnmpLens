@@ -23,6 +23,7 @@ import (
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/preset"
+	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
 )
 
@@ -183,30 +184,33 @@ type ui struct {
 	targets  targetsDialog
 	// checks is what the last test of each target gave, by its address, and
 	// tests those under way: they outlive the window they are asked from.
-	checks    map[string]*targetCheck
-	told      targetFacts
-	tests     targetTests
-	sheet     sheetDialog
-	toasts    kit.Toasts
-	mib       mibTree
-	ops       operations
-	isolated  targetIsolation
-	traps     trapsPage
-	events    eventsPage
-	incidents incidentsPage
-	history   historyPage
-	known     knownTargets
-	watching  watchPage
-	local     localBoards
-	drawn     drawnSessions
-	network   networkPage
-	sim       simDialog
-	timeServe timeServe
-	nets      simNets
-	lib       libraryPage
-	imp       mibImport
-	editor    mibEditor
-	finder    mibFinder
+	checks map[string]*targetCheck
+	// off are the versions of SNMP that are not allowed, and refuses those the
+	// supervision does not take (versions.go).
+	off, refuses snmp.Versions
+	told         targetFacts
+	tests        targetTests
+	sheet        sheetDialog
+	toasts       kit.Toasts
+	mib          mibTree
+	ops          operations
+	isolated     targetIsolation
+	traps        trapsPage
+	events       eventsPage
+	incidents    incidentsPage
+	history      historyPage
+	known        knownTargets
+	watching     watchPage
+	local        localBoards
+	drawn        drawnSessions
+	network      networkPage
+	sim          simDialog
+	timeServe    timeServe
+	nets         simNets
+	lib          libraryPage
+	imp          mibImport
+	editor       mibEditor
+	finder       mibFinder
 
 	dash dashPage
 

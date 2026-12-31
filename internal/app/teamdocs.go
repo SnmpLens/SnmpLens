@@ -39,7 +39,7 @@ type teamDocument struct {
 // TeamShares are the documents a server keeps for its team, said to each window that comes,
 // and what it knows in them that an earlier one does not.
 func TeamShares() []string {
-	return append(slices.Sorted(maps.Keys(teamDocuments)), sharesSince)
+	return append(slices.Sorted(maps.Keys(teamDocuments)), sharesSince, sharesVersions)
 }
 
 // sharesSince is a server that knows TargetSinceField.

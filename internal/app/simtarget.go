@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"SnmpLens/pkg/snmp"
 )
 
 // What the native window does with a simulated device that the webview does
@@ -36,14 +38,20 @@ func simTargetOf(address string, port int) string {
 	return host + ":" + strconv.Itoa(port)
 }
 
-// preferredVersion is the most secure version a device answers.
-func preferredVersion(versions []string) string {
+// preferredVersion is the most secure version a device answers, of those that may be
+// spoken when it has one.
+func preferredVersion(versions []string, off snmp.Versions) string {
+	best := ""
 	for _, v := range []string{"v3", "v2c", "v1"} {
-		if slices.Contains(versions, v) {
+		if !slices.Contains(versions, v) {
+			continue
+		}
+		if !off.Has(v) {
 			return v
 		}
+		best = cmp.Or(best, v)
 	}
-	return "v2c"
+	return cmp.Or(best, "v2c")
 }
 
 // addSimulatedTarget is addDeviceAsTarget: the device listed as a target
@@ -62,7 +70,7 @@ func (a *App) addSimulatedTarget(id string) (SimulatedTarget, error) {
 	if err != nil {
 		return SimulatedTarget{}, err
 	}
-	target, version := simTargetOf(d.Address, d.Port), preferredVersion(d.Versions)
+	target, version := simTargetOf(d.Address, d.Port), preferredVersion(d.Versions, a.versionsOff())
 	o := TargetOverride{SnmpVersion: &version}
 	if target == d.Address {
 		o.Port = &d.Port

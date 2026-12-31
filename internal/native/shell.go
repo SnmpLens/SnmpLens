@@ -405,6 +405,7 @@ func (u *ui) layout(gtx C) D {
 		u.network.list.open = false
 	}
 	f := u.snapshot()
+	u.versionsRead(f)
 	class := classOf(float32(gtx.Constraints.Max.X) / gtx.Metric.PxPerDp)
 	u.update(gtx, f, class)
 	u.updateUpdate(gtx)

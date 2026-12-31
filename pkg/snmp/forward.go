@@ -133,6 +133,8 @@ type Forward struct {
 	// Listening is the port this machine's own trap listener is on, 0 without
 	// one.
 	Listening int
+	// Disabled are the versions that are off (SetDisabled).
+	Disabled Versions
 	// Timeout is how long one attempt at an INFORM waits, 3 s when zero. There
 	// is one more: the outbox has its own, spread over half an hour.
 	Timeout time.Duration
@@ -185,6 +187,9 @@ var ErrCameFrom = errors.New("this notification came from the destination it wou
 func (f Forward) Send(body, source string) error {
 	if err := f.Check(); err != nil {
 		return err
+	}
+	if f.Disabled.Has(f.Version) {
+		return VersionDisabled{f.Version}
 	}
 	kept, err := readKept(body)
 	if err != nil {

@@ -314,6 +314,8 @@ func (u *ui) whyCut(kind int, why string) string {
 		return u.tr.T("native.operations.stopped")
 	case why == snmp.OutOfTime:
 		return u.tr.T("native.operations.outOfTime")
+	case snmp.DisabledVersion(why) != "":
+		return u.whyNot(why)
 	}
 	return why
 }

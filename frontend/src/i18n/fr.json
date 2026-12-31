@@ -1042,6 +1042,10 @@
       "system.scan_missed": "{name} n’a pas été fait : SnmpLens était fermé ({count, plural, one {# fois} other {# fois}})",
       "system.model_given": "Le modèle {model} a été donné à {count, plural, one {# nouvel équipement} other {# nouveaux équipements}} : {devices}",
       "system.model_not_given": "{count, plural, one {# nouvel équipement n'a pas pu être lu} other {# nouveaux équipements n'ont pas pu être lus}}, et aucun modèle n'a été donné : {devices}",
+      "system.trap_refused": "{notification} SNMP{version} de {device} refusé : version SNMP interdite par la politique",
+      "system.versions": "Versions SNMP interdites par la politique : {off}",
+      "system.versionsAll": "Toutes les versions SNMP sont autorisées",
+      "system.versionsNone": "Toutes les versions SNMP sont interdites par la politique : rien n’est lu ni écouté",
       "operation.failed": "{operation} sur {target} a échoué",
       "system.info": "Information de service",
       "threshold": {
@@ -5176,7 +5180,8 @@
         "noSecret": "Cet utilisateur n’a pas de mot de passe : qui connaît son nom peut interroger à sa place. Donnez-lui un niveau qui signe et chiffre, AuthPriv.",
         "notEncrypted": "Les réponses sont signées mais pas chiffrées : on peut les lire en chemin. AuthPriv les cache.",
         "md5": "Cet utilisateur signe avec MD5, qui est dépassé. Prenez SHA-256 si l’équipement l’a, sinon SHA.",
-        "des": "Cet utilisateur chiffre avec DES, qui peut être cassé. Prenez AES."
+        "des": "Cet utilisateur chiffre avec DES, qui peut être cassé. Prenez AES.",
+        "notAsked": "{versions} : version interdite par la politique dans Paramètres › SNMP, donc pas essayée."
       }
     },
     "tls": {
@@ -7368,6 +7373,26 @@
       "byIndex": "Associer les lignes par index",
       "byIndexHint": "Sinon par le nom que chaque appareil leur donne",
       "tooMany": "Jusqu'à {count} appareils se comparent côte à côte. Au-delà, la vue Table réunit les lignes de tous."
+    },
+    "versions": {
+      "title": "Versions SNMP autorisées",
+      "hint": "Une version non cochée n’est ni parlée ni écoutée, quoi que dise une cible ou un profil : opérations, découverte, supervision, cartes, outils, traps et INFORM. Rien n’est essayé dans une autre version à la place.",
+      "none": "Aucune version n’est autorisée : SnmpLens n’interroge plus aucun équipement, et refuse tous les traps et INFORM.",
+      "targetsHeld": "{count, plural, one {# cible utilise} other {# cibles utilisent}} une version interdite, et ne {count, plural, one {sera} other {seront}} plus {count, plural, one {interrogée} other {interrogées}}.",
+      "sessionsHeld": "{count, plural, one {# session de supervision attend} other {# sessions de supervision attendent}} que la version soit de nouveau autorisée, et rien n’est annoncé en panne.",
+      "refused": "Version SNMP interdite par la politique : {version} est désactivée dans Paramètres › SNMP, et rien n’a été envoyé.",
+      "target": "Version SNMP interdite par la politique : cette cible s’interroge en {version}, désactivée dans Paramètres › SNMP.",
+      "state": "interdite",
+      "scope": "Version SNMP interdite",
+      "held": "Version SNMP interdite par la politique : pas de lecture tant que {version} n’est pas de nouveau autorisée",
+      "barred": "Interdite par la politique",
+      "barredTip": "{versions} : interdite par la politique, dans Paramètres › SNMP.",
+      "tag": "interdite",
+      "profileOff": "{version} n’est pas autorisée : une cible qui a ce profil n’est pas interrogée.",
+      "notHeard": "refusé par la politique",
+      "notHeardTip": "Un trap ou un INFORM dans cette version est refusé, et le journal dit de quel équipement. Autorisez-la dans Paramètres › SNMP.",
+      "notTold": "Les versions autorisées sont enregistrées, mais la supervision n’a pas pu en être informée : {error}",
+      "restored": "Les versions SNMP interdites ici le restent : {versions}. Une sauvegarde n’en autorise jamais une de nouveau."
     }
   }
 }

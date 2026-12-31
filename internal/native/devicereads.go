@@ -280,7 +280,7 @@ func (p *reads[T]) failures(u *ui) []layout.Widget {
 			continue
 		}
 		if n++; n <= maxNamed {
-			out = append(out, u.note(u.anon.shownTarget(p.labels, d.device)+": "+u.anon.shownText(d.failed), true))
+			out = append(out, u.note(u.anon.shownTarget(p.labels, d.device)+": "+u.whyNot(d.failed), true))
 		}
 	}
 	if more := n - maxNamed; more > 0 {

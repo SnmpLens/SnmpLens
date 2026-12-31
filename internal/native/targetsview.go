@@ -327,6 +327,8 @@ func (u *ui) targetMark(gtx C, s targetState) D {
 		kit.Outline(gtx, c.Muted, r, r.Dx()/2, gtx.Dp(2))
 	case targetAsked:
 		icon.Layout(gtx, "loader-circle", 12, c.Muted)
+	case targetBarred:
+		icon.Layout(gtx, "lock", 12, c.Warn)
 	case targetOff:
 		h := gtx.Dp(2)
 		r := image.Rect(gtx.Dp(1), (side-h)/2, side-gtx.Dp(1), (side-h)/2+h)
@@ -393,6 +395,9 @@ func (u *ui) targetLists(gtx C) D {
 	}{{scopeSilent, targetSilent, d.tally.silent}, {scopeUntested, targetUntested, d.tally.untested}, {scopeOff, targetOff, d.tally.off}} {
 		rows = append(rows, u.scopeLine(targetScope{kind: s.kind}, u.scopeName(targetScope{kind: s.kind}), s.n, mark(s.state)))
 	}
+	if d.tally.barred > 0 {
+		rows = append(rows, u.scopeLine(targetScope{kind: scopeBarred}, u.scopeName(targetScope{kind: scopeBarred}), d.tally.barred, mark(targetBarred)))
+	}
 	if d.tally.placed(len(d.book.List)) {
 		rows = append(rows, spaced(12, title(tr.T("native.targets.sites"), nil)))
 		for i, s := range d.tally.sites {
@@ -441,6 +446,8 @@ func (u *ui) scopeName(s targetScope) string {
 		return tr.T("native.targets.untested")
 	case scopeOff:
 		return tr.T("native.targets.off")
+	case scopeBarred:
+		return tr.T("native.versions.scope")
 	case scopeSite:
 		for i, site := range d.tally.sites {
 			if site.name == s.id {
@@ -619,6 +626,9 @@ func (u *ui) scopeSelect(gtx C) D {
 	put(targetScope{kind: scopeSilent}, d.tally.silent)
 	put(targetScope{kind: scopeUntested}, d.tally.untested)
 	put(targetScope{kind: scopeOff}, d.tally.off)
+	if d.tally.barred > 0 {
+		put(targetScope{kind: scopeBarred}, d.tally.barred)
+	}
 	for _, s := range d.tally.sites {
 		put(targetScope{scopeSite, s.name}, s.n)
 	}
@@ -685,6 +695,8 @@ func (u *ui) stateText(t app.Target) string {
 		return tr.T("native.targets.stateSilent")
 	case targetAsked:
 		return tr.T("native.targets.stateAsked")
+	case targetBarred:
+		return tr.T("native.versions.state")
 	}
 	return tookText(u.checkOf(t.Address).Took)
 }
@@ -848,6 +860,8 @@ func (u *ui) targetCell(gtx C, t app.Target, col int) D {
 		switch s {
 		case targetSilent:
 			ink = c.Bad
+		case targetBarred:
+			ink = c.Warn
 		case targetOff, targetAsked, targetUntested:
 			ink = c.Muted
 		}

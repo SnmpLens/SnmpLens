@@ -160,6 +160,9 @@ func (l *Lifecycle) SaveSnmpIdentifiers(was, is SnmpIdentifiers) (SnmpSaved, err
 	if err != nil || len(changes) == 0 {
 		return SnmpSaved{}, err
 	}
+	if err := l.a.checkVersions(was, is); err != nil {
+		return SnmpSaved{}, err
+	}
 	return l.a.place().changeIdentifiers(changes)
 }
 

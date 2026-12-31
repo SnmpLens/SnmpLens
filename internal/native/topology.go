@@ -1582,12 +1582,12 @@ func (u *ui) mapStateLine(n *topology.Node, state mapState) layout.Widget {
 	return func(gtx C) D {
 		lines := []layout.FlexChild{layout.Rigid(func(gtx C) D { return th.Stated(gtx, colour, word, 13) })}
 		if why := p.unanswered[p.shown().ID][n.Address]; state == mapHeard && why != "" {
-			lines = append(lines, layout.Rigid(th.Label(12, th.C.Muted, tr.T("native.map.mutedNow", "why", u.anon.shownText(why))).Wrapped(4).Layout))
+			lines = append(lines, layout.Rigid(th.Label(12, th.C.Muted, tr.T("native.map.mutedNow", "why", u.whyNot(why))).Wrapped(4).Layout))
 		}
 		if state == mapSilent || state == mapUnasked {
 			for _, address := range p.asked[n.ID] {
 				if why := p.answers[address]; why != "" {
-					lines = append(lines, layout.Rigid(th.Label(12, th.C.Muted, u.anon.shownText(why)).Wrapped(3).Layout))
+					lines = append(lines, layout.Rigid(th.Label(12, th.C.Muted, u.whyNot(why)).Wrapped(3).Layout))
 				}
 				if k := p.seen[address]; k != nil && !k.At.IsZero() {
 					when := localDate(tr.Locale(), k.At.Local()) + " " + k.At.Local().Format("15:04")

@@ -2150,6 +2150,9 @@ device configured with that user. `pkg/snmp/usm_test.go` drives it end to end �
 own, two users, an unknown one and a wrong passphrase in between — because a test of our table-building would pass
 just as well if gosnmp tried only the first entry.
 
+**A version of SNMP can be switched off** (`design/snmp-versions.md`, `pkg/snmp/versions.go`; #440): `snmpVersionsOff` in the settings, held where
+a socket is opened and by the engine for itself. What is refused so was not asked, and is never said to be down.
+
 ## Why a MIB did not load
 
 gomib reports what it finds as located diagnostics — a code, a severity, the module, the line and column — and

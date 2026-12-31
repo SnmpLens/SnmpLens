@@ -4,6 +4,7 @@ import (
 	"math"
 	"net/netip"
 	"slices"
+	"strings"
 
 	"SnmpLens/pkg/finding"
 )
@@ -58,11 +59,22 @@ func (r *Report) judge() []Finding {
 		r.answered(say, spoken)
 	}
 	r.exposed(say, spoken)
+	if off := r.notAsked(); off != "" {
+		say(Note, "notAsked", "versions", off)
+	}
 	slices.SortStableFunc(out, func(a, b Finding) int { return int(b.Grade) - int(a.Grade) })
 	return out
 }
 
 type sayer = func(Grade, string, ...any)
+
+// notAsked are the versions left out because they are switched off, "" when none was.
+func (r *Report) notAsked() string {
+	if len(r.Off) == 0 {
+		return ""
+	}
+	return "SNMP" + strings.Join(r.Off, ", SNMP")
+}
 
 // unanswered is a device that takes the identifiers in no version.
 func (r *Report) unanswered(say sayer) {
@@ -73,7 +85,13 @@ func (r *Report) unanswered(say sayer) {
 	for _, t := range r.Versions {
 		states[t.State] = true
 	}
-	user := r.tryOf("v3")
+	user, noEngine := r.tryOf("v3"), slices.Contains(r.Off, "v3")
+	ways := 2 // v1 and v2c
+	for _, v := range r.Off {
+		if v != "v3" {
+			ways--
+		}
+	}
 	denied := slices.IndexFunc(r.Versions, func(t Try) bool { return t.State == Denied })
 	switch {
 	case states[Refused]:
@@ -93,13 +111,13 @@ func (r *Report) unanswered(say sayer) {
 			why = cmpOr(why, t.Err)
 		}
 		say(Bad, "notSent", "error", why)
-	case r.Engine == nil || r.As.Version != "v3" && len(r.Versions) < 2 || r.As.Version == "v3" && r.Engine.State == Answered && user == nil:
+	case r.Engine == nil && !noEngine || r.As.Version != "v3" && len(r.Versions) < ways || r.As.Version == "v3" && r.Engine.State == Answered && user == nil:
 		// The answers are not all in.
 	case denied >= 0:
 		r.refused(say, &r.Versions[denied])
 	case states[Denied]:
 		say(Bad, "oddAnswer")
-	case r.Engine.State == Answered:
+	case r.Engine != nil && r.Engine.State == Answered:
 		if from := r.Engine.From; from != "" {
 			say(Bad, "otherAddress", "address", from, "asked", r.Address)
 		}

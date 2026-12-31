@@ -83,7 +83,7 @@ func (u *ui) valueNow(v *watchedValue) string {
 	case v.last == nil || v.last.absent():
 		return "—"
 	case v.last.err != "":
-		return u.anon.shownText(v.last.why())
+		return u.whyNot(v.last.why())
 	case v.states != nil:
 		word, _ := stateOf(v.last, *v.states)
 		return u.word(word)
@@ -203,10 +203,12 @@ func (u *ui) shownOwn(p *watchedPart, v *watchedValue) string {
 // deviceLine is a device's line: what is wrong with it, or what is nearest its limit.
 func (u *ui) deviceLine(d *watchedDevice, now time.Time) string {
 	switch {
+	case d.held != "":
+		return u.tr.T("native.versions.held", "version", "SNMP"+d.held)
 	case d.cond == watch.Silent:
 		return u.tr.T("native.watch.say.silent", "time", lengthShort(max(now.Sub(d.since), time.Second)))
 	case d.why != "" && d.at.IsZero() && d.cond == watch.Attention:
-		return u.anon.shownText(d.why)
+		return u.whyNot(d.why)
 	case d.worst != nil:
 		return u.partSays(d.worst, now)
 	case d.cond == watch.Unread:

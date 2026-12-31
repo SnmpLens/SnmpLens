@@ -451,6 +451,9 @@ func (u *ui) boardBar(gtx C, f frame, ds []drawing) D {
 		state, col := tr.T("monitor.stopped"), c.Muted
 		if slices.ContainsFunc(f.board.sessions, func(s storage.Session) bool { return f.running[s.ID] }) {
 			state, col = tr.T("monitor.running"), c.Good
+			if u.heldBoard(f) {
+				state, col = tr.T("native.versions.tag"), c.Warn
+			}
 		}
 		return layout.Flex{Alignment: layout.Start}.Layout(gtx,
 			layout.Flexed(1, func(gtx C) D {

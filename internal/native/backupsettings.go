@@ -13,6 +13,7 @@ import (
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/backup"
+	"SnmpLens/pkg/snmp"
 )
 
 // The Backup section of the settings is BackupSettings.svelte: the
@@ -200,6 +201,10 @@ func (u *ui) afterRestore(r app.RestoreReport) {
 		u.m.refreshHead()
 		var problems []message
 		for _, k := range r.Renderer {
+			if k == app.VersionsStay { // no problem, and worth being told
+				u.m.tell(message{key: "native.versions.restored", args: []any{"versions", refusedAs(snmp.VersionsOf(src.SnmpVersionsOff()))}}, kit.StateWarn)
+				continue
+			}
 			if key, ok := restoreProblemKeys[k]; ok {
 				problems = append(problems, message{key: key})
 			} else {

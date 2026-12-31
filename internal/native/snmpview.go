@@ -16,7 +16,7 @@ import (
 )
 
 // snmpSection draws the section, in SnmpSettings.svelte's order.
-func (u *ui) snmpSection(gtx C) D {
+func (u *ui) snmpSection(gtx C, f frame) D {
 	s := &u.settings.snmp
 	th := u.th
 	if !s.read {
@@ -27,6 +27,7 @@ func (u *ui) snmpSection(gtx C) D {
 	}
 	return u.rows(gtx, 22,
 		u.credBanner,
+		u.versionsBlock(f),
 		u.snmpDefaults,
 		u.profileList,
 		u.snmpTestBlock,
@@ -223,6 +224,7 @@ func (u *ui) profileRowView(gtx C, r *profileRow) D {
 			if r.p.Version == "v3" {
 				version = th.C.Accent
 			}
+			off := s.versionsOff().Has(r.p.Version)
 			usage, usageCol := tr.T("profiles.unused"), th.C.Muted
 			if used > 0 {
 				usage, usageCol = tr.T("profiles.usedBy", "count", used), th.C.TextLight
@@ -235,6 +237,12 @@ func (u *ui) profileRowView(gtx C, r *profileRow) D {
 						layout.Rigid(th.Label(13, th.C.Text, r.p.Name).Bold().Layout),
 						layout.Rigid(th.Code(12, th.C.Muted, u.summary(r.p)).Layout),
 					)
+				}),
+				layout.Rigid(func(gtx C) D {
+					if !off {
+						return D{}
+					}
+					return layout.Inset{Left: 8}.Layout(gtx, func(gtx C) D { return th.Tag(gtx, th.C.Warn, tr.T("native.versions.tag")) })
 				}),
 				layout.Rigid(func(gtx C) D {
 					if !weak(r.p) {
@@ -301,7 +309,7 @@ func (u *ui) snmpTestBlock(gtx C) D {
 						}
 						return layout.Inset{Left: 12}.Layout(gtx, func(gtx C) D {
 							gtx.Constraints.Max.X = gtx.Dp(100)
-							return u.labelled(gtx, tr.T("settings.snmp.testVersion"), th.Select(&t.version, app.ProfileVersions...).Layout)
+							return u.labelled(gtx, tr.T("settings.snmp.testVersion"), th.Select(&t.version, app.ProfileVersions...).Without(u.barred(s.versionsOff(), app.ProfileVersions)).Layout)
 						})
 					}),
 					layout.Rigid(layout.Spacer{Width: 12}.Layout),
@@ -366,7 +374,11 @@ func (u *ui) editorBody(gtx C, probs map[string]problem) D {
 	s := &u.settings.snmp
 	e := &s.editor
 	th, tr := u.th, u.tr
-	v3 := app.ProfileVersions[e.version.Selected] == "v3"
+	version, off := app.ProfileVersions[e.version.Selected], s.versionsOff()
+	v3, refused := version == "v3", problem{}
+	if off.Has(version) {
+		refused.text = tr.T("native.versions.profileOff", "version", "SNMP"+version)
+	}
 	return u.rows(gtx, 16,
 		func(gtx C) D {
 			return layout.Flex{}.Layout(gtx,
@@ -377,10 +389,11 @@ func (u *ui) editorBody(gtx C, probs map[string]problem) D {
 				}),
 				layout.Rigid(layout.Spacer{Width: 16}.Layout),
 				layout.Rigid(func(gtx C) D {
-					return u.labelled(gtx, tr.T("profiles.version"), th.Segmented(&e.version, app.ProfileVersions...).Layout)
+					return u.labelled(gtx, tr.T("profiles.version"), u.versionChoice(&e.version, app.ProfileVersions, off))
 				}),
 			)
 		},
+		u.problemLine(refused),
 		func(gtx C) D {
 			if !v3 {
 				return u.labelled(gtx, tr.T("profiles.community"), func(gtx C) D {

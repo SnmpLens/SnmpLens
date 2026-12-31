@@ -410,6 +410,17 @@ func (c *Client) TimeWatch() (timewatch.State, error) {
 	return r0, err
 }
 
+func (c *Client) SetDisabledVersions(versions []string) error {
+	err := c.call("SetDisabledVersions", []any{versions})
+	return err
+}
+
+func (c *Client) DisabledVersions() ([]string, error) {
+	var r0 []string
+	err := c.call("DisabledVersions", []any{}, &r0)
+	return r0, err
+}
+
 func (c *Client) TrapListenerRunning() bool {
 	var r0 bool
 	c.logLost("TrapListenerRunning", c.call("TrapListenerRunning", []any{}, &r0))

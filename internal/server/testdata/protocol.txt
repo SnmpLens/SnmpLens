@@ -378,6 +378,7 @@ field app.SnmpSaved.SessionErrors [string]
 field app.SnmpSaved.SessionsUpdated int
 field app.SnmpSaved.Trap snmp.TrapListenerInfo
 field app.SnmpSaved.TrapError string
+field app.SnmpSaved.VersionsError string
 field app.TargetOverride.community string
 field app.TargetOverride.port int
 field app.TargetOverride.profile string
@@ -1533,6 +1534,7 @@ field snmpdiag.Report.engine snmpdiag.Engine
 field snmpdiag.Report.findings [finding.Finding]
 field snmpdiag.Report.from string
 field snmpdiag.Report.lower [snmpdiag.Try]
+field snmpdiag.Report.off [string]
 field snmpdiag.Report.opens [snmpdiag.Subtree]
 field snmpdiag.Report.port int
 field snmpdiag.Report.size snmpdiag.Size

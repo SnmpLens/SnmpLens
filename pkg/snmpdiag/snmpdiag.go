@@ -48,6 +48,26 @@ type Request struct {
 	Version   string
 	Community string
 	V3        snmp.V3Params
+	// Disabled are the versions that are off: none is asked, not even who the SNMPv3
+	// engine is, which takes no identifiers.
+	Disabled snmp.Versions
+}
+
+// ways are the versions a device can be asked in with these identifiers, and off those
+// that are not because they are switched off.
+func (q Request) ways() (ways, off []string) {
+	all := []string{"v1", "v2c"}
+	if q.Version == "v3" {
+		all = []string{"v3"}
+	}
+	for _, v := range all {
+		if q.Disabled.Has(v) {
+			off = append(off, v)
+		} else {
+			ways = append(ways, v)
+		}
+	}
+	return ways, off
 }
 
 // The bounds of what is waited for. Three times the longest is how late an answer may come
@@ -114,6 +134,13 @@ func Diagnose(ctx context.Context, q Request, said func(Report)) (Report, error)
 	if err := netaddr.ValidTarget(host); err != nil {
 		return Report{}, err
 	}
+	ways, off := q.ways()
+	if len(ways) == 0 {
+		return Report{}, snmp.VersionDisabled{Version: q.Version}
+	}
+	if q.Version != "v3" && q.Disabled.Has("v3") {
+		off = append(off, "v3")
+	}
 	if port < 1 || port > 65535 {
 		return Report{}, fmt.Errorf("%d is not a port", port)
 	}
@@ -132,7 +159,7 @@ func Diagnose(ctx context.Context, q Request, said func(Report)) (Report, error)
 		d.wait = usualWait
 	}
 	d.report = Report{Target: q.Target, Address: d.to.Addr().String(), Port: port, At: time.Now(), WaitMs: ms(d.wait), Walk: q.Walk,
-		As: As{Whose: q.Whose, Name: q.Name, Version: q.Version}}
+		As: As{Whose: q.Whose, Name: q.Name, Version: q.Version}, Off: off}
 	for _, a := range found {
 		if s := a.Unmap().String(); !slices.Contains(d.report.Addresses, s) {
 			d.report.Addresses = append(d.report.Addresses, s)
@@ -214,10 +241,13 @@ func (d *diagnosis) run(ctx context.Context) {
 			d.add(func(r *Report) { r.Echo = &e })
 		}
 	})
-	both(func() { d.discover(ctx) })
+	if !d.Disabled.Has("v3") {
+		both(func() { d.discover(ctx) })
+	}
 	communities := map[string]*voice{}
 	if d.Version != "v3" && d.report.Unusable == "" {
-		for _, version := range []string{"v1", "v2c"} {
+		ways, _ := d.ways()
+		for _, version := range ways {
 			v := &voice{version: map[string]gosnmp.SnmpVersion{"v1": gosnmp.Version1, "v2c": gosnmp.Version2c}[version], community: d.Community}
 			communities[version] = v
 			both(func() {

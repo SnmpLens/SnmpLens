@@ -136,6 +136,9 @@ func (l *Lifecycle) Serve(say func(event string, data ...any)) (*TeamServer, err
 		logs.Warnf("server: the SNMPv3 users notifications are heard from could not be given: %v", err)
 	}
 	a.followTime(true)
+	if err := a.followVersions(true); err != nil {
+		return nil, fmt.Errorf("which versions of SNMP are allowed could not be followed: %w", err)
+	}
 	a.repeater.start()
 	a.next.start()
 	t.working.Go(t.cleanUp)
@@ -174,6 +177,7 @@ func (t *TeamServer) keep() {
 		case <-t.relisted:
 			t.stopUnlisted()
 			t.a.followTime(false)
+			_ = t.a.followVersions(false)
 			t.a.next.wake()
 		case <-often.C:
 			t.keepRounds()

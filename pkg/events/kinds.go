@@ -52,6 +52,10 @@ const (
 	// because they never answered.
 	KindSystemModelGiven    = "system.model_given"
 	KindSystemModelNotGiven = "system.model_not_given"
+	// KindSystemTrapRefused is a notification in a version of SNMP that is switched off, and
+	// KindSystemVersions a change of which are.
+	KindSystemTrapRefused = "system.trap_refused"
+	KindSystemVersions    = "system.versions"
 	// KindSystemInfo carries operational notices that are not failures:
 	// sessions resumed at startup, background mode degraded to foreground.
 	KindSystemInfo = "system.info"

@@ -1042,6 +1042,10 @@
       "system.scan_missed": "{name} wurde nicht ausgeführt: SnmpLens war geschlossen ({count, plural, one {# Mal} other {# Mal}})",
       "system.model_given": "Das Modell {model} wurde {count, plural, one {# neuen Gerät} other {# neuen Geräten}} gegeben: {devices}",
       "system.model_not_given": "{count, plural, one {# neues Gerät konnte} other {# neue Geräte konnten}} nicht gelesen werden, und es wurde kein Modell gegeben: {devices}",
+      "system.trap_refused": "SNMP{version}-{notification} von {device} abgelehnt: SNMP-Version durch Richtlinie gesperrt",
+      "system.versions": "Durch Richtlinie gesperrte SNMP-Versionen: {off}",
+      "system.versionsAll": "Alle SNMP-Versionen sind erlaubt",
+      "system.versionsNone": "Alle SNMP-Versionen sind durch Richtlinie gesperrt: Nichts wird gelesen oder gehört",
       "operation.failed": "{operation} auf {target} fehlgeschlagen",
       "system.info": "Diensthinweis",
       "threshold": {
@@ -5176,7 +5180,8 @@
         "noSecret": "Dieser Benutzer hat kein Passwort: Wer seinen Namen kennt, kann in seinem Namen fragen. Geben Sie ihm eine Stufe, die signiert und verschlüsselt: AuthPriv.",
         "notEncrypted": "Die Antworten sind signiert, aber nicht verschlüsselt: Unterwegs sind sie lesbar. AuthPriv verbirgt sie.",
         "md5": "Dieser Benutzer signiert mit MD5, das veraltet ist. Nehmen Sie SHA-256, wenn das Gerät es hat, sonst SHA.",
-        "des": "Dieser Benutzer verschlüsselt mit DES, das sich brechen lässt. Nehmen Sie AES."
+        "des": "Dieser Benutzer verschlüsselt mit DES, das sich brechen lässt. Nehmen Sie AES.",
+        "notAsked": "{versions}: durch Richtlinie unter Einstellungen › SNMP gesperrt und daher nicht versucht."
       }
     },
     "tls": {
@@ -7368,6 +7373,26 @@
       "byIndex": "Zeilen nach Index zuordnen",
       "byIndexHint": "Sonst nach dem Namen, den jedes Gerät ihnen gibt",
       "tooMany": "Bis zu {count} Geräte werden nebeneinander gezeigt. Für mehr enthält die Tabellenansicht die Zeilen aller Geräte."
+    },
+    "versions": {
+      "title": "Erlaubte SNMP-Versionen",
+      "hint": "Eine nicht angekreuzte Version wird weder gesprochen noch gehört, was auch immer ein Ziel oder ein Profil sagt: Operationen, Erkennung, Überwachung, Karten, Werkzeuge, Traps und INFORMs. Es wird auch nichts in einer anderen Version versucht.",
+      "none": "Keine Version ist erlaubt: SnmpLens fragt kein Gerät mehr ab und lehnt alle Traps und INFORMs ab.",
+      "targetsHeld": "{count, plural, one {# Ziel verwendet} other {# Ziele verwenden}} eine gesperrte Version und {count, plural, one {wird} other {werden}} nicht mehr abgefragt.",
+      "sessionsHeld": "{count, plural, one {# Überwachungssitzung wartet} other {# Überwachungssitzungen warten}}, bis die Version wieder erlaubt ist, und nichts wird als ausgefallen gemeldet.",
+      "refused": "SNMP-Version durch Richtlinie gesperrt: {version} ist unter Einstellungen › SNMP abgeschaltet, und nichts wurde gesendet.",
+      "target": "SNMP-Version durch Richtlinie gesperrt: Dieses Ziel wird mit {version} abgefragt, unter Einstellungen › SNMP abgeschaltet.",
+      "state": "gesperrt",
+      "scope": "SNMP-Version gesperrt",
+      "held": "SNMP-Version durch Richtlinie gesperrt: keine Messung, bis {version} wieder erlaubt ist",
+      "barred": "Durch Richtlinie gesperrt",
+      "barredTip": "{versions}: durch Richtlinie gesperrt, unter Einstellungen › SNMP.",
+      "tag": "gesperrt",
+      "profileOff": "{version} ist nicht erlaubt: Ein Ziel mit diesem Profil wird nicht abgefragt.",
+      "notHeard": "durch Richtlinie abgelehnt",
+      "notHeardTip": "Ein Trap oder INFORM in dieser Version wird abgelehnt, und das Journal nennt das Gerät. Erlauben Sie sie unter Einstellungen › SNMP.",
+      "notTold": "Die erlaubten Versionen wurden gespeichert, aber der Überwachung konnten sie nicht mitgeteilt werden: {error}",
+      "restored": "Hier gesperrte SNMP-Versionen bleiben gesperrt: {versions}. Eine Sicherung erlaubt nie wieder eine."
     }
   }
 }

@@ -310,7 +310,7 @@ func (u *ui) modelChange(gtx C, m *modelPane, n *modelNews) D {
 			if i == 5 {
 				break
 			}
-			rows = append(rows, th.Label(12, c.Bad, u.anon.shownText(why)).Wrapped(2).Layout)
+			rows = append(rows, th.Label(12, c.Bad, u.whyNot(why)).Wrapped(2).Layout)
 		}
 		if n.applying > 0 {
 			rows = append(rows, th.Label(13, c.Text, tr.T("native.models.applying", "count", n.applied, "of", n.applying)).Layout)

@@ -290,7 +290,7 @@ func (t tools) topology(ctx context.Context, in topologyIn) (topologyOut, error)
 }
 
 func (m mapWords) node(n *topology.Node) node {
-	return node{Name: m.names[n.ID], Address: n.Address, Kind: n.Kind, Vendor: n.Vendor, Descr: cut(n.Descr, 120), Read: n.Managed && !n.Silent, Error: cut(m.Unread[n.ID], readingLength)}
+	return node{Name: m.names[n.ID], Address: n.Address, Kind: n.Kind, Vendor: n.Vendor, Descr: cut(n.Descr, 120), Read: n.Managed && !n.Silent && !m.Barred(n.ID), Error: cut(m.Unread[n.ID], readingLength)}
 }
 
 func (m mapWords) link(i int) link {
@@ -416,7 +416,7 @@ func (m mapWords) problems(keep scope) []mapProblem {
 	var out []mapProblem
 	for i := range m.Nodes {
 		n := &m.Nodes[i]
-		if why := m.Unread[n.ID]; why != "" && keep.node(n.ID) {
+		if why := m.Unread[n.ID]; why != "" && keep.node(n.ID) && !m.Barred(n.ID) {
 			p := mapProblem{Severity: warning, What: "did not answer all it was asked", Device: m.names[n.ID], Reading: cut(why, readingLength), at: n.ID}
 			if n.Silent {
 				if p.What, p.Severity = "does not answer", major; m.Core[n.ID] {

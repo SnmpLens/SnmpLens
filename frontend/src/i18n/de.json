@@ -796,7 +796,7 @@
       "interfaceNative": "Neu (nativ)",
       "interfaceClassic": "Klassisch (Web-Ansicht)",
       "interfaceNativeHint": "SnmpLens zeichnet sein Fenster selbst, ohne Web-Ansicht. Dieselben Einstellungen, Ziele, Verläufe und MIBs wie in der klassischen Oberfläche.",
-      "interfaceClassicHint": "Die klassische Oberfläche in einer Web-Ansicht bleibt für alle, die in der neuen auf ein Problem stoßen, und wird in einer späteren Version entfernt. Bitte sagen Sie uns, warum Sie gewechselt haben, damit es zuerst behoben wird.",
+      "interfaceClassicHint": "Die klassische Oberfläche in einer Web-Ansicht. Das nächste Update von SnmpLens entfernt sie. Wenn Sie etwas daran hält, sagen Sie es uns bitte, damit es vorher behoben wird.",
       "interfaceNativeOnly": "Dieser Build enthält nur die neue Oberfläche.",
       "interfaceNextStart": "Wird beim nächsten Start von SnmpLens wirksam.",
       "interfaceRestart": "Jetzt neu starten",
@@ -2503,7 +2503,7 @@
     "welcome": {
       "title": "SnmpLens hat eine neue Oberfläche",
       "body": "SnmpLens zeichnet sein Fenster jetzt selbst, ohne Web-Ansicht. Ihre Einstellungen, Ziele, Verläufe und MIBs sind dieselben wie zuvor.",
-      "problem": "Wenn etwas nicht mehr so funktioniert wie vorher, sagen Sie es uns bitte. Bis es behoben ist, gibt es weiterhin die klassische Oberfläche: Einstellungen › Allgemein › Oberfläche, oder die Schaltfläche unten.",
+      "problem": "Wenn etwas nicht mehr so funktioniert wie vorher, sagen Sie es uns bitte. Bis zum nächsten Update gibt es weiterhin die klassische Oberfläche: Einstellungen › Allgemein › Oberfläche, oder die Schaltfläche unten.",
       "report": "Problem melden",
       "classic": "Klassische Oberfläche verwenden",
       "ok": "Weiter"
@@ -2515,7 +2515,7 @@
       "failedTitle": "Das klassische Fenster hat sich nicht geöffnet",
       "failedBody": "Beim letzten Mal hat es sich geschlossen, bevor es etwas angezeigt hat. SnmpLens hat daher sein neues Fenster geöffnet. Einstellungen, Ziele, Verlauf und MIBs sind dieselben.",
       "failedHow": "Sie können es erneut versuchen oder dieses Fenster behalten.",
-      "leaving": "Das klassische Fenster wird in einer späteren Version entfernt. Wenn Sie etwas daran hält, sagen Sie es uns bitte.",
+      "leaving": "Das nächste Update von SnmpLens entfernt das klassische Fenster. Wenn Sie etwas daran hält, sagen Sie es uns bitte.",
       "owedTitle": "Einstellungen aus einer früheren Version",
       "owedBody": "Bis Version 1.11 bewahrte SnmpLens die Einstellungen, die Ziele und deren Zugangsdaten im Speicher des klassischen Fensters auf. Dieses konnte sich auf diesem Computer nicht öffnen, daher sind sie noch nicht hier. Sie sind nicht verloren.",
       "owedHow": "Installieren Sie WebView2 von der Seite von Microsoft und versuchen Sie es erneut: SnmpLens übernimmt sie von selbst. Was Sie bis dahin hier einrichten, bleibt erhalten und wird nicht ersetzt.",
@@ -7588,5 +7588,14 @@
       },
       "unread": "Nicht gelesene Spalten: {names}"
     }
+  },
+  "classicLeaving": {
+    "title": "Dieses Fenster wird entfernt",
+    "body": "Sie verwenden die klassische Oberfläche. Das nächste Update von SnmpLens entfernt sie; an ihrer Stelle öffnet sich dann das neue Fenster mit denselben Einstellungen, Zielen, Verläufen und MIBs.",
+    "now": "Sie können das neue Fenster schon jetzt öffnen. Wenn Sie etwas an diesem hält, sagen Sie es uns bitte, damit es vorher behoben wird.",
+    "reader": "SnmpLens hat dieses Fenster geöffnet, weil ein Screenreader läuft: Das neue kann von einem Screenreader noch nicht gelesen werden. Wenn Sie darauf angewiesen sind, sagen Sie es uns bitte, und installieren Sie das nächste Update erst, wenn in dessen Hinweisen steht, dass das neue Fenster gelesen werden kann.",
+    "report": "Grund mitteilen",
+    "stay": "Vorerst bleiben",
+    "open": "Neues Fenster öffnen"
   }
 }

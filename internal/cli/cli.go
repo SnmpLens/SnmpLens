@@ -45,7 +45,8 @@ Usage:
   SnmpLens ui                        open it in the interface SnmpLens draws
                                      itself, this once
   SnmpLens webview                   open it in the classic interface, drawn
-                                     in a webview, this once
+                                     in a webview, this once; the next
+                                     update removes it
   SnmpLens --headless [--data-dir DIR]
                                      supervise with no window, in the
                                      foreground, until interrupted (for a

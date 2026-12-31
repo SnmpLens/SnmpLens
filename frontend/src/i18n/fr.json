@@ -796,7 +796,7 @@
       "interfaceNative": "Nouvelle (native)",
       "interfaceClassic": "Classique (vue web)",
       "interfaceNativeHint": "SnmpLens dessine sa fenêtre lui-même, sans vue web. Mêmes paramètres, cibles, historique et MIB que l’interface classique.",
-      "interfaceClassicHint": "L’interface classique, dessinée dans une vue web, reste disponible pour qui rencontre un problème dans la nouvelle, et sera retirée dans une version ultérieure. Dites-nous ce qui vous a fait changer, pour que ce soit corrigé d’abord.",
+      "interfaceClassicHint": "L’interface classique, dessinée dans une vue web. La prochaine mise à jour de SnmpLens la retire. Si quelque chose vous y retient, dites-le-nous, pour que ce soit corrigé avant.",
       "interfaceNativeOnly": "Cette version ne contient que la nouvelle interface.",
       "interfaceNextStart": "Prend effet au prochain démarrage de SnmpLens.",
       "interfaceRestart": "Redémarrer maintenant",
@@ -2503,7 +2503,7 @@
     "welcome": {
       "title": "SnmpLens a une nouvelle interface",
       "body": "SnmpLens dessine désormais sa fenêtre lui-même, sans vue web. Vos paramètres, cibles, historique et MIB sont ceux que vous aviez.",
-      "problem": "Si quelque chose ne fonctionne plus comme avant, dites-le-nous. En attendant la correction, l’interface classique est toujours là : Paramètres › Général › Interface, ou le bouton ci-dessous.",
+      "problem": "Si quelque chose ne fonctionne plus comme avant, dites-le-nous. L’interface classique reste là jusqu’à la prochaine mise à jour : Paramètres › Général › Interface, ou le bouton ci-dessous.",
       "report": "Signaler un problème",
       "classic": "Utiliser l’interface classique",
       "ok": "Continuer"
@@ -2515,7 +2515,7 @@
       "failedTitle": "La fenêtre classique ne s'est pas ouverte",
       "failedBody": "La dernière fois, elle s'est fermée avant d'avoir rien affiché : SnmpLens a donc ouvert sa nouvelle fenêtre. Les réglages, les cibles, l'historique et les MIB sont les mêmes.",
       "failedHow": "Vous pouvez réessayer, ou garder cette fenêtre.",
-      "leaving": "La fenêtre classique sera retirée dans une prochaine version. Si quelque chose vous y retient, dites-le-nous.",
+      "leaving": "La prochaine mise à jour de SnmpLens retire la fenêtre classique. Si quelque chose vous y retient, dites-le-nous.",
       "owedTitle": "Réglages d'une version précédente",
       "owedBody": "Jusqu'à la version 1.11, SnmpLens gardait les réglages, les cibles et leurs identifiants dans le stockage de la fenêtre classique. Elle n'a pas pu s'ouvrir sur cet ordinateur : ils ne sont donc pas encore ici. Ils ne sont pas perdus.",
       "owedHow": "Installez WebView2 depuis la page de Microsoft, puis réessayez : SnmpLens les reprend tout seul. Ce que vous réglez ici d'ici là est conservé et n'est pas remplacé.",
@@ -7588,5 +7588,14 @@
       },
       "unread": "Colonnes non lues : {names}"
     }
+  },
+  "classicLeaving": {
+    "title": "Cette fenêtre va disparaître",
+    "body": "Vous utilisez l’interface classique. La prochaine mise à jour de SnmpLens la retire, et la nouvelle fenêtre s’ouvrira à sa place, avec les mêmes paramètres, cibles, historique et MIB.",
+    "now": "Vous pouvez ouvrir la nouvelle fenêtre dès maintenant. Si quelque chose vous retient dans celle-ci, dites-le-nous, pour que ce soit corrigé avant.",
+    "reader": "SnmpLens a ouvert cette fenêtre parce qu’un lecteur d’écran est actif : la nouvelle ne peut pas encore être lue par un lecteur d’écran. Si vous en dépendez, dites-le-nous, et n’installez pas la prochaine mise à jour avant que ses notes indiquent que la nouvelle fenêtre peut être lue.",
+    "report": "Nous dire pourquoi",
+    "stay": "Rester pour l’instant",
+    "open": "Ouvrir la nouvelle fenêtre"
   }
 }

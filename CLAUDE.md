@@ -261,8 +261,8 @@ The frontend calls Go through auto-generated bindings in `frontend/wailsjs/`, wh
 ## The window is apart from the application
 
 One executable, two windows over the same application: `SnmpLens` opens the one SnmpLens draws itself with Gio, the
-default, unless Settings › General › Interface chose the classic one, drawn in a webview, which stays for whoever
-meets a problem in the new one until it is fixed (`design/native-ui.md`). The choice is `window.json` beside
+default, unless Settings › General › Interface chose the classic one, drawn in a webview, which v1.21 is the last
+to carry and says so each time it is opened (`ClassicLeaving.svelte`; `design/native-ui.md`, step 7). The choice is `window.json` beside
 `service.json` (`internal/windowpref`), read before either window exists — not a field of `service.json`, which the
 webview's `ServiceSetConfig` writes whole — and an absent, unreadable or unknown one is the native window, which every
 build carries; `SnmpLens ui` and `SnmpLens webview` open one this once. `cli.Window` reads which; `main.go` opens it,

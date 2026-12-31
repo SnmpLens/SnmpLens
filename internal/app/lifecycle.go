@@ -67,6 +67,8 @@ type Options struct {
 	// to hand to Go what an earlier version kept in its localStorage, and then
 	// starts again in the native window (HandOverDue, InterfaceHandedOver).
 	HandOver bool
+	// Reader says a screen reader runs, and the classic window opened with it.
+	Reader bool
 }
 
 // New makes the application, and the Lifecycle the window running it drives
@@ -101,7 +103,7 @@ func New(opts Options) (*App, *Lifecycle) {
 	a.programs, a.db, a.secrets = opts.Programs, opts.Database, opts.Secrets
 	a.window.running, a.window.webview = windowpref.Window(opts.Window), opts.Webview
 	a.window.ready, a.window.instead = opts.WebviewReady, opts.Instead
-	a.window.handOver = opts.HandOver && opts.Webview
+	a.window.handOver, a.window.reader = opts.HandOver && opts.Webview, opts.Reader
 	switch {
 	case serves:
 		a.serves, a.shared = true, &served{tabled: &tabled{db: opts.Database}}

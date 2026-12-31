@@ -75,3 +75,13 @@ The corners are not a choice: each of the two hundred places that draws one says
 `look` in the settings document: a person's own on a team's server (`ownSettings`), carried by a backup with the themes they
 imported. Settings › General shows a change as it is made and Save keeps it; closed otherwise, the window is as it was. A theme
 that is not there any more is drawn as the default and stays chosen, so that it is back when its file is.
+
+## The ones it comes with
+
+Beside Lagune, the palettes people know from their editor and their terminal: Catppuccin (Mocha and Latte), Dracula (and
+Alucard, its light side), Everforest, GitHub, Gruvbox, Nord, One Dark and One Light, Rosé Pine (Main and Dawn), Solarized and
+Tokyo Night. Their values were taken from each project's own files, all under the MIT licence, and `themes/LICENCES.txt` keeps
+their notices. What a palette has no colour for, a ground a little darker, a line, is another of its own greys. High contrast
+is SnmpLens's, held to 7:1 for texts and 3:1 for lines.
+
+To take one out is to delete its file, and its lines in `LICENCES.txt`: nothing else names it.

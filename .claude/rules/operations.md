@@ -3,7 +3,8 @@ paths:
   - "internal/native/op*.go"
   - "internal/native/{operations,operationsview,walktables,isolate,targetmenu}.go"
   - "internal/app/op*.go"
-  - "internal/mcpserver/tools.go"
+  - "internal/mcpserver/{tools,survey,differences}.go"
+  - "pkg/compare/**"
   - "pkg/mib/{table,gomibtables}.go"
   - "design/{operations-tab,operations}.md"
 ---
@@ -28,6 +29,15 @@ it applies, or an entry of the menu of the thing it acts on; never a button of t
 - An empty value or a zero is folded and never dropped: it is counted on the page, one press shows it, and an export has it.
 - One read again is a GET of its own columns, put in the walk it came from (`reread`, `renewed`), which is not a walk of the history.
 - The agent's `snmp_table` does the same by `rows` and `joined`; what one learns to read, the other must.
+
+**A value is written where it is read** (`writehere.go`, `design/operations-tab.md`). `mayWriteAt` alone says whether, by the loaded
+MIBs, and whatever draws a value goes through `writable`, which puts the pencil before it. The panel is a popover beside the press,
+is its own confirmation, and what is sent belongs to its `writePlace`: closed or opened on another value meanwhile, how it went is
+still said, and nothing else waits. A new way of a device to refuse is a line of `refusalSaid`.
+
+**The devices of a walk are compared by ticking them** (`opdevices.go`, `opcompared.go`), in the three views of one. What a difference
+is, and which rows are the same ones, is `pkg/compare`'s to say, for the window and for `snmp_survey`'s `differences` alike.
+Hundreds are ticked at once: whatever is worked out at each frame is by a set, and what is worked out once is in `make`.
 
 **Isolating changes nothing of the targets** (`isolate.go`). It is the window's, in memory, and says who is asked by hand:
 `Operation.Targets`, and where a tool of the Network tab opens (`opensOn`, once each time it changes).

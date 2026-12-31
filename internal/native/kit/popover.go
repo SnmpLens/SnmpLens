@@ -61,6 +61,9 @@ type PopoverStyle struct {
 	Bar image.Rectangle
 	// Room is how high it may be, in pixels: past it, what it holds scrolls.
 	Room int
+	// Inside keeps the whole of it in the height there is, wherever it is asked to be:
+	// one opened where the pointer is, and under no bar.
+	Inside bool
 }
 
 func (th *Theme) Popover(p *Popover, width unit.Dp) PopoverStyle {
@@ -69,6 +72,7 @@ func (th *Theme) Popover(p *Popover, width unit.Dp) PopoverStyle {
 
 func (s PopoverStyle) Under(bar image.Rectangle) PopoverStyle { s.Bar = bar; return s }
 func (s PopoverStyle) High(room int) PopoverStyle             { s.Room = room; return s }
+func (s PopoverStyle) Within() PopoverStyle                   { s.Inside = true; return s }
 
 // popoverPad is around what it holds, whose lines have as much again of their own.
 const popoverPad = unit.Dp(10)
@@ -120,6 +124,9 @@ func (s PopoverStyle) draw(gtx C, at image.Point, rows []layout.Widget) {
 		})
 	})
 	call := m.Stop()
+	if s.Inside {
+		at.Y = max(min(at.Y, gtx.Constraints.Max.Y-dims.Size.Y), 0)
+	}
 	defer op.Offset(at).Push(gtx.Ops).Pop()
 	r := image.Rectangle{Max: dims.Size}
 	radius := gtx.Dp(8)

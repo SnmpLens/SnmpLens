@@ -1,6 +1,7 @@
 package snmp
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"strconv"
@@ -54,7 +55,7 @@ func setAll(g *gosnmp.GoSNMP, vars []SetVar) (*Result, error) {
 		if idx := int(packet.ErrorIndex); idx >= 1 && idx <= len(vars) {
 			return nil, fmt.Errorf("set failed on %s: %s", vars[idx-1].Oid, packet.Error.String())
 		}
-		return nil, fmt.Errorf("set failed with error: %s", packet.Error.String())
+		return nil, errors.New(setRefused + packet.Error.String())
 	}
 	if len(packet.Variables) == 0 {
 		return nil, fmt.Errorf("the agent returned no varbinds")

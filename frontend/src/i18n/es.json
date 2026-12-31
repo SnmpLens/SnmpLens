@@ -7332,6 +7332,42 @@
         "side": "Un tema tiene un lado oscuro, uno claro o ambos",
         "type": "No es del tipo esperado"
       }
+    },
+    "write": {
+      "menu": "Cambiar el valor…",
+      "now": "Ahora",
+      "send": "Escribir",
+      "done": "{name} de {of} escrito en {device}: {value}",
+      "doneAlone": "{name} escrito en {device}: {value}",
+      "failed": "No se pudo escribir {name} en {device}: {error}",
+      "noRight": "Estas credenciales permiten leer este valor, pero no escribirlo.",
+      "noSuchName": "El dispositivo no deja escribir nada ahí con estas credenciales.",
+      "notWritable": "El dispositivo no deja cambiar este valor.",
+      "wrongLength": "El dispositivo rechaza este valor: es demasiado largo o demasiado corto.",
+      "wrongValue": "El dispositivo rechaza este valor.",
+      "notNow": "El dispositivo no puede aceptar este valor con su configuración actual.",
+      "itFailed": "El dispositivo no pudo escribir este valor.",
+      "silent": "Sin respuesta. Puede que el valor se haya escrito de todos modos: vuelva a leerlo antes de reintentar."
+    },
+    "compare": {
+      "find": "Buscar un dispositivo…",
+      "hint": "Marque dos dispositivos para compararlos",
+      "devices": "{count, plural, one {# dispositivo comparado} other {# dispositivos comparados}}",
+      "all": "Marcar todo",
+      "none": "Desmarcar",
+      "differences": "Diferencias",
+      "missing": "{count} de {total} dispositivos",
+      "everything": "Mostrar todo",
+      "everythingOf": "Mostrar todo (+{count})",
+      "identical": "Ninguna diferencia, contadores y direcciones MAC aparte.",
+      "apart": "{count} de {total} difieren",
+      "valuesApart": "{count, plural, one {# valor} other {# valores}}",
+      "rows": "{count, plural, one {# fila} other {# filas}}",
+      "onAll": "En todos los dispositivos comparados",
+      "onSome": "Solo en algunos",
+      "byIndex": "Emparejar las filas por índice",
+      "byIndexHint": "Si no, por el nombre que les da cada dispositivo",
+      "tooMany": "Hasta {count} dispositivos se comparan lado a lado. Para más, la vista Tabla reúne las filas de todos."
     }
   }
 }

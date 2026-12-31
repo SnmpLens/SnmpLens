@@ -107,6 +107,18 @@ func (e EntryStyle) Layout(gtx C) D {
 	})
 }
 
+// Lit draws w as a line of a list, washed when it is under the pointer.
+func (th *Theme) Lit(gtx C, on bool, w layout.Widget) D {
+	m := op.Record(gtx.Ops)
+	dims := w(gtx)
+	call := m.Stop()
+	if on {
+		Fill(gtx, th.C.Hover(), image.Rectangle{Max: dims.Size}, gtx.Dp(4))
+	}
+	call.Add(gtx.Ops)
+	return dims
+}
+
 // switchMark is what says that something is on, or not: a knob at one end.
 func (th *Theme) switchMark(on bool) layout.Widget {
 	return func(gtx C) D {

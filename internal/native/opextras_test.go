@@ -141,16 +141,13 @@ func TestTheComparisonsAreOfferedWhereTheyApply(t *testing.T) {
 		s.settle("the operation", func() bool { return o.shown != nil })
 		s.frame()
 	}
+	// Those of a walk are ticked in their list (opcompared_test.go).
 	run(opWalk, compared)
-	if o.shown.cmp == nil || o.shown.mx == nil {
-		t.Fatalf("comparison %v, matrix %v", o.shown.cmp, o.shown.mx)
-	}
-	s.lookOver(acrossMatrix, 0)
-	s.lookOver(acrossDelta, 0)
-	if o.shown.across != acrossDelta || o.shown.mx.table.Shown() != 4 || o.shown.cmp.table.Shown() != 4 {
-		t.Errorf("on %v, %d and %d rows", o.shown.across, o.shown.mx.table.Shown(), o.shown.cmp.table.Shown())
+	if o.shown.cmp != nil || o.shown.mx != nil || slices.Contains(o.shown.lookable(), acrossPicked) {
+		t.Fatalf("comparison %v, matrix %v, %v", o.shown.cmp, o.shown.mx, o.shown.lookable())
 	}
 	run(opGet, compared+".1")
+	s.lookOver(acrossDelta, 0)
 	if o.shown.cmp == nil || o.shown.mx != nil || o.shown.across != acrossDelta {
 		t.Errorf("a GET: comparison %v, matrix %v", o.shown.cmp, o.shown.mx)
 	}

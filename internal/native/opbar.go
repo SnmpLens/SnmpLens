@@ -28,10 +28,11 @@ import (
 type opPanel int
 
 const (
-	panelAsk    opPanel = iota // what the operation asks for besides its OID, and the queries
-	panelSaved                 // the queries saved
-	panelRecent                // what was asked last
-	panelRead                  // what is done with what was read
+	panelAsk     opPanel = iota // what the operation asks for besides its OID, and the queries
+	panelSaved                  // the queries saved
+	panelRecent                 // what was asked last
+	panelRead                   // what is done with what was read
+	panelDevices                // the devices a walk was asked of
 )
 
 // opBar is what the page keeps of its two lines.
@@ -44,6 +45,7 @@ type opBar struct {
 	toSaved, toRecent, back widget.Clickable
 	// device is whose answer is on screen, table which table of it, views how.
 	device, table kit.Select
+	devices       answerList
 	views         kit.Choice
 	transpose     widget.Clickable
 	foldAll, open widget.Clickable
@@ -96,6 +98,7 @@ const (
 	acrossEach                   // a line a device: a GET's, a SET's
 	acrossMatrix                 // each in a column
 	acrossDelta                  // and how far apart they are
+	acrossPicked                 // those of a walk that are ticked, compared
 )
 
 // lookable is what can be looked at of what was read, the first being what is.
@@ -104,9 +107,13 @@ func (s *opShown) lookable() []opAcross {
 	if len(s.cards) < 2 {
 		return out
 	}
-	if !multi(s.kind) {
-		out = []opAcross{acrossEach}
+	if multi(s.kind) {
+		if len(s.pickedAt()) > 1 {
+			out = append(out, acrossPicked)
+		}
+		return out
 	}
+	out = []opAcross{acrossEach}
 	if s.mx != nil {
 		out = append(out, acrossMatrix)
 	}
@@ -198,19 +205,22 @@ func (u *ui) opBarUpdate(gtx C, f frame) {
 	s := o.shown
 	c := s.card()
 	if c == nil {
-		if b.which == panelRead {
+		if b.which == panelRead || b.which == panelDevices {
 			b.pop.Close()
 		}
 		return
 	}
-	if list := s.entries(); len(list) > 1 && b.device.Update(gtx, len(list)) {
+	if multi(s.kind) {
+		u.answersUpdate(gtx, s)
+		c = s.card()
+	} else if list := s.entries(); len(list) > 1 && b.device.Update(gtx, len(list)) {
 		e := list[b.device.Selected]
 		s.across, s.at, o.across = e.across, e.at, e.across
 		c = s.card()
 	}
 	if n := s.tableEntries(); n > 0 && b.table.Update(gtx, n) {
-		if i := b.table.Selected; i < len(s.tables) {
-			s.look(s.tables[i])
+		if list, _ := s.tablesListed(); b.table.Selected < len(list) {
+			s.look(list[b.table.Selected])
 		} else {
 			s.alone = true
 		}
@@ -309,14 +319,14 @@ func (u *ui) entryNames(s *opShown) (names []string, at int) {
 // tableEntries is how many entries the list of the tables has, 0 for no list: one table
 // alone has nothing to be chosen among.
 func (s *opShown) tableEntries() int {
-	n := len(s.tables)
-	if s.hasAlone() {
-		n++
-	}
-	if s.across != acrossOne || s.table == nil {
+	if s.across != acrossOne && s.across != acrossPicked || s.table == nil {
 		return 0
 	}
-	return n
+	list, _ := s.tablesListed()
+	if s.hasAlone() {
+		return len(list) + 1
+	}
+	return len(list)
 }
 
 // mayAskAgain says that what is on screen can be read once more.
@@ -538,29 +548,45 @@ func (u *ui) readLine(gtx C) D {
 	c := s.card()
 	narrow := gtx.Metric.PxToDp(gtx.Constraints.Max.X) < oneLine
 	var picks []func(C) D
-	if names, at := u.entryNames(s); len(names) > 1 {
+	if multi(s.kind) {
+		if len(s.cards) > 1 {
+			picks = append(picks, u.deviceField(s))
+		}
+	} else if names, at := u.entryNames(s); len(names) > 1 {
 		if !b.device.Open() {
 			b.device.Selected = at
 		}
 		picks = append(picks, th.Select(&b.device, names...).Tall().Wide(210).Layout)
 	}
 	if n := s.tableEntries(); n > 0 {
+		list, partly := s.tablesListed()
 		if !b.table.Open() {
-			b.table.Selected = len(s.tables)
+			b.table.Selected = len(list)
 			if !s.alone {
-				b.table.Selected = slices.Index(s.tables, s.table)
+				b.table.Selected = slices.Index(list, s.table)
 			}
 		}
 		names := make([]string, 0, n)
-		for _, t := range s.tables {
-			names = append(names, t.info.Name+"  ·  "+count(len(c.pivots[t.oid()])))
+		for _, t := range list {
+			names = append(names, t.info.Name+"  ·  "+s.rowsOfTable(t))
 		}
 		if len(names) < n {
-			names = append(names, tr.T("native.results.alone")+"  ·  "+count(len(c.alone)))
+			alone := tr.T("native.results.alone")
+			if s.across == acrossOne {
+				alone += "  ·  " + count(len(c.alone))
+			}
+			names = append(names, alone)
 		}
-		picks = append(picks, th.Select(&b.table, names...).Tall().Wide(220).Layout)
+		field := th.Select(&b.table, names...).Tall().Wide(220)
+		if partly >= 0 {
+			if partly > 0 {
+				field = field.Under(0, tr.T("native.compare.onAll"))
+			}
+			field = field.Under(partly, tr.T("native.compare.onSome"))
+		}
+		picks = append(picks, field.Layout)
 	}
-	if s.across == acrossOne && s.table != nil && c.res.Error == "" {
+	if s.table != nil && (s.across == acrossPicked || s.across == acrossOne && c.res.Error == "") {
 		b.views.Selected = slices.Index(resultsViews[:], s.view)
 		picks = append(picks, th.Segmented(&b.views, tr.T("native.results.instances"), tr.T("native.results.table"), tr.T("native.results.raw")).
 			WithIcons("list-filter", "table", "scroll-text").Layout)
@@ -601,7 +627,9 @@ func (u *ui) readSaid(s *opShown) string {
 	c := s.card()
 	var said []string
 	add := func(text string) { said = append(said, text) }
-	if s.across != acrossOne {
+	if s.across == acrossPicked {
+		u.comparedSaid(s, add)
+	} else if s.across != acrossOne {
 		answered := 0
 		for _, c := range s.cards {
 			if c.res.Error == "" {
@@ -701,6 +729,9 @@ func (u *ui) readRows() []layout.Widget {
 			shown = append(shown, th.Entry(&b.newRow, "plus", tr.T("results.newRowIn", "table", s.table.info.Name)).Off(o.busy).Layout)
 		}
 	}
+	if s.across == acrossPicked && s.table != nil && !s.alone && s.view == viewInstance {
+		shown = append(shown, th.Entry(&o.byIndex, "key-round", tr.T("native.compare.byIndex")).Saying(tr.T("native.compare.byIndexHint")).Switched(o.byIndex.Value).Layout)
+	}
 	part("", shown...)
 	export := []layout.Widget{
 		th.Entry(&x.csv, "download", tr.T("native.results.allCsv")).Layout,
@@ -711,6 +742,8 @@ func (u *ui) readRows() []layout.Widget {
 		export = append(export, th.Entry(&s.mx.export, "table", tr.T("native.results.comparisonCsv")).Layout)
 	case acrossDelta:
 		export = append(export, th.Entry(&s.cmp.export, "table", tr.T("native.results.comparisonCsv")).Layout)
+	case acrossPicked:
+		export = append(export, th.Entry(&x.comparedCSV, "table", tr.T("native.results.comparisonCsv")).Layout)
 	}
 	if s.tableCard() != nil {
 		export = append(export,
@@ -755,14 +788,21 @@ func (u *ui) opPanels(gtx C, full image.Point) {
 		rows, wide = u.savedRows(), 460
 	case panelRecent:
 		rows, wide = u.recentPanel(), 640
+	case panelDevices:
+		if o := &u.ops; o.shown != nil && multi(o.shown.kind) {
+			rows, wide, line = u.answerRows(o.shown), 400, b.lines[1]
+		}
 	case panelRead:
 		rows, wide, line = u.readRows(), 310, b.lines[1]
 	default:
 		rows = u.askRows()
 	}
-	under := line.Max.Y + gtx.Dp(4)
+	under, x := line.Max.Y+gtx.Dp(4), full.X
+	if b.which == panelDevices {
+		x = 0 // under its field, which begins the line
+	}
 	gtx.Constraints = layout.Constraints{Max: full}
-	u.th.Popover(&b.pop, wide).Under(line).High(max(full.Y-under, gtx.Dp(200))).Layout(gtx, image.Pt(full.X, under), rows...)
+	u.th.Popover(&b.pop, wide).Under(line).High(max(full.Y-under, gtx.Dp(200))).Layout(gtx, image.Pt(x, under), rows...)
 }
 
 // What was read.
@@ -794,6 +834,8 @@ func (u *ui) readBody(gtx C, f frame) D {
 	switch s.across {
 	case acrossEach:
 		return u.eachView(gtx, s)
+	case acrossPicked:
+		return u.comparedView(gtx, s)
 	case acrossMatrix:
 		return u.th.Table(&s.mx.table, s.mx.model(u.th, u.tr, &u.anon)).Layout(gtx)
 	case acrossDelta:

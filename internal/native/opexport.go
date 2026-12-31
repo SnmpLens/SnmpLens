@@ -14,7 +14,7 @@ import (
 // CSV and as text, and with the table view the table as CSV and as a table
 // for Word.
 type opExports struct {
-	csv, text, tableCSV, word widget.Clickable
+	csv, text, tableCSV, word, comparedCSV widget.Clickable
 }
 
 // multi says the operation answers several varbinds a target, whatever is
@@ -144,6 +144,10 @@ func (u *ui) opExportsUpdate(gtx C) {
 	if o.bar.done(gtx, &x.text) {
 		u.saveExport(export{name: name + ".txt", filter: textFilter, data: []byte(resultsText(s.kind, results)),
 			saved: message{key: "results.exportedTxt"}})
+	}
+	if o.bar.done(gtx, &x.comparedCSV) && s.across == acrossPicked {
+		u.saveExport(export{name: "snmp-comparison-" + fileStamp(time.Now()) + ".csv", filter: csvFilter,
+			data: []byte(csvOf(o.compared.grid(u, s))), saved: message{key: "results.exportedComparison"}})
 	}
 	c := s.tableCard()
 	if o.bar.done(gtx, &x.tableCSV) && c != nil {

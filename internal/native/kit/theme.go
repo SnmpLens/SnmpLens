@@ -293,6 +293,9 @@ func (th *Theme) Root(gtx C) clip.Stack {
 	return st
 }
 
+// PressedAt is where the pointer last pressed in the window: what is opened by it opens there.
+func (th *Theme) PressedAt() image.Point { return th.pressAt }
+
 // Dialogs are those drawn since the frame began, the one on top last.
 func (th *Theme) Dialogs() []*Dialog { return th.dialogs }
 

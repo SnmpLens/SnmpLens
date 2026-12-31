@@ -178,6 +178,9 @@ func (u *ui) lookedAtSaid(s *screenSaid, r *opShown) {
 	switch {
 	case c == nil, r.across == acrossEach:
 		return
+	case r.across == acrossPicked:
+		u.comparedOnScreen(s, r)
+		return
 	case r.across != acrossOne:
 		s.say("on screen: the devices compared")
 		return
@@ -197,6 +200,25 @@ func (u *ui) lookedAtSaid(s *screenSaid, r *opShown) {
 	}
 	if at, ok := c.inst.chosen(); ok {
 		s.say("on screen: its instance %s, %s", at.instance, at.name)
+	}
+}
+
+// comparedOnScreen is which devices of a walk are compared, over what, and what differs of
+// the thing chosen.
+func (u *ui) comparedOnScreen(s *screenSaid, r *opShown) {
+	d := &u.ops.compared
+	d.make(u, r)
+	var who []string
+	for _, c := range d.cards[:min(len(d.cards), screenListed)] {
+		who = append(who, c.res.Target)
+	}
+	s.say("on screen: %d devices compared: %s", len(d.cards), strings.Join(who, ", "))
+	if r.table == nil || r.alone {
+		return
+	}
+	s.say("on screen: the table %s of each", r.table.info.Name)
+	if at, ok := d.chosen(); ok && r.view == viewInstance && len(d.cards) <= sideMost {
+		s.say("on screen: its row %s, with %d objects that differ, and which %d of these devices have not", at.name, at.apart, at.missing)
 	}
 }
 

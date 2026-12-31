@@ -44,10 +44,12 @@ type surveyIn struct {
 	Objects []string    `json:"objects" jsonschema:"up to 20 objects, by name or numeric OID: scalars (sysName, sysUpTime) and columns of tables that share an index (ifDescr, ifAlias, ifOperStatus)"`
 	Where   []condition `json:"where,omitempty" jsonschema:"which rows to keep, every condition holding; all of them when left out"`
 	// OnlyMatching leaves out the devices with nothing to say.
-	OnlyMatching bool   `json:"onlyMatching,omitempty" jsonschema:"give only the devices with a row, or a scalar, that meets where, and those that did not answer: on many devices, always"`
-	Count        bool   `json:"count,omitempty" jsonschema:"only how many rows match on each device, in moreRows, and not the rows"`
-	Rows         int    `json:"rows,omitempty" jsonschema:"rows given for a device: 50 unless given, 200 at most"`
-	After        string `json:"after,omitempty" jsonschema:"next of the previous page, to go on with the devices after it"`
+	OnlyMatching bool `json:"onlyMatching,omitempty" jsonschema:"give only the devices with a row, or a scalar, that meets where, and those that did not answer: on many devices, always"`
+	Count        bool `json:"count,omitempty" jsonschema:"only how many rows match on each device, in moreRows, and not the rows"`
+	// Differences compares the devices instead.
+	Differences bool   `json:"differences,omitempty" jsonschema:"compare the devices, 2 to 25 of them: only the rows whose values are not the same on every device, or that some have not. Counters, uptimes and MAC addresses are never a difference"`
+	Rows        int    `json:"rows,omitempty" jsonschema:"rows given for a device, or differences: 50 unless given, 200 at most"`
+	After       string `json:"after,omitempty" jsonschema:"next of the previous page, to go on with the devices after it"`
 }
 
 type condition struct {
@@ -66,6 +68,8 @@ type surveyOut struct {
 	Devices []surveyed `json:"devices"`
 	Total   int        `json:"total" jsonschema:"how many devices the question is about, on every page"`
 	LeftOut int        `json:"leftOut,omitempty" jsonschema:"how many devices were looked at for this page and left out, having nothing that matches"`
+	// Compared is there when differences were asked for.
+	Compared *compared `json:"compared,omitempty"`
 	page
 }
 
@@ -79,12 +83,15 @@ type surveyed struct {
 	Error    string  `json:"error,omitempty" jsonschema:"why the device did not answer, or not in full"`
 	// matched says that something of it meets every condition.
 	matched bool
+	// types are what the device sent under each object asked for, by the row's place and the
+	// column's name, for a comparison.
+	types []map[string]string
 }
 
 func addSurvey(s *mcp.Server, rs source) {
 	add(s, rs, tool[surveyIn, surveyOut]{
 		name: "snmp_survey", title: "Ask several devices", device: true,
-		description: "Reads the same objects from several devices at once, keeping only the rows that match: which ports are down on every switch, which uptimes, which firmware. One call instead of one for each device.",
+		description: "Reads the same objects from several devices at once, keeping only the rows that match: which ports are down on every switch, which uptimes, which firmware. Or compares them: what is not configured the same on two switches. One call instead of one for each device.",
 		asked: func(in surveyIn) (string, string) {
 			who := strings.Join(in.Targets, " ")
 			if who == "" {
@@ -106,6 +113,7 @@ type surveyPlan struct {
 	// device those on the device's own objects.
 	where, device []condition
 	rows          int
+	compare       bool
 }
 
 func planSurvey(mibs *mib.Service, in surveyIn) (surveyPlan, error) {
@@ -221,22 +229,14 @@ func (t tools) survey(ctx context.Context, in surveyIn) (surveyOut, error) {
 		}
 		devices = devices[i+1:]
 	}
+	if in.Differences {
+		return t.surveyDifferences(ctx, mibs, plan, in, devices)
+	}
 	size, last, more := 0, "", false
 pages:
 	for len(devices) > 0 {
 		some := devices[:min(len(devices), surveyDevices)]
-		read := make([]surveyed, len(some))
-		slots := make(chan struct{}, surveyAtOnce)
-		var wg sync.WaitGroup
-		for i, d := range some {
-			wg.Go(func() {
-				slots <- struct{}{}
-				defer func() { <-slots }()
-				read[i] = t.surveyOne(ctx, mibs, plan, d)
-			})
-		}
-		wg.Wait()
-		for _, s := range read {
+		for _, s := range t.surveyAll(ctx, mibs, plan, some) {
 			if (in.OnlyMatching || len(plan.device) > 0) && !s.matched && s.Error == "" {
 				out.LeftOut++
 				last = s.Target
@@ -258,6 +258,22 @@ pages:
 	}
 	out.page = pageOf(more, nil, func() string { return last })
 	return out, nil
+}
+
+// surveyAll asks each of them, a few at a time.
+func (t tools) surveyAll(ctx context.Context, mibs *mib.Service, p surveyPlan, devices []app.AgentDevice) []surveyed {
+	read := make([]surveyed, len(devices))
+	slots := make(chan struct{}, surveyAtOnce)
+	var wg sync.WaitGroup
+	for i, d := range devices {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			read[i] = t.surveyOne(ctx, mibs, p, d)
+		})
+	}
+	wg.Wait()
+	return read
 }
 
 // surveyDevices are the devices a survey is about. One named that is not
@@ -346,10 +362,11 @@ func (t tools) surveyOne(ctx context.Context, mibs *mib.Service, p surveyPlan, d
 	out.RowsRead = len(read)
 	var instances []string
 	for _, r := range read {
-		line := row{Instance: r.Instance, Cells: map[string]any{}}
+		line, types := row{Instance: r.Instance, Cells: map[string]any{}}, map[string]string{}
 		for _, c := range p.columns {
 			if cell, ok := r.Cells[c.Oid]; ok {
 				line.Cells[c.Name] = cellOf(mibs, cell)
+				types[c.Name] = cell.Type
 			}
 		}
 		if !kept(mibs, r.Cells, p.where) {
@@ -361,6 +378,9 @@ func (t tools) surveyOne(ctx context.Context, mibs *mib.Service, p surveyPlan, d
 			continue
 		}
 		out.Rows = append(out.Rows, line)
+		if p.compare {
+			out.types = append(out.types, types)
+		}
 		instances = append(instances, r.Instance)
 	}
 	for i, x := range mibs.DecodeIndexes(p.table, instances) {

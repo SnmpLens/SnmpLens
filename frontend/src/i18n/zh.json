@@ -7332,6 +7332,42 @@
         "side": "主题需包含深色、浅色或两者",
         "type": "类型不正确"
       }
+    },
+    "write": {
+      "menu": "修改值…",
+      "now": "当前",
+      "send": "写入",
+      "done": "已在 {device} 上写入 {of} 的 {name}：{value}",
+      "doneAlone": "已在 {device} 上写入 {name}：{value}",
+      "failed": "无法在 {device} 上写入 {name}：{error}",
+      "noRight": "这些凭据可以读取该值，但不能写入。",
+      "noSuchName": "使用这些凭据，设备不允许在此处写入。",
+      "notWritable": "设备不允许更改该值。",
+      "wrongLength": "设备拒绝该值：太长或太短。",
+      "wrongValue": "设备拒绝该值。",
+      "notNow": "按设备当前的配置，无法接受该值。",
+      "itFailed": "设备未能写入该值。",
+      "silent": "无响应。该值可能已经写入：重试之前请先重新读取。"
+    },
+    "compare": {
+      "find": "查找设备…",
+      "hint": "勾选两台设备进行比较",
+      "devices": "正在比较 {count} 台设备",
+      "all": "全部勾选",
+      "none": "取消勾选",
+      "differences": "差异",
+      "missing": "{total} 台中的 {count} 台",
+      "everything": "显示全部",
+      "everythingOf": "显示全部 (+{count})",
+      "identical": "除计数器和 MAC 地址外没有差异。",
+      "apart": "{total} 行中有 {count} 行不同",
+      "valuesApart": "{count} 个值",
+      "rows": "{count} 行",
+      "onAll": "所有比较的设备都有",
+      "onSome": "仅部分设备有",
+      "byIndex": "按索引匹配行",
+      "byIndexHint": "否则按各设备给出的名称匹配",
+      "tooMany": "最多可并排比较 {count} 台设备。超过时，表格视图会列出所有设备的行。"
     }
   }
 }

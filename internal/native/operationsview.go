@@ -27,6 +27,7 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 	if o.cellMenu.IsOpen() {
 		o.cellMenu.Update(gtx, u.cellItems())
 	}
+	u.pencilsUpdate(gtx)
 	u.queriesUpdate(gtx)
 	u.recentUpdate(gtx)
 	o.tab.Update(gtx)
@@ -113,6 +114,8 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 	case c == nil:
 	case s.across == acrossEach:
 		u.eachUpdate(gtx, s)
+	case s.across == acrossPicked:
+		u.comparedUpdate(gtx, s)
 	case s.across != acrossOne || !c.walk:
 	case s.table != nil && s.view != viewRaw:
 		u.tableUpdate(gtx, s.at, c)
@@ -320,7 +323,9 @@ func (u *ui) readFields(c *resultCard) layout.Widget {
 				)
 			}, nil),
 			u.field(tr.T("common.value"), func(gtx C) D {
-				return u.marked(gtx, c.changed[r.Oid], th.Code(13, th.C.Text, c.value).Wrapped(20).Layout)
+				return u.writable(gtx, c, r.Oid, func() { u.writeVarbind(c, 0) }, func(gtx C) D {
+					return u.marked(gtx, c.changed[r.Oid], th.Code(13, th.C.Text, c.value).Wrapped(20).Layout)
+				})
 			}, &c.copyValue),
 		)
 	}
@@ -379,7 +384,7 @@ func (u *ui) varbindDone(gtx C, ci int, c *resultCard, ev kit.TableEvent, at int
 		o.menuCard, o.menuRow = ci, at
 		o.menu.Open(u.th)
 	case ev.Kind == kit.TableDouble, ev.Kind == kit.TableKey && (ev.Name == key.NameReturn || ev.Name == key.NameEnter):
-		u.useOID(c.walked[at].oid)
+		u.writeOrUse(c, at)
 	}
 }
 
@@ -435,7 +440,9 @@ func (u *ui) varbindModel(c *resultCard) kit.TableModel {
 		if r.typ == "Error" {
 			return th.Label(size, th.C.Bad, r.value).Layout(gtx)
 		}
-		return u.marked(gtx, c.changed[r.oid], th.Code(size, th.C.Text, r.value).Layout)
+		return u.writable(gtx, c, r.oid, func() { u.writeVarbind(c, row) }, func(gtx C) D {
+			return u.marked(gtx, c.changed[r.oid], th.Code(size, th.C.Text, r.value).Layout)
+		})
 	}
 	return m
 }
@@ -456,6 +463,8 @@ func (u *ui) findable(gtx C, c *resultCard, oid string, name layout.Widget) D {
 func (u *ui) opMenuItems() []kit.MenuItem {
 	tr := u.tr
 	items := []kit.MenuItem{
+		{Label: tr.T("native.write.menu"), Icon: "pencil", Off: !u.mayWriteRow()},
+		{Line: true},
 		{Label: tr.T("results.useInGet"), Icon: "download"},
 		{Label: tr.T("native.operations.addToGet"), Icon: "plus"},
 		{Line: true},
@@ -479,6 +488,10 @@ func (u *ui) operationsOverlays(gtx C) {
 		u.confirmDialog(gtx)
 	}
 	u.tableOverlays(gtx)
+	if tabs[u.tab.Selected].id != tabOperations || o.shown == nil {
+		o.writing.pop.Close()
+	}
+	u.writingView(gtx)
 	if tabs[u.tab.Selected].id != tabOperations || o.shown == nil || o.menuCard >= len(o.shown.cards) {
 		o.menu.Close()
 		return
@@ -496,14 +509,16 @@ func (u *ui) operationsOverlays(gtx C) {
 	r := c.walked[o.menuRow]
 	switch i {
 	case 0:
+		u.writeVarbind(c, o.menuRow)
+	case 2:
 		u.useOID(r.oid)
-	case 1:
-		u.addToGet(r.oid, cmpOr(r.name, r.oid))
 	case 3:
+		u.addToGet(r.oid, cmpOr(r.name, r.oid))
+	case 5:
 		u.copyAs(gtx, r.oid, u.tr.T("common.oid"))
-	case 4:
-		u.copyAs(gtx, r.raw, u.tr.T("common.value"))
 	case 6:
+		u.copyAs(gtx, r.raw, u.tr.T("common.value"))
+	case 8:
 		u.askAboutRow(c, r)
 	}
 }

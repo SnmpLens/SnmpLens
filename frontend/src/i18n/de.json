@@ -7332,6 +7332,42 @@
         "side": "Ein Design hat eine dunkle Seite, eine helle oder beide",
         "type": "Das ist nicht vom erwarteten Typ"
       }
+    },
+    "write": {
+      "menu": "Wert ändern…",
+      "now": "Jetzt",
+      "send": "Schreiben",
+      "done": "{name} von {of} auf {device} geschrieben: {value}",
+      "doneAlone": "{name} auf {device} geschrieben: {value}",
+      "failed": "{name} konnte auf {device} nicht geschrieben werden: {error}",
+      "noRight": "Mit diesen Zugangsdaten darf der Wert gelesen, aber nicht geschrieben werden.",
+      "noSuchName": "Mit diesen Zugangsdaten lässt das Gerät hier nichts schreiben.",
+      "notWritable": "Das Gerät lässt diesen Wert nicht ändern.",
+      "wrongLength": "Das Gerät lehnt den Wert ab: Er ist zu lang oder zu kurz.",
+      "wrongValue": "Das Gerät lehnt diesen Wert ab.",
+      "notNow": "Das Gerät kann diesen Wert in seiner jetzigen Konfiguration nicht annehmen.",
+      "itFailed": "Das Gerät konnte den Wert nicht schreiben.",
+      "silent": "Keine Antwort. Der Wert wurde vielleicht trotzdem geschrieben: Vor einem neuen Versuch erneut lesen."
+    },
+    "compare": {
+      "find": "Gerät suchen…",
+      "hint": "Zwei Geräte ankreuzen, um sie zu vergleichen",
+      "devices": "{count, plural, one {# Gerät} other {# Geräte}} verglichen",
+      "all": "Alle ankreuzen",
+      "none": "Abwählen",
+      "differences": "Unterschiede",
+      "missing": "{count} von {total} Geräten",
+      "everything": "Alles anzeigen",
+      "everythingOf": "Alles anzeigen (+{count})",
+      "identical": "Keine Unterschiede, Zähler und MAC-Adressen ausgenommen.",
+      "apart": "{count} von {total} verschieden",
+      "valuesApart": "{count, plural, one {# Wert} other {# Werte}}",
+      "rows": "{count, plural, one {# Zeile} other {# Zeilen}}",
+      "onAll": "Auf allen verglichenen Geräten",
+      "onSome": "Nur auf einigen",
+      "byIndex": "Zeilen nach Index zuordnen",
+      "byIndexHint": "Sonst nach dem Namen, den jedes Gerät ihnen gibt",
+      "tooMany": "Bis zu {count} Geräte werden nebeneinander gezeigt. Für mehr enthält die Tabellenansicht die Zeilen aller Geräte."
     }
   }
 }

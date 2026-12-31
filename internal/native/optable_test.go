@@ -289,11 +289,11 @@ func TestACellIsUsedAndCopied(t *testing.T) {
 	if got := t1.columnName(0, "Index"); got != "exIndex" {
 		t.Errorf("the index's column: %q", got)
 	}
-	items := s.u.cellMenuItems(false, true, false)
+	items := s.u.cellMenuItems(false, false, true, false)
 	if !items[cellCopyValue].Off || items[cellCopyRow].Off || items[cellDeleteRow].Label != "Delete row" {
 		t.Errorf("the menu: %+v", items)
 	}
-	if len(s.u.cellMenuItems(true, false, true)) != cellDeleteRow-1 {
+	if len(s.u.cellMenuItems(true, false, false, true)) != cellDeleteRow-1 {
 		t.Error("a table with no RowStatus offers to delete a row")
 	}
 	s.u.useOID(cell.oid)

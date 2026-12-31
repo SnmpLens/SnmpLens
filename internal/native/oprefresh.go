@@ -1,6 +1,7 @@
 package native
 
 import (
+	"slices"
 	"time"
 
 	"image"
@@ -32,9 +33,10 @@ type opRefresh struct {
 	next    time.Time
 	at      time.Time
 	running bool
+	// once is a reading a person asked for, whatever the period.
+	once bool
 	// run is the one under way, stopped once nobody looks at it.
 	run *app.OpRun
-	tip kit.Tip
 }
 
 // refreshable says the results can be read again by themselves: a GET's, or
@@ -45,7 +47,9 @@ func (s *opShown) refreshable() bool {
 }
 
 // menuOpen says a row's or a cell's menu is open.
-func (o *operations) menuOpen() bool { return o.menu.IsOpen() || o.cellMenu.IsOpen() }
+func (o *operations) menuOpen() bool {
+	return o.menu.IsOpen() || o.cellMenu.IsOpen() || o.bar.menu.IsOpen()
+}
 
 // refreshUpdate sends the operation again when it is due.
 func (u *ui) refreshUpdate(gtx C) {
@@ -87,9 +91,10 @@ func (u *ui) refresh(s *opShown) {
 		}
 		u.m.post(func() {
 			r := &s.refresh
-			r.running, r.run, r.at = false, nil, time.Now()
+			once := r.once
+			r.running, r.run, r.once, r.at = false, nil, false, time.Now()
 			r.next = r.at.Add(r.period)
-			if o.shown != s || o.menuOpen() || r.period == 0 {
+			if o.shown != s || o.menuOpen() || r.period == 0 && !once {
 				// A menu is about a row by its place, which what was just read
 				// may have given to another: a row is destroyed from there.
 				return
@@ -116,7 +121,7 @@ func shownOf(src windowSource, k int, sent app.Operation, node *mib.Node, ran ap
 		if k == opWalk {
 			asked = sent.OID // a GETBULK goes on past the column it was asked for
 		}
-		shown.table = conceptTable(src, node, asked, shown)
+		shown.findTables(src, node, asked)
 	}
 	sent.Resume = nil
 	shown.op, shown.node, shown.ran = sent, node, ran
@@ -137,13 +142,14 @@ func (s *opShown) take(next *opShown) {
 			next.cards[i] = c
 		}
 	}
+	at := s.card()
 	s.cards = next.cards
+	if at != nil {
+		s.at = max(0, slices.IndexFunc(s.cards, func(c *resultCard) bool { return c.res.Target == at.res.Target }))
+	}
 	// A device that missed one round has no table for it, and the one drawn
 	// is still the walk's.
-	if next.table != nil {
-		next.table.noNarrower(s.table)
-		s.table = next.table
-	}
+	s.takeTables(next)
 	if s.cmp != nil && next.cmp != nil {
 		s.cmp.targets, s.cmp.labels, s.cmp.rows = next.cmp.targets, next.cmp.labels, next.cmp.rows
 		s.cmp.version++
@@ -158,6 +164,7 @@ func (s *opShown) take(next *opShown) {
 	} else {
 		s.mx = next.mx
 	}
+	s.lookAcross(s.across)
 }
 
 // take is a target's answer read again.
@@ -178,7 +185,8 @@ func (c *resultCard) take(n *resultCard) {
 			}
 		}
 	}
-	c.res, c.label, c.walk, c.walked, c.rows = n.res, n.label, n.walk, n.walked, n.rows
+	c.res, c.label, c.walk, c.walked = n.res, n.label, n.walk, n.walked
+	c.pivots, c.rows, c.alone = n.pivots, n.rows, n.alone
 	c.name, c.value, c.short = n.name, n.value, n.short
 	c.longName, c.longOID = n.longName, n.longOID
 	c.version++
@@ -208,22 +216,4 @@ func (u *ui) marked(gtx C, on bool, w layout.Widget) D {
 	kit.Fill(gtx, kit.Mix(c.Warn, c.Cell, 0.22), image.Rectangle{Max: dims.Size}, gtx.Dp(2))
 	call.Add(gtx.Ops)
 	return dims
-}
-
-// refreshView is the period, and when what is shown was read.
-func (u *ui) refreshView(gtx C) D {
-	th, tr := u.th, u.tr
-	r := &u.ops.shown.refresh
-	words := append([]string{tr.T("native.operations.refreshOff")}, durations(refreshPeriods[1:])...)
-	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Rigid(func(gtx C) D {
-			if r.period == 0 || r.at.IsZero() {
-				return D{}
-			}
-			return layout.Inset{Right: 10}.Layout(gtx, th.Label(12, th.C.Muted, tr.T("native.operations.readAt", "time", r.at.Format("15:04:05"))).Layout)
-		}),
-		layout.Rigid(func(gtx C) D {
-			return th.Tip(&r.tip, tr.T("native.operations.refreshHint")).Layout(gtx, u.toolSelect(tr.T("native.operations.refresh"), &r.every, 90, words...))
-		}),
-	)
 }

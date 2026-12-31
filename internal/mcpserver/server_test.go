@@ -336,6 +336,37 @@ func testATableComesBackAsRows(t *testing.T, b *bench) {
 	if msg := b.call("snmp_table", map[string]any{"target": core, "table": "system"}, nil); !strings.Contains(msg, "snmp_walk") {
 		t.Errorf("a table that is not one: %q", msg)
 	}
+
+	// One row by what the device calls it, whichever table has the name, with what the
+	// other tables say of it; another by its instance; and one that is not there, named.
+	out = tableOut{}
+	b.must("snmp_table", map[string]any{"target": core, "table": "ifTable", "columns": []string{"ifDescr"}, "limit": 1}, &out)
+	inst, name := out.Rows[0].Instance, out.Rows[0].Cells["ifDescr"].(string)
+	out = tableOut{}
+	b.must("snmp_table", map[string]any{"target": core, "table": "ifTable", "rows": []string{strings.ToUpper(name)}, "joined": true}, &out)
+	if len(out.Rows) != 1 || out.More || out.Rows[0].Instance != inst || out.Rows[0].Cells["ifDescr"] != name || out.Rows[0].Cells["ifHighSpeed"] == nil {
+		t.Fatalf("the row called %s: %+v", name, out)
+	}
+	short := out.Rows[0].Cells["ifName"].(string)
+	out = tableOut{}
+	b.must("snmp_table", map[string]any{"target": core, "table": "ifTable", "columns": []string{"ifDescr"}, "rows": []string{short, "2"}}, &out)
+	if len(out.Rows) != 2 || !slices.ContainsFunc(out.Rows, func(r row) bool { return r.Instance == inst }) {
+		t.Errorf("the rows %s and 2: %+v", short, out.Rows)
+	}
+	for _, c := range []struct {
+		in   map[string]any
+		want string
+	}{
+		{map[string]any{"rows": []string{"Gi9/9/9"}}, `"Gi9/9/9"`},
+		{map[string]any{"rows": []string{"999999"}}, "no row 999999"},
+		{map[string]any{"joined": true}, "joined goes with rows"},
+		{map[string]any{"rows": strings.Split(strings.Repeat("1,", 21), ",")}, "at most 20"},
+	} {
+		c.in["target"], c.in["table"] = core, "ifTable"
+		if msg := b.call("snmp_table", c.in, nil); !strings.Contains(msg, c.want) {
+			t.Errorf("%v: %q", c.in, msg)
+		}
+	}
 }
 
 func TestTheMIBsAnswerWithoutADevice(t *testing.T) { onBoth(t, testTheMIBsAnswerWithoutADevice) }

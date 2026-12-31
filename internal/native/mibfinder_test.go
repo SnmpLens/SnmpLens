@@ -181,7 +181,7 @@ func TestTheResultsOfferTheFinderUntilALoadNamesThem(t *testing.T) {
 	if !c.short || c.name != "Example Corp" {
 		t.Fatalf("an enterprise's OID: short %v, named %q", c.short, c.name)
 	}
-	s.push(&c.findOID)
+	s.push(c.finds["1.3.6.1.4.1.99999.1.0"])
 	fd := &s.u.finder
 	if !fd.open || fd.input.Text() != "1.3.6.1.4.1.99999.1.0" {
 		t.Fatalf("the result's button opened %v on %q", fd.open, fd.input.Text())

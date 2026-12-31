@@ -24,6 +24,7 @@ const (
 	walkMax        = 500
 	tableDefault   = 25
 	tableMax       = 200
+	rowsMax        = 20
 	targetsDefault = 100
 	targetsMax     = 500
 	searchDefault  = 20
@@ -117,6 +118,8 @@ type tableIn struct {
 	Target  string   `json:"target" jsonschema:"the device, by its address or label as the targets tool lists it"`
 	Table   string   `json:"table" jsonschema:"the table, by name or numeric OID: ifTable, IF-MIB::ifXTable, ipNetToMediaTable"`
 	Columns []string `json:"columns,omitempty" jsonschema:"the columns to read, by name; all of them when left out"`
+	Rows    []string `json:"rows,omitempty" jsonschema:"only these rows, 20 at most, each by its instance or by its name on the device (ifName, ifDescr, ifAlias, ...): [\"Gi1/0/3\", \"10101\"]"`
+	Joined  bool     `json:"joined,omitempty" jsonschema:"with rows: also what the other loaded tables say of the same things, ifXTable for ifTable"`
 	After   string   `json:"after,omitempty" jsonschema:"next of the previous page, to go on from it"`
 	Limit   int      `json:"limit,omitempty" jsonschema:"rows in a page: 25 unless given, 200 at most"`
 }
@@ -214,9 +217,9 @@ func addTools(s *mcp.Server, rs source) {
 	})
 	add(s, rs, tool[tableIn, tableOut]{
 		name: "snmp_table", title: "Read a table", device: true,
-		description: "Reads a MIB table from a device as whole rows, the index decoded, a page at a time. Name the columns wanted when the table has many.",
+		description: "Reads a MIB table from a device as whole rows, the index decoded, a page at a time. Name the columns wanted when the table has many. Everything about one interface, sensor or disk is one call: its row by name, with joined.",
 		asked: func(in tableIn) (string, string) {
-			return in.Target, strings.TrimSpace(in.Table + " " + strings.Join(in.Columns, " "))
+			return in.Target, strings.TrimSpace(strings.Join(slices.Concat([]string{in.Table}, in.Rows, in.Columns), " "))
 		},
 		run: tools.table,
 	})
@@ -458,7 +461,19 @@ func (t tools) table(ctx context.Context, in tableIn) (tableOut, error) {
 	if err != nil {
 		return out, fmt.Errorf("%s is not a table the loaded MIBs describe (%w): snmp_walk reads any subtree", in.Table, err)
 	}
-	columns, err := columnsOf(info, in.Columns)
+	whole := *info
+	if in.Joined {
+		if len(in.Rows) == 0 {
+			return out, errors.New("joined goes with rows: name the ones wanted")
+		}
+		for _, other := range mibs.TablesAlike(info) {
+			whole.Columns = append(slices.Clip(whole.Columns), other.Columns...)
+		}
+	}
+	if len(in.Rows) > rowsMax {
+		return out, fmt.Errorf("%d rows asked for: at most %d at once", len(in.Rows), rowsMax)
+	}
+	columns, err := columnsOf(&whole, in.Columns)
 	if err != nil {
 		return out, err
 	}
@@ -475,7 +490,13 @@ func (t tools) table(ctx context.Context, in tableIn) (tableOut, error) {
 		}
 		out.Columns = append(out.Columns, column{Name: c.Name, Syntax: c.Syntax, Units: units})
 	}
-	read, more, err := t.r.Table(ctx, in.Target, oids, strings.TrimSpace(in.After), clamp(in.Limit, tableDefault, tableMax))
+	var read []snmp.TableRow
+	more := false
+	if len(in.Rows) > 0 {
+		read, err = t.rowsNamed(ctx, mibs, in.Target, info, in.Rows, oids)
+	} else {
+		read, more, err = t.r.Table(ctx, in.Target, oids, strings.TrimSpace(in.After), clamp(in.Limit, tableDefault, tableMax))
+	}
 	if err != nil && len(read) == 0 {
 		return out, said(err)
 	}
@@ -506,6 +527,93 @@ func (t tools) table(ctx context.Context, in tableIn) (tableOut, error) {
 	}
 	out.page = pageOf(more, err, func() string { return out.Rows[len(out.Rows)-1].Instance })
 	return out, nil
+}
+
+// rowsNamed reads some rows of a table alone: those of the instances given, and those the
+// device calls by the names given, which are looked for in the columns that name rows, of
+// this table and of those with a row for the same things.
+func (t tools) rowsNamed(ctx context.Context, mibs *mib.Service, target string, info *mib.TableInfo, asked, columns []string) ([]snmp.TableRow, error) {
+	var instances, names []string
+	for _, q := range asked {
+		if q = strings.TrimSpace(q); instanceLike(q) {
+			instances = append(instances, strings.TrimPrefix(q, "."))
+		} else if q != "" {
+			names = append(names, q)
+		}
+	}
+	if len(names) > 0 {
+		var naming []string
+		for _, table := range append([]mib.TableInfo{*info}, mibs.TablesAlike(info)...) {
+			for _, c := range table.Columns {
+				if _, _, ok := c.NamesRows(); ok && c.Access != "NotAccessible" {
+					naming = append(naming, c.Oid)
+				}
+			}
+		}
+		if len(naming) == 0 {
+			return nil, fmt.Errorf("no column of %s names its rows: give their instances", info.Name)
+		}
+		found := map[string]bool{}
+		for after, more := "", true; more; {
+			var rows []snmp.TableRow
+			var err error
+			if rows, more, err = t.r.Table(ctx, target, naming, after, tableMax); err != nil {
+				return nil, err
+			}
+			for _, r := range rows {
+				after = r.Instance
+				for _, cell := range r.Cells {
+					said, _ := cell.Value.(string)
+					i := slices.IndexFunc(names, func(n string) bool { return strings.EqualFold(n, strings.TrimSpace(said)) })
+					if i < 0 {
+						continue
+					}
+					found[names[i]] = true
+					if !slices.Contains(instances, r.Instance) {
+						instances = append(instances, r.Instance)
+					}
+				}
+			}
+			more = more && len(rows) > 0 && len(found) < len(names)
+		}
+		for _, n := range names {
+			if !found[n] {
+				return nil, fmt.Errorf("%s has no row called %q", info.Name, n)
+			}
+		}
+	}
+	if len(instances) > rowsMax {
+		return nil, fmt.Errorf("%d rows of %s are called so: at most %d at once, give the instances wanted", len(instances), info.Name, rowsMax)
+	}
+	var oids []string
+	for _, inst := range instances {
+		for _, col := range columns {
+			oids = append(oids, col+"."+inst)
+		}
+	}
+	got, err := t.r.Get(ctx, target, oids)
+	if err != nil {
+		return nil, err
+	}
+	var out []snmp.TableRow
+	for _, inst := range instances {
+		row := snmp.TableRow{Instance: inst, Cells: map[string]*snmp.Result{}}
+		for _, col := range columns {
+			if v, ok := got.Results[col+"."+inst]; ok && !absent(v) {
+				row.Cells[col] = v
+			}
+		}
+		if len(row.Cells) == 0 {
+			return nil, fmt.Errorf("%s has no row %s", info.Name, inst)
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}
+
+// instanceLike says that a row is asked for by its instance: numbers and dots.
+func instanceLike(q string) bool {
+	return q != "" && strings.Trim(q, "0123456789.") == ""
 }
 
 // cellOf is a value as a row gives it: what it means, or what it is.

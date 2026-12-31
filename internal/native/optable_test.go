@@ -69,6 +69,16 @@ func (f *fakeOps) MibTable(oid string) (*mib.TableInfo, error) {
 	return nil, errors.New("not a table")
 }
 
+func (f *fakeOps) TablesOf(oids []string) []mib.TableInfo {
+	var out []mib.TableInfo
+	for _, info := range append([]mib.TableInfo{exampleInfo}, f.otherTables...) {
+		if slices.ContainsFunc(oids, func(o string) bool { return strings.HasPrefix(strings.TrimPrefix(o, "."), info.Oid+".") }) {
+			out = append(out, info)
+		}
+	}
+	return out
+}
+
 func (f *fakeOps) MibDecodeIndexes(table string, instances []string) []mib.DecodedIndex {
 	var out []mib.DecodedIndex
 	for _, inst := range instances {
@@ -125,8 +135,8 @@ func TestAWalkOfATableIsDrawnAsTheTable(t *testing.T) {
 	s := newShell(t, 1400)
 	c := walkExample(s)
 	o := &s.u.ops
-	if o.shown.table == nil || !o.shown.tableView || len(c.rows) != 4 {
-		t.Fatalf("table %v, view %v, %d rows", o.shown.table, o.shown.tableView, len(c.rows))
+	if o.shown.table == nil || !o.shown.tabled() || len(c.rows) != 4 {
+		t.Fatalf("table %v, view %q, %d rows", o.shown.table, o.shown.view, len(c.rows))
 	}
 	m := s.u.conceptModel(c, o.shown.table)
 	grid := c.ctable.Grid(m, nil)
@@ -156,12 +166,13 @@ func TestAWalkOfATableIsDrawnAsTheTable(t *testing.T) {
 	}
 	c.ctable.Search.SetText("")
 
-	s.push(&c.rawBtn)
-	if o.shown.tableView {
+	pick := func(v resultsView) { pickView(s, v) }
+	pick(viewRaw)
+	if o.shown.tabled() {
 		t.Error("the raw view is not shown")
 	}
-	s.push(&c.tableBtn)
-	s.push(&c.transposeBtn)
+	pick(viewTable)
+	s.fromBar(panelRead, &o.bar.transpose)
 	if !o.transposed || s.app.state[tableTransposedKey] != "true" || !c.ctable.Transposed {
 		t.Errorf("transposed %v, remembered %q", o.transposed, s.app.state[tableTransposedKey])
 	}
@@ -170,14 +181,14 @@ func TestAWalkOfATableIsDrawnAsTheTable(t *testing.T) {
 	}
 
 	// The next walk is shown as the last one was left.
-	s.push(&c.rawBtn)
-	c = walkExample(s)
-	if o.shown.table == nil || o.shown.tableView {
+	pick(viewRaw)
+	walkExample(s)
+	if o.shown.table == nil || o.shown.tabled() {
 		t.Error("the next walk did not stay raw")
 	}
-	s.push(&c.tableBtn)
+	pick(viewTable)
 	walkExample(s)
-	if !o.shown.tableView {
+	if !o.shown.tabled() {
 		t.Error("the next walk did not stay a table")
 	}
 
@@ -187,7 +198,7 @@ func TestAWalkOfATableIsDrawnAsTheTable(t *testing.T) {
 	o.shown = nil
 	s.u.runOperation(opWalk, "v2c")
 	s.settle("the walk", func() bool { return o.shown != nil })
-	if o.shown.table != nil || o.shown.tableView {
+	if o.shown.table != nil || o.shown.tabled() {
 		t.Error("a walk of no table drawn as one")
 	}
 }
@@ -248,13 +259,13 @@ func TestAColumnIsWalkedAlone(t *testing.T) {
 		t.Error("the walk is not offered where it should be")
 	}
 	s := newShell(t, 1400)
-	s.u.ops.raw = true
+	s.u.ops.view = viewRaw
 	s.u.act(s.gtx, actWalk, &mib.Node{Name: "exName", Oid: name, MibType: "Column"})
-	if o := &s.u.ops; !o.raw || o.tab.Selected != opWalk || o.oid[opWalk].Text() != name {
-		t.Errorf("walking a column: raw %v, tab %d, %s", o.raw, o.tab.Selected, o.oid[opWalk].Text())
+	if o := &s.u.ops; o.view != viewRaw || o.tab.Selected != opWalk || o.oid[opWalk].Text() != name {
+		t.Errorf("walking a column: view %q, tab %d, %s", o.view, o.tab.Selected, o.oid[opWalk].Text())
 	}
 	s.u.act(s.gtx, actWalkTable, &mib.Node{Name: "exampleTable", Oid: exampleTable, MibType: "Table"})
-	if s.u.ops.raw {
+	if s.u.ops.view != viewTable {
 		t.Error("walked as a table, the view stays raw")
 	}
 }
@@ -278,11 +289,11 @@ func TestACellIsUsedAndCopied(t *testing.T) {
 	if got := t1.columnName(0, "Index"); got != "exIndex" {
 		t.Errorf("the index's column: %q", got)
 	}
-	items := s.u.cellMenuItems(false, true)
+	items := s.u.cellMenuItems(false, true, false)
 	if !items[cellCopyValue].Off || items[cellCopyRow].Off || items[cellDeleteRow].Label != "Delete row" {
 		t.Errorf("the menu: %+v", items)
 	}
-	if len(s.u.cellMenuItems(true, false)) != cellDeleteRow-1 {
+	if len(s.u.cellMenuItems(true, false, true)) != cellDeleteRow-1 {
 		t.Error("a table with no RowStatus offers to delete a row")
 	}
 	s.u.useOID(cell.oid)
@@ -297,9 +308,9 @@ func TestACellIsUsedAndCopied(t *testing.T) {
 func TestARowIsCreatedAndDestroyedOnItsTarget(t *testing.T) {
 	s := newShell(t, 1400)
 	ops := &s.app.fakeOps
-	c := walkExample(s)
+	walkExample(s)
 	o := &s.u.ops
-	s.push(&c.newRowBtn)
+	s.fromBar(panelRead, &o.bar.newRow)
 	f := o.newRow
 	if f == nil || f.target != "127.0.0.1" || len(f.index) != 1 || len(f.columns) != 2 || f.columns[1].Name != "exState" {
 		t.Fatalf("the form: %+v", f)
@@ -308,7 +319,7 @@ func TestARowIsCreatedAndDestroyedOnItsTarget(t *testing.T) {
 	if o.newRow != nil {
 		t.Fatal("Escape left the form open")
 	}
-	s.push(&c.newRowBtn)
+	s.fromBar(panelRead, &o.bar.newRow)
 	f = o.newRow
 	f.index[0].SetText("bad")
 	s.push(&f.create)

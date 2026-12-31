@@ -186,6 +186,14 @@ func (p *targetPick) list(targets []string) []string {
 	return out
 }
 
+// only chooses the targets given, none being as before anybody chose.
+func (p *targetPick) only(targets []string) {
+	p.explicit, p.on = len(targets) > 0, map[string]bool{}
+	for _, t := range targets {
+		p.on[t] = true
+	}
+}
+
 func (p *targetPick) pin(targets []string) {
 	if p.explicit {
 		return

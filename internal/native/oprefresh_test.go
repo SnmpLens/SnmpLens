@@ -247,27 +247,30 @@ func TestAWalkIsOpenedFromAFile(t *testing.T) {
 	o := &s.u.ops
 	o.tab.Selected = opWalk
 	s.frame()
-	s.push(&o.open)
-	said := s.settle("the refusal", func() bool { return len(s.said) > 0 })
+	s.fromBar(panelAsk, &o.open)
+	s.settle("the refusal", func() bool { return len(s.said) > 0 })
+	said := s.said
 	if len(said) != 1 || !strings.Contains(said[0], "neither a .snmprec") || o.shown != nil {
 		t.Errorf("said %q", said)
 	}
 
 	fd.picked = []string{"/tmp/core.snmprec"}
-	s.push(&o.open)
-	said = s.settle("the file", func() bool { return o.shown != nil })
+	from := len(s.said)
+	s.fromBar(panelAsk, &o.open)
+	s.settle("the file", func() bool { return o.shown != nil })
+	said = s.said[from:]
 	if o.shown.file != "core.snmprec" || o.shown.refreshable() || len(said) != 1 || !strings.Contains(said[0], "line 7") {
 		t.Fatalf("shown %+v, said %q", o.shown.file, said)
 	}
 	s.frame()
-	if drawn := s.drawn(); !strings.Contains(drawn, "no device was asked") || strings.Contains(drawn, "New row") {
+	if drawn := s.drawn(); !strings.Contains(drawn, "from a file") || strings.Contains(drawn, "New row") {
 		t.Error("a file is not said to be one, or offers a row")
 	}
 
 	// Its table, chosen in the tree.
 	s.u.mib.sel = &mib.Node{Oid: exampleTable, Name: "exampleTable", MibType: "Table"}
 	s.frame()
-	s.settle("the table", func() bool { return o.shown.table != nil && o.shown.tableView })
+	s.settle("the table", func() bool { return o.shown.table != nil && o.shown.tabled() })
 	s.frame()
 	if c := o.shown.cards[0]; len(c.rows) != 4 || len(c.walked) != len(vbs) || o.shown.writable() {
 		t.Errorf("%d rows, %d varbinds", len(c.rows), len(c.walked))
@@ -286,7 +289,7 @@ func TestAWalkIsSavedAsAFile(t *testing.T) {
 	if !c.savable() {
 		t.Fatal("a walk just read cannot be saved")
 	}
-	s.push(&c.save)
+	s.fromBar(panelRead, &c.save)
 	// The fake's strings were never octets, as the history's are not. The walk
 	// itself said something too, before or after.
 	s.settle("the file", func() bool { return strings.Contains(strings.Join(s.said, "|"), "without 4 objects") })

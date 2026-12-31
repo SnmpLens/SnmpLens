@@ -21,8 +21,8 @@ import (
 const chosenShown = 24
 
 type targetBulk struct {
-	chips         map[string]*widget.Clickable
-	test, on, off widget.Clickable
+	chips                  map[string]*widget.Clickable
+	isolate, test, on, off widget.Clickable
 	// Each list's first entry leaves things as they are.
 	group, access, preset  kit.Select
 	port, timeout, retries widget.Editor
@@ -81,6 +81,10 @@ func (u *ui) updateBulk(gtx C, f frame) {
 		return
 	}
 	p.place.update(gtx)
+	if p.isolate.Clicked(gtx) {
+		u.isolateFrom(at...)
+		return
+	}
 	if p.test.Clicked(gtx) && f.started {
 		var on []string
 		for _, t := range list {
@@ -173,6 +177,7 @@ func (u *ui) bulkView(gtx C, f frame) D {
 		spaced(10, func(gtx C) D { return kit.Flow(gtx, 6, chips...) }),
 		spaced(12, func(gtx C) D {
 			return kit.Flow(gtx, 8,
+				th.Button(&p.isolate, kit.Secondary, tr.T("native.isolate.it")).WithIcon("target").Smaller().Layout,
 				th.Button(&p.test, kit.Secondary, tr.T("common.test")).WithIcon("plug").Smaller().Off(!f.started || on == 0).Layout,
 				th.Button(&p.on, kit.Secondary, tr.T("common.enable")).WithIcon("check").Smaller().Off(on == n).Layout,
 				th.Button(&p.off, kit.Secondary, tr.T("common.disable")).WithIcon("eye-off").Smaller().Off(on == 0).Layout,

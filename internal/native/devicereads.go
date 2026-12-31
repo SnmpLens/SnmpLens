@@ -26,6 +26,8 @@ type reads[T any] struct {
 	labels          map[string]string
 	pick            targetPick
 	run, again, csv widget.Clickable
+	// isolated is the isolation the targets were last chosen for.
+	isolated int
 
 	// devices are those read or being read, in the targets' order; left is how
 	// many are, and cancel gives them up.
@@ -68,7 +70,10 @@ func (p *reads[T]) ensure() bool {
 // update is what was pressed. rows is how many a table has.
 func (p *reads[T]) update(gtx C, u *ui, book *app.TargetBook, read reader[T], rows func(*T) int) {
 	p.book = book
-	p.targets, p.labels = enabledTargets(book)
+	p.targets, p.labels = u.askable(book)
+	if open, changed := u.opensOn(p.targets, &p.isolated); changed && p.left == 0 {
+		p.pick.only(open)
+	}
 	p.pick.read(gtx, book, p.targets, p.left > 0)
 	if p.run.Clicked(gtx) {
 		if p.left > 0 {

@@ -246,7 +246,7 @@ type targetDetail struct {
 	enabled       widget.Bool
 	group, access kit.Select
 
-	sheet, operate, test, change, copyPlace, del widget.Clickable
+	sheet, isolate, test, change, copyPlace, del widget.Clickable
 	// why asks why it did not answer.
 	why     widget.Clickable
 	copyTip kit.Tip
@@ -409,9 +409,9 @@ func (u *ui) updateDetail(gtx C, f frame) {
 		u.keepTarget()
 		u.openSheet(p.of, "")
 	}
-	if p.operate.Clicked(gtx) {
-		u.closeTargets()
-		u.operateOn(p.of, u.shownName(p.of))
+	if p.isolate.Clicked(gtx) {
+		u.keepTarget()
+		u.isolateFrom(p.of)
 		return
 	}
 	if p.test.Clicked(gtx) && f.started && t.Enabled {
@@ -514,7 +514,7 @@ func (u *ui) detailView(gtx C, f frame) D {
 			}
 			return kit.Flow(gtx, 8, append(does,
 				th.Button(&p.sheet, kit.Secondary, tr.T("native.targets.sheet")).WithIcon(sheetIcon).Smaller().Off(!f.started).Layout,
-				th.Button(&p.operate, kit.Secondary, tr.T("native.targets.operations")).WithIcon("play").Smaller().Layout,
+				th.Button(&p.isolate, kit.Secondary, tr.T("native.isolate.it")).WithIcon("target").Smaller().Layout,
 				th.Button(&p.test, kit.Secondary, tr.T("common.test")).WithIcon("plug").Smaller().Off(!f.started || !t.Enabled || state == targetAsked).Layout,
 			)...)
 		}),

@@ -513,6 +513,9 @@ func (u *ui) update(gtx C, f frame, class widthClass) {
 	if u.hdr.targets.Clicked(gtx) {
 		u.openTargets(f.started)
 	}
+	if u.hdr.release.Clicked(gtx) {
+		u.endIsolation()
+	}
 	if u.hdr.simulator.Clicked(gtx) {
 		u.openSimulator()
 	}

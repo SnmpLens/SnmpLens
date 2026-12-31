@@ -374,7 +374,7 @@ func TestTheRecentListOpensItsEntry(t *testing.T) {
 	p.search.SetText("nothing matches this")
 	s.frame()
 	want := o.recent.rows[1].id
-	s.push(&o.recent.rows[1].click)
+	s.fromBar(panelRecent, &o.recent.rows[1].click)
 	if tabs[s.u.tab.Selected].id != tabHistory {
 		t.Fatalf("tab %d", s.u.tab.Selected)
 	}

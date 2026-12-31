@@ -3,6 +3,7 @@ package mib
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -40,6 +41,47 @@ type TableInfo struct {
 	// indexed by the other's INDEX, which the engine resolves (gomib's
 	// EffectiveIndexes).
 	Augments string `json:"augments,omitempty"`
+}
+
+// IndexKey says what a table is indexed by: two tables of one key have a row for the same
+// things. An index that is an interface's, under whatever name, is ifTable's.
+func (t *TableInfo) IndexKey() string {
+	if len(t.Index) == 0 {
+		return t.Oid
+	}
+	parts := make([]string, len(t.Index))
+	for i, p := range t.Index {
+		switch {
+		case p.Syntax == "InterfaceIndex":
+			parts[i] = p.Syntax
+		case p.Oid != "":
+			parts[i] = p.Oid
+		default:
+			parts[i] = p.Name
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+// What the columns that say what a row is end in, the likeliest first, and what those a
+// person writes in end in: ifName before ifDescr, and ifAlias beside them.
+var (
+	nameEnds  = []string{"Name", "Descr", "Desc", "Description", "Label"}
+	aliasEnds = []string{"Alias"}
+)
+
+// NamesRows says how likely a column is to say what each row is, 0 the most, and whether it
+// is one a person writes in; ok is false for a column that says nothing of the kind.
+func (c *TableColumn) NamesRows() (rank int, alias, ok bool) {
+	if c.WireType != "OctetString" {
+		return 0, false, false
+	}
+	ends := func(e string) bool { return strings.HasSuffix(c.Name, e) }
+	if i := slices.IndexFunc(nameEnds, ends); i >= 0 {
+		return i, false, true
+	}
+	i := slices.IndexFunc(aliasEnds, ends)
+	return i, true, i >= 0
 }
 
 // TableColumn is one column of a conceptual table.
@@ -92,6 +134,18 @@ type IndexValue struct {
 // selected in the tree.
 func (s *Service) Table(oid string) (*TableInfo, error) {
 	return gomibTableInfo(loaded().mib, oid)
+}
+
+// TablesOf are the conceptual tables holding oids, each once, in the order they are
+// met: what a walk came through. An OID in no table is passed over.
+func (s *Service) TablesOf(oids []string) []TableInfo {
+	return gomibTablesOf(loaded().mib, oids)
+}
+
+// TablesAlike are the loaded tables with a row for the same things as t, t left out:
+// ifXTable for ifTable.
+func (s *Service) TablesAlike(t *TableInfo) []TableInfo {
+	return gomibTablesAlike(loaded().mib, t)
 }
 
 // DecodeIndexes splits each instance sub-OID into the values its INDEX clause

@@ -440,7 +440,7 @@ were pressed and never sorted.
 **The Operations tab is the webview's** (`internal/native/operations.go`, `operationsview.go`, `opset.go`), for GET,
 SET, GETNEXT, GETBULK and WALK so far: sent through `Lifecycle.RunOperation` (`internal/app/operations.go`), one request
 a set of identifiers as the renderer groups the targets, and remembered in the history as the webview remembers it. An
-operation may be for one target (`app.Operation.Target`, chosen in the Targets window): gone, it is refused and never
+operation may be for some targets alone (`app.Operation.Targets`, those isolated, `isolate.go`): gone, it is refused and never
 sent to all of them. The fields follow the node the tree chooses as `OperationsPanel.svelte`'s do, and a value is
 written as `formatValueWithEnum` writes it (`valueText`), grouped as the window's language groups a number. A SET goes
 through `App.SnmpSet`, so a refusal is journalled as the webview's is, as the MIB's syntax and only for an object whose
@@ -455,10 +455,9 @@ five come across the service's pipe and not every walk ever kept); the compariso
 it to the eye: what the stylesheet washes, the window mixes over its background (`kit.Mix`, whose first colour is the
 one weighed).
 
-The query is this window's: the operation, the OID and the button on one line (`queryLine`), what else it asks for under
-it. A walk is offered on a scalar and a column too (`offersWalk`), and one column's is drawn as the index and that column
-(`columnAlone`): the others were not read. A column is as wide as what it holds (`fitted`, measured once a result). Raw
-or table is what was last chosen (`operations.raw`, in the layout document).
+Its page is this window's own: two lines, everything else in the panel of one of two buttons, and what was read by instance, as
+a table or raw. What to know before changing it is in `.claude/rules/operations.md`. A walk is offered on a scalar and a column
+too (`offersWalk`), and one column's is drawn as the index and that column (`columnAlone`): the others were not read.
 
 **Three things of the Operations tab are this window's own** (`oprefresh.go`, `opfile.go`, `app.Operation`). A GET's
 field may hold several OIDs (`SplitOIDs`), read in one request (`GetMany`) so that they are one instant of the device: a

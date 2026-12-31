@@ -145,13 +145,13 @@ func TestTheComparisonsAreOfferedWhereTheyApply(t *testing.T) {
 	if o.shown.cmp == nil || o.shown.mx == nil {
 		t.Fatalf("comparison %v, matrix %v", o.shown.cmp, o.shown.mx)
 	}
-	s.push(&o.matrixBtn)
-	s.push(&o.compareBtn)
-	if !o.matrixOn || !o.compareOn || o.shown.mx.table.Shown() != 4 || o.shown.cmp.table.Shown() != 4 {
-		t.Errorf("on %v %v, %d and %d rows", o.matrixOn, o.compareOn, o.shown.mx.table.Shown(), o.shown.cmp.table.Shown())
+	s.lookOver(acrossMatrix, 0)
+	s.lookOver(acrossDelta, 0)
+	if o.shown.across != acrossDelta || o.shown.mx.table.Shown() != 4 || o.shown.cmp.table.Shown() != 4 {
+		t.Errorf("on %v, %d and %d rows", o.shown.across, o.shown.mx.table.Shown(), o.shown.cmp.table.Shown())
 	}
 	run(opGet, compared+".1")
-	if o.shown.cmp == nil || o.shown.mx != nil || !o.compareOn {
+	if o.shown.cmp == nil || o.shown.mx != nil || o.shown.across != acrossDelta {
 		t.Errorf("a GET: comparison %v, matrix %v", o.shown.cmp, o.shown.mx)
 	}
 	if o.shown.cmp.rows[0].status != compareIdentical {
@@ -174,6 +174,8 @@ func TestAQueryIsSavedLoadedAndDeleted(t *testing.T) {
 	o.oid[opGetBulk].SetText("1.3.6.1.2.1.2.2")
 	o.maxRep.SetText("25")
 	o.toEnd.Value = true
+	s.frame()
+	o.bar.show(panelAsk)
 	s.frame()
 	s.push(&q.add)
 	if !q.naming {
@@ -208,18 +210,17 @@ func TestAQueryIsSavedLoadedAndDeleted(t *testing.T) {
 	o.maxRep.SetText("10")
 	o.toEnd.Value = false
 	o.oid[opGetBulk].SetText("")
-	s.push(&q.toggle)
-	s.push(&q.rows[1].load)
-	said = s.settle("the load", func() bool { return true })
-	if o.tab.Selected != opGetBulk || o.oid[opGetBulk].Text() != "1.3.6.1.2.1.2.2" || o.maxRep.Text() != "25" || !o.toEnd.Value || q.open {
-		t.Errorf("loaded: operation %d, %q, %q, open %v", o.tab.Selected, o.oid[opGetBulk].Text(), o.maxRep.Text(), q.open)
+	from := len(s.said)
+	s.fromBar(panelSaved, &q.rows[1].load)
+	said = s.said[from:]
+	if o.tab.Selected != opGetBulk || o.oid[opGetBulk].Text() != "1.3.6.1.2.1.2.2" || o.maxRep.Text() != "25" || !o.toEnd.Value || o.bar.pop.IsOpen() {
+		t.Errorf("loaded: operation %d, %q, %q, open %v", o.tab.Selected, o.oid[opGetBulk].Text(), o.maxRep.Text(), o.bar.pop.IsOpen())
 	}
 	if !slices.Contains(said, `Query "ports" loaded`) {
 		t.Errorf("said %q", said)
 	}
 
-	s.push(&q.toggle)
-	s.push(&q.rows[0].del)
+	s.fromBar(panelSaved, &q.rows[0].del)
 	if len(q.list) != 1 || q.list[0].Name != "ports" {
 		t.Errorf("after deleting: %+v", q.list)
 	}
@@ -264,11 +265,17 @@ func TestTheRecentHistoryListsTheLastOperations(t *testing.T) {
 	}
 	// Pressed again while the list is read again under it, each operation having it read.
 	s.settle("the walk in the History tab", func() bool {
-		s.push(&o.recent.rows[1].click)
+		s.fromBar(panelRecent, &o.recent.rows[1].click)
 		return tabs[s.u.tab.Selected].id == tabHistory
 	})
 	rows := recentRows([]map[string]any{{"operation": "SET", "oid": "1.3", "success": false, "timestamp": "bad"}})
 	if rows[0].ok || rows[0].when != "" || rows[0].value != "" {
 		t.Errorf("a failed SET: %+v", rows[0])
+	}
+	// Several objects read at once are said by how many.
+	rows = recentRows([]map[string]any{{"operation": "GET", "success": true,
+		"results": []any{map[string]any{"result": map[string]any{"value": []any{map[string]any{"oid": "1.3"}, map[string]any{"oid": "1.4"}}}}}}})
+	if rows[0].found != "2" || rows[0].value != "" {
+		t.Errorf("a GET of two objects: %+v", rows[0])
 	}
 }

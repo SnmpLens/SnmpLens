@@ -353,12 +353,11 @@ func TestAPanelIsWrittenFieldByField(t *testing.T) {
 	s.row("10.0.0.1", false)
 
 	d.table.Tick("10.0.0.1")
-	s.u.operateOn("10.0.0.1", "core-2")
-	s.u.tab.Selected = 0
+	s.u.isolated.list = []string{"10.0.0.1"}
 	s.write(&p.address, "10.0.0.10")
 	if s.target("10.0.0.10").Label != "core-2" || d.at != "10.0.0.10" || !d.table.Ticked("10.0.0.10") || d.table.Ticks() != 1 ||
-		s.u.ops.only != "10.0.0.10" || s.app.book.Place("10.0.0.10").Site != "Lyon" {
-		t.Errorf("renamed: on %q, %d ticked, operations on %q", d.at, d.table.Ticks(), s.u.ops.only)
+		!s.u.isolated.has("10.0.0.10") || s.app.book.Place("10.0.0.10").Site != "Lyon" {
+		t.Errorf("renamed: on %q, %d ticked, isolated %q", d.at, d.table.Ticks(), s.u.isolated.list)
 	}
 	for text, want := range map[string]string{"10.9.0.2": "10.9.0.2 already exists", "not an address": "not an address is no address or host name"} {
 		from := len(s.said)
@@ -730,39 +729,6 @@ func TestATargetsDashboardsAreInItsPanel(t *testing.T) {
 	s.frame()
 	if d.open || tabs[s.u.tab.Selected].id != tabDashboard || s.u.dash.sel == "" {
 		t.Errorf("open %v, tab %d, dashboard %q", d.open, s.u.tab.Selected, s.u.dash.sel)
-	}
-}
-
-// Operations asks the one target chosen, says so, and goes back to all of them.
-func TestOperationsAskTheTargetChosen(t *testing.T) {
-	s, d := openedTargets(t, 1400)
-	s.push(&d.one.operate)
-	s.frame()
-	if d.open || tabs[s.u.tab.Selected].id != tabOperations || s.u.ops.only != "10.0.0.1" {
-		t.Fatalf("open %v, asks %q", d.open, s.u.ops.only)
-	}
-	s.wants("core", "The other targets are not asked.")
-	s.push(&s.u.ops.every)
-	s.frame()
-	if s.u.ops.only != "" || strings.Contains(s.drawn(), "The other targets are not asked.") {
-		t.Error("the × left the operations on one target")
-	}
-}
-
-// A target gone from the list is said by its name and let go of: what was asked
-// is not sent to the others, and the next operation is for all of them.
-func TestAnOperationOnATargetThatIsGone(t *testing.T) {
-	s, _ := openedTargets(t, 1400)
-	s.u.closeTargets()
-	s.u.operateOn("10.0.0.1", "core")
-	s.app.fakeOps.opErr = app.ErrNoTargets
-	s.u.send(opGet, s.u.operation(opGet))
-	s.settle("the refusal", func() bool { return !s.u.ops.busy })
-	if ran := s.app.fakeOps.ran; len(ran) != 1 || ran[0].Target != "10.0.0.1" {
-		t.Fatalf("asked %+v", ran)
-	}
-	if s.u.ops.only != "" || !slices.ContainsFunc(s.said, func(m string) bool { return strings.HasPrefix(m, "core is no longer in the list of targets.") }) {
-		t.Errorf("still on %q, said %q", s.u.ops.only, s.said)
 	}
 }
 

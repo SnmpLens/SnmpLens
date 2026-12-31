@@ -214,6 +214,9 @@ func (l *Lifecycle) FindObjects(text string, limit int) []mib.ObjectInfo {
 // TableOf is the table an object is a column of.
 func (l *Lifecycle) TableOf(oid string) (*mib.TableInfo, error) { return l.a.mibService.Table(oid) }
 
+// TablesOf are the conceptual tables a list of OIDs comes through.
+func (l *Lifecycle) TablesOf(oids []string) []mib.TableInfo { return l.a.mibService.TablesOf(oids) }
+
 // LoadSeries is some of a session's series over a time, in steps of stepSec.
 func (l *Lifecycle) LoadSeries(sessionID string, oids []string, from, to string, stepSec int) ([]storage.Bucket, error) {
 	if l.a.host == nil {

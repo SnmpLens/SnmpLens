@@ -64,7 +64,7 @@ func TestOperationsAreSentOneRequestPerIdentity(t *testing.T) {
 	// One target alone, with its own identifiers, switched off or not; and none
 	// when the list no longer holds it, rather than every other.
 	for address, n := range map[string]int{"10.0.0.5": 1, "10.0.0.2": 1, "10.0.0.7": 0} {
-		reqs, targets, err := a.operationRequests(a.loadSettings(), Operation{Kind: OpSet, Target: address})
+		reqs, targets, err := a.operationRequests(a.loadSettings(), Operation{Kind: OpSet, Targets: []string{address}})
 		if err != nil || len(reqs) != n || len(targets) != n || n == 1 && !reflect.DeepEqual(reqs[0].Targets, []string{address}) {
 			t.Errorf("%s alone: %+v %v %v", address, reqs, targets, err)
 		}

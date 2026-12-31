@@ -192,6 +192,7 @@ type ui struct {
 	toasts    kit.Toasts
 	mib       mibTree
 	ops       operations
+	isolated  targetIsolation
 	traps     trapsPage
 	events    eventsPage
 	incidents incidentsPage

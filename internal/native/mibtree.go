@@ -607,8 +607,8 @@ func (u *ui) act(gtx C, a menuAction, n *mib.Node) {
 		u.operate(n, opGetBulk)
 		u.toasts.Add(u.tr.T("mib.readyGetBulk", "name", n.Name), kit.StateValue, gtx.Now)
 	case actWalk, actWalkTable:
-		if a == actWalkTable {
-			u.ops.raw = false
+		if a == actWalkTable && u.ops.view == viewRaw {
+			u.ops.view = viewTable
 		}
 		u.operate(n, opWalk)
 		u.toasts.Add(u.tr.T("mib.readyWalk", "name", n.Name), kit.StateValue, gtx.Now)

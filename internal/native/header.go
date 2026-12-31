@@ -39,6 +39,9 @@ type header struct {
 	// docs opens the documentation.
 	docs    widget.Clickable
 	docsTip kit.Tip
+	// release ends the isolation of targets.
+	release    widget.Clickable
+	releaseTip kit.Tip
 }
 
 const headerHeight = 48 // dp
@@ -176,6 +179,9 @@ func (u *ui) brand(gtx C, compact bool) D {
 // targetsButton is .targets-btn: the accent washed in, its border, and the
 // count of targets on a badge.
 func (u *ui) targetsButton(gtx C, h head, compact bool) D {
+	if u.isolated.on() {
+		return u.isolatedButton(gtx, h, compact)
+	}
 	c := u.th.C
 	click := &u.hdr.targets
 	return click.Layout(gtx, func(gtx C) D {

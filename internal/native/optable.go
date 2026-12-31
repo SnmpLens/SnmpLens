@@ -32,6 +32,8 @@ const tableTransposedKey = "snmplens_table_transposed"
 // opTable is the conceptual table a walk is of.
 type opTable struct {
 	info *mib.TableInfo
+	// kin is what it is indexed by: the tables of one kin have rows for the same things.
+	kin string
 	// usable says the index is drawn decoded, one column per INDEX object:
 	// the table declares one, and some instance decoded.
 	usable bool
@@ -55,24 +57,6 @@ type conceptCell struct {
 	oid, value, raw, typ string
 }
 
-// tableNode is the node whose table the walk is of, as effectiveTableNode
-// finds it: the node the fields came from when it is a table or a row, else,
-// for a WALK, the table the first varbind answered belongs to.
-func tableNode(n *mib.Node, shown *opShown) string {
-	if n != nil && (n.MibType == "Table" || n.MibType == "Row") {
-		return n.Oid
-	}
-	if shown.kind != opWalk {
-		return ""
-	}
-	for _, c := range shown.cards {
-		if c.walk && c.res.Result.Type == "WalkResponse" && len(c.walked) > 0 {
-			return c.walked[0].oid
-		}
-	}
-	return ""
-}
-
 // columnAlone is info with the one column asked is, or is under, and info
 // itself when asked is more than a column: the rest of the table was not read,
 // and would be drawn empty. Nor is a row created or destroyed from there.
@@ -89,91 +73,13 @@ func columnAlone(info *mib.TableInfo, asked string) *mib.TableInfo {
 	return info
 }
 
-// pivot is buildTableData: each varbind under the first column whose OID
-// prefixes it, the rows by instance in the order the walk met them.
-func pivot(walked []walkRow, columns []mib.TableColumn) []conceptRow {
-	var rows []conceptRow
-	at := map[string]int{}
-	for _, w := range walked {
-		oid := strings.TrimPrefix(w.oid, ".")
-		for _, col := range columns {
-			inst, ok := strings.CutPrefix(oid, strings.TrimPrefix(col.Oid, ".")+".")
-			if !ok {
-				continue
-			}
-			i, seen := at[inst]
-			if !seen {
-				i = len(rows)
-				at[inst] = i
-				rows = append(rows, conceptRow{instance: inst, cells: map[string]conceptCell{}})
-			}
-			rows[i].cells[col.Oid] = conceptCell{oid: w.oid, value: w.value, raw: w.raw, typ: w.typ}
-			break
-		}
-	}
-	return rows
-}
-
-// conceptTable finds the table the walk is of and pivots every target's
-// varbinds into it, the instances of all of them decoded at once: two
-// switches rarely number their interfaces alike. Nil when the walk is of no
-// table the loaded MIBs describe. asked is the OID walked, "" for no matter:
-// one column's is drawn as the index and that column.
-func conceptTable(src operationSource, n *mib.Node, asked string, shown *opShown) *opTable {
-	oid := tableNode(n, shown)
-	if oid == "" {
-		return nil
-	}
-	info, err := src.MibTable(strings.TrimPrefix(oid, "."))
-	if err != nil || info == nil || len(info.Columns) == 0 {
-		return nil
-	}
-	info = columnAlone(info, asked)
-	var instances []string
-	seen := map[string]bool{}
-	for _, c := range shown.cards {
-		if !c.walk {
-			continue
-		}
-		c.rows = pivot(c.walked, info.Columns)
-		for _, r := range c.rows {
-			if !seen[r.instance] {
-				seen[r.instance] = true
-				instances = append(instances, r.instance)
-			}
-		}
-	}
-	t := &opTable{info: info}
-	decoded := map[string]mib.DecodedIndex{}
-	if len(instances) > 0 {
-		for _, d := range src.MibDecodeIndexes(info.Oid, instances) {
-			decoded[d.Raw] = d
-			t.usable = t.usable || (d.Error == "" && len(d.Parts) > 0)
-		}
-	}
-	t.usable = t.usable && len(info.Index) > 0
-	for _, c := range shown.cards {
-		for i := range c.rows {
-			r := &c.rows[i]
-			if d, ok := decoded[r.instance]; ok {
-				r.err = d.Error
-				if t.usable && d.Error == "" && len(d.Parts) > 0 {
-					r.parts = d.Parts
-				}
-			}
-		}
-	}
-	t.measure(shown.cards)
-	return t
-}
-
 // measure finds the longest text of each column, once: a frame reads what it
 // found.
 func (t *opTable) measure(cards []*resultCard) {
 	ni := len(t.indexTitles(""))
 	t.widest = make([]int, ni+len(t.info.Columns))
 	for _, c := range cards {
-		for _, r := range c.rows {
+		for _, r := range c.pivots[t.oid()] {
 			for i := range ni {
 				t.widest[i] = max(t.widest[i], utf8.RuneCountInString(t.indexText(r, i)))
 			}
@@ -315,13 +221,22 @@ func (s *opShown) writable() bool { return s.file == "" && s.table.info.RowStatu
 // mayWriteRows says that whoever is here may do it.
 func (u *ui) mayWriteRows() bool { return u.ops.shown.writable() && u.team.now.MayWrite() }
 
+// watchable says that a value is a number, which is what is watched.
+func watchable(c conceptCell) bool {
+	switch c.typ {
+	case "OctetString", "ObjectIdentifier", "IpAddress", "IPAddress", "Opaque":
+		return false
+	}
+	return c.raw != ""
+}
+
 // cellAt is the varbind under column col of row r, and whether there is one.
 func (t *opTable) cellAt(c *resultCard, r, col int) (conceptCell, bool) {
-	ni := len(t.indexTitles(""))
-	if r < 0 || r >= len(c.rows) || col < ni || col-ni >= len(t.info.Columns) {
+	ni, rows := len(t.indexTitles("")), c.pivots[t.oid()]
+	if r < 0 || r >= len(rows) || col < ni || col-ni >= len(t.info.Columns) {
 		return conceptCell{}, false
 	}
-	cell, ok := c.rows[r].cells[t.info.Columns[col-ni].Oid]
+	cell, ok := rows[r].cells[t.info.Columns[col-ni].Oid]
 	return cell, ok
 }
 
@@ -344,9 +259,9 @@ func (t *opTable) rowText(r conceptRow) string {
 	return strings.Join(cells, "\t")
 }
 
-// cellMenuItems is a table cell's menu: the copies, and with a RowStatus
-// column the destruction of the row.
-func (u *ui) cellMenuItems(hasCell, rowStatus bool) []kit.MenuItem {
+// cellMenuItems is a table cell's menu: the copies, its instance by itself, its value
+// watched, and with a RowStatus column the destruction of the row.
+func (u *ui) cellMenuItems(hasCell, rowStatus, watched bool) []kit.MenuItem {
 	tr := u.tr
 	items := []kit.MenuItem{
 		{Label: tr.T("native.operations.addToGet"), Icon: "plus", Off: !hasCell},
@@ -358,6 +273,9 @@ func (u *ui) cellMenuItems(hasCell, rowStatus bool) []kit.MenuItem {
 		{Label: tr.T("results.copyRow"), Icon: "table"},
 		{Label: tr.T("results.copyIndex"), Icon: "copy"},
 		{Label: tr.T("results.copyColumn"), Icon: "columns-3"},
+		{Line: true},
+		{Label: tr.T("native.results.thisInstance"), Icon: "list", Off: u.ops.shown != nil && u.ops.shown.view == viewInstance},
+		{Label: tr.T("native.results.watchThis"), Icon: "activity", Off: !watched},
 	}
 	if rowStatus {
 		items = append(items, kit.MenuItem{Line: true}, kit.MenuItem{Label: tr.T("results.deleteRow"), Icon: "trash-2"})
@@ -374,11 +292,34 @@ const (
 	cellCopyRow      = 6
 	cellCopyIndex    = 7
 	cellCopyColumn   = 8
-	cellDeleteRow    = 10
+	cellInstance     = 10
+	cellWatch        = 11
+	cellDeleteRow    = 13
 )
 
 // cellAsk is the cell the menu was opened on.
-type cellAsk struct{ card, row, col int }
+type cellAsk struct {
+	card, row, col int
+	// table is the one it is of, nil for the one looked at.
+	table *opTable
+}
+
+// asked is what the menu was opened on: its card, its table and its row, false once what
+// is shown has no such thing.
+func (s *opShown) asked(a cellAsk) (c *resultCard, t *opTable, row conceptRow, ok bool) {
+	if s == nil || s.table == nil || a.card >= len(s.cards) {
+		return nil, nil, conceptRow{}, false
+	}
+	c, t = s.cards[a.card], s.table
+	if a.table != nil {
+		t = a.table
+	}
+	rows := c.pivots[t.oid()]
+	if a.row < 0 || a.row >= len(rows) {
+		return nil, nil, conceptRow{}, false
+	}
+	return c, t, rows[a.row], true
+}
 
 // rowWrite is a row about to be written: created through newRowForm, or
 // destroyed once confirmed.
@@ -547,28 +488,17 @@ func (u *ui) writeRow(target string, vars []snmp.SetVar, label string, destroy b
 	}()
 }
 
-// tableUpdate reads a card's table view: its toggles, the new row, the
-// table's own events.
+// tableUpdate reads the view of a card's tables that is on screen.
 func (u *ui) tableUpdate(gtx C, ci int, c *resultCard) {
 	o := &u.ops
 	t := o.shown.table
-	if c.rawBtn.Clicked(gtx) {
-		o.shown.tableView, o.raw = false, true
-	}
-	if c.tableBtn.Clicked(gtx) {
-		o.shown.tableView, o.raw = true, false
-		for _, c := range o.shown.cards {
-			c.ctable.Sort = kit.TableSort{}
-		}
-	}
-	if c.transposeBtn.Clicked(gtx) {
-		u.setTransposed(!o.transposed)
-	}
-	if !o.shown.tableView {
+	switch {
+	case o.shown.alone:
+		u.aloneUpdate(gtx, ci, c)
 		return
-	}
-	if c.newRowBtn.Clicked(gtx) && u.mayWriteRows() {
-		u.startNewRow(t, c.res.Target)
+	case o.shown.view == viewInstance:
+		u.instanceUpdate(gtx, ci, c)
+		return
 	}
 	m := u.conceptModel(c, t)
 	for _, ev := range c.ctable.Update(gtx) {
@@ -576,6 +506,9 @@ func (u *ui) tableUpdate(gtx C, ci int, c *resultCard) {
 		case kit.TableDouble:
 			if cell, ok := t.cellAt(c, ev.Row, ev.Col); ok {
 				u.useOID(cell.oid)
+			} else if ev.Row >= 0 && ev.Col < len(t.indexTitles("")) {
+				o.cell = cellAsk{card: ci, row: ev.Row}
+				u.cellChosen(gtx, cellInstance)
 			}
 		case kit.TableMenu:
 			o.cell = cellAsk{card: ci, row: ev.Row, col: ev.Col}
@@ -589,6 +522,18 @@ func (u *ui) tableUpdate(gtx C, ci int, c *resultCard) {
 					u.useOID(cell.oid)
 				}
 			}
+		}
+	}
+}
+
+// show draws every walk of a table this way, and the ones to come.
+func (u *ui) show(v resultsView) {
+	o := &u.ops
+	o.view = v
+	if o.shown != nil && o.shown.table != nil {
+		o.shown.view = v
+		for _, c := range o.shown.cards {
+			c.ctable.Sort = kit.TableSort{}
 		}
 	}
 }
@@ -610,9 +555,11 @@ func (u *ui) setTransposed(on bool) {
 // cellChosen does what was chosen in a cell's menu.
 func (u *ui) cellChosen(gtx C, i int) {
 	o := &u.ops
-	t, a := o.shown.table, o.cell
-	c := o.shown.cards[a.card]
-	row := c.rows[a.row]
+	a := o.cell
+	c, t, row, ok := o.shown.asked(a)
+	if !ok {
+		return
+	}
 	cell, _ := t.cellAt(c, a.row, a.col)
 	tr := u.tr
 	switch i {
@@ -631,6 +578,15 @@ func (u *ui) cellChosen(gtx C, i int) {
 	case cellCopyColumn:
 		name := t.columnName(a.col, tr.T("results.index"))
 		u.copyAs(gtx, name, name)
+	case cellInstance:
+		u.show(viewInstance)
+		c.inst.make(o.shown, c)
+		c.inst.list.Search.SetText("")
+		c.inst.list.Select(row.instance)
+	case cellWatch:
+		if u.mayWatchOf(o.shown) {
+			u.watchInstance(c.res.Target, t.info.Columns[a.col-len(t.indexTitles(""))].Oid, row.instance)
+		}
 	case cellDeleteRow:
 		if u.mayWriteRows() {
 			o.destroying = &rowWrite{target: c.res.Target, instance: row.instance}
@@ -638,66 +594,10 @@ func (u *ui) cellChosen(gtx C, i int) {
 	}
 }
 
-// tableView is a card's table: the search, the new row when the table has
-// a RowStatus, the table, and how many rows and columns it shows.
+// tableView is a card's table under its search.
 func (u *ui) tableView(gtx C, c *resultCard) D {
-	o := &u.ops
-	th, tr := u.th, u.tr
-	t := o.shown.table
-	c.ctable.Transposed = o.transposed
-	m := u.conceptModel(c, t)
-	table := th.Table(&c.ctable, m)
-	rows, cols := c.ctable.Shown(), len(t.info.Columns)
-	if o.transposed {
-		rows, cols = cols, rows
-	}
-	parts := []layout.Widget{
-		func(gtx C) D { return table.SearchField(gtx, tr.T("results.filterPlaceholder")) },
-	}
-	if u.mayWriteRows() {
-		parts = append(parts, func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(th.Button(&c.newRowBtn, kit.Secondary, tr.T("results.newRow")).WithIcon("plus").Smaller().Off(o.busy).Layout),
-				layout.Rigid(layout.Spacer{Width: 10}.Layout),
-				layout.Flexed(1, th.Label(12, th.C.Muted, tr.T("results.rowStatusHint", "table", t.info.Name)).Wrapped(2).Layout),
-			)
-		})
-	}
-	parts = append(parts,
-		func(gtx C) D {
-			// The header and a line a row, or turned round a line a column
-			// with no header, up to a screenful; past that it scrolls.
-			h := gtx.Dp(28) + len(c.rows)*gtx.Dp(29)
-			if o.transposed {
-				h = len(m.Columns) * gtx.Dp(29)
-			}
-			// The bar that scrolls it across is over the end of the last line.
-			h = min(h+gtx.Dp(12), gtx.Dp(460))
-			gtx.Constraints.Min.Y, gtx.Constraints.Max.Y = h, h
-			return table.Layout(gtx)
-		},
-		th.Label(12, th.C.Muted, tr.T("results.tableInfo", "rows", rows, "cols", cols)).Wrapped(2).Layout,
-	)
-	return u.rows(gtx, 8, parts...)
-}
-
-// viewToggle is .view-toggle: the raw varbinds or the table, and the table
-// turned round.
-func (u *ui) viewToggle(gtx C, c *resultCard) D {
-	o := &u.ops
-	th, tr := u.th, u.tr
-	on := o.shown.tableView
-	buttons := []func(C) D{
-		th.Button(&c.rawBtn, kit.Secondary, tr.T("results.rawView")).Smaller().On(!on).Layout,
-		th.Button(&c.tableBtn, kit.Secondary, tr.T("results.tableView")).Smaller().On(on).Layout,
-	}
-	if on {
-		buttons = append(buttons, func(gtx C) D {
-			return th.Tip(&c.transposeTip, tr.T("results.transposeHint")).Layout(gtx,
-				th.Button(&c.transposeBtn, kit.Secondary, tr.T("results.transpose")).Smaller().On(o.transposed).Layout)
-		})
-	}
-	return kit.Flow(gtx, 6, buttons...)
+	c.ctable.Transposed = u.ops.transposed
+	return u.underSearch(gtx, &c.ctable, u.conceptModel(c, u.ops.shown.table), u.tr.T("results.filterPlaceholder"))
 }
 
 // newRowDialog is the row-modal creating a row.
@@ -828,12 +728,12 @@ func (u *ui) destroyDialog(gtx C, t *opTable) {
 // cellItems is the menu of the cell it was opened on.
 func (u *ui) cellItems() []kit.MenuItem {
 	o := &u.ops
-	if o.shown == nil || o.shown.table == nil || o.cell.card >= len(o.shown.cards) {
+	c, t, _, ok := o.shown.asked(o.cell)
+	if !ok {
 		return nil
 	}
-	c := o.shown.cards[o.cell.card]
-	_, has := o.shown.table.cellAt(c, o.cell.row, o.cell.col)
-	return u.cellMenuItems(has, u.mayWriteRows())
+	cell, has := t.cellAt(c, o.cell.row, o.cell.col)
+	return u.cellMenuItems(has, u.mayWriteRows() && t == o.shown.table, has && u.mayWatchOf(o.shown) && watchable(cell))
 }
 
 // tableOverlays draws a cell's menu and a row's dialogs over the window, and
@@ -842,9 +742,11 @@ func (u *ui) tableOverlays(gtx C) {
 	o := &u.ops
 	if o.shown == nil || o.shown.table == nil {
 		o.cellMenu.Close()
+		o.bar.menu.Close()
 		o.newRow, o.destroying = nil, nil
 		return
 	}
+	u.sheetMenu(gtx)
 	t := o.shown.table
 	if o.newRow != nil {
 		u.newRowUpdate(gtx, t)
@@ -855,8 +757,7 @@ func (u *ui) tableOverlays(gtx C) {
 	if o.destroying != nil {
 		u.destroyDialog(gtx, t)
 	}
-	if tabs[u.tab.Selected].id != tabOperations || o.cell.card >= len(o.shown.cards) ||
-		o.cell.row < 0 || o.cell.row >= len(o.shown.cards[o.cell.card].rows) {
+	if _, _, _, ok := o.shown.asked(o.cell); tabs[u.tab.Selected].id != tabOperations || !ok {
 		o.cellMenu.Close()
 		return
 	}

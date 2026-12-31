@@ -9,7 +9,6 @@ import (
 	"gioui.org/widget"
 
 	"SnmpLens/internal/app"
-	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/snmp"
@@ -163,14 +162,13 @@ func (u *ui) askSet() {
 	var targets []string
 	if b := u.app.Targets(); b != nil {
 		for _, t := range b.List {
-			if o.only == "" && t.Enabled || t.Address == o.only {
+			if !u.isolated.on() && t.Enabled || u.isolated.has(t.Address) {
 				targets = append(targets, t.Address)
 			}
 		}
 	}
-	if len(targets) == 0 && o.only != "" {
-		u.m.tell(message{key: "native.operations.onlyGone", args: []any{"target", u.anon.shownAs(o.only, o.onlyName)}}, kit.StateBad)
-		o.only = ""
+	if len(targets) == 0 && u.isolated.on() {
+		u.isolationGone(u.isolatedNames())
 		return
 	}
 	if len(targets) == 0 {
@@ -278,50 +276,36 @@ func (u *ui) setUpdate(gtx C) {
 	}
 }
 
-// setRows are the SET form's rows below its OID: why it is not offered, the
-// instance, the value as the syntax calls for it, the type.
-func (u *ui) setRows() []layout.Widget {
+// setLine is the value to write, as the object's syntax calls for it, and its type.
+func (u *ui) setLine(gtx C) D {
 	o := &u.ops
 	th, tr := u.th, u.tr
 	n := o.node
-	off := !u.maySet(n)
-	var rows []layout.Widget
-	if off {
-		rows = append(rows, func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx C) D { return icon.Layout(gtx, "triangle-alert", 14, th.C.Warn) }),
-				layout.Rigid(layout.Spacer{Width: 6}.Layout),
-				layout.Flexed(1, th.Label(13, th.C.Warn, u.say(u.setRefusal())).Wrapped(4).Layout),
-			)
-		})
+	value := func(gtx C) D {
+		o.set.value.Filter = ""
+		if n != nil && numeric(n.Syntax) {
+			o.set.value.Filter = "-0123456789"
+		}
+		return th.Field(&o.set.value, "").Code().Tall().Layout(gtx)
 	}
-	if n != nil && n.MibType == "Column" {
-		rows = append(rows, u.instanceRow)
+	said := o.set.typ
+	if offSide, onSide, ok := flagOf(n); ok {
+		value = func(gtx C) D {
+			return layout.W.Layout(gtx, th.Segmented(&o.set.flag, offSide.name, onSide.name).Layout)
+		}
+		said = "= " + o.set.value.Text() + "  " + said
+	} else if e := enumsOf(n); len(e) > 0 {
+		names := make([]string, len(e))
+		for i, x := range e {
+			names[i] = x.name + " (" + strconv.FormatInt(x.value, 10) + ")"
+		}
+		value = th.Select(&o.set.enum, names...).Tall().Layout
 	}
-	rows = append(rows, func(gtx C) D {
-		return u.inline(gtx, tr.T("operations.valueLabel"), func(gtx C) D {
-			if offSide, onSide, ok := flagOf(n); ok {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(th.Segmented(&o.set.flag, offSide.name, onSide.name).Off(off).Layout),
-					layout.Rigid(layout.Spacer{Width: 10}.Layout),
-					layout.Rigid(th.Code(13, th.C.Muted, "= "+o.set.value.Text()).Layout),
-				)
-			}
-			if e := enumsOf(n); len(e) > 0 {
-				names := make([]string, len(e))
-				for i, x := range e {
-					names[i] = x.name + " (" + strconv.FormatInt(x.value, 10) + ")"
-				}
-				return th.Select(&o.set.enum, names...).Off(off).Layout(gtx)
-			}
-			o.set.value.Filter = ""
-			if n != nil && numeric(n.Syntax) {
-				o.set.value.Filter = "-0123456789"
-			}
-			return th.Field(&o.set.value, "").Code().Off(off).Layout(gtx)
-		})
-	}, func(gtx C) D {
-		return u.inline(gtx, tr.T("operations.typeLabel"), th.Code(13, th.C.Muted, o.set.typ).Layout)
-	})
-	return rows
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Rigid(th.Label(13, th.C.Muted, tr.T("operations.valueLabel")).Layout),
+		layout.Rigid(layout.Spacer{Width: 10}.Layout),
+		layout.Flexed(1, value),
+		layout.Rigid(layout.Spacer{Width: 12}.Layout),
+		layout.Rigid(th.Code(12, th.C.Muted, said).Layout),
+	)
 }

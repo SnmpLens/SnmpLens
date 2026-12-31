@@ -40,26 +40,6 @@ func (u *ui) filterChips(gtx C) D {
 	)
 }
 
-// treeActions are Expand all, Collapse all, the compact view, the tree
-// divided by module, the MIB finder and the keyboard's help.
-func (u *ui) treeActions(gtx C) D {
-	t := &u.mib
-	compact := "chevrons-up-down"
-	if t.compact {
-		compact = "chevrons-down-up"
-	}
-	return kit.Flow(gtx, 4,
-		u.th.Button(&t.expandAll, kit.Tertiary, u.tr.T("mib.expandAll")).Smaller().Layout,
-		u.th.Button(&t.collapseAll, kit.Tertiary, u.tr.T("mib.collapseAll")).Smaller().Layout,
-		u.th.IconButton(&t.compactBtn, compact).Smaller().On(t.compact).Layout,
-		func(gtx C) D {
-			return u.th.Tip(&t.modulesTip, u.tr.T("native.mib.byModule")).Layout(gtx, u.th.IconButton(&t.modulesBtn, "layers").Smaller().On(t.byModule).Layout)
-		},
-		u.th.IconButton(&t.finder, "package").Smaller().Layout,
-		u.th.IconButton(&t.helpBtn, "keyboard").Smaller().On(t.help).Layout,
-	)
-}
-
 // breadcrumb is the chosen node's path from the root, each name above it a
 // way back to it.
 func (u *ui) breadcrumb(gtx C) D {

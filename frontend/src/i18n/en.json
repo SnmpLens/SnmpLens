@@ -2459,7 +2459,10 @@
   },
   "native": {
     "mib": {
-      "byModule": "Divide by MIB module"
+      "byModule": "Divide by MIB module",
+      "actions": "What to do with the tree",
+      "compact": "Compact view",
+      "finder": "Find a missing MIB…"
     },
     "otherWindow": "SnmpLens is already open in another window: close it first.",
     "retention": {
@@ -2694,7 +2697,7 @@
     "operations": {
       "addToGet": "Add to the GET",
       "added": "{name} added: the GET asks for {count, plural, one {# OID} other {# OIDs}}",
-      "oidsPlaceholder": "One OID, or several separated by commas or spaces",
+      "oidsPlaceholder": "An OID or a name, or several separated by commas or spaces",
       "refreshOff": "Off",
       "refreshHint": "Reads this again at the interval chosen, while this tab is open. What changed since the last reading is marked, and nothing is added to the history.",
       "readAt": "Read at {time}",
@@ -2753,7 +2756,8 @@
       "never": "Never",
       "inHistory": "Show in the History",
       "fromFile": "from a file",
-      "fileHint": "Read from a file: no device was asked."
+      "fileHint": "Read from a file: no device was asked.",
+      "oidOrName": "{oid}, or a name: {name}"
     },
     "netlist": {
       "see": "See the network",
@@ -7374,6 +7378,20 @@
       "byIndex": "Match rows by index",
       "byIndexHint": "Otherwise by the name each device gives them",
       "tooMany": "Up to {count} devices are laid side by side. For more, the Table view has the rows of all of them."
+    },
+    "hints": {
+      "values": "Values",
+      "columns": "Columns of tables",
+      "tables": "Tables",
+      "branches": "Branches",
+      "said": "In their description",
+      "below": "Below {name}",
+      "more": "{count} more",
+      "keys": "↑ ↓ to choose  ·  Tab to go into a branch  ·  Enter to take it  ·  Esc to close",
+      "last": "Asked last",
+      "favourites": "Your favourites",
+      "none": "No object called “{name}” in the loaded MIBs.",
+      "lookSources": "Look for it in the MIB sources"
     },
     "versions": {
       "title": "Allowed SNMP versions",

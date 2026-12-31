@@ -74,6 +74,9 @@ func SplitOIDs(s string) []string {
 
 var numericOID = regexp.MustCompile(`^\.?[0-9]+(\.[0-9]+)+$`)
 
+// IsOID says that a text is an OID written in figures.
+func IsOID(s string) bool { return numericOID.MatchString(s) }
+
 // getMany reads several OIDs of each target in one request, so that what
 // comes back is one instant of the device: a list, as a walk's is, an OID in
 // error a line of it that says so. What is no OID is said and not sent, since

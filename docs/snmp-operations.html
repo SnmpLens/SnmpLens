@@ -204,6 +204,30 @@ try {
         <em data-ui="native.operations.saveQuery">Save this query…</em>, the recent operations, and
         <em data-ui="native.operations.openRecorded">Open a saved walk…</em>.
       </p>
+      <h3 id="oid-field" data-next hidden data-find="type a name instead of an oid autocomplete completion suggestions propose tab enter arrows find object by name description">Typing an OID, or a name</h3>
+      <p data-next hidden>
+        In the native window, the field of the OID proposes what you may mean as you type. By
+        figures, <code>1.3.6.1.2.1.</code> lists what is directly below, with the number and the
+        name of each. By a name, or a part of one, <code>ifop</code> finds
+        <code>ifOperStatus</code>: values, columns, tables and branches are apart, those the
+        operation chosen is asked of come first, and a SET is proposed only what can be written.
+        When few names match, the descriptions are looked through too. Before anything is typed, the
+        arrow down lists what was asked last and your favourites.
+      </p>
+      <p data-next hidden>
+        <kbd>↑</kbd> and <kbd>↓</kbd> choose, <kbd>Tab</kbd> goes into a branch and
+        <kbd>Enter</kbd> takes the object: the field then holds its OID, with its name at the end,
+        and the tree goes to it. <kbd>Enter</kbd> once more runs the operation. A table under GET
+        is walked, and for a column the instance is asked next. A numeric OID typed or pasted whole
+        is asked for as it is.
+      </p>
+      <p data-next hidden>
+        A name typed whole runs without choosing it: <code>sysName</code>,
+        <code>ifDescr.3</code>, <code>IF-MIB::ifDescr.3</code>, or a path such as
+        <code>interfaces.ifTable</code>. A name no loaded MIB has is said to be unknown, nothing is
+        sent, and <em data-ui="native.hints.lookSources">Look for it in the MIB sources</em> opens
+        the MIB library on it.
+      </p>
       <h3 id="mib-tree" data-find="mib tree icons colours pencil green writable read-only key index folder what can be written">The MIB tree</h3>
       <p>
         The tree on the left fills the query with the object you choose, and its menu, on the right
@@ -211,6 +235,13 @@ try {
         green pencil can be written, a grey one is only read, a red key is a column of a table's
         INDEX, a crossed-out eye is an object no request reads by itself. A table is blue, a
         notification orange, a folder yellow, a module violet.
+      </p>
+      <p data-next hidden>
+        The tree is found as it was left when SnmpLens is opened again: the same branches unfolded,
+        the same object chosen, and its OID in the field. Nothing is sent for it, even with
+        <em data-ui="operations.autoGet">Auto GET</em>. The button beside the search,
+        <em data-ui="native.mib.actions">What to do with the tree</em>, unfolds and folds the whole
+        tree, and has its other views.
       </p>
       <p>
         A <strong data-ui="operations.walk">WALK</strong> is offered on a single object too: on a

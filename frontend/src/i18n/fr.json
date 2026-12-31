@@ -2459,7 +2459,10 @@
   },
   "native": {
     "mib": {
-      "byModule": "Diviser par module MIB"
+      "byModule": "Diviser par module MIB",
+      "actions": "Actions sur l’arbre",
+      "compact": "Vue compacte",
+      "finder": "Trouver une MIB manquante…"
     },
     "otherWindow": "SnmpLens est déjà ouvert dans une autre fenêtre : fermez-la d’abord.",
     "retention": {
@@ -2694,7 +2697,7 @@
     "operations": {
       "addToGet": "Ajouter au GET",
       "added": "{name} ajouté : le GET demande {count, plural, one {# OID} other {# OID}}",
-      "oidsPlaceholder": "Un OID, ou plusieurs séparés par des virgules ou des espaces",
+      "oidsPlaceholder": "Un OID ou un nom, ou plusieurs séparés par des virgules ou des espaces",
       "refreshOff": "Jamais",
       "refreshHint": "Relit ces valeurs à l’intervalle choisi, tant que cet onglet est ouvert. Ce qui a changé depuis la dernière lecture est marqué, et rien n’est ajouté à l’historique.",
       "readAt": "Lu à {time}",
@@ -2753,7 +2756,8 @@
       "never": "Jamais",
       "inHistory": "Voir dans l'Historique",
       "fromFile": "depuis un fichier",
-      "fileHint": "Lu dans un fichier : aucun équipement n’a été interrogé."
+      "fileHint": "Lu dans un fichier : aucun équipement n’a été interrogé.",
+      "oidOrName": "{oid}, ou un nom : {name}"
     },
     "netlist": {
       "see": "Voir le réseau",
@@ -7374,6 +7378,20 @@
       "byIndex": "Associer les lignes par index",
       "byIndexHint": "Sinon par le nom que chaque appareil leur donne",
       "tooMany": "Jusqu'à {count} appareils se comparent côte à côte. Au-delà, la vue Table réunit les lignes de tous."
+    },
+    "hints": {
+      "values": "Valeurs",
+      "columns": "Colonnes de tables",
+      "tables": "Tables",
+      "branches": "Branches",
+      "said": "Dans leur description",
+      "below": "Sous {name}",
+      "more": "{count} de plus",
+      "keys": "↑ ↓ pour choisir  ·  Tab pour entrer dans une branche  ·  Entrée pour prendre  ·  Échap pour fermer",
+      "last": "Derniers demandés",
+      "favourites": "Vos favoris",
+      "none": "Aucun objet nommé « {name} » dans les MIB chargées.",
+      "lookSources": "Le chercher dans les sources de MIB"
     },
     "versions": {
       "title": "Versions SNMP autorisées",

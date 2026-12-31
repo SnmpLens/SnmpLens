@@ -12,7 +12,6 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
-	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 )
 
@@ -152,31 +151,10 @@ func (u *ui) mibPanel(gtx C, f frame, closable bool) D {
 	t := &u.mib
 	t.height = size.Y
 	gap := layout.Rigid(layout.Spacer{Height: 8}.Layout)
+	defer u.treeMoreMenu(gtx)
 	layout.UniformInset(10).Layout(gtx, func(gtx C) D {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(func(gtx C) D {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(func(gtx C) D { return icon.Layout(gtx, "book-marked", 16, u.th.C.Accent) }),
-					layout.Rigid(layout.Spacer{Width: 8}.Layout),
-					layout.Flexed(1, u.th.Label(13, u.th.C.Text, u.tr.T("app.tabs.mib")).Bold().Layout),
-					layout.Rigid(func(gtx C) D {
-						if !closable {
-							return D{}
-						}
-						return u.th.IconButton(&u.panel.toggle, "chevron-left").Layout(gtx)
-					}),
-				)
-			}),
-			gap,
-			layout.Rigid(u.th.Field(&t.search, u.tr.T("mib.searchPlaceholder")).WithIcon("search").Layout),
-			layout.Rigid(func(gtx C) D {
-				if !t.filtering() {
-					return D{}
-				}
-				return layout.Inset{Top: 8}.Layout(gtx, u.filterChips)
-			}),
-			gap,
-			layout.Rigid(u.treeActions),
+			layout.Rigid(func(gtx C) D { return u.panelHead(gtx, closable) }),
 			layout.Rigid(u.breadcrumb),
 			layout.Rigid(func(gtx C) D {
 				if !t.help {

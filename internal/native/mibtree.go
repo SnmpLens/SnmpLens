@@ -67,10 +67,18 @@ type mibTree struct {
 
 	parent map[*mib.Node]*mib.Node
 	byOID  map[string]*mib.Node
+	names  []hintName // see hintNames
 
 	// open is what is unfolded, by openKey, so that it survives a reload.
-	open    map[string]bool
-	sel     *mib.Node
+	open map[string]bool
+	sel  *mib.Node
+	// at is the node chosen when the window was last closed, by openKey, until the MIBs that
+	// define it are loaded; back is that node once the tree went back to it, which is no
+	// choice of the person's: nothing is sent for it.
+	at   string
+	back *mib.Node
+	// kept is what is unfolded as it is written (keptOpen), made with the rows.
+	kept    []string
 	compact bool
 	term    string
 	types   map[string]bool
@@ -91,13 +99,7 @@ type mibTree struct {
 	search      widget.Editor
 	typeChips   [4]widget.Clickable
 	accessChips [2]widget.Clickable
-	expandAll   widget.Clickable
-	collapseAll widget.Clickable
-	compactBtn  widget.Clickable
-	modulesBtn  widget.Clickable
-	modulesTip  kit.Tip
-	finder      widget.Clickable
-	helpBtn     widget.Clickable
+	more        treeMore
 	help        bool
 	crumbs      []*widget.Clickable
 
@@ -146,7 +148,7 @@ func (t *mibTree) load(resp mib.MibLoadResponse) {
 	t.diagnostics = resp.Diagnostics
 	t.whole = resp.Tree
 	t.parent = map[*mib.Node]*mib.Node{}
-	t.byOID = map[string]*mib.Node{}
+	t.byOID, t.names = map[string]*mib.Node{}, nil
 	var walk func(n, p *mib.Node)
 	walk = func(n, p *mib.Node) {
 		t.parent[n] = p
@@ -170,6 +172,7 @@ func (t *mibTree) load(resp mib.MibLoadResponse) {
 		t.sel = cmp.Or(t.copies[copyKey(module, sel.Oid)], t.sel)
 	}
 	t.show()
+	t.goBack()
 }
 
 func (t *mibTree) filtering() bool {
@@ -342,6 +345,7 @@ func (t *mibTree) chainEnd(n *mib.Node) (*mib.Node, []string) {
 // unfolded the rows of what its chain ends on.
 func (t *mibTree) flatten() {
 	t.dirty = false
+	t.kept = t.keptOpen()
 	t.rows, t.starts, t.ends = t.rows[:0], t.starts[:0], t.ends[:0]
 	term := strings.ToLower(t.term)
 	var add func(nodes []*mib.Node, depth int)
@@ -663,6 +667,7 @@ func (u *ui) updateTree(gtx C) {
 		items, _ := u.menuItems(t.menuFor)
 		t.menu.Update(gtx, items)
 	}
+	u.treeMoreUpdate(gtx)
 	for {
 		ev, ok := t.search.Update(gtx)
 		if !ok {
@@ -684,24 +689,6 @@ func (u *ui) updateTree(gtx C) {
 			flip(t.access, accessFilters[i])
 			t.refilter()
 		}
-	}
-	if t.expandAll.Clicked(gtx) {
-		t.setAll(true)
-	}
-	if t.collapseAll.Clicked(gtx) {
-		t.setAll(false)
-	}
-	if t.compactBtn.Clicked(gtx) {
-		t.compact, t.dirty = !t.compact, true
-	}
-	if t.modulesBtn.Clicked(gtx) {
-		u.setByModule(!t.byModule)
-	}
-	if t.finder.Clicked(gtx) {
-		u.openFinder("")
-	}
-	if t.helpBtn.Clicked(gtx) {
-		t.help = !t.help
 	}
 	if t.detailsBtn.Clicked(gtx) {
 		t.details = !t.details
@@ -747,7 +734,7 @@ func (u *ui) updateTree(gtx C) {
 	if t.dirty {
 		t.flatten()
 	}
-	if t.reveal {
+	if t.reveal && t.tree.Drawn() {
 		t.reveal = false
 		if i := t.rowOf(t.sel); i >= 0 {
 			t.tree.Show(i)

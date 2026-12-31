@@ -2459,7 +2459,10 @@
   },
   "native": {
     "mib": {
-      "byModule": "按 MIB 模块划分"
+      "byModule": "按 MIB 模块划分",
+      "actions": "树的操作",
+      "compact": "紧凑视图",
+      "finder": "查找缺少的 MIB…"
     },
     "otherWindow": "SnmpLens 已在另一个窗口中打开：请先关闭它。",
     "retention": {
@@ -2694,7 +2697,7 @@
     "operations": {
       "addToGet": "添加到 GET",
       "added": "已添加 {name}：GET 将请求 {count, plural, other {# 个 OID}}",
-      "oidsPlaceholder": "一个 OID，或用逗号或空格分隔的多个 OID",
+      "oidsPlaceholder": "一个 OID 或名称，或用逗号或空格分隔的多个",
       "refreshOff": "关闭",
       "refreshHint": "在此标签页打开期间按所选间隔重新读取。自上次读取后变化的内容会被标出，且不会写入历史记录。",
       "readAt": "读取于 {time}",
@@ -2753,7 +2756,8 @@
       "never": "从不",
       "inHistory": "在历史记录中显示",
       "fromFile": "来自文件",
-      "fileHint": "从文件读取：未查询任何设备。"
+      "fileHint": "从文件读取：未查询任何设备。",
+      "oidOrName": "{oid}，或名称：{name}"
     },
     "netlist": {
       "see": "查看网络",
@@ -7374,6 +7378,20 @@
       "byIndex": "按索引匹配行",
       "byIndexHint": "否则按各设备给出的名称匹配",
       "tooMany": "最多可并排比较 {count} 台设备。超过时，表格视图会列出所有设备的行。"
+    },
+    "hints": {
+      "values": "值",
+      "columns": "表列",
+      "tables": "表",
+      "branches": "分支",
+      "said": "描述中包含",
+      "below": "{name} 之下",
+      "more": "另有 {count} 个",
+      "keys": "↑ ↓ 选择  ·  Tab 进入分支  ·  Enter 采用  ·  Esc 关闭",
+      "last": "最近请求",
+      "favourites": "您的收藏",
+      "none": "已加载的 MIB 中没有名为“{name}”的对象。",
+      "lookSources": "在 MIB 来源中查找"
     },
     "versions": {
       "title": "允许的 SNMP 版本",

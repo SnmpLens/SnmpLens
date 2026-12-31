@@ -281,7 +281,7 @@ func TestARowsMenuIsDrivenFromTheKeyboard(t *testing.T) {
 	s.frame()
 	// The first row is somewhere under the search field and the buttons.
 	y := 0
-	for at := 120; at < 300 && u.mib.sel == nil; at += 4 {
+	for at := 92; at < 300 && u.mib.sel == nil; at += 4 {
 		s.click(150, at)
 		s.frame()
 		y = at

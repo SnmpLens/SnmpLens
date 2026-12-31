@@ -75,6 +75,8 @@ type SegmentedStyle struct {
 	Stretch bool
 	// Disabled draws it faded, and it takes no input.
 	Disabled bool
+	// Fill is behind the option chosen, the accent when it is not given.
+	Fill color.NRGBA
 	// Barred are the options that cannot be chosen, by their place: drawn faded. The
 	// page says why.
 	Barred map[int]string
@@ -85,8 +87,10 @@ func (th *Theme) Segmented(c *Choice, options ...string) SegmentedStyle {
 }
 
 func (s SegmentedStyle) WithIcons(names ...string) SegmentedStyle { s.Icons = names; return s }
-func (s SegmentedStyle) Stretched() SegmentedStyle                { s.Stretch = true; return s }
-func (s SegmentedStyle) Off(disabled bool) SegmentedStyle         { s.Disabled = disabled; return s }
+func (s SegmentedStyle) Filled(c color.NRGBA) SegmentedStyle      { s.Fill = c; return s }
+
+func (s SegmentedStyle) Stretched() SegmentedStyle        { s.Stretch = true; return s }
+func (s SegmentedStyle) Off(disabled bool) SegmentedStyle { s.Disabled = disabled; return s }
 
 func (s SegmentedStyle) Without(barred map[int]string) SegmentedStyle { s.Barred = barred; return s }
 
@@ -175,6 +179,9 @@ func (s SegmentedStyle) Layout(gtx C) D {
 			switch {
 			case o.on:
 				fill := c.Fill
+				if s.Fill.A > 0 {
+					fill = s.Fill
+				}
 				if s.off(i) && !s.Disabled {
 					fill.A /= 2
 				}

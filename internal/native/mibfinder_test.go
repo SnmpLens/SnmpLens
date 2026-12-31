@@ -82,7 +82,7 @@ func TestTheFinderFindsAModuleAndFetchesIt(t *testing.T) {
 		Missing:  []string{"ENTITY-MIB"},
 		Imported: []app.MibImportResult{{FileName: "CISCO-PROCESS-MIB.my", Module: "CISCO-PROCESS-MIB", StoredAs: "CISCO-PROCESS-MIB.my", Outcome: app.ImportOutcomeImported, Success: true}}}}
 
-	s.push(&s.u.mib.finder)
+	s.fromTreeMenu("native.mib.finder")
 	fd := &s.u.finder
 	if !fd.open || fd.input.Text() != "" {
 		t.Fatalf("the panel's button opened %v, on %q", fd.open, fd.input.Text())

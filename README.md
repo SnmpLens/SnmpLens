@@ -377,9 +377,9 @@ See the [security policy](SECURITY.md) for how to report a vulnerability.
 
 - **A window SnmpLens draws itself** — the default, drawn in Go with [Gio](https://gioui.org/), with the same pages,
   shortcuts and documents as the classic one. The classic window, drawn in a webview, is a choice away in
-  *Settings › General › Interface* and opens at the next start; `SnmpLens webview` opens it once. Something wrong in
-  the new window is worth [an issue](https://github.com/SnmpLens/SnmpLens/issues/new?template=native-window.yml):
-  the classic window goes once what is reported is fixed.
+  *Settings › General › Interface* and opens at the next start; `SnmpLens webview` opens it once. **v1.21 is the last
+  version that has it**, and says so each time that window opens. Whatever keeps you on it is worth
+  [an issue](https://github.com/SnmpLens/SnmpLens/issues/new?template=native-window.yml) before then.
 - **Themes** — dark, light or as the system is. In the native window thirteen of them, one with high contrast, others imported from a file or written by you, a size for the text and a density for the lists
 - **Native Desktop Notifications** — configurable per feature (traps, monitoring alerts)
 - **5 Languages** — English, French, German, Spanish, Chinese (auto-detected)

@@ -33,6 +33,11 @@ type InterfaceChoice struct {
 	// Ready says whether this computer has what the classic window is drawn
 	// by: on Windows, the WebView2 runtime.
 	Ready bool `json:"ready"`
+	// Leaving says that the window running is the classic one, which the update
+	// after this version removes: it says so each time it is opened. Reader
+	// says a screen reader runs, which cannot read the window that stays.
+	Leaving bool `json:"leaving"`
+	Reader  bool `json:"reader"`
 	// Report is where a problem with the native window is reported: a new
 	// issue on GitHub, its form told this copy's version and system.
 	Report string `json:"report"`
@@ -47,6 +52,8 @@ type windowState struct {
 
 	running windowpref.Window
 	webview bool
+	// reader says a screen reader runs, and this window opened with it.
+	reader bool
 	// ready says whether the computer has what the classic window needs, and
 	// instead why the native one opened in its place, when it did.
 	ready   func() bool
@@ -86,6 +93,8 @@ func (a *App) InterfaceGet() InterfaceChoice {
 		Running: string(running),
 		Webview: a.window.webview,
 		Ready:   a.window.webview && (a.window.ready == nil || a.window.ready()),
+		Leaving: running == windowpref.WebView,
+		Reader:  a.window.reader,
 		Report:  reportURL(updater.Version),
 	}
 }

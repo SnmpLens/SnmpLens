@@ -54,7 +54,7 @@ func open() error {
 	o := decide(dir, dirErr == nil)
 	opts.Webview, opts.WebviewReady = withWebview, webviewReady
 	if o.Window == windowpref.WebView {
-		opts.Window, opts.HandOver = string(windowpref.WebView), o.HandOver
+		opts.Window, opts.HandOver, opts.Reader = string(windowpref.WebView), o.HandOver, o.Reader
 		opened := func() {}
 		if dirErr == nil && !generatingBindings {
 			opened = windowpref.Open(dir)

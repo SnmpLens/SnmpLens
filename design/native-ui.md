@@ -416,7 +416,14 @@ Proposed on 2026-12-15, the prototype seen.
   native window opens instead and says why; a hand-over that could not happen is owed, and tried again. No package
   carries the runtime for a computer without Internet access: the classic window is only there in case the native one
   does not do everything it should, and goes at step 7.
-- [ ] **7. The end.** Wails, Node, Svelte, `wailsjs` and WebKitGTK removed; the tray (`fyne.io/systray`, already
+- [x] **6d. The classic window says that it goes** (the user's decision of 2026-12-31): v1.21 is its last version, the
+  update after it is step 7. Each time it is opened it says so in a dialog (`ClassicLeaving.svelte`), with the way to
+  the native window and to the issue form, and to whoever runs a screen reader it says that the other one cannot be
+  read yet (`InterfaceChoice.Leaving` and `Reader`). Both windows' settings and the native one's own dialogs say it too.
+- [ ] **7. The end.** Two things are to be answered before it. *A screen reader* reads nothing of the native window
+  (below). *An update from 1.11 or earlier* has its settings in the webview's localStorage, and only the classic window
+  reads them (`app.HandOverDue`): without it, the native window has to read the webview's own files, or to say, as it
+  says where the classic one would not open (`instead.go`), that v1.21 is to be installed first. Wails, Node, Svelte, `wailsjs` and WebKitGTK removed; the tray (`fyne.io/systray`, already
   independent of Wails), single instance, file drops and dialogs, background mode and its close decision done in Go;
   the `.deb`, `.rpm` and Flatpak depend on Gio's libraries instead of WebKitGTK; the site's captures from the
   headless renderer; CLAUDE.md rewritten where it describes the bridge.

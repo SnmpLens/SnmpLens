@@ -43,6 +43,25 @@ func TestTheNextStartOpensTheWindowChosen(t *testing.T) {
 	}
 }
 
+// The classic window says that it goes, whichever is chosen for the next start; the one
+// that stays has nothing to say.
+func TestTheClassicWindowSaysThatItGoes(t *testing.T) {
+	for _, c := range []struct {
+		opts            Options
+		leaving, reader bool
+	}{
+		{Options{Window: "native", Webview: true}, false, false},
+		{Options{Window: "webview", Webview: true}, true, false},
+		{Options{Window: "webview", Webview: true, Reader: true}, true, true},
+	} {
+		c.opts.DataDir = t.TempDir()
+		a, _ := New(c.opts)
+		if got := a.InterfaceGet(); got.Leaving != c.leaving || got.Reader != c.reader {
+			t.Errorf("%+v: leaving %v, a screen reader %v", c.opts, got.Leaving, got.Reader)
+		}
+	}
+}
+
 func TestTheChoiceKeepsTheWelcome(t *testing.T) {
 	a := &App{dataDir: t.TempDir(), window: windowState{running: windowpref.Native, webview: true}}
 	l := &Lifecycle{a: a}

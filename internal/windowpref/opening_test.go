@@ -21,16 +21,16 @@ func TestTheWindowThatWouldOpenIsTheOneOpened(t *testing.T) {
 	}{
 		"a new installation":               {func(s *Start) { s.Ready, s.Failed, s.Kept = asked, asked, asked }, Opening{Window: Native}},
 		"the classic one chosen":           {func(s *Start) { s.Chosen = WebView }, Opening{Window: WebView}},
-		"chosen, and nothing draws it":     {func(s *Start) { s.Chosen, s.Ready = WebView, no }, Opening{Native, false, Missing}},
-		"chosen, and it did not open":      {func(s *Start) { s.Chosen, s.Failed = WebView, yes }, Opening{Native, false, Failed}},
+		"chosen, and nothing draws it":     {func(s *Start) { s.Chosen, s.Ready = WebView, no }, Opening{Window: Native, Instead: Missing}},
+		"chosen, and it did not open":      {func(s *Start) { s.Chosen, s.Failed = WebView, yes }, Opening{Window: Native, Instead: Failed}},
 		"named, though it did not open":    {func(s *Start) { s.Named, s.Failed = WebView, yes }, Opening{Window: WebView}},
-		"named, and nothing draws it":      {func(s *Start) { s.Named, s.Ready = WebView, no }, Opening{Native, false, Missing}},
+		"named, and nothing draws it":      {func(s *Start) { s.Named, s.Ready = WebView, no }, Opening{Window: Native, Instead: Missing}},
 		"the native one named":             {func(s *Start) { s.Named, s.Chosen, s.Reader = Native, WebView, asked }, Opening{Window: Native}},
-		"a screen reader":                  {func(s *Start) { s.Reader = yes }, Opening{Window: WebView}},
-		"a screen reader without it":       {func(s *Start) { s.Reader, s.Ready, s.Failed = yes, no, yes }, Opening{Window: WebView}},
-		"1.11 before it":                   {func(s *Start) { s.Due = yes }, Opening{WebView, true, ""}},
-		"1.11 before it, without it":       {func(s *Start) { s.Due, s.Ready = yes, no }, Opening{Native, false, NotHandedOver}},
-		"1.11 before it, not opening":      {func(s *Start) { s.Due, s.Failed = yes, yes }, Opening{Native, false, NotHandedOver}},
+		"a screen reader":                  {func(s *Start) { s.Reader = yes }, Opening{Window: WebView, Reader: true}},
+		"a screen reader without it":       {func(s *Start) { s.Reader, s.Ready, s.Failed = yes, no, yes }, Opening{Window: WebView, Reader: true}},
+		"1.11 before it":                   {func(s *Start) { s.Due = yes }, Opening{Window: WebView, HandOver: true}},
+		"1.11 before it, without it":       {func(s *Start) { s.Due, s.Ready = yes, no }, Opening{Window: Native, Instead: NotHandedOver}},
+		"1.11 before it, not opening":      {func(s *Start) { s.Due, s.Failed = yes, yes }, Opening{Window: Native, Instead: NotHandedOver}},
 		"only --headless before it":        {func(s *Start) { s.Due, s.Ready, s.Kept = yes, no, no }, Opening{Window: Native}},
 		"the same, not opening":            {func(s *Start) { s.Due, s.Failed, s.Kept = yes, yes, no }, Opening{Window: Native}},
 		"a build with the native one only": {func(s *Start) { s.Carried, s.Named, s.Ready = false, WebView, asked }, Opening{Window: Native}},
@@ -41,10 +41,10 @@ func TestTheWindowThatWouldOpenIsTheOneOpened(t *testing.T) {
 			t.Errorf("%s: %+v, want %+v", name, got, c.want)
 		}
 	}
-	if got := (Opening{Window: WebView}).Refused(); got != (Opening{Native, false, Missing}) {
+	if got := (Opening{Window: WebView}).Refused(); got != (Opening{Window: Native, Instead: Missing}) {
 		t.Errorf("refused: %+v", got)
 	}
-	if got := (Opening{Window: WebView, HandOver: true}).Refused(); got != (Opening{Native, false, NotHandedOver}) {
+	if got := (Opening{Window: WebView, HandOver: true}).Refused(); got != (Opening{Window: Native, Instead: NotHandedOver}) {
 		t.Errorf("a hand-over refused: %+v", got)
 	}
 }

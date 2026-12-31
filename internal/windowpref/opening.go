@@ -56,6 +56,9 @@ type Opening struct {
 	// Instead is why the classic window is not the one opened, "" when it was
 	// not wanted.
 	Instead Instead
+	// Reader says a screen reader runs, which is why the classic window opens or
+	// what somebody who chose it would lose with it.
+	Reader bool
 }
 
 // Decide says which window a start opens.
@@ -76,7 +79,7 @@ func Decide(s Start) Opening {
 			// Nothing reads the other window: this one is opened whatever is
 			// known of it, and asks to install what it needs in a system
 			// dialog, which is read.
-			return Opening{Window: WebView}
+			return Opening{Window: WebView, Reader: true}
 		case !s.Ready():
 			return Opening{Window: Native, Instead: Missing}
 		case s.Named == "" && s.Failed():

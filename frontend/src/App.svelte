@@ -20,6 +20,7 @@
   import DebugPanel from './DebugPanel.svelte';
   import Icon from './Icon.svelte';
   import UpdateBanner from './UpdateBanner.svelte';
+  import ClassicLeaving from './ClassicLeaving.svelte';
   import SimulatorModal from './SimulatorModal.svelte';
   import ImportReport from './mib/ImportReport.svelte';
   import MibFinder from './mib/MibFinder.svelte';
@@ -539,6 +540,7 @@
 
 <main style="--wails-drop-target:drop">
   <Notifications />
+  <ClassicLeaving />
   {#if showSettings}
     <SettingsModal {showDebug} initial={settingsTarget} on:toggleDebug={() => showDebug = !showDebug}
       on:close={() => { showSettings = false; settingsTarget = null; }} />

@@ -796,7 +796,7 @@
       "interfaceNative": "New (native)",
       "interfaceClassic": "Classic (web view)",
       "interfaceNativeHint": "SnmpLens draws its window itself, without a web view. Same settings, targets, history and MIBs as the classic interface.",
-      "interfaceClassicHint": "The classic interface, drawn in a web view, stays for whoever meets a problem in the new one, and will be removed in a later version. Please tell us what made you switch, so it is fixed first.",
+      "interfaceClassicHint": "The classic interface, drawn in a web view. The next update of SnmpLens removes it. If something keeps you on it, please tell us, so that it is fixed first.",
       "interfaceNativeOnly": "This build carries the new interface alone.",
       "interfaceNextStart": "Takes effect the next time SnmpLens starts.",
       "interfaceRestart": "Restart now",
@@ -2503,7 +2503,7 @@
     "welcome": {
       "title": "SnmpLens has a new interface",
       "body": "SnmpLens now draws its window itself, without a web view. Your settings, targets, history and MIBs are the ones you had.",
-      "problem": "If something does not work as it did, please tell us. Until it is fixed, the classic interface is still there: Settings › General › Interface, or the button below.",
+      "problem": "If something does not work as it did, please tell us. The classic interface is still there until the next update: Settings › General › Interface, or the button below.",
       "report": "Report a problem",
       "classic": "Use the classic interface",
       "ok": "Continue"
@@ -2515,7 +2515,7 @@
       "failedTitle": "The classic window did not open",
       "failedBody": "The last time, it closed before drawing anything, so SnmpLens opened its new window instead. The settings, targets, history and MIBs are the same.",
       "failedHow": "You can try it again, or keep this window.",
-      "leaving": "The classic window will be removed in a later version. If something keeps you on it, please tell us.",
+      "leaving": "The next update of SnmpLens removes the classic window. If something keeps you on it, please tell us.",
       "owedTitle": "Settings from an earlier version",
       "owedBody": "SnmpLens 1.11 and earlier kept the settings, the targets and their credentials in the classic window's storage. That window could not open on this computer, so they are not here yet. They are not lost.",
       "owedHow": "Install WebView2 from Microsoft's page, then try again: SnmpLens brings them over by itself. What you set up here in the meantime is kept and is not replaced.",
@@ -7588,5 +7588,14 @@
       },
       "unread": "Columns not read: {names}"
     }
+  },
+  "classicLeaving": {
+    "title": "This window is going away",
+    "body": "You are using the classic interface. The next update of SnmpLens removes it, and the new window opens in its place, with the same settings, targets, history and MIBs.",
+    "now": "You can open the new window now. If something keeps you on this one, please tell us, so that it is fixed first.",
+    "reader": "SnmpLens opened this window because a screen reader is running: the new one cannot be read by a screen reader yet. If you rely on one, please tell us, and do not install the next update before its notes say that the new window can be read.",
+    "report": "Tell us why",
+    "stay": "Stay for now",
+    "open": "Open the new window"
   }
 }

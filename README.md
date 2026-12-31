@@ -50,8 +50,8 @@ The same, with screenshots, is on the [documentation site](https://snmplens.com/
 ## Screenshots
 
 <p align="center">
-  <img src="docs/assets/img/native-walk-1200.webp" alt="A walk of ifTable on a simulated Catalyst switch" width="90%" />
-  <br /><em>A walk of <code>ifTable</code> on a simulated Catalyst switch, pivoted into columns and split by INDEX</em>
+  <img src="docs/assets/img/native-walk-1200.webp" alt="The interfaces of a simulated Catalyst switch after a walk" width="90%" />
+  <br /><em>A walk read by interface on a simulated Catalyst switch: what <code>ifTable</code> and <code>ifXTable</code> say of one of them, a pencil before what can be written</em>
 </p>
 
 <table>
@@ -59,6 +59,11 @@ The same, with screenshots, is on the [documentation site](https://snmplens.com/
     <td width="33%"><img src="docs/assets/img/native-dashboard-1200.webp" alt="A dashboard drawing the front panel of a 24-port switch" width="100%" /><br /><em>A dashboard drawing a switch's front panel, each port coloured by its state</em></td>
     <td width="33%"><img src="docs/assets/img/native-monitor-1200.webp" alt="The Monitor tab, one line per device" width="100%" /><br /><em>The Monitor tab: one line per device, those in trouble first</em></td>
     <td width="33%"><img src="docs/assets/img/native-library-1200.webp" alt="The MIB Library" width="100%" /><br /><em>The MIB Library: every module with its verdict, the index's 23,000 too</em></td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="docs/assets/img/native-write-dark-1200.webp" alt="Changing the state of a port" width="100%" /><br /><em>A value changed where it is read, on that device alone</em></td>
+    <td width="33%"><img src="docs/assets/img/native-compare-dark-1200.webp" alt="Two switches compared" width="100%" /><br /><em>Two switches compared, interface by interface</em></td>
+    <td width="33%"><img src="docs/assets/img/native-themes-dark-1340.webp" alt="The themes" width="100%" /><br /><em>Thirteen themes, and those you import</em></td>
   </tr>
 </table>
 
@@ -71,10 +76,6 @@ The window above is the one SnmpLens draws itself, the default since v1.12.0. Th
 classic window, a choice away in *Settings › General › Interface*, whose Monitor is still a chart per OID.
 
 <table>
-  <tr>
-    <td width="50%"><img src="docs/assets/img/operations-dark-1200.webp" alt="SNMP Operations" width="100%" /><br /><em>SNMP Operations — a walk of <code>ifTable</code> pivoted into columns and split by INDEX</em></td>
-    <td width="50%"><img src="docs/assets/img/operations-light-1200.webp" alt="Light Theme" width="100%" /><br /><em>Light theme</em></td>
-  </tr>
   <tr>
     <td width="50%"><img src="docs/assets/img/dashboard-preset-dark-1200.webp" alt="Dashboard drawn from a preset" width="100%" /><br /><em>A dashboard drawn from a preset: tiles, a chart, a wall of port states and a map of the rack</em></td>
     <td width="50%"><img src="docs/assets/img/dashboard-group-dark-1200.webp" alt="One preset across two switches" width="100%" /><br /><em>One preset drawn across two switches of different sizes</em></td>
@@ -151,6 +152,9 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 
 - **GET / SET / GETNEXT / GETBULK / WALK** with concurrent multi-target execution
 - **Conceptual tables** — a walk is pivoted into columns and split by INDEX following RFC 2578 §7.7, so `tcpConnTable` reads as four index fields instead of one opaque sub-OID, name-keyed tables show names, and rows sort numerically. Sortable, filterable, exportable to CSV
+- **A walk read by instance** — an interface, a sensor or a disk by the name the device gives it, with what `ifTable`, `ifXTable` and the others say of it together; several ticked show only what differs. In the native window
+- **Values changed where they are read** — a pencil before what can be written, a small panel for the new value, sent to that device alone, and a refusal said in plain words. In the native window
+- **Isolated targets** — right-click one target or a few among hundreds, and what you ask by hand goes to them alone, while monitoring, traps and the map go on. In the native window
 - **Row creation and deletion** on tables that define a `RowStatus` column, written as one atomic SET so the agent never sees a half-built row
 - **Smart Value Formatting** — TimeTicks as a readable duration (e.g. `127d 3h 46m`), enumerations as `ethernetCsmacd(6)`, large numbers with thousand separators
 - **Several OIDs in one GET** — one request, so the values are of one instant. *Add to the GET* is in the menus of the MIB tree, the results and the tables. In the native window
@@ -159,7 +163,7 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 - **Progress, and a real Stop** — what each device is doing, and a stop for one device or all of them. A walk that was stopped or failed keeps what it read and goes on from there. A timeout per operation, and a longest time for a walk. In the native window
 - **Result Filtering** — regex-capable filter bar on WALK/GETBULK results to search across OIDs, names, types, and values
 - **One-click Copy** — copy any OID, value, or target to clipboard with a single click
-- **Device Comparison** — side-by-side multi-target comparison with delta and percentage differences
+- **Device Comparison** — side-by-side multi-target comparison with delta and percentage differences. In the native window the devices of a walk are ticked and compared interface by interface, by name, even between two makers
 - **Double-click GET** — double-click any MIB tree node to instantly perform a GET operation
 - **SNMPv3 Full Support** — authentication (MD5, SHA, SHA-256, SHA-512) and privacy (DES, AES, AES-256)
 - **IPv6** — targets, the trap listener and traceroute, including link-local addresses with a zone
@@ -319,6 +323,7 @@ In the native window, the *Network* tab drops the list of all of them, sorted by
 - **Asset ID** — what your own asset register calls the device: a column to sort and search, found on the network map too, and saved with the list of targets as CSV
 - **Adding with detection** — paste addresses or open a file: each device is asked who it is, and its name, the identifiers it accepts and a dashboard are proposed
 - **Target Groups** for organizing devices
+- **Columns of the target list** — the type of each device and the day it was added, then vendor, model, last answer, response time, open alerts and more, as you choose. In the native window
 - **Labels** — a device's label appears in operations, traps, history and events, with the address on hover
 - **Per-target Overrides** — custom SNMP version, community, port per device
 - **Credential profiles** — named communities and SNMPv3 users, each with its version, given to targets instead of the defaults — see [the guide](#credential-profiles)
@@ -375,7 +380,7 @@ See the [security policy](SECURITY.md) for how to report a vulnerability.
   *Settings › General › Interface* and opens at the next start; `SnmpLens webview` opens it once. Something wrong in
   the new window is worth [an issue](https://github.com/SnmpLens/SnmpLens/issues/new?template=native-window.yml):
   the classic window goes once what is reported is fixed.
-- **Dark / Light Theme** with system detection or manual toggle
+- **Themes** — dark, light or as the system is. In the native window thirteen of them, one with high contrast, others imported from a file or written by you, a size for the text and a density for the lists
 - **Native Desktop Notifications** — configurable per feature (traps, monitoring alerts)
 - **5 Languages** — English, French, German, Spanish, Chinese (auto-detected)
 - **Resizable Panels** — adjustable MIB browser width (persisted)
@@ -599,7 +604,7 @@ The reasoning behind the less obvious decisions — and the measurements that se
 
 Everything is set in the in-app **Settings** dialog (`Ctrl + ,`), in eight sections:
 
-- **General** — theme, language, which window opens (the one SnmpLens draws, or the classic one), SNMP timeout and retries, confirmation before a SET, data retention, notifications, update checks, Anonymous Mode
+- **General** — theme, size of the text, density, language, which window opens (the one SnmpLens draws, or the classic one), SNMP timeout and retries, confirmation before a SET, data retention, notifications, update checks, Anonymous Mode
 - **MIBs** — the MIB directory, folders loaded where they are, which sources the MIB finder asks and in what order, and the index: its date, a newer one, and each source's object names
 - **Models and pictures** — the way to the models, and the map backgrounds. The classic window keeps the preset library there
 - **SNMP** — default community, SNMPv3 credentials, and a connection test

@@ -112,6 +112,9 @@ try {
     "SNMP GET, SET, GETNEXT, GETBULK and WALK across many targets at once",
     "Hierarchical MIB tree browser with search over name, OID, description and syntax",
     "Conceptual tables pivoted by column and split by INDEX per RFC 2578 7.7",
+    "Walks read by interface, sensor or disk, under the name the device gives it, with the tables that speak of the same thing together",
+    "Values written where they are read, to that device alone, with a refusal said in plain words",
+    "The devices of a walk compared, interface by interface, even between two makers",
     "Row creation and deletion on tables that define a RowStatus column",
     "MIB editor with syntax highlighting, live validation and a semantic analysis pass",
     "Diagnostics that name the stage, line and column when a MIB will not load",
@@ -133,6 +136,7 @@ try {
     "Tests of time servers (NTP and NTS), DNS, TLS certificates, RADIUS, syslog and DHCP, and the clocks of all your devices side by side",
     "A server for a team, over TLS 1.3: shared targets, maps, dashboards and events, accounts with roles, sign-in through Active Directory, LDAP or OpenID Connect, on SQLite or PostgreSQL",
     "The documentation inside the application, on the place you are at, without Internet access",
+    "Thirteen themes, light and dark, one with high contrast, others imported from a file, and a choice of text size and density",
     "Anonymous Mode that masks addresses and credentials for safe screen-sharing",
     "Credential profiles: named communities and SNMPv3 users given to targets instead of the defaults",
     "Simulated SNMP devices on loopback addresses — v1, v2c and v3, from thirty-six models or your own files, set and broken down from a page or living by themselves, cabled to each other, or a whole network of up to 500 devices in one press, with notifications, faults, writable objects and a live preview"
@@ -141,10 +145,10 @@ try {
    "screenshot": [
     {
      "@type": "ImageObject",
-     "contentUrl": "https://snmplens.com/assets/img/operations-dark-2000.webp",
-     "caption": "The SnmpLens Operations tab: a walk of ifTable pivoted into columns and split by INDEX",
+     "contentUrl": "https://snmplens.com/assets/img/native-walk-2000.webp",
+     "caption": "The SnmpLens Operations tab: the interfaces of a switch after a walk, and all that was read of one of them",
      "width": 2000,
-     "height": 1250
+     "height": 1229
     },
     {
      "@type": "ImageObject",
@@ -261,7 +265,7 @@ try {
         <img src="assets/img/native-walk-1200.webp"
              srcset="assets/img/native-walk-1200.webp 1200w, assets/img/native-walk-2000.webp 2000w"
              sizes="(max-width: 900px) 100vw, 700px"
-             alt="A walk of ifTable on a simulated Catalyst switch, drawn as a table with one row per interface" width="2800" height="1720" fetchpriority="high" decoding="async" />
+             alt="The interfaces of a simulated Catalyst switch after a walk, and all that was read of one of them" width="2800" height="1720" fetchpriority="high" decoding="async" />
       </figure>
       <figure class="h-float">
         <img src="assets/img/native-dashboard-1200.webp"
@@ -297,9 +301,9 @@ try {
           <h3>Ask every device at once.</h3>
           <p>GET, SET, GETNEXT, GETBULK and WALK across many targets in parallel, each asked with its own credentials.</p>
           <ul>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Tables pivoted and split by INDEX</span></li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Rows created and deleted where the MIB allows it</span></li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Every request kept, and two walks compared</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Each interface, sensor or disk by its name, with all that was read of it</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Values changed where you read them</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Devices compared, interface by interface</span></li>
           </ul>
           <a href="snmp-operations.html">How it works →</a>
         </div>
@@ -307,7 +311,7 @@ try {
           <img src="assets/img/native-walk-1200.webp"
                srcset="assets/img/native-walk-1200.webp 1200w, assets/img/native-walk-2000.webp 2000w"
                sizes="(max-width: 900px) 100vw, 760px"
-               alt="A walk of ifTable on a switch, drawn as a table" width="2800" height="1720" loading="lazy" decoding="async" />
+               alt="The interfaces of a switch after a walk, and all that was read of one of them" width="2800" height="1720" loading="lazy" decoding="async" />
         </figure>
       </div>
       <div class="t-panel" role="tabpanel" id="panel-mon" aria-labelledby="tab-mon">

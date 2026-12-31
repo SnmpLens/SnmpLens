@@ -167,6 +167,7 @@ try {
         <a href="network-tools.html">Network tools</a>
         <a href="settings-and-files.html" aria-current="page">Settings, files and privacy</a>
         <a class="sub" href="#general">General settings</a>
+        <a class="sub" href="#themes">Make a theme of your own</a>
         <a class="sub" href="#backup">Backup and restore</a>
         <a class="sub" href="#privacy">Privacy</a>
         <a class="sub" href="#config">Files and configuration</a>
@@ -195,17 +196,13 @@ try {
       <h2>General settings</h2>
       <p><kbd>Ctrl ,</kbd>, then <span data-ui="settings.tabs.general">General</span>. Most are what they say; these are worth a word:</p>
       <ul>
-        <li data-old>
-          <strong data-ui="settings.general.theme">Theme</strong>: dark, light, or the system's, which SnmpLens follows when it changes.
-          <strong data-ui="settings.general.language">Language</strong>: English, French, German, Spanish or Chinese.
-        </li>
-        <li data-next hidden>
+        <li>
           <strong data-ui="native.themes.title">Appearance</strong>: light, dark, or the system's, which SnmpLens follows when it changes; a
           theme; the <span data-ui="native.themes.textSize">Text size</span>; and the <span data-ui="native.themes.density">Density</span>, which is how much room there is
           around things. You see each choice as you make it, and <span data-ui="common.save">Save</span> keeps it. You can also
           <a href="#themes">make a theme of your own</a>.
         </li>
-        <li data-next hidden>
+        <li>
           <strong data-ui="settings.general.language">Language</strong>: English, French, German, Spanish or Chinese.
         </li>
         <li>
@@ -234,8 +231,17 @@ try {
           <strong data-ui="settings.general.interfaceTitle">Interface</strong> goes back to the classic window, and has the form to say why.
         </li>
       </ul>
+      <figure class="shot" style="margin:1.5rem 0">
+        <img class="shot-light" src="assets/img/native-themes-light-1340.webp"
+             alt="The Appearance settings: thirteen themes drawn small, Catppuccin chosen, then the size of the text and the density." width="1340" height="960"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/native-themes-dark-1340.webp"
+             alt="The Appearance settings: thirteen themes drawn small, Catppuccin chosen, then the size of the text and the density." width="1340" height="960"
+             loading="lazy" decoding="async" />
+        <figcaption>The themes SnmpLens comes with, each in its light and its dark side.</figcaption>
+      </figure>
     </section>
-    <section id="themes" data-next hidden data-find="theme colours palette appearance custom import export json dark light contrast skin">
+    <section id="themes" data-find="theme colours palette appearance custom import export json dark light contrast skin">
       <h2 data-toc="A theme of your own">Make a theme of your own</h2>
       <p>
         A theme is a small file of colours. The quickest way to make one is to begin from one you like: choose it in
@@ -335,7 +341,7 @@ try {
             <tr><td><code>mib-backups/</code></td><td>Automatic backups taken before a bundled MIB is overwritten</td></tr>
             <tr><td><code>mib-drafts/</code></td><td>Unsaved editor buffers, so they survive closing the window</td></tr>
             <tr><td><code>presets/</code></td><td><span>The <a href="snmp-monitoring.html#models">models</a>, those SnmpLens comes with included</span></td></tr>
-            <tr data-next hidden><td><code>themes/</code></td><td>The <a href="#themes">themes</a> you imported, a file each</td></tr>
+            <tr><td><code>themes/</code></td><td>The <a href="#themes">themes</a> you imported, a file each</td></tr>
             <tr><td><code>assets/</code></td><td>The map backgrounds you added</td></tr>
             <tr><td><code>monitoring.db</code></td><td>SQLite: history, events, sessions, rules, destinations, the outbox</td></tr>
             <tr><td><code>service.json</code></td><td>The few preferences that must be read before the window exists</td></tr>

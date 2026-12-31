@@ -196,29 +196,29 @@ try {
         newlines — and they are queried concurrently, one result block per device.
       </p>
 
-      <h3 id="query" data-next hidden data-find="get set walk button where is the oid field one line query bar">The query</h3>
-      <p data-next hidden>
+      <h3 id="query" data-find="get set walk button where is the oid field one line query bar">The query</h3>
+      <p>
         In the native window, the operation, the OID and the button that sends it are on one line.
         The button at its end, <em data-ui="native.operations.options">Options and saved queries</em>,
         opens the rest: what the operation can be given, your saved queries and
         <em data-ui="native.operations.saveQuery">Save this query…</em>, the recent operations, and
         <em data-ui="native.operations.openRecorded">Open a saved walk…</em>.
       </p>
-      <h3 id="mib-tree" data-next hidden data-find="mib tree icons colours pencil green writable read-only key index folder what can be written">The MIB tree</h3>
-      <p data-next hidden>
+      <h3 id="mib-tree" data-find="mib tree icons colours pencil green writable read-only key index folder what can be written">The MIB tree</h3>
+      <p>
         The tree on the left fills the query with the object you choose, and its menu, on the right
         button, runs an operation on it. In the native window an icon says what each object is: a
         green pencil can be written, a grey one is only read, a red key is a column of a table's
         INDEX, a crossed-out eye is an object no request reads by itself. A table is blue, a
         notification orange, a folder yellow, a module violet.
       </p>
-      <p data-next hidden>
+      <p>
         A <strong data-ui="operations.walk">WALK</strong> is offered on a single object too: on a
         column it reads every row of that column alone, and shows no other.
       </p>
 
-      <h3 id="one-target" data-next hidden data-find="isolate only one device single target focus among many query alone">Asking a few targets only</h3>
-      <p data-next hidden>
+      <h3 id="one-target" data-find="isolate only one device single target focus among many query alone">Asking a few targets only</h3>
+      <p>
         An operation goes to every enabled target. To ask one, or a few, without disabling the
         others, isolate them from the <a href="targets-and-credentials.html#isolate">Targets
         window</a>: the button of the targets turns orange, says who is asked, and its cross ends it.
@@ -241,17 +241,30 @@ try {
         resolved names, types and values at once — useful for finding one interface in a
         walk of two hundred.
       </p>
-      <h3 id="instances" data-next hidden data-find="interface port sensor disk row group by index instance compare interfaces ifTable ifXTable together several devices">By instance, as a table, raw</h3>
-      <p data-next hidden>
+      <h3 id="instances" data-find="interface port sensor disk row group by index instance compare interfaces ifTable ifXTable together several devices">By instance, as a table, raw</h3>
+      <p>
         In the native window, the line over the results says what is shown: the device when several
         answered, the table when the walk came through several, and one of three ways to read it.
       </p>
-      <ul data-next hidden>
+      <ul>
         <li><strong data-ui="native.results.instances">Instances</strong> lists what the table describes, an interface, a sensor, a disk, by the name the device gives it. Beside the list is everything that was read of the one you choose, the tables that speak of the same things together: <code>ifTable</code> and <code>ifXTable</code> for an interface. Empty and zero values are folded into one line. Tick several to compare them: only what differs is shown.</li>
         <li><strong data-ui="native.results.table">Table</strong> is the whole of it, a row for each and a column for each object.</li>
         <li><strong data-ui="native.results.raw">Raw</strong> is every value as it came, with its OID and its type, gathered by instance.</li>
       </ul>
-      <p data-next hidden>
+      <figure class="shot" style="margin:1.5rem 0">
+        <img class="shot-light" src="assets/img/native-walk-light-1200.webp"
+             srcset="assets/img/native-walk-light-1200.webp 1200w, assets/img/native-walk-light-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The interfaces of a switch in a list, and beside it every object of ifTable and ifXTable of the first one." width="2800" height="1720"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/native-walk-1200.webp"
+             srcset="assets/img/native-walk-1200.webp 1200w, assets/img/native-walk-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The interfaces of a switch in a list, and beside it every object of ifTable and ifXTable of the first one." width="2800" height="1720"
+             loading="lazy" decoding="async" />
+        <figcaption>A walk read by instance: an interface, with what <code>ifTable</code> and <code>ifXTable</code> say of it. What can be written has a pencil.</figcaption>
+      </figure>
+      <p>
         The arrows beside an instance's name go to the next one, and its menu reads it again, watches
         it or copies it. The menu at the end of the line,
         <em data-ui="native.operations.actions">Export and more</em>, exports, copies for Word, saves
@@ -264,18 +277,12 @@ try {
         them in one request, so that the values are of the same instant.
         <em data-ui="native.operations.addToGet">Add to the GET</em> is in the menus of the MIB tree, of the results and of the tables.
       </p>
-      <p data-next hidden>
+      <p>
         The round arrow over the results reads a GET or a table once more, and
         <em data-ui="native.operations.refreshEvery">Read again every</em>, in the menu beside it, does
         it every 5, 10, 30 or 60 seconds, while the tab is open. The values change in place, those
         that moved are marked, and nothing is added to the history. A round the device does not
         answer leaves the last values, and says so.
-      </p>
-      <p data-old>
-        <em>Refresh every</em> reads a GET or a table again every 5, 10, 30 or 60 seconds, while
-        the tab is open. The values change in place, those that moved are marked, and nothing is
-        added to the history. A round the device does not answer leaves the last values, and
-        says so.
       </p>
 
       <h3 id="progress" data-find="stop cancel slow long timeout progress waiting">Following and stopping</h3>
@@ -293,7 +300,7 @@ try {
       <h3 id="walk-files">A walk as a file</h3>
       <p>
         <em data-ui="native.operations.saveWalk">Save the walk</em> writes it as a <code>.snmprec</code> file, which keeps the type of
-        each value. <em data-old>Open a file…</em><em data-next hidden data-ui="native.operations.openRecorded">Open a saved walk…</em> reads one back, or what
+        each value. <em data-ui="native.operations.openRecorded">Open a saved walk…</em> reads one back, or what
         <code>snmpwalk -On</code> printed: a colleague's walk is named by your MIBs and drawn as
         tables, with no device asked.
       </p>
@@ -305,8 +312,8 @@ try {
         Gauge32, a TimeTicks and a Counter32 are not INTEGERs on the wire, and one wrong tag
         makes an agent refuse the request.
       </p>
-      <h3 id="write-in-place" data-next hidden data-find="change edit modify value in a table writable cell pencil ifAdminStatus ifAlias shut down port set from a walk">Changing a value where you read it</h3>
-      <p data-next hidden>
+      <h3 id="write-in-place" data-find="change edit modify value in a table writable cell pencil ifAdminStatus ifAlias shut down port set from a walk">Changing a value where you read it</h3>
+      <p>
         In the native window, a green pencil stands before every value that can be written. Press
         it, press the value twice, or choose <em data-ui="native.write.menu">Change the value…</em>
         on the right button: a small panel shows the object, the interface or the disk it is of, the
@@ -314,11 +321,24 @@ try {
         when it gives some. <em data-ui="native.write.send">Write</em> sends it to that device alone,
         whatever the other targets are, and what is said of that interface or disk is read again.
       </p>
-      <p data-next hidden>
+      <p>
         When the device refuses, the panel says why and keeps what you typed. The usual reason is
         a community, or an SNMPv3 user, that may only read. A value that is not text, such as a MAC
         address or a list of ports, has no pencil.
       </p>
+      <figure class="shot" style="margin:1.5rem 0">
+        <img class="shot-light" src="assets/img/native-write-light-1200.webp"
+             srcset="assets/img/native-write-light-1200.webp 1200w, assets/img/native-write-light-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="A small panel beside ifAdminStatus of FastEthernet0/1: the value now is up, and down is chosen." width="2800" height="1720"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/native-write-dark-1200.webp"
+             srcset="assets/img/native-write-dark-1200.webp 1200w, assets/img/native-write-dark-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="A small panel beside ifAdminStatus of FastEthernet0/1: the value now is up, and down is chosen." width="2800" height="1720"
+             loading="lazy" decoding="async" />
+        <figcaption>Changing <code>ifAdminStatus</code> of one port, on one switch.</figcaption>
+      </figure>
       <div class="note note-warn">
         <p style="margin:0">
           A SET is a write to live equipment. SnmpLens does not simulate it, ask twice, or
@@ -332,24 +352,37 @@ try {
         percentage difference between them — the quick way to find the one switch whose
         configuration drifted.
       </p>
-      <p data-next hidden>
+      <p>
         In the native window, a GET of several devices is one table, a line for each value.
         <em data-ui="native.results.sideBySide">Side by side</em> and
         <em data-ui="native.results.differences">Differences</em> are in the list over the results.
       </p>
-      <h3 id="compare-walks" data-next hidden data-find="compare two switches tables of several devices side by side which device search among hundreds configuration drift difference between interfaces">Comparing the tables of a walk</h3>
-      <p data-next hidden>
+      <h3 id="compare-walks" data-find="compare two switches tables of several devices side by side which device search among hundreds configuration drift difference between interfaces">Comparing the tables of a walk</h3>
+      <p>
         After a walk, the list of the devices over the results is searched by name or address.
         Press a name to look at that device alone, or tick two or more to compare them. The list
         of the tables beside it says how many rows each has on every device compared, and puts last
         the tables that only some of them have.
       </p>
-      <ul data-next hidden>
+      <ul>
         <li><strong data-ui="native.results.instances">Instances</strong> puts what differs first, and shows for the one you choose only the objects that are not the same. <em data-ui="native.compare.everything">Show everything</em> adds the others.</li>
         <li><strong data-ui="native.results.table">Table</strong> has the rows of every device, with the device in the first column, to be sorted and filtered together.</li>
         <li><strong data-ui="native.results.raw">Raw</strong> compares the values OID by OID, with how far apart the numbers are.</li>
       </ul>
-      <p data-next hidden>
+      <figure class="shot" style="margin:1.5rem 0">
+        <img class="shot-light" src="assets/img/native-compare-light-1200.webp"
+             srcset="assets/img/native-compare-light-1200.webp 1200w, assets/img/native-compare-light-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="Two switches compared: three of twenty-seven interfaces differ, and ifOperStatus of the one chosen is up on one and down on the other." width="2800" height="1720"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/native-compare-dark-1200.webp"
+             srcset="assets/img/native-compare-dark-1200.webp 1200w, assets/img/native-compare-dark-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="Two switches compared: three of twenty-seven interfaces differ, and ifOperStatus of the one chosen is up on one and down on the other." width="2800" height="1720"
+             loading="lazy" decoding="async" />
+        <figcaption>Two switches of two sites: three interfaces differ, and what differs of the one chosen.</figcaption>
+      </figure>
+      <p>
         Interfaces are taken for the same one when the devices call them the same, whatever their
         index. When no name is shared, as between two makers, the index decides;
         <em data-ui="native.compare.byIndex">Match rows by index</em>, in the menu over the results,
@@ -363,19 +396,6 @@ try {
         refresh. Community strings and v3 passphrases are removed at the point the entry is
         written, not when it is displayed, so they are never in the buffer to begin with.
       </p>
-          <figure class="shot" style="margin-top:1.5rem">
-        <img class="shot-light" src="assets/img/operations-light-1200.webp"
-             srcset="assets/img/operations-light-1200.webp 1200w, assets/img/operations-light-2000.webp 2000w"
-             sizes="(max-width: 900px) 100vw, 820px"
-             alt="The SnmpLens Operations tab: a walk of ifTable rendered as a sortable table, with the MIB tree beside it." width="1600" height="1000"
-             loading="lazy" decoding="async" />
-        <img class="shot-dark" src="assets/img/operations-dark-1200.webp"
-             srcset="assets/img/operations-dark-1200.webp 1200w, assets/img/operations-dark-2000.webp 2000w"
-             sizes="(max-width: 900px) 100vw, 820px"
-             alt="The SnmpLens Operations tab: a walk of ifTable rendered as a sortable table, with the MIB tree beside it." width="1600" height="1000"
-             loading="lazy" decoding="async" />
-        <figcaption>A walk of <code>ifTable</code> in table view — 155 varbinds, pivoted by column and split by INDEX.</figcaption>
-      </figure>
     </section>
 
     <section id="history" data-for="history" data-find="past operations previous results compare two walks what changed diff export">

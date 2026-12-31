@@ -26,7 +26,7 @@ const askedMost = 40
 var realNames anonymizer
 
 func (p *topoPage) realName(id string) string {
-	n := p.byID[id]
+	n := p.node(id)
 	if n == nil {
 		return id
 	}
@@ -151,7 +151,7 @@ func (u *ui) deviceAsked(id string) []string {
 			lines = append(lines, fmt.Sprintf("  %s, %s, %d times: %s", e.Event.Ts, e.Event.Severity, e.Count, e.Event.Summary))
 		}
 	}
-	if cut := topology.CutsOf(p.all).Without(id); len(cut) > 0 {
+	if cut := p.cutWith(id); len(cut) > 0 {
 		lines = append(lines, fmt.Sprintf("when it stops, %d others are cut off from the largest part of the network: %s", len(cut), p.namesOf(cut)))
 	}
 	lines = append(lines, "its links:")
@@ -313,7 +313,7 @@ func (u *ui) wholeAsked() []string {
 	if len(wrong) > 0 {
 		lines = append(append(lines, "links with a problem, as far as the layers read say:"), wrong...)
 	}
-	weak := topology.WeakPoints(p.all, p.core)
+	weak := p.weakPoints()
 	if len(weak) > 0 {
 		lines = append(lines, "devices that cut others off when they stop:")
 	}

@@ -3663,7 +3663,8 @@
         "see": "Ver en Monitor",
         "otherEnd": "El otro extremo es el mismo cable: supervisarlo también contaría dos veces el mismo tráfico.",
         "noPort": "El dispositivo ya no indica este puerto."
-      }
+      },
+      "cutHere": "{count, plural, =0 {ninguno en este mapa} one {# en este mapa} other {# en este mapa}}"
     },
     "simnet": {
       "title": "Redes",

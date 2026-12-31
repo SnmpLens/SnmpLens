@@ -366,6 +366,30 @@ func TestAServerWithoutMaintenances(t *testing.T) {
 	}
 }
 
+// A rule may send all the same, unless the server is of a version that would not keep it.
+func TestARuleMaySendDuringAMaintenance(t *testing.T) {
+	s := openNotify(t)
+	f := &s.u.settings.notify
+	for _, earlier := range []bool{false, true} {
+		s.push(&f.addRoute)
+		r := f.route
+		s.u.maint.earlier = earlier
+		s.size.Y = 2400
+		s.frame()
+		if shown := strings.Contains(s.drawn(), "Send even during a maintenance"); shown == earlier {
+			t.Errorf("a server of an earlier version: %v, offered: %v", earlier, shown)
+		}
+		r.name.SetText("Collector")
+		r.always.Value = !earlier
+		s.frame()
+		s.push(&r.save)
+		s.settle("the rule saved", func() bool { return f.route == nil })
+	}
+	if !s.app.ntRoute[0].Always || s.app.ntRoute[1].Always {
+		t.Errorf("saved %+v", s.app.ntRoute)
+	}
+}
+
 func TestAMaintenanceNamesNobodyInAnonymousMode(t *testing.T) {
 	s := maintained(t)
 	s.u.planMaintenance(false, "10.0.0.7")

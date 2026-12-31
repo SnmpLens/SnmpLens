@@ -784,8 +784,12 @@ func (u *ui) routeEditorDialog(gtx C) {
 		}
 		return u.rows(gtx, 6, rows...)
 	}
+	during := []layout.Widget{th.Checkbox(&e.always, tr.T("native.maint.always")).Layout, u.sub(tr.T("native.maint.alwaysHint"))}
+	if u.maint.earlier {
+		during = nil // the server knows no maintenance, and would not keep it
+	}
 	body := func(gtx C) D {
-		return u.rows(gtx, 14,
+		return u.rows(gtx, 14, slices.Concat([]layout.Widget{
 			field(tr.T("notify.name"), th.Field(&e.name, "Critique → NOC").Layout, ""),
 			field(tr.T("notify.matchCategories"), func(gtx C) D { return kit.Flow(gtx, 6, cats...) }, tr.T("notify.emptyMeansAll")),
 			func(gtx C) D {
@@ -813,9 +817,7 @@ func (u *ui) routeEditorDialog(gtx C) {
 			th.Checkbox(&e.enabled, tr.T("notify.enabled")).Layout,
 			th.Checkbox(&e.stop, tr.T("notify.stopAfter")).Layout,
 			u.sub(tr.T("notify.stopHint")),
-			th.Checkbox(&e.always, tr.T("native.maint.always")).Layout,
-			u.sub(tr.T("native.maint.alwaysHint")),
-		)
+		}, during)...)
 	}
 	th.Dialog(&e.dlg, tr.T("notify.routeEditor")).WithIcon("route").Wide(560).Layout(gtx,
 		func(gtx C) D {

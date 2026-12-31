@@ -56,11 +56,12 @@ var backupItems = []struct{ item, key string }{
 	{item: "presets", key: "native.models.count"},
 	{item: "assets", key: "backup.c.assets"},
 	{item: "mibs", key: "backup.c.mibs"},
+	{item: "themes", key: "native.themes.count"},
 }
 
 func countOf(c app.BackupContents, item string) int {
 	return map[string]int{"sinks": c.Sinks, "routes": c.Routes, "sessions": c.Sessions, "devices": c.Devices,
-		"models": c.Models, "presets": c.Presets, "assets": c.Assets, "mibs": c.Mibs}[item]
+		"models": c.Models, "presets": c.Presets, "assets": c.Assets, "mibs": c.Mibs, "themes": c.Themes}[item]
 }
 
 // restoreProblemKeys are the renderer's problems, backup.problem.<key>.
@@ -188,7 +189,7 @@ func (u *ui) afterRestore(r app.RestoreReport) {
 	go func() {
 		g := src.GeneralSettings()
 		u.m.post(func() {
-			u.m.setTheme(g.Theme)
+			u.wear(g)
 			u.speak(g.Locale)
 		})
 		if docs, err := src.StateLoad(); err == nil {

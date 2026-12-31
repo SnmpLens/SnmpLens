@@ -114,9 +114,9 @@ func (s SegmentedStyle) Layout(gtx C) D {
 			m := op.Record(gtx.Ops)
 			g := gtx
 			g.Constraints.Min = image.Point{}
-			pad := unit.Dp(5)
+			pad := s.th.Pad(5)
 			if s.Stretch {
-				pad = 9
+				pad = s.th.Pad(9)
 			}
 			dims := layout.Inset{Left: side, Right: side, Top: pad, Bottom: pad}.Layout(g, func(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -305,7 +305,7 @@ func (t TabsStyle) tab(gtx C, i int, tab Tab) D {
 // its hint.
 func (t TabsStyle) content(gtx C, tab Tab, on bool, fg color.NRGBA) D {
 	c := t.th.C
-	return layout.Inset{Left: 14, Right: 14, Top: 9, Bottom: 10}.Layout(gtx, func(gtx C) D {
+	return layout.Inset{Left: 14, Right: 14, Top: t.th.Pad(9), Bottom: t.th.Pad(10)}.Layout(gtx, func(gtx C) D {
 		var row []layout.FlexChild
 		if tab.Icon != "" {
 			row = append(row,

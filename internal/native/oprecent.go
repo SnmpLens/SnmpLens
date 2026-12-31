@@ -16,6 +16,7 @@ import (
 
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/theme"
 )
 
 // The recent history is operations/RecentHistory.svelte: the last five
@@ -135,7 +136,7 @@ var opColours = map[string]color.NRGBA{
 // opColour is an operation's colour, the accent for one it does not know.
 func (u *ui) opColour(name string) color.NRGBA {
 	if c, ok := opColours[name]; ok {
-		return c
+		return u.th.C.Reads(c, theme.TextRatio)
 	}
 	return u.th.C.Accent
 }
@@ -146,7 +147,7 @@ func (u *ui) opBadge(gtx C, name string, bg color.NRGBA) D {
 	th := u.th
 	col := u.opColour(name)
 	m := op.Record(gtx.Ops)
-	dims := layout.Inset{Left: 8, Right: 8, Top: 2, Bottom: 2}.Layout(gtx, th.Label(11, col, name).Bold().Layout)
+	dims := layout.Inset{Left: 8, Right: 8, Top: 2, Bottom: 2}.Layout(gtx, th.Label(11, th.C.OnTint(col, kit.Mix(col, bg, 0.14)), name).Bold().Layout)
 	call := m.Stop()
 	r := image.Rectangle{Max: dims.Size}
 	kit.Fill(gtx, kit.Mix(col, bg, 0.14), r, gtx.Dp(4))

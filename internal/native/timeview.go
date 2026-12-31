@@ -123,7 +123,7 @@ func (u *ui) loadQuestion(gtx C) D {
 // loadLine is one of its curves, by the second.
 func (u *ui) loadLine(label string, place int, format func(float64) string, of func(*ntp.Second) float64) line {
 	r := u.network.tools.time.load.report
-	l := line{label: label, colour: seriesColour(place, u.m.dark()), format: format, points: make([]sample, len(r.Seconds))}
+	l := line{label: label, colour: u.th.C.Series(place), format: format, points: make([]sample, len(r.Seconds))}
 	for i := range r.Seconds {
 		v := of(&r.Seconds[i])
 		l.points[i] = sample{at: r.At.Add(time.Duration(r.Seconds[i].At) * time.Second), v: &v}

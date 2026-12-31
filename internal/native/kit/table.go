@@ -1285,7 +1285,7 @@ func (s TableStyle) content(gtx C, row, col int) D {
 func (s TableStyle) title(gtx C, col int) D {
 	t, c := s.t, s.th.C
 	size := unit.Sp(s.th.TextSize - 2)
-	return layout.Inset{Left: 8, Right: 8, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
+	return layout.Inset{Left: 8, Right: 8, Top: s.th.Pad(6), Bottom: s.th.Pad(6)}.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		align := text.Start
 		if s.m.Columns[col].End && !t.Transposed {
@@ -1314,7 +1314,7 @@ func (s TableStyle) header(gtx C, col int) D {
 	h := s.t.header(col)
 	if s.m.Columns[col].Tick {
 		return h.click.Layout(gtx, func(gtx C) D {
-			d := layout.Inset{Left: 8, Right: 8, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
+			d := layout.Inset{Left: 8, Right: 8, Top: s.th.Pad(6), Bottom: s.th.Pad(6)}.Layout(gtx, func(gtx C) D {
 				gtx.Constraints.Min = image.Point{}
 				return s.th.box(gtx, s.t.allTicked(), h.click.Hovered())
 			})
@@ -1413,7 +1413,7 @@ func (s TableStyle) headers(gtx C) D {
 		var h int
 		lead, h = s.still(gtx, func(gtx C) D { return s.header(gtx, first) })
 		cells, height = s.across(gtx, len(t.view), t.head, s.entries, func(gtx C, p int) D {
-			return layout.Inset{Left: 8, Right: 8, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
+			return layout.Inset{Left: 8, Right: 8, Top: s.th.Pad(6), Bottom: s.th.Pad(6)}.Layout(gtx, func(gtx C) D {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
 				return s.th.Code(unit.Sp(s.th.TextSize-2), c.TextLight, s.m.Text(t.view[p], first)).Bold().Layout(gtx)
 			})
@@ -1487,7 +1487,9 @@ func (s TableStyle) line(gtx C, l laidRow) D {
 		var height int
 		var lead op.CallOp
 		pad := func(w layout.Widget) layout.Widget {
-			return func(gtx C) D { return layout.Inset{Left: 8, Right: 8, Top: 5, Bottom: 5}.Layout(gtx, w) }
+			return func(gtx C) D {
+				return layout.Inset{Left: 8, Right: 8, Top: s.th.Pad(5), Bottom: s.th.Pad(5)}.Layout(gtx, w)
+			}
 		}
 		if t.Transposed {
 			col := l.i

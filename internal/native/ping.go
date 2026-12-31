@@ -337,7 +337,7 @@ func (u *ui) pingSecondRow(gtx C) D {
 // pingChart is the round trips of the echoes the table keeps, what was lost shaded.
 func (u *ui) pingChart(gtx C) D {
 	p := &u.network.ping
-	l := line{colour: seriesColour(0, u.m.dark()), points: make([]sample, len(p.replies))}
+	l := line{colour: u.th.C.Series(0), points: make([]sample, len(p.replies))}
 	var lost []time.Time
 	for i := range p.replies {
 		r := &p.replies[i]

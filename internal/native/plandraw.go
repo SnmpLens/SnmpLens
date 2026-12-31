@@ -418,7 +418,7 @@ func (u *ui) planToolbar(gtx C) D {
 	p := &u.network.topo
 	b, pl := &p.bar, &p.plan
 	th, tr := u.th, u.tr
-	width, high, gap := gtx.Constraints.Max.X, gtx.Dp(kit.BarHeight), gtx.Dp(barGap)
+	width, high, gap := gtx.Constraints.Max.X, gtx.Dp(th.Bar()), gtx.Dp(barGap)
 	m, steps := p.shown(), pl.of(p.shown().ID)
 	tipped := func(id, hint string, w layout.Widget) layout.Widget {
 		return func(gtx C) D {

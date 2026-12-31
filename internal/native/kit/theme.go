@@ -7,74 +7,39 @@ package kit
 import (
 	"image"
 	"image/color"
+	"slices"
+	"sync"
 
 	"gioui.org/font"
 	"gioui.org/io/event"
 	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/text"
+	"gioui.org/unit"
 	"gioui.org/widget/material"
+
+	"SnmpLens/pkg/theme"
 )
 
-// The colours are the webview's: the variables of frontend/src/style.css, one
-// set per theme, by the names that file gives them. theme_test.go reads the
-// file and holds these to it, so the two windows cannot drift apart.
+// The colours of the default theme are the webview's: the variables of
+// frontend/src/style.css, one set per theme, by the names that file gives them.
+// They are read from the file of the default theme (pkg/theme/themes), and
+// theme_test.go holds them to the stylesheet, so the two windows cannot drift
+// apart.
 var (
-	darkTokens = map[string]uint32{
-		"--bg-color":           0x171a19,
-		"--bg-light-color":     0x1c1f1e,
-		"--bg-lighter-color":   0x242827,
-		"--bg-disabled":        0x3a3f3d,
-		"--bg-disabled-hover":  0x474d4b,
-		"--border-color":       0x303533,
-		"--border-hover":       0x4e5552,
-		"--text-color":         0xeceae4,
-		"--text-light":         0xd4d2cc,
-		"--text-muted":         0x8e928d,
-		"--accent-color":       0x63b3d1,
-		"--accent-hover-color": 0x85c6de,
-		"--accent-fill":        0x2e7a9c,
-		"--accent-fill-hover":  0x286c8a,
-		"--text-on-accent":     0xffffff,
-		"--success-color":      0x4cc98b,
-		"--error-color":        0xef6f68,
-		"--error-dark":         0xc8433c,
-		"--error-hover":        0xb13a33,
-		"--warning-color":      0xe6b450,
-		"--text-on-status":     0x111413,
-		"--oid-color":          0x7cc0da,
-		"--name-color":         0xe2c07e,
-		"--text-dimmed":        0xa8aba5,
-		"--favorites-color":    0xffd700,
-	}
-	lightTokens = map[string]uint32{
-		"--bg-color":           0xfaf9f6,
-		"--bg-light-color":     0xf1efe9,
-		"--bg-lighter-color":   0xe7e4dc,
-		"--bg-disabled":        0xc9c5bb,
-		"--bg-disabled-hover":  0xb3aea3,
-		"--border-color":       0xdad6cc,
-		"--border-hover":       0xa9a49a,
-		"--text-color":         0x1b1d21,
-		"--text-light":         0x33363b,
-		"--text-muted":         0x62656b,
-		"--accent-color":       0x1a6688,
-		"--accent-hover-color": 0x145470,
-		"--accent-fill":        0x1a6688,
-		"--accent-fill-hover":  0x145470,
-		"--text-on-accent":     0xffffff,
-		"--success-color":      0x126b36,
-		"--error-color":        0xae2f25,
-		"--error-dark":         0x8f2219,
-		"--error-hover":        0xc2362b,
-		"--warning-color":      0x865706,
-		"--text-on-status":     0xffffff,
-		"--oid-color":          0x1a6283,
-		"--name-color":         0x7c4d00,
-		"--text-dimmed":        0x4e5157,
-		"--favorites-color":    0xb8860b,
-	}
+	darkTokens  = stylesheet(true)
+	lightTokens = stylesheet(false)
 )
+
+func stylesheet(dark bool) map[string]uint32 {
+	all, out := theme.Get(theme.Default).Colours(dark), map[string]uint32{}
+	for _, name := range theme.Stylesheet() {
+		out[name] = all[name]
+	}
+	return out
+}
 
 // Colours are one theme's, under the names the components use.
 type Colours struct {
@@ -95,6 +60,14 @@ type Colours struct {
 	// Backdrop is --backdrop-color, under a modal dialog.
 	Backdrop color.NRGBA
 	Dark     bool
+
+	// series are a chart's curves and hues the kinds a list tells apart, the
+	// theme's own or the default's.
+	series [theme.Series]color.NRGBA
+	hues   [HueOrange + 1]color.NRGBA
+	// fits is what Reads has worked out over this theme, nil in the default
+	// one, over which every colour was chosen.
+	fits *fits
 }
 
 func coloursOf(tokens map[string]uint32, dark bool) Colours {
@@ -105,7 +78,7 @@ func coloursOf(tokens map[string]uint32, dark bool) Colours {
 		}
 		return RGB(v)
 	}
-	return Colours{
+	out := Colours{
 		Bg: c("--bg-color"), Card: c("--bg-light-color"), Cell: c("--bg-lighter-color"),
 		Control: c("--bg-disabled"), ControlHover: c("--bg-disabled-hover"),
 		Border: c("--border-color"), BorderHover: c("--border-hover"),
@@ -120,7 +93,88 @@ func coloursOf(tokens map[string]uint32, dark bool) Colours {
 		Backdrop: backdrop(dark),
 		Dark:     dark,
 	}
+	// The stylesheet has no name for these.
+	own := theme.Get(theme.Default).Colours(dark)
+	pick := func(name string) color.NRGBA {
+		if v, ok := tokens[name]; ok {
+			return RGB(v)
+		}
+		return RGB(own[name])
+	}
+	for i := range out.series {
+		out.series[i] = pick(theme.SeriesToken(i))
+	}
+	out.hues[HueNone] = out.Muted
+	for i, name := range theme.Hues {
+		out.hues[HueNone+1+Hue(i)] = pick("--hue-" + name)
+	}
+	return out
 }
+
+// Series is the colour of a chart's curve, the last for anything past it.
+func (c Colours) Series(i int) color.NRGBA { return c.series[min(i, len(c.series)-1)] }
+
+// Reads is a colour that says something of its own, an operation, a VLAN, how
+// serious an alert is, as it is to be drawn over this theme: itself in the
+// default one, over which it was chosen, and in another as much lighter or
+// darker as it takes to have the contrast asked (3 for what is drawn, 4.5 for
+// what is written). Its hue is kept, since that is what says it.
+func (c Colours) Reads(col color.NRGBA, ratio float64) color.NRGBA {
+	if c.fits == nil {
+		return col
+	}
+	return c.fits.of(fitted{col: col, ratio: ratio})
+}
+
+// OnTint is what is written on a tint laid over the page or a card, in the same
+// way: as it is in the default theme, and else as much further from the tint as
+// it takes to be read. A word on a tint of its own colour is the usual one.
+func (c Colours) OnTint(col, tint color.NRGBA) color.NRGBA {
+	if c.fits == nil {
+		return col
+	}
+	return c.fits.of(fitted{col: col, ratio: theme.TextRatio, tint: tint})
+}
+
+// Own is such a colour that was chosen for each side, drawn and not written.
+func (c Colours) Own(dark, light uint32) color.NRGBA {
+	if c.Dark {
+		return c.Reads(RGB(dark), theme.GraphicRatio)
+	}
+	return c.Reads(RGB(light), theme.GraphicRatio)
+}
+
+// fits remembers what each colour came to over a page and its cards: it is
+// asked for at every frame, for every line of a map.
+type fits struct {
+	on  []uint32
+	mu  sync.Mutex
+	was map[fitted]color.NRGBA
+}
+
+type fitted struct {
+	col   color.NRGBA
+	ratio float64
+	tint  color.NRGBA // what is laid over the page first, nothing when it is not visible
+}
+
+func (f *fits) of(k fitted) color.NRGBA {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out, ok := f.was[k]
+	if !ok {
+		on := slices.Clone(f.on)
+		for i := range on {
+			on[i] = theme.Over(hex(k.tint), on[i], float64(k.tint.A)/255)
+		}
+		out = RGB(theme.Fit(hex(k.col), k.ratio, on...))
+		out.A = k.col.A
+		f.was[k] = out
+	}
+	return out
+}
+
+func hex(c color.NRGBA) uint32 { return uint32(c.R)<<16 | uint32(c.G)<<8 | uint32(c.B) }
 
 // backdrop is style.css's --backdrop-color, black at 0.6 over the dark theme
 // and 0.4 over the light: an alpha the hexadecimal tokens above cannot carry.
@@ -205,6 +259,12 @@ type Theme struct {
 	pointerAt image.Point
 	root      int
 	used      *use
+	// worn is the theme drawn in, and sides its colours, dark then light: those
+	// of the default theme for a side it does not give.
+	worn  *theme.Theme
+	sides [2]Colours
+	// compact is the density.
+	compact bool
 }
 
 // Root is the window's first layout, under everything else: it gives the
@@ -259,16 +319,78 @@ func newTheme(shaper *text.Shaper, s map[font.Typeface]stack) *Theme {
 	th.mat = material.NewTheme()
 	th.mat.Shaper = th.Shaper
 	th.mat.Face = Typeface
+	th.Wear(nil)
 	th.SetDark(true)
 	return th
 }
 
-// SetDark takes the dark theme's colours or the light one's.
+// Wear takes a theme, the default one when it is nil. Its side is SetDark's to
+// say.
+func (th *Theme) Wear(t *theme.Theme) {
+	if t == nil {
+		t = theme.Get(theme.Default)
+	}
+	if t == th.worn {
+		return
+	}
+	th.worn = t
+	th.sides = [2]Colours{sideOf(t, true), sideOf(t, false)}
+	th.SetDark(th.C.Dark)
+}
+
+// Worn is the theme drawn in.
+func (th *Theme) Worn() *theme.Theme { return th.worn }
+
+func sideOf(t *theme.Theme, dark bool) Colours {
+	base := theme.Get(theme.Default)
+	if t == base || !t.Has(dark) {
+		return coloursOf(base.Colours(dark), dark)
+	}
+	tokens := t.Colours(dark)
+	c := coloursOf(tokens, dark)
+	c.fits = &fits{on: []uint32{tokens["--bg-color"], tokens["--bg-light-color"], tokens["--bg-lighter-color"]}, was: map[fitted]color.NRGBA{}}
+	return c
+}
+
+// Compact has the components keep less room above and below what they hold: more
+// rows on a page, and nothing smaller to read.
+func (th *Theme) Compact(on bool) { th.compact = on }
+
+// Pad is the room a component keeps above and below what it holds, half of it when
+// the window is compact. A page's own rows ask it too.
+func (th *Theme) Pad(room unit.Dp) unit.Dp {
+	if th.compact {
+		return room / 2
+	}
+	return room
+}
+
+// TableHeight is how high a table of so many rows is, its header with them: what a
+// page that gives one its own height asks for. A line of text is as high as it is drawn,
+// which is not to the pixel what its size says.
+func (th *Theme) TableHeight(gtx C, rows int) int {
+	line := func(l LabelStyle, pad unit.Dp) int {
+		defer op.Record(gtx.Ops).Stop()
+		gtx.Constraints = layout.Constraints{Max: image.Pt(1000, 1000)}
+		return l.Layout(gtx).Size.Y + 2*gtx.Dp(th.Pad(pad))
+	}
+	head := line(th.Label(unit.Sp(th.TextSize-2), th.C.Text, "0").Bold(), 6)
+	size := unit.Sp(th.TextSize - 1)
+	row := max(line(th.Code(size, th.C.Text, "0"), 5), line(th.Label(size, th.C.Text, "0"), 5))
+	return head + rows*(row+gtx.Dp(1))
+}
+
+// High is the same of this one.
+func (s TableStyle) High(gtx C, rows int) int { return s.th.TableHeight(gtx, rows) }
+
+// ColoursOf is a side of a theme as it is drawn in, for a picture of it.
+func ColoursOf(t *theme.Theme, dark bool) Colours { return sideOf(t, dark) }
+
+// SetDark takes the dark side's colours or the light one's.
 func (th *Theme) SetDark(dark bool) {
+	th.C = th.sides[1]
 	if dark {
-		th.C = coloursOf(darkTokens, true)
-	} else {
-		th.C = coloursOf(lightTokens, false)
+		th.C = th.sides[0]
 	}
 	th.mat.Palette = material.Palette{Bg: th.C.Bg, Fg: th.C.Text, ContrastBg: th.C.Fill, ContrastFg: th.C.OnFill}
 	th.mat.TextSize = 14

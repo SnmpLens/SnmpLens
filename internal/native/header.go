@@ -295,6 +295,7 @@ func (u *ui) statusItem(gtx C, glyph, label, word string, on, compact bool) D {
 		fg = c.Good
 		chipBg, chipFg = kit.Wash(c.Good, 0.2), c.Good
 	}
+	chipFg = c.OnTint(chipFg, chipBg)
 	row := []layout.FlexChild{
 		layout.Rigid(func(gtx C) D { return icon.Layout(gtx, glyph, 14, fg) }),
 	}

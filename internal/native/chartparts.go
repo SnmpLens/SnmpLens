@@ -22,26 +22,14 @@ import (
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/storage"
+	"SnmpLens/pkg/theme"
 )
 
 // What every chart of the window shares: its colours, its units, and what goes round it.
 
-// The series colours of chartPalette.js, light and dark: eight, never cycled.
-var (
-	lightSeries = []color.NRGBA{rgb(0x2a78d6), rgb(0xeb6834), rgb(0x1baf7a), rgb(0xeda100),
-		rgb(0xe87ba4), rgb(0x008300), rgb(0x4a3aa7), rgb(0xe34948)}
-	maxSeries = len(palette)
-)
-
-// seriesColour is seriesColor: slot i of the theme's palette, the last for
-// anything past it.
-func seriesColour(i int, dark bool) color.NRGBA {
-	p := palette
-	if !dark {
-		p = lightSeries
-	}
-	return p[min(i, len(p)-1)]
-}
+// maxSeries is how many curves have a colour of their own (kit.Colours.Series),
+// chartPalette.js's in the default theme: eight, never cycled.
+const maxSeries = theme.Series
 
 // A chart draws what was read or, of a counter, how fast it goes up: what each is called
 // in the name of an exported file.

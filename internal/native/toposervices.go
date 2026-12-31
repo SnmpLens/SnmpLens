@@ -15,6 +15,7 @@ import (
 
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/layers"
+	"SnmpLens/pkg/theme"
 	"SnmpLens/pkg/topology"
 )
 
@@ -43,7 +44,7 @@ func serviceColour(kind string, c kit.Colours) color.NRGBA {
 	if i > slices.Index(layers.ServiceKinds, layers.Tickets) {
 		i--
 	}
-	return list[i%len(list)]
+	return c.Reads(list[i%len(list)], theme.GraphicRatio)
 }
 
 // serviceName is what a service is called, which is the same in every language but

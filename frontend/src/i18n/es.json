@@ -7302,6 +7302,36 @@
       "one": "Lo que consulte irá solo a {target}. Los demás objetivos siguen activados y vigilados.",
       "several": "Lo que consulte irá solo a estos {count} objetivos. Los demás siguen activados y vigilados.",
       "gone": "{target} ya no está en la lista: se vuelven a consultar todos los objetivos activados."
+    },
+    "themes": {
+      "title": "Apariencia",
+      "darkOnly": "Este tema solo es oscuro",
+      "lightOnly": "Este tema solo es claro",
+      "textSize": "Tamaño del texto",
+      "density": "Densidad",
+      "comfortable": "Cómoda",
+      "compact": "Compacta",
+      "import": "Importar un tema…",
+      "export": "Guardar en un archivo…",
+      "exportHint": "Todos los colores de este tema en un archivo, para hacer el suyo e importarlo",
+      "remove": "Eliminar {name}",
+      "removeAsk": "El archivo de {name} se elimina de este equipo. Guárdelo antes en un archivo para conservarlo.",
+      "weak": "Difícil de leer en este tema: {pairs}",
+      "more": "y {count} más",
+      "refused": "{file} no se ha importado. {why}",
+      "count": "Temas: {count}",
+      "err": {
+        "notATheme": "No es un tema de SnmpLens",
+        "newFormat": "Este formato es más reciente que los que lee esta versión de SnmpLens",
+        "tooLarge": "El archivo es demasiado grande para un tema",
+        "unknown": "Un tema no tiene ese campo",
+        "missing": "Un tema no puede prescindir de él",
+        "colour": "{value} no es un color escrito #rrggbb",
+        "text": "Este texto es demasiado largo o no se puede mostrar",
+        "id": "Solo minúsculas, cifras y guiones",
+        "side": "Un tema tiene un lado oscuro, uno claro o ambos",
+        "type": "No es del tipo esperado"
+      }
     }
   }
 }

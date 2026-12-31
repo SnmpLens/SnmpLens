@@ -62,7 +62,7 @@ func (e EntryStyle) Layout(gtx C) D {
 	return pressed(gtx, e.click, e.Disabled, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		m := op.Record(gtx.Ops)
-		dims := layout.Inset{Left: entryPad, Right: entryPad, Top: 7, Bottom: 7}.Layout(gtx, func(gtx C) D {
+		dims := layout.Inset{Left: entryPad, Right: entryPad, Top: e.th.Pad(7), Bottom: e.th.Pad(7)}.Layout(gtx, func(gtx C) D {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx C) D {
@@ -149,7 +149,7 @@ func (s ChipStyle) Layout(gtx C) D {
 		}
 		m := op.Record(gtx.Ops)
 		gtx.Constraints.Min = image.Point{}
-		dims := layout.Inset{Left: 11, Right: 11, Top: 5, Bottom: 5}.Layout(gtx, func(gtx C) D {
+		dims := layout.Inset{Left: 11, Right: 11, Top: s.th.Pad(5), Bottom: s.th.Pad(5)}.Layout(gtx, func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx C) D {
 					if s.Icon == "" {

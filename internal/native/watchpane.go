@@ -730,7 +730,6 @@ func (u *ui) chartLines(gtx C, cv *paneChart, values []*watchedValue, span time.
 		over = lookback{span: cv.scope.to.Sub(cv.scope.from).Truncate(time.Second), steps: maxSteps, end: cv.scope.to.Truncate(time.Second)}
 	}
 	ch := shownChart{mode: modeRaw, live: true, spec: plotSpec{window: span, scope: &cv.scope, style: preset.StyleLine}}
-	dark := u.m.dark()
 	zero := true
 	for i, v := range values {
 		if i == maxSeries {
@@ -746,7 +745,7 @@ func (u *ui) chartLines(gtx C, cv *paneChart, values []*watchedValue, span time.
 		if v.rate() {
 			ch.mode = modeRate
 		}
-		ch.lines = append(ch.lines, line{label: name(v), colour: seriesColour(i, dark), format: u.writesOf(v), points: withGaps(points, max(over.step(), every))})
+		ch.lines = append(ch.lines, line{label: name(v), colour: u.th.C.Series(i), format: u.writesOf(v), points: withGaps(points, max(over.step(), every))})
 		if !v.rate() {
 			ch.spec.limits(v.band, &preset.Threshold{WarnMin: v.limits.WarnMin, WarnMax: v.limits.WarnMax})
 		}

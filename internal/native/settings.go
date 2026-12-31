@@ -114,6 +114,7 @@ type generalForm struct {
 	// settings: the box opens on what the window shows and Save applies it.
 	anon                        widget.Bool
 	theme                       kit.Choice
+	look                        lookForm
 	lang                        kit.Select
 	cleanup, check, fromFile    widget.Clickable
 	cleaning, checking, opening bool
@@ -130,7 +131,9 @@ func (u *ui) openSettings() {
 	s.list.Axis = layout.Vertical
 	s.list.Position = layout.Position{}
 	g := &s.general
-	g.load(u.app.GeneralSettings(), u.tr.Locale())
+	kept := u.app.GeneralSettings()
+	g.load(kept, u.tr.Locale())
+	g.look.load(kept.Look, u.app.Themes())
 	g.anon.Value = u.anon.on
 	s.iface = interfaceForm{}
 	s.iface.load(u.app.InterfaceGet())
@@ -268,6 +271,9 @@ func (g *generalForm) read(langChosen bool) (app.GeneralSettings, bool) {
 	v.MonitorNotifications = g.monitorNotify.Value
 	v.AutoCheckUpdates = g.autoCheck.Value
 	v.Theme = app.Themes[g.theme.Selected]
+	if g.look.shown {
+		v.Look = g.look.read()
+	}
 	// A language is written only when one was picked: none kept is the
 	// system's, as the webview leaves settings.locale alone.
 	if langChosen {
@@ -288,7 +294,7 @@ func (u *ui) saveSettings() {
 		u.failed(err)
 		return
 	}
-	u.m.setTheme(v.Theme)
+	u.wear(v)
 	u.setAnonymous(g.anon.Value)
 	// What the desktop is told follows at once.
 	u.m.refreshHead()
@@ -462,6 +468,9 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 	if s.resetting {
 		u.resetDialog(gtx)
 	}
+	if section == "general" && g.look.removing {
+		u.removeThemeDialog(gtx)
+	}
 	if section == "mibs" && s.mibs.removing != "" {
 		u.removeFolderDialog(gtx)
 	}
@@ -526,9 +535,7 @@ func cleanupDays(days int) int {
 func (u *ui) generalActions(gtx C, f frame) {
 	g := &u.settings.general
 	u.updateInterface(gtx)
-	// The theme picked is kept by the form and applied on Save, as the
-	// webview's settings.theme is.
-	g.theme.Update(gtx)
+	u.lookUpdate(gtx)
 	if g.cleanup.Clicked(gtx) && f.started && !g.cleaning {
 		days, ok := number(&g.retention, app.RetentionLimit)
 		if ok {
@@ -608,6 +615,9 @@ func (u *ui) generalSection(gtx C, f frame) D {
 		// Which window opens first: the window is new, and the way back to
 		// the classic one is what someone meeting a problem looks for.
 		layout.Rigid(u.interfaceSection),
+		layout.Rigid(gap),
+		// How it looks comes with it: both are of this window alone.
+		layout.Rigid(u.lookSection),
 		layout.Rigid(gap),
 		layout.Rigid(func(gtx C) D {
 			return th.Section(gtx, tr.T("settings.general.networkTitle"), "", func(gtx C) D {
@@ -709,17 +719,6 @@ func (u *ui) generalSection(gtx C, f frame) D {
 		}),
 		layout.Rigid(gap),
 		layout.Rigid(func(gtx C) D {
-			return th.Section(gtx, tr.T("settings.general.theme"), "palette", func(gtx C) D {
-				return u.labelled(gtx, tr.T("settings.general.themeHint"), func(gtx C) D {
-					gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(400))
-					return th.Segmented(&g.theme,
-						tr.T("settings.general.themeSystem"), tr.T("settings.general.themeDark"), tr.T("settings.general.themeLight"),
-					).WithIcons("monitor", "moon", "sun").Stretched().Layout(gtx)
-				})
-			})
-		}),
-		layout.Rigid(gap),
-		layout.Rigid(func(gtx C) D {
 			return th.Section(gtx, tr.T("settings.general.language"), "globe", func(gtx C) D {
 				return u.labelled(gtx, tr.T("settings.general.languageHint"), func(gtx C) D {
 					names := make([]string, len(i18n.Supported))
@@ -754,14 +753,15 @@ func (u *ui) generalSection(gtx C, f frame) D {
 func (u *ui) anonActive(gtx C) D {
 	th := u.th
 	col := th.C.Warn
+	tint := kit.Wash(col, 0.14)
 	m := op.Record(gtx.Ops)
 	dims := layout.Inset{Left: 13, Right: 10, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		return th.Label(12, col, u.tr.T("settings.general.anonymousActive")).Wrapped(4).Layout(gtx)
+		return th.Label(12, th.C.OnTint(col, tint), u.tr.T("settings.general.anonymousActive")).Wrapped(4).Layout(gtx)
 	})
 	call := m.Stop()
 	r := image.Rectangle{Max: dims.Size}
-	kit.Fill(gtx, kit.Wash(col, 0.14), r, gtx.Dp(4))
+	kit.Fill(gtx, tint, r, gtx.Dp(4))
 	kit.Fill(gtx, col, image.Rect(0, 0, gtx.Dp(3), dims.Size.Y), 0)
 	call.Add(gtx.Ops)
 	return dims
@@ -916,7 +916,7 @@ func (u *ui) resetSettings() {
 		}
 		g := src.GeneralSettings()
 		u.m.post(func() {
-			u.m.setTheme(g.Theme)
+			u.wear(g)
 			u.speak(g.Locale)
 			u.network.bookAt, u.known.bookAt = time.Time{}, time.Time{}
 			u.network.book, u.known.book = nil, nil

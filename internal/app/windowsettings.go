@@ -73,6 +73,7 @@ type GeneralSettings struct {
 	// updates
 	AutoCheckUpdates bool
 	Theme            string
+	Look             Look
 	Locale           string
 }
 
@@ -103,7 +104,7 @@ var (
 	generalDefaults = GeneralSettings{
 		Port: 161, TrapPort: 162, Timeout: 5, Retries: 1, WalkRepetitions: identityDefaults.Repetitions,
 		TimeWatch: timeWatchDefaults, RetentionDays: 30, TrapNotifications: true, AutoCheckUpdates: true,
-		Theme: "system",
+		Theme: "system", Look: lookDefault,
 	}
 )
 
@@ -236,6 +237,7 @@ func (a *App) generalSettings() GeneralSettings {
 	field(d, &g.MonitorNotifications, "monitor", "systemNotifications")
 	field(d, &g.AutoCheckUpdates, "updates", "autoCheck")
 	field(d, &g.Theme, "theme")
+	g.Look = lookOf(d)
 	field(d, &g.Locale, "locale")
 	return g
 }
@@ -315,6 +317,7 @@ func (g GeneralSettings) check() error {
 		g.TimeWatch.check(),
 		RetentionLimit.check("the retention", g.RetentionDays),
 		oneOf("the theme", g.Theme, Themes...),
+		g.Look.check(),
 		// No language is the system's.
 		oneOf("the language", g.Locale, append([]string{""}, Locales...)...),
 	)
@@ -364,6 +367,9 @@ func (g GeneralSettings) written() []writtenField {
 		{g.MonitorNotifications, []string{"monitor", "systemNotifications"}},
 		{g.AutoCheckUpdates, []string{"updates", "autoCheck"}},
 		{g.Theme, []string{"theme"}},
+		{g.Look.Theme, []string{"look", "theme"}},
+		{g.Look.Density, []string{"look", "density"}},
+		{g.Look.TextSize, []string{"look", "textSize"}},
 		{g.Locale, []string{"locale"}},
 	}
 }

@@ -7302,6 +7302,36 @@
       "one": "您的查询现在只发送到 {target}。其他目标保持启用并继续受监控。",
       "several": "您的查询现在只发送到这 {count} 个目标。其他目标保持启用并继续受监控。",
       "gone": "{target} 已不在列表中：恢复查询所有启用的目标。"
+    },
+    "themes": {
+      "title": "外观",
+      "darkOnly": "此主题仅有深色",
+      "lightOnly": "此主题仅有浅色",
+      "textSize": "文字大小",
+      "density": "密度",
+      "comfortable": "宽松",
+      "compact": "紧凑",
+      "import": "导入主题…",
+      "export": "保存为文件…",
+      "exportHint": "将此主题的所有颜色保存到文件，以便修改成自己的主题再导入",
+      "remove": "删除 {name}",
+      "removeAsk": "{name} 的文件将从此计算机中删除。如需保留，请先保存为文件。",
+      "weak": "此主题中难以辨认：{pairs}",
+      "more": "还有 {count} 处",
+      "refused": "未导入 {file}。{why}",
+      "count": "主题：{count}",
+      "err": {
+        "notATheme": "这不是 SnmpLens 主题",
+        "newFormat": "此格式比当前 SnmpLens 版本所能读取的更新",
+        "tooLarge": "文件过大，不是主题文件",
+        "unknown": "主题中没有此字段",
+        "missing": "主题不能缺少此项",
+        "colour": "{value} 不是 #rrggbb 形式的颜色",
+        "text": "文字过长或无法显示",
+        "id": "只能使用小写字母、数字和连字符",
+        "side": "主题需包含深色、浅色或两者",
+        "type": "类型不正确"
+      }
     }
   }
 }

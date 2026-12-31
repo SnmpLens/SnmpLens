@@ -221,7 +221,7 @@ func (st SelectStyle) Layout(gtx C) D {
 	size := unit.Sp(st.th.TextSize - 1)
 	dims := pressed(gtx, &s.button, st.Disabled, func(gtx C) D {
 		m := op.Record(gtx.Ops)
-		dims := layout.Inset{Left: 10, Right: 8, Top: 7, Bottom: 7}.Layout(gtx, func(gtx C) D {
+		dims := layout.Inset{Left: 10, Right: 8, Top: st.th.Pad(7), Bottom: st.th.Pad(7)}.Layout(gtx, func(gtx C) D {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			shown := st.th.Label(size, c.Text, label)
 			if st.Halved {
@@ -241,7 +241,7 @@ func (st SelectStyle) Layout(gtx C) D {
 		call := m.Stop()
 		inner := dims.Size
 		if st.InBar {
-			dims.Size.Y = max(dims.Size.Y, gtx.Dp(BarHeight))
+			dims.Size.Y = max(dims.Size.Y, gtx.Dp(st.th.Bar()))
 		}
 		r := image.Rectangle{Max: dims.Size}
 		border := c.Border
@@ -286,7 +286,7 @@ func (st SelectStyle) row(gtx C, click *widget.Clickable, label, glyph string, f
 	return click.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		m := op.Record(gtx.Ops)
-		dims := layout.Inset{Left: 8, Right: 8, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
+		dims := layout.Inset{Left: 8, Right: 8, Top: st.th.Pad(6), Bottom: st.th.Pad(6)}.Layout(gtx, func(gtx C) D {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx C) D {

@@ -57,6 +57,10 @@ const (
 	sectionSim      = "simulator"
 	sectionService  = "service"
 	sectionTraps    = "traps"
+	// A section and not a folder of its own: a version before it reads the rest of
+	// the backup and passes over a section it does not know, where it refuses a
+	// folder and the backup with it.
+	sectionThemes = "themes"
 )
 
 // BackupExportRequest is what the renderer asks a backup to hold.
@@ -81,6 +85,7 @@ type BackupContents struct {
 	Presets    int  `json:"presets"`
 	Assets     int  `json:"assets"`
 	Mibs       int  `json:"mibs"`
+	Themes     int  `json:"themes"`
 	Service    bool `json:"service"`
 	TrapEngine bool `json:"trapEngine"`
 }
@@ -295,6 +300,15 @@ func (a *App) buildBackup(req BackupExportRequest) ([]byte, BackupContents, erro
 		}
 	}
 
+	if own := a.ownThemes(); len(own) > 0 {
+		kept := make([]json.RawMessage, len(own))
+		for i, t := range own {
+			kept[i] = t.File()
+		}
+		sections[sectionThemes] = kept
+		c.Themes = len(own)
+	}
+
 	if a.dataDir != "" {
 		sections[sectionService] = a.serviceCfg
 		c.Service = true
@@ -452,6 +466,10 @@ func contentsOf(ar *backup.Archive) BackupContents {
 	}
 	c.Models = countModels(ar.Files["simulator-models"])
 	c.Presets, c.Assets, c.Mibs = len(ar.Files["presets"]), len(ar.Files["assets"]), len(ar.Files["mibs"])
+	var themes []json.RawMessage
+	if ok, _ := ar.Section(sectionThemes, &themes); ok {
+		c.Themes = len(themes)
+	}
 	_, c.Service = ar.Sections[sectionService]
 	_, c.TrapEngine = ar.Sections[sectionTraps]
 	return c
@@ -645,6 +663,18 @@ func (a *App) restoreArchive(ar *backup.Archive, sec backupSecrets) BackupRestor
 			} else if r.Error != "" {
 				problem("MIB %s: %s", r.FileName, r.Error)
 			}
+		}
+	}
+
+	var themes []json.RawMessage
+	if _, err := ar.Section(sectionThemes, &themes); err != nil {
+		problem("%v", err)
+	}
+	for _, t := range themes {
+		if _, _, err := a.importTheme(t); err != nil {
+			problem("a theme: %v", err)
+		} else {
+			res.Restored.Themes++
 		}
 	}
 

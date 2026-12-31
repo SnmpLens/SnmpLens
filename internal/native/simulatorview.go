@@ -191,6 +191,7 @@ func (u *ui) simChip(gtx C, s string, warn bool) D {
 	if warn {
 		fg, bg = c.Warn, kit.Mix(c.Warn, c.Card, 0.14)
 	}
+	fg = c.OnTint(fg, bg)
 	m := op.Record(gtx.Ops)
 	d := layout.Inset{Left: 6, Right: 6, Top: 1, Bottom: 1}.Layout(gtx, u.th.Label(11, fg, s).Medium().Layout)
 	call := m.Stop()

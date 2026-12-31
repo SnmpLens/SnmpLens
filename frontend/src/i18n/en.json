@@ -7302,6 +7302,36 @@
       "one": "What you ask now goes to {target} alone. The other targets stay enabled and watched.",
       "several": "What you ask now goes to these {count} targets alone. The others stay enabled and watched.",
       "gone": "{target} is no longer in the list: every enabled target is asked again."
+    },
+    "themes": {
+      "title": "Appearance",
+      "darkOnly": "This theme is dark only",
+      "lightOnly": "This theme is light only",
+      "textSize": "Text size",
+      "density": "Density",
+      "comfortable": "Comfortable",
+      "compact": "Compact",
+      "import": "Import a theme…",
+      "export": "Save as a file…",
+      "exportHint": "All the colours of this theme in a file, to make your own from and import",
+      "remove": "Delete {name}",
+      "removeAsk": "The file of {name} is deleted from this computer. Save it as a file first to keep it.",
+      "weak": "Hard to read in this theme: {pairs}",
+      "more": "and {count} more",
+      "refused": "{file} was not imported. {why}",
+      "count": "Themes: {count}",
+      "err": {
+        "notATheme": "This is not a SnmpLens theme",
+        "newFormat": "This format is newer than this version of SnmpLens reads",
+        "tooLarge": "The file is too large for a theme",
+        "unknown": "A theme has no such field",
+        "missing": "A theme cannot do without it",
+        "colour": "{value} is not a colour written #rrggbb",
+        "text": "This text is too long, or cannot be shown",
+        "id": "Small letters, digits and hyphens only",
+        "side": "A theme gives a dark side, a light one, or both",
+        "type": "This is not of the type it has to be"
+      }
     }
   }
 }

@@ -360,7 +360,7 @@ func (u *ui) varbindTable(gtx C, of *kit.Table, m kit.TableModel) D {
 		layout.Rigid(func(gtx C) D {
 			// Its header and a line a varbind, as the kit draws them in
 			// monospace, up to a screenful; past that it scrolls.
-			h := min(gtx.Dp(28)+m.Rows*gtx.Dp(29)+gtx.Dp(2), gtx.Dp(420))
+			h := min(table.High(gtx, m.Rows)+gtx.Dp(2), gtx.Dp(420))
 			gtx.Constraints.Min.Y, gtx.Constraints.Max.Y = h, h
 			return table.Layout(gtx)
 		}),

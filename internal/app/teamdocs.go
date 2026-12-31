@@ -66,7 +66,7 @@ func lineAddress(line string) string {
 // ownSettings are the fields of the settings that are a person's, wherever they
 // work.
 var ownSettings = [][]string{
-	{"theme"}, {"locale"}, {"autoGetEnabled"}, {"autoFillSetEnabled"}, {"skipSetConfirm"}, {"operationTimeouts"}, {"updates"},
+	{"theme"}, {"look"}, {"locale"}, {"autoGetEnabled"}, {"autoFillSetEnabled"}, {"skipSetConfirm"}, {"operationTimeouts"}, {"updates"},
 	{"traps", "nativeNotifications"}, {"monitor", "systemNotifications"}, {"monitor", "alertSound"},
 }
 

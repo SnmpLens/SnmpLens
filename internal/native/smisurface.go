@@ -24,6 +24,7 @@ import (
 
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/mib"
+	"SnmpLens/pkg/theme"
 )
 
 // smiSurface is the MIB editor's editing surface, the webview's CodeEditor
@@ -34,11 +35,11 @@ import (
 // told what to show.
 type smiSurface struct {
 	ed *gvcode.Editor
-	// dark is the theme the colours were made for: a scheme follows the
-	// theme, and the squiggles carry their colour.
-	dark   bool
-	styled bool
-	diags  []mib.Diagnostic
+	// worn and dark are the theme the colours were made for and its side: a
+	// scheme follows the theme, and the squiggles carry their colour.
+	worn  *theme.Theme
+	dark  bool
+	diags []mib.Diagnostic
 	// save is Ctrl+S pressed in the text, read once by the editor.
 	save bool
 	// comp is the completion; completed is a name accepted by a click, a
@@ -162,10 +163,10 @@ func newSMISurface(th *kit.Theme) *smiSurface {
 // style gives the surface the theme's colours: smiLanguage.js's
 // HighlightStyle by the kit's names for the same variables.
 func (s *smiSurface) style(th *kit.Theme) {
-	if s.styled && s.dark == th.C.Dark {
+	if s.worn == th.Worn() && s.dark == th.C.Dark {
 		return
 	}
-	s.styled, s.dark = true, th.C.Dark
+	s.worn, s.dark = th.Worn(), th.C.Dark
 	c := th.C
 	cs := syntax.ColorScheme{}
 	cs.Foreground = gvcolor.MakeColor(c.Text)

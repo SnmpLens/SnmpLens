@@ -1,0 +1,71 @@
+{
+  "kind": "snmplens-theme",
+  "formatVersion": 1,
+  "id": "github",
+  "name": "GitHub",
+  "author": "GitHub (Primer)",
+  "source": "https://github.com/primer/primitives",
+  "licence": "MIT",
+  "dark": {
+    "--bg-color": "#0d1117",
+    "--bg-light-color": "#151b23",
+    "--bg-lighter-color": "#212830",
+    "--bg-disabled": "#3d444d",
+    "--border-color": "#3d444d",
+    "--border-hover": "#656c76",
+    "--text-color": "#f0f6fc",
+    "--text-muted": "#9198a1",
+    "--accent-color": "#4493f8",
+    "--accent-fill": "#1f6feb",
+    "--text-on-accent": "#ffffff",
+    "--success-color": "#3fb950",
+    "--error-color": "#fa524a",
+    "--error-dark": "#da3633",
+    "--error-hover": "#b62324",
+    "--warning-color": "#d29922",
+    "--text-on-status": "#0d1117",
+    "--name-color": "#d29922",
+    "--favorites-color": "#d29922",
+    "--hue-yellow": "#d29922",
+    "--hue-blue": "#4493f8",
+    "--hue-green": "#3fb950",
+    "--hue-red": "#f85149",
+    "--hue-violet": "#ab7df8",
+    "--hue-orange": "#db6d28"
+  },
+  "light": {
+    "--bg-color": "#ffffff",
+    "--bg-light-color": "#f6f8fa",
+    "--bg-lighter-color": "#eff2f5",
+    "--bg-disabled": "#d1d9e0",
+    "--border-color": "#d1d9e0",
+    "--border-hover": "#818b98",
+    "--text-color": "#1f2328",
+    "--text-muted": "#59636e",
+    "--accent-color": "#0969da",
+    "--accent-fill": "#0969da",
+    "--text-on-accent": "#ffffff",
+    "--success-color": "#1a7f37",
+    "--error-color": "#d1242f",
+    "--error-dark": "#cf222e",
+    "--warning-color": "#976400",
+    "--text-on-status": "#ffffff",
+    "--name-color": "#976400",
+    "--favorites-color": "#9a6700",
+    "--hue-yellow": "#9a6700",
+    "--hue-blue": "#0969da",
+    "--hue-green": "#1a7f37",
+    "--hue-red": "#d1242f",
+    "--hue-violet": "#8250df",
+    "--hue-orange": "#bc4c00"
+  },
+  "moved": {
+    "dark": {
+      "--error-color": "#f85149"
+    },
+    "light": {
+      "--warning-color": "#9a6700",
+      "--name-color": "#9a6700"
+    }
+  }
+}

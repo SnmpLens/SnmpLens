@@ -202,7 +202,7 @@ func (u *ui) mapToolbar(gtx C) D {
 	b := &p.bar
 	th, tr := u.th, u.tr
 	c := th.C
-	width, high, gap := gtx.Constraints.Max.X, gtx.Dp(kit.BarHeight), gtx.Dp(barGap)
+	width, high, gap := gtx.Constraints.Max.X, gtx.Dp(th.Bar()), gtx.Dp(barGap)
 
 	// One button whatever is being read, and where it was: what is read is said on the
 	// map (mapBusy).

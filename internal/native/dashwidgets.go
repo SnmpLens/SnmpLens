@@ -209,7 +209,7 @@ func (u *ui) values(gtx C, d drawing) {
 	width := gtx.Constraints.Max.X
 	f := figures[d.view.Size]
 	c := u.th.C
-	accent := seriesColour(0, u.m.dark())
+	accent := c.Series(0)
 	if len(d.readings) == 1 {
 		r := d.readings[0]
 		shown := u.figureOf(d, r)
@@ -538,7 +538,6 @@ func (u *ui) dashChart(gtx C, d drawing) shownChart {
 	ch := shownChart{mode: modeRaw, unit: d.w.Unit, spec: plotSpec{
 		window: d.period, scope: &d.card.scope, style: d.view.Style, stacked: d.view.Stacked,
 		log: d.view.Log, zero: *d.view.FromZero || d.view.Stacked, legend: *d.view.Legend}}
-	dark := u.m.dark()
 	spacing := time.Second
 	for i, r := range d.readings {
 		if i == maxSeries {
@@ -557,7 +556,7 @@ func (u *ui) dashChart(gtx C, d drawing) shownChart {
 		if d.isRate(r) {
 			ch.mode = modeRate
 		}
-		ch.lines = append(ch.lines, line{label: u.nameOf(d, r), colour: seriesColour(place, dark),
+		ch.lines = append(ch.lines, line{label: u.nameOf(d, r), colour: u.th.C.Series(place),
 			format: u.formatOf(d, r), points: withGaps(d.samples(r), step)})
 		if !d.isRate(r) {
 			ch.spec.limits(d.bandOf(r), d.w.Threshold)

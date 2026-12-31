@@ -122,6 +122,7 @@ func (u *ui) mainShows() mainShown {
 func (u *ui) asideFrame(gtx C) {
 	a := &u.aside
 	defer u.sideFrame(gtx, &a.sideWindow)()
+	gtx = u.zoomed(gtx)
 	u.takeMessages(gtx)
 	u.teamRead()
 	u.watchIdle(gtx)

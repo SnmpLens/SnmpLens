@@ -54,7 +54,6 @@ func Run(opts app.Options, locales fs.FS) error {
 	m := newModel(ws.invalidate)
 	m.teamOf = life.Team
 	m.desk.out = systemNotifier(opts.TrayPNG)
-	m.setTheme(life.Theme())
 	tr, err := i18n.Load(locales, i18n.Choose(life.Locale(), i18n.System()))
 	if err != nil {
 		// Embedded in the executable: this is a broken build.
@@ -64,6 +63,7 @@ func Run(opts app.Options, locales fs.FS) error {
 	src := appOf{a, life}
 	u := newUI(m, n, updater.Version, tr, src, locales)
 	u.docs.pages = opts.Docs
+	u.wear(src.GeneralSettings())
 	u.mib.loading = true // until those the person switched on have been, below
 	life.TeamWords(u.refusal)
 	if runtime.GOOS != "js" { // a page has one canvas
@@ -236,6 +236,7 @@ type windowSource interface {
 	SaveGeneralSettings(was, is app.GeneralSettings) error
 	MonitorCleanup(daysToKeep int) (int64, error)
 	updateSource
+	themeSource
 	watchSource
 	modelSource
 	// StateSave writes one of the interface's documents: the favourites.

@@ -385,7 +385,7 @@ func (mx *matrix) model(th *kit.Theme, tr *i18n.Catalog, a *anonymizer) kit.Tabl
 // boundedTable is a table as tall as its rows, up to most: past that, it
 // scrolls.
 func boundedTable(gtx C, t kit.TableStyle, rows int, most unit.Dp) D {
-	h := min(gtx.Dp(28)+rows*gtx.Dp(29)+gtx.Dp(2), gtx.Dp(most))
+	h := min(t.High(gtx, rows)+gtx.Dp(2), gtx.Dp(most))
 	gtx.Constraints.Min.Y, gtx.Constraints.Max.Y = h, h
 	return t.Layout(gtx)
 }

@@ -69,7 +69,7 @@ func TestTheGeneralSectionIsReadFieldByField(t *testing.T) {
 	want := GeneralSettings{
 		Port: 1161, TrapPort: 162, Timeout: 9, Retries: 3, WalkRepetitions: 50, TimeWatch: timeWatchDefaults, SkipSetConfirm: true,
 		RetentionDays: 0, TrapNotifications: true, MonitorNotifications: true,
-		Theme: "light", Locale: "de",
+		Theme: "light", Look: lookDefault, Locale: "de",
 	}
 	if got := (&Lifecycle{a: a}).GeneralSettings(); got != want {
 		t.Errorf("read\n %+v\nwant\n %+v", got, want)

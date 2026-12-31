@@ -1,6 +1,7 @@
 package kit
 
 import (
+	"image"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -9,6 +10,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"gioui.org/layout"
+	"gioui.org/unit"
+	"gioui.org/widget"
 )
 
 // block is the declarations of the rule whose selector is sel, as the
@@ -121,5 +126,66 @@ func TestTheEmbeddedFacesAreTheWindows(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("the embedded faces are %v, want %v", got, want)
+	}
+}
+
+// A page that gives a table its height asks the theme for it: whatever the density and the
+// size of the text, the rows are all there, with no more than a line's room left under them.
+func TestATableIsAsHighAsItsRows(t *testing.T) {
+	const rows = 12
+	for _, compact := range []bool{false, true} {
+		for _, zoom := range []float32{0.9, 1, 1.1, 1.25, 1.5, 2} {
+			h := newHarness(500)
+			h.th.Compact(compact)
+			h.gtx.Metric = unit.Metric{PxPerDp: zoom, PxPerSp: zoom}
+			var tb Table
+			fits := func(high int) bool {
+				h.gtx.Reset()
+				h.gtx.Constraints = layout.Exact(image.Pt(h.gtx.Dp(500), high)) // no bar to scroll it across
+				h.th.Table(&tb, walkOf(rows).model()).Layout(h.gtx)
+				h.r.Frame(h.gtx.Ops)
+				p := tb.list.Position
+				return p.First == 0 && p.Count == rows && !p.BeforeEnd && p.OffsetLast >= 0
+			}
+			high := h.th.TableHeight(h.gtx, rows)
+			line := h.th.TableHeight(h.gtx, 1) - h.th.TableHeight(h.gtx, 0)
+			if !fits(high + h.gtx.Dp(2)) {
+				t.Errorf("compact %v at %v: %d px do not hold %d rows, %d too few", compact, zoom, high, rows, -tb.list.Position.OffsetLast)
+			}
+			if fits(high - line) {
+				t.Errorf("compact %v at %v: %d px are a line more than %d rows need", compact, zoom, high, rows)
+			}
+		}
+	}
+}
+
+// Compact, everything keeps its text whole and takes less room, and nothing else changes.
+func TestCompactTakesLessRoom(t *testing.T) {
+	var click widget.Clickable
+	var choice Choice
+	var list Select
+	var text widget.Editor
+	text.SingleLine = true
+	size := func(compact bool, w func(*Theme) layout.Widget) image.Point {
+		h := newHarness(400)
+		h.th.Compact(compact)
+		return h.frame(w(h.th)).Size
+	}
+	for name, w := range map[string]func(*Theme) layout.Widget{
+		"a button":        func(th *Theme) layout.Widget { return th.Button(&click, Secondary, "Execute").Layout },
+		"a small button":  func(th *Theme) layout.Widget { return th.Button(&click, Secondary, "Execute").Smaller().Layout },
+		"a panel's":       func(th *Theme) layout.Widget { return th.PanelButton(&click, "eye", "View").Layout },
+		"a choice":        func(th *Theme) layout.Widget { return th.Segmented(&choice, "GET", "WALK").Layout },
+		"a list":          func(th *Theme) layout.Widget { return th.Select(&list, "public", "private").Layout },
+		"a field":         func(th *Theme) layout.Widget { return th.Field(&text, "OID").Layout },
+		"a panel's entry": func(th *Theme) layout.Widget { return th.Entry(&click, "eye", "A line").Layout },
+	} {
+		wide, tight := size(false, w), size(true, w)
+		if tight.Y >= wide.Y || tight.Y < 18 {
+			t.Errorf("%s is %d px high, and compact %d", name, wide.Y, tight.Y)
+		}
+		if tight.X != wide.X {
+			t.Errorf("%s is %d px wide, and compact %d", name, wide.X, tight.X)
+		}
 	}
 }

@@ -219,7 +219,7 @@ func (s MenuStyle) entry(gtx C, i int, it MenuItem) D {
 			fg = Wash(c.Muted, 0.6)
 		}
 		rec := op.Record(gtx.Ops)
-		dims := layout.Inset{Left: 10, Right: 12, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
+		dims := layout.Inset{Left: 10, Right: 12, Top: s.th.Pad(6), Bottom: s.th.Pad(6)}.Layout(gtx, func(gtx C) D {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx C) D {

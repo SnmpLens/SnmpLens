@@ -16,8 +16,16 @@ import (
 	"SnmpLens/internal/native/icon"
 )
 
-// BarHeight is how high everything in a bar of one line is.
+// BarHeight is how high everything in a bar of one line is, and Bar what it is at
+// the density chosen.
 const BarHeight = unit.Dp(34)
+
+func (th *Theme) Bar() unit.Dp {
+	if th.compact {
+		return 28
+	}
+	return BarHeight
+}
 
 // PanelButtonStyle opens a panel: what it is about, what is chosen in it in a
 // quieter voice, how many, and what is wrong.
@@ -88,7 +96,7 @@ func (b PanelButtonStyle) Layout(gtx C) D {
 		m := op.Record(gtx.Ops)
 		dims := b.content(gtx, fg, quiet)
 		call := m.Stop()
-		size := image.Pt(dims.Size.X, max(dims.Size.Y, gtx.Dp(BarHeight)))
+		size := image.Pt(dims.Size.X, max(dims.Size.Y, gtx.Dp(b.th.Bar())))
 		r, radius := image.Rectangle{Max: size}, gtx.Dp(4)
 		if bg.A > 0 {
 			Fill(gtx, bg, r, radius)

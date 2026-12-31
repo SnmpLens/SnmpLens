@@ -95,7 +95,7 @@ func (f FieldStyle) Layout(gtx C) D {
 	size := unit.Sp(f.th.TextSize - 1)
 
 	m := op.Record(gtx.Ops)
-	dims := layout.Inset{Left: 10, Right: 10, Top: 7, Bottom: 7}.Layout(gtx, func(gtx C) D {
+	dims := layout.Inset{Left: 10, Right: 10, Top: f.th.Pad(7), Bottom: f.th.Pad(7)}.Layout(gtx, func(gtx C) D {
 		align := layout.Middle
 		if f.Lines > 0 {
 			align = layout.Start
@@ -143,7 +143,7 @@ func (f FieldStyle) Layout(gtx C) D {
 	call := m.Stop()
 	inner := dims.Size
 	if f.InBar {
-		dims.Size.Y = max(dims.Size.Y, gtx.Dp(BarHeight))
+		dims.Size.Y = max(dims.Size.Y, gtx.Dp(f.th.Bar()))
 	}
 	r := image.Rectangle{Max: dims.Size}
 	radius := gtx.Dp(4)

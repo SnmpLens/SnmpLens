@@ -157,7 +157,7 @@ func (s DialogStyle) card(gtx C, body, actions layout.Widget) D {
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx C) D {
-			dims := layout.Inset{Left: 20, Right: 12, Top: 12, Bottom: 12}.Layout(gtx, func(gtx C) D {
+			dims := layout.Inset{Left: 20, Right: 12, Top: s.th.Pad(12), Bottom: s.th.Pad(12)}.Layout(gtx, func(gtx C) D {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(func(gtx C) D {
@@ -184,7 +184,7 @@ func (s DialogStyle) foot(gtx C, actions layout.Widget) D {
 		return D{}
 	}
 	m := op.Record(gtx.Ops)
-	dims := layout.Inset{Left: 20, Right: 20, Top: 12, Bottom: 12}.Layout(gtx, func(gtx C) D {
+	dims := layout.Inset{Left: 20, Right: 20, Top: s.th.Pad(12), Bottom: s.th.Pad(12)}.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		return actions(gtx)
 	})
@@ -257,7 +257,7 @@ func (n NavStyle) item(gtx C, i int, item NavItem) D {
 			fg = c.Text
 		}
 		m := op.Record(gtx.Ops)
-		dims := layout.Inset{Left: 12, Right: 12, Top: 9, Bottom: 9}.Layout(gtx, func(gtx C) D {
+		dims := layout.Inset{Left: 12, Right: 12, Top: n.th.Pad(9), Bottom: n.th.Pad(9)}.Layout(gtx, func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx C) D { return icon.Layout(gtx, item.Icon, 15, fg) }),
 				layout.Rigid(layout.Spacer{Width: 9}.Layout),

@@ -206,7 +206,7 @@ func (s TreeStyle) row(gtx C, r TreeRow) D {
 		}
 		size := unit.Sp(s.th.TextSize - 1)
 		m := op.Record(gtx.Ops)
-		dims := layout.Inset{Left: unit.Dp(gtx.Metric.PxToDp(indent)) + 5, Right: 6, Top: 3, Bottom: 3}.Layout(gtx, func(gtx C) D {
+		dims := layout.Inset{Left: unit.Dp(gtx.Metric.PxToDp(indent)) + 5, Right: 6, Top: s.th.Pad(3), Bottom: s.th.Pad(3)}.Layout(gtx, func(gtx C) D {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(func(gtx C) D {
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,

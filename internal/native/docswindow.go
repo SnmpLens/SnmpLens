@@ -454,6 +454,7 @@ func (u *ui) closed() bool { return u.team.covered() || u.shut }
 func (u *ui) docsFrame(gtx C) {
 	d := &u.docs
 	defer u.sideFrame(gtx, &d.sideWindow)()
+	gtx = u.zoomed(gtx)
 	u.takeMessages(gtx)
 	u.teamRead()
 	u.watchIdle(gtx)

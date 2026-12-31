@@ -124,6 +124,8 @@ type ui struct {
 	// view is the window's handle, for the dialogs modal to it.
 	view gioapp.ViewEvent
 	th   *kit.Theme
+	// zoom is the size chosen for the text, 1 being as it is.
+	zoom float32
 	// shut says that this window may not work, since the account has another: it says why
 	// in the place of everything else.
 	shut bool
@@ -228,12 +230,6 @@ func (u *ui) speaks(tr *i18n.Catalog) {
 	u.tr = tr
 	u.spoken.Store(tr)
 	u.m.desk.setTranslator(tr)
-}
-
-// dress takes the colours of the theme the window is to be drawn in, at the
-// start of every frame: the desktop may switch while the window is open.
-func (u *ui) dress() {
-	u.th.SetDark(u.m.dark())
 }
 
 // frame is what the window draws, from a snapshot of the model taken under

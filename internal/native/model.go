@@ -16,6 +16,7 @@ import (
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/storage"
+	"SnmpLens/pkg/theme"
 )
 
 // keepPoints bounds the readings kept per OID and target: five minutes at
@@ -72,6 +73,9 @@ type model struct {
 	// what the desktop prefers, once it has said (see dark).
 	theme       string
 	desktopDark *bool
+	// look and worn are the rest of how the window looks (themes.go).
+	look app.Look
+	worn *theme.Theme
 	// mibs is how many MIBs loaded, -1 until they have.
 	mibs int
 	// told and posted wait for the window's next frame (tell, post).
@@ -233,6 +237,22 @@ func (m *model) setTheme(theme string) {
 	m.invalidate()
 }
 
+// setLook is the rest of how the window looks, and the theme it names: nil when
+// it is not there.
+func (m *model) setLook(l app.Look, t *theme.Theme) {
+	m.mu.Lock()
+	m.look, m.worn = l, t
+	m.mu.Unlock()
+	m.invalidate()
+}
+
+// looks is light, dark or the system's, and what setLook was given.
+func (m *model) looks() (mode string, l app.Look, t *theme.Theme) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.theme, m.look, m.worn
+}
+
 // setDesktopDark is what the desktop prefers, as the application reads it.
 func (m *model) setDesktopDark(dark bool) {
 	m.mu.Lock()
@@ -246,9 +266,15 @@ func (m *model) setDesktopDark(dark bool) {
 // (pkg/portal, through the application), so a "system" theme on Windows and
 // macOS is dark, as this window always was.
 func (m *model) dark() bool {
+	mode, _, _ := m.looks()
+	return m.darkIn(mode)
+}
+
+// darkIn is the same of a mode that is being chosen.
+func (m *model) darkIn(mode string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	switch m.theme {
+	switch mode {
 	case "dark":
 		return true
 	case "light":

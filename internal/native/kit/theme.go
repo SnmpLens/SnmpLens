@@ -12,8 +12,11 @@ import (
 	"gioui.org/font"
 	"gioui.org/io/event"
 	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/text"
+	"gioui.org/unit"
 	"gioui.org/widget/material"
 
 	"SnmpLens/pkg/theme"
@@ -245,6 +248,8 @@ type Theme struct {
 	// of the default theme for a side it does not give.
 	worn  *theme.Theme
 	sides [2]Colours
+	// compact is the density.
+	compact bool
 }
 
 // Root is the window's first layout, under everything else: it gives the
@@ -331,6 +336,37 @@ func sideOf(t *theme.Theme, dark bool) Colours {
 	c.fits = &fits{on: []uint32{tokens["--bg-color"], tokens["--bg-light-color"]}, was: map[fitted]color.NRGBA{}}
 	return c
 }
+
+// Compact has the components keep less room above and below what they hold: more
+// rows on a page, and nothing smaller to read.
+func (th *Theme) Compact(on bool) { th.compact = on }
+
+// Pad is the room a component keeps above and below what it holds, half of it when
+// the window is compact. A page's own rows ask it too.
+func (th *Theme) Pad(room unit.Dp) unit.Dp {
+	if th.compact {
+		return room / 2
+	}
+	return room
+}
+
+// TableHeight is how high a table of so many rows is, its header with them: what a
+// page that gives one its own height asks for. A line of text is as high as it is drawn,
+// which is not to the pixel what its size says.
+func (th *Theme) TableHeight(gtx C, rows int) int {
+	line := func(l LabelStyle, pad unit.Dp) int {
+		defer op.Record(gtx.Ops).Stop()
+		gtx.Constraints = layout.Constraints{Max: image.Pt(1000, 1000)}
+		return l.Layout(gtx).Size.Y + 2*gtx.Dp(th.Pad(pad))
+	}
+	head := line(th.Label(unit.Sp(th.TextSize-2), th.C.Text, "0").Bold(), 6)
+	size := unit.Sp(th.TextSize - 1)
+	row := max(line(th.Code(size, th.C.Text, "0"), 5), line(th.Label(size, th.C.Text, "0"), 5))
+	return head + rows*(row+gtx.Dp(1))
+}
+
+// High is the same of this one.
+func (s TableStyle) High(gtx C, rows int) int { return s.th.TableHeight(gtx, rows) }
 
 // ColoursOf is a side of a theme as it is drawn in, for a picture of it.
 func ColoursOf(t *theme.Theme, dark bool) Colours { return sideOf(t, dark) }

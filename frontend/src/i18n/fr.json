@@ -7302,6 +7302,36 @@
       "one": "Ce que vous demandez ne va plus qu'à {target}. Les autres cibles restent activées et surveillées.",
       "several": "Ce que vous demandez ne va plus qu'à ces {count} cibles. Les autres restent activées et surveillées.",
       "gone": "{target} n'est plus dans la liste : toutes les cibles activées sont de nouveau interrogées."
+    },
+    "themes": {
+      "title": "Apparence",
+      "darkOnly": "Ce thème est uniquement sombre",
+      "lightOnly": "Ce thème est uniquement clair",
+      "textSize": "Taille du texte",
+      "density": "Densité",
+      "comfortable": "Confortable",
+      "compact": "Compacte",
+      "import": "Importer un thème…",
+      "export": "Enregistrer dans un fichier…",
+      "exportHint": "Toutes les couleurs de ce thème dans un fichier, pour en faire le vôtre et l'importer",
+      "remove": "Supprimer {name}",
+      "removeAsk": "Le fichier de {name} est supprimé de cet ordinateur. Enregistrez-le d'abord dans un fichier pour le garder.",
+      "weak": "Peu lisible dans ce thème : {pairs}",
+      "more": "et {count} de plus",
+      "refused": "{file} n'a pas été importé. {why}",
+      "count": "Thèmes : {count}",
+      "err": {
+        "notATheme": "Ce n'est pas un thème de SnmpLens",
+        "newFormat": "Ce format est plus récent que ce que lit cette version de SnmpLens",
+        "tooLarge": "Le fichier est trop gros pour un thème",
+        "unknown": "Un thème n'a pas ce champ",
+        "missing": "Un thème ne peut pas s'en passer",
+        "colour": "{value} n'est pas une couleur écrite #rrggbb",
+        "text": "Ce texte est trop long, ou ne peut pas être affiché",
+        "id": "Minuscules, chiffres et traits d'union seulement",
+        "side": "Un thème donne un côté sombre, un côté clair, ou les deux",
+        "type": "Ce n'est pas du type attendu"
+      }
     }
   }
 }

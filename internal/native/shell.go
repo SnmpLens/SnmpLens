@@ -376,6 +376,7 @@ func (u *ui) announce(gtx C, text string, state kit.State) {
 // layout draws the window: the header, the panel and the page, the status
 // bar, and the drawer over them on a narrow window.
 func (u *ui) layout(gtx C) D {
+	gtx = u.zoomed(gtx)
 	defer u.th.Root(gtx).Pop()
 	u.takeMessages(gtx)
 	u.teamRead()

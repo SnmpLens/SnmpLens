@@ -132,9 +132,9 @@ func (b ButtonStyle) draw(gtx C) D {
 		fade := func(c color.NRGBA) color.NRGBA { c.A = uint8(float32(c.A)*0.5 + 0.5); return c }
 		bg, border, fg = fade(bg), fade(border), fade(fg)
 	}
-	padX, padY, size, iconSize := unit.Dp(14), unit.Dp(8), unit.Sp(b.th.TextSize), unit.Dp(15)
+	padX, padY, size, iconSize := unit.Dp(14), b.th.Pad(8), unit.Sp(b.th.TextSize), unit.Dp(15)
 	if b.Small {
-		padX, padY, size, iconSize = 10, 4, 12, 13
+		padX, padY, size, iconSize = 10, b.th.Pad(4), 12, 13
 	}
 	if b.Label == "" {
 		padX = padY
@@ -156,7 +156,7 @@ func (b ButtonStyle) draw(gtx C) D {
 	})
 	call := m.Stop()
 	inner := dims.Size
-	if high := gtx.Dp(BarHeight); b.InBar && inner.Y < high {
+	if high := gtx.Dp(b.th.Bar()); b.InBar && inner.Y < high {
 		if dims.Size.Y = high; b.Label == "" {
 			dims.Size.X = max(inner.X, high)
 		}

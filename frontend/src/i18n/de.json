@@ -7302,6 +7302,36 @@
       "one": "Ihre Abfragen gehen nur noch an {target}. Die anderen Ziele bleiben aktiviert und überwacht.",
       "several": "Ihre Abfragen gehen nur noch an diese {count} Ziele. Die anderen bleiben aktiviert und überwacht.",
       "gone": "{target} ist nicht mehr in der Liste: Es werden wieder alle aktivierten Ziele abgefragt."
+    },
+    "themes": {
+      "title": "Erscheinungsbild",
+      "darkOnly": "Dieses Design gibt es nur dunkel",
+      "lightOnly": "Dieses Design gibt es nur hell",
+      "textSize": "Textgröße",
+      "density": "Dichte",
+      "comfortable": "Normal",
+      "compact": "Kompakt",
+      "import": "Design importieren…",
+      "export": "Als Datei speichern…",
+      "exportHint": "Alle Farben dieses Designs in einer Datei, um daraus ein eigenes zu machen und zu importieren",
+      "remove": "{name} löschen",
+      "removeAsk": "Die Datei von {name} wird von diesem Computer gelöscht. Speichern Sie sie vorher als Datei, um sie zu behalten.",
+      "weak": "In diesem Design schwer zu lesen: {pairs}",
+      "more": "und {count} weitere",
+      "refused": "{file} wurde nicht importiert. {why}",
+      "count": "Designs: {count}",
+      "err": {
+        "notATheme": "Das ist kein SnmpLens-Design",
+        "newFormat": "Dieses Format ist neuer, als diese Version von SnmpLens lesen kann",
+        "tooLarge": "Die Datei ist zu groß für ein Design",
+        "unknown": "Ein Design hat kein solches Feld",
+        "missing": "Ein Design kommt nicht ohne aus",
+        "colour": "{value} ist keine Farbe in der Form #rrggbb",
+        "text": "Dieser Text ist zu lang oder kann nicht angezeigt werden",
+        "id": "Nur Kleinbuchstaben, Ziffern und Bindestriche",
+        "side": "Ein Design hat eine dunkle Seite, eine helle oder beide",
+        "type": "Das ist nicht vom erwarteten Typ"
+      }
     }
   }
 }

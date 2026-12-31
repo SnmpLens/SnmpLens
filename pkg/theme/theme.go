@@ -93,14 +93,19 @@ const (
 	NotATheme = "notATheme" // not JSON, or not of this kind
 	NewFormat = "newFormat" // Value is the version it says
 	TooLarge  = "tooLarge"
-	Unknown   = "unknown"  // a field or a colour the format has not
-	Missing   = "missing"  // one it cannot do without
-	NotColour = "colour"   // Value is what is not #rrggbb
-	NotText   = "text"     // too long, or with characters that are not printed
-	BadID     = "id"       // Value is what is no ID
-	NoSide    = "side"     // neither dark nor light
+	Unknown   = "unknown" // a field or a colour the format has not
+	Missing   = "missing" // one it cannot do without
+	NotColour = "colour"  // Value is what is not #rrggbb
+	NotText   = "text"    // too long, or with characters that are not printed
+	BadID     = "id"      // Value is what is no ID
+	NoSide    = "side"    // neither dark nor light
 	WrongType = "wrongType"
 )
+
+// Codes are all of them.
+func Codes() []string {
+	return []string{NotATheme, NewFormat, TooLarge, Unknown, Missing, NotColour, NotText, BadID, NoSide, WrongType}
+}
 
 // Problem is one thing wrong with a file: where, what, and the value.
 type Problem struct {
@@ -379,7 +384,9 @@ func (t *Theme) Copy() []byte {
 	return c.File()
 }
 
-func (t *Theme) sides() [2]map[string]uint32 { return [2]map[string]uint32{t.Colours(true), t.Colours(false)} }
+func (t *Theme) sides() [2]map[string]uint32 {
+	return [2]map[string]uint32{t.Colours(true), t.Colours(false)}
+}
 
 func (t *Theme) clone() *Theme {
 	return &Theme{ID: t.ID, Name: t.Name, Author: t.Author, Source: t.Source, Licence: t.Licence, given: t.given, moved: t.moved}

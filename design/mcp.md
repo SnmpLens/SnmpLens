@@ -246,6 +246,8 @@ evolve, where only totals and a rate over ten seconds are read.
   - **What runs in the window is asked of the window** (`internal/app/agentwindow.go`), on a line of its own beside the
     supervision's (`localctl.Window`): the simulated devices live there and nowhere else. Closed, their file says which there
     are, and that nothing runs.
+  - **The cables** came after (#438): the type and the ID a person wrote are on the links of `topology`, which finds one by its ID
+    (`cable`), and `cables_propose` writes down those of a list the person gave. An agent never makes an ID up: it is on a label.
   - **Proposed**: an incident to open or to add to, devices to watch with models, a plan to draw or to add to, and all that
     is done to a simulated device. One tool for each of the four, by what it is about and not by what is done: seven for the
     simulator alone would be read by the model at every question. `open_tool_propose` opens any place of the window.

@@ -23,6 +23,7 @@ export const CARRIED = {
   snmplens_native_wol: 'array',
   snmplens_native_maps: 'object',
   snmplens_native_plans: 'object',
+  snmplens_native_cables: 'object',
   snmplens_native_repeats: 'object',
 };
 

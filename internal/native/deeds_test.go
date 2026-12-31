@@ -33,6 +33,7 @@ type fakeDeeds struct {
 	maintained  app.MaintenancePlan
 	network     app.Plan
 	plansGiven  []app.Plan
+	cabled      []app.CablePlan
 	simulated   app.SimulatedPlan
 	keptOnes    []app.IncidentPlan
 	keptWorks   []agent.MaintenanceProposal
@@ -69,6 +70,12 @@ func (f *fakeDeeds) PlanWatch(context.Context, agent.WatchProposal) ([]app.Watch
 	f.deedMu.Lock()
 	defer f.deedMu.Unlock()
 	return slices.Clone(f.watched), f.deedErr
+}
+
+func (f *fakeDeeds) PlanCables(agent.CablesProposal, app.CableNotes) ([]app.CablePlan, error) {
+	f.deedMu.Lock()
+	defer f.deedMu.Unlock()
+	return slices.Clone(f.cabled), f.deedErr
 }
 
 func (f *fakeDeeds) PlanNetwork(_ agent.PlanProposal, plans []app.Plan) (app.Plan, error) {
@@ -287,6 +294,54 @@ func TestAProposedPlanIsDrawnWhenAccepted(t *testing.T) {
 	s.settle("said", func() bool { return pr.problem != "" })
 	if pr.state != proposalOffered {
 		t.Errorf("a plan that is gone: %+v", pr)
+	}
+}
+
+// Cables that are described are written on the ports, at the end they are known by already,
+// over the whole map whatever was shown.
+func TestProposedCablesAreWrittenWhenAccepted(t *testing.T) {
+	s, m := openCables(t)
+	s.allowed()
+	s.size = s.size.Add(s.size)
+	p := s.openAssistant()
+	_, l := m.between(t, floorCore, floorB, "")
+	s.u.sayCable(app.CableNote{Type: "Cat 6", ID: "OLD"}, app.CableEnd{Address: "10.0.0.3", Port: "Gi0/1"})
+	s.u.known.book, s.u.known.bookAt = s.app.Targets(), time.Now().Add(time.Hour)
+	s.app.cabled = []app.CablePlan{{Device: app.AgentDevice{Address: "10.0.0.1"}, Port: "GigabitEthernet1/0/5", Is: app.CableNote{Type: "Cat 6", ID: "LY-1"}, Was: app.CableNote{Type: "Cat 6", ID: "OLD"}}}
+	in := agent.CablesProposal{Cables: []agent.DescribedCable{{Device: "core", Port: "GigabitEthernet1/0/5", Label: "LY-1"}}, Summary: "From your list"}
+	pr := s.offeredCard(p, agent.ToolProposeCables, in)
+	s.draws("What 1 cable is", "core GigabitEthernet1/0/5", "Cat 6 · LY-1 · Replaces Cat 6 · OLD", "From your list", "Write it down")
+	s.u.showPlan(aPlan()) // another map is looked at meanwhile
+	s.frame()
+	s.push(&pr.apply)
+	s.settle("written", func() bool { return pr.state == proposalApplied })
+	if got := m.doc.Cables; len(got) != 1 || got["10.0.0.3|gi0/1"] != (app.CableNote{Type: "Cat 6", ID: "LY-1"}) {
+		t.Errorf("written: %v", got)
+	}
+	if m.planned() || m.link != linkKey(*l) {
+		t.Errorf("the map is on %q, a plan: %v", m.link, m.planned())
+	}
+	if q := s.lastAsked(p, "and now?"); !strings.Contains(q, "what the cables proposed are") {
+		t.Errorf("told %q", q)
+	}
+
+	// Several, one of which is on no link: it is kept at its port.
+	s.app.cabled = []app.CablePlan{{Device: app.AgentDevice{Address: "10.0.0.1"}, Port: "Gi1/0/1", Is: app.CableNote{ID: "LY-2"}}, {Device: app.AgentDevice{Address: "10.0.0.2"}, Port: "48", Is: app.CableNote{ID: "LY-3"}}}
+	pr = s.offeredCard(p, agent.ToolProposeCables, in)
+	s.push(&pr.apply)
+	s.settle("the others", func() bool { return pr.state == proposalApplied })
+	s.draws("2 cables described.")
+	if got := m.doc.Cables; got["10.0.0.1|gi1/0/1"].ID != "LY-2" || got["10.0.0.2|48"].ID != "LY-3" {
+		t.Errorf("written: %v", got)
+	}
+
+	// A server that would not keep them.
+	s.app.isAt(atServer(accounts.Operator, nil))
+	s.u.team.begun = true
+	s.frame()
+	pr = s.offeredCard(p, agent.ToolProposeCables, in)
+	if s.push(&pr.apply); pr.state == proposalApplied {
+		t.Error("written on a server that does not keep it")
 	}
 }
 

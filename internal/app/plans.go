@@ -75,6 +75,10 @@ type PlanCable struct {
 	APort string `json:"aPort,omitempty"`
 	BPort string `json:"bPort,omitempty"`
 	Media string `json:"media,omitempty"`
+	// CableType and CableID are said by hand (CableNote). They are written when they are
+	// empty as well: taken away, they were by a window that does not know them (forgets).
+	CableType string `json:"cableType"`
+	CableID   string `json:"cableId"`
 	// There is one that is in place already.
 	There bool   `json:"there,omitempty"`
 	Notes string `json:"notes,omitempty"`
@@ -114,9 +118,18 @@ func (d PlanDevice) Tidy() PlanDevice {
 	return d
 }
 
+// Said is what is said of a cable by hand, and SayOf says it.
+func (c *PlanCable) Said() CableNote { return CableNote{Type: c.CableType, ID: c.CableID} }
+
+func (c *PlanCable) SayOf(n CableNote) {
+	n = n.Tidy()
+	c.CableType, c.CableID = n.Type, n.ID
+}
+
 // Tidy is a cable as it is kept.
 func (c PlanCable) Tidy() PlanCable {
 	c.APort, c.BPort, c.Notes = PlanText(c.APort), PlanText(c.BPort), planNotes(c.Notes)
+	c.SayOf(c.Said())
 	if !slices.Contains(PlanMedia, c.Media) {
 		c.Media = ""
 	}

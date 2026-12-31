@@ -84,6 +84,12 @@ func TestSomebodyHeldToAGroupSeesNothingElse(t *testing.T) {
 			"cables": []any{map[string]any{"id": "k", "a": "a", "b": "b", "notes": "to Paris"}}}})},
 		{Path: at("p2"), Value: text(map[string]any{"id": "p2", "name": "Paris alone", "plan": map[string]any{"devices": []any{map[string]any{"id": "a", "target": paris.Target()}}}})},
 	}}))
+	// A cable of each.
+	of := func(address string) string { return address + "|gi1/0/1" }
+	must(alice.ask("TeamChange", []any{"snmplens_native_cables", []team.Edit{
+		{Path: at(of(paris.Target())), Value: text(map[string]any{"type": "OM4", "id": "PARIS-1"})},
+		{Path: at(of(lyon.Target())), Value: text(map[string]any{"type": "OS2", "id": "LYON-1"})},
+	}}))
 
 	// All that she is told, in one text.
 	var told strings.Builder
@@ -99,6 +105,9 @@ func TestSomebodyHeldToAGroupSeesNothingElse(t *testing.T) {
 	ask("TeamDocuments", nil, &docs)
 	if plans := docs.Docs["snmplens_native_plans"]; !strings.Contains(plans, "fw-lyon") || strings.Contains(plans, "p2") {
 		t.Errorf("the plans she sees: %s", plans)
+	}
+	if cables := docs.Docs["snmplens_native_cables"]; !strings.Contains(cables, "LYON-1") || strings.Contains(cables, "PARIS-1") {
+		t.Errorf("the cables she sees: %s", cables)
 	}
 	var sessions []storage.Session
 	ask("MonitorLoadSessions", nil, &sessions)
@@ -228,6 +237,8 @@ func TestSomebodyHeldToAGroupSeesNothingElse(t *testing.T) {
 		"a group":            {"settings", []team.Edit{{Path: at("targetGroups", "=g-lyon"), Value: text(map[string]any{"id": "g-lyon", "name": "hers"})}}},
 		"the maps":           {"snmplens_native_maps", []team.Edit{{Path: at("maps", "=1")}}},
 		"a plan":             {"snmplens_native_plans", []team.Edit{{Path: at("p1", "plan", "devices", "=b", "name"), Value: text("hers")}}},
+		"another's cable":    {"snmplens_native_cables", []team.Edit{{Path: at(of(paris.Target()), "id"), Value: text("hers")}}},
+		"every cable":        {"snmplens_native_cables", []team.Edit{{Value: text(map[string]any{})}}},
 	} {
 		if err := dora.ask("TeamChange", change); !errors.Is(err, team.NotYours) {
 			t.Errorf("she changes %s: %v", what, err)
@@ -236,6 +247,7 @@ func TestSomebodyHeldToAGroupSeesNothingElse(t *testing.T) {
 
 	// What is hers she does, and it stops there.
 	must(dora.ask("TeamChange", []any{"settings", []team.Edit{{Path: at("targets", "="+lyon.Target()), Value: text(lyon.Target() + " # the Lyon core")}}}))
+	must(dora.ask("TeamChange", []any{"snmplens_native_cables", []team.Edit{{Path: at(of(lyon.Target()), "id"), Value: text("LYON-2")}}}))
 	must(dora.ask("EventsAckAll", []any{events.Filter{}}))
 	must(dora.ask("MaintenanceEnd", []any{work["lyon"].Number, ""}))
 	must(dora.ask("EventsTake", []any{events.Filter{IDs: []string{theirs}}, "dora"}))

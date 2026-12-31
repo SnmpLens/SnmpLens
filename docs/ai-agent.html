@@ -277,7 +277,7 @@ try {
             <tr><td><code>snmp_table</code></td><td>A table as whole rows, its index decoded<span>, or only the rows you name, <code>Gi1/0/3</code>, with everything the other tables say of them</span></td></tr>
             <tr><td><code>snmp_survey</code></td><td>The same objects on several devices at once, only the rows that match<span>; or what differs between them, such as two switches that should be configured alike</span></td></tr>
             <tr><td><code>port_map</code></td><td>What is plugged into which port of a switch</td></tr>
-            <tr><td><code>topology</code>, <code>network_path</code></td><td>The network map with its layers, where each device is, and the way an address takes through the routing tables</td></tr>
+            <tr><td><code>topology</code>, <code>network_path</code></td><td>The network map with its layers, where each device is, and the way an address takes through the routing tables<span data-next hidden>; a cable by the <a href="network-discovery.html#map-cables">ID on its label</a></span></td></tr>
             <tr><td><code>problems</code></td><td>Everything that is wrong in one call, by severity: devices, links, tunnels, routing, open alerts</td></tr>
             <tr><td><code>device_sheet</code></td><td>One device on a page: what it is, its load, memory, disks and power, then its interfaces, processes and software</td></tr>
             <tr><td><code>clocks</code></td><td>What time each device has, how far off it is, and what keeps it on time</td></tr>
@@ -384,6 +384,7 @@ try {
         <li data-next hidden><strong>A <a href="snmp-alerting.html#maintenances">maintenance</a></strong>: devices to put in one, now or later, once or again and again, or one in progress to end or to extend.</li>
         <li><strong>Devices to watch</strong> with <a href="snmp-monitoring.html#models">models</a> of the library. The card says how many readings each would be asked for and how often, and which are watched already.</li>
         <li><strong>A <a href="network-discovery.html#network-plan">plan</a></strong> of a network to come, drawn from your description, or devices and cables to add to one. Undo takes back what was added.</li>
+        <li data-next hidden><strong>What the cables are</strong>: the <a href="network-discovery.html#map-cables">type and the ID</a> of some, from a list you give it, each beside what is written now.</li>
         <li><strong>Something of the <a href="snmp-simulator.html">simulator</a></strong>: a device to start, stop or add, values to set, a breakdown, its autopilot, or the file of a new device.</li>
         <li><strong>A view of the network map</strong>: how the devices are grouped, what is drawn over the links, and a device to go to.</li>
         <li><strong>A <a href="network-tools.html">network tool</a></strong>, opened with the address filled in. Starting it is yours to do: that is how it answers for what needs a password or sends something for good, a RADIUS login, a syslog message, a DHCP request.<span> It can open any other place of SnmpLens the same way, a setting for instance.</span></li>

@@ -32,6 +32,7 @@ func sealedSettings(t *testing.T, a *App) {
 		"snmplens_favorites": `["1.3.6.1.2.1.1.1.0"]`,
 		"snmplens_paths":     `{"enabledMibs":{"IF-MIB":true}}`,
 		"snmpMonitorView":    `["not","an","object"]`,
+		CablesKey:            `{"10.0.0.1|gi1":{"id":"LY-1","type":"OM4"}}`,
 	} {
 		if err := a.StateSave(key, value); err != nil {
 			t.Fatal(err)
@@ -67,7 +68,7 @@ func TestTheWindowsBackupCarriesWhatTheRenderersDoes(t *testing.T) {
 	if ov := got.Settings["targetOverrides"].(map[string]any)["10.0.0.1"].(map[string]any); len(ov) != 1 {
 		t.Errorf("an override given a community it never had: %v", ov)
 	}
-	if keys := slices.Sorted(maps.Keys(got.Stores)); got.Version != 1 || !slices.Equal(keys, []string{"snmplens_favorites", "snmplens_paths"}) {
+	if keys := slices.Sorted(maps.Keys(got.Stores)); got.Version != 1 || !slices.Equal(keys, []string{"snmplens_favorites", CablesKey, "snmplens_paths"}) {
 		t.Errorf("version %d, stores %v", got.Version, keys)
 	}
 
@@ -92,6 +93,9 @@ func TestTheWindowsBackupCarriesWhatTheRenderersDoes(t *testing.T) {
 	docs, _ := dst.StateLoad()
 	if docs["snmplens_favorites"] != `["1.3.6.1.2.1.1.1.0"]` {
 		t.Errorf("favourites %q", docs["snmplens_favorites"])
+	}
+	if got := ReadCableNotes(docs[CablesKey]); got["10.0.0.1|gi1"] != (CableNote{Type: "OM4", ID: "LY-1"}) {
+		t.Errorf("the cables %q", docs[CablesKey])
 	}
 	_, opened, err := dst.rendererBackup()
 	if err != nil || !maps.Equal(opened, want) {

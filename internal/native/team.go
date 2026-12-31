@@ -335,8 +335,10 @@ func (u *ui) docsArrived(docs map[string]bool) {
 			u.isolationKept(u.targets.book)
 		}
 	}
-	if docs[mapsKey] || docs[plansKey] {
-		u.network.topo.others = true
+	for _, key := range mapDocKeys {
+		if docs[key] {
+			u.network.topo.others = true
+		}
 	}
 }
 

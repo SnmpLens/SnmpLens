@@ -2645,7 +2645,9 @@
       "maintainMoves": "更改结束时间",
       "maintainThen": "将改为 {time} 结束。",
       "maintainDone": "已完成",
-      "maintainGo": "查看维护"
+      "maintainGo": "查看维护",
+      "cablesTitle": "{count} 条线缆的说明",
+      "cablesWrite": "写入"
     },
     "agent": {
       "title": "AI 智能体访问",
@@ -3160,7 +3162,7 @@
       "depthHint": "按 LLDP 或 CDP 给出的管理地址跟踪邻居；如果它是目标，则使用其自己的凭据查询，否则使用默认凭据。最多 {count} 台设备。",
       "everyHop": "尽可能远",
       "everyHopHint": "除目标外，只查询私有地址，或地图上某台设备所在网络中的地址。未响应的邻居会在您点击刷新时再次查询。",
-      "find": "查找设备…",
+      "find": "查找设备或线缆…",
       "follow": "{count, plural, other {跟踪 # 个邻居}}",
       "followHint": "向给出地址的邻居查询它们自己的邻居：再远一跳。",
       "help": "拖动设备或分组可移动它，其他会让出位置；拖动背景，或用右键拖动，可移动地图；滚动可缩放。点击设备、链路或分组可查看详细信息；右键点击可查看可用的操作。",
@@ -4757,7 +4759,8 @@
         "identifiers": "凭据",
         "settings": "设置",
         "plans": "规划图",
-        "assets": "资产编号"
+        "assets": "资产编号",
+        "cables": "线缆"
       },
       "commandLine": "服务器本机",
       "mayMibs": "可以更改 MIB",
@@ -7547,6 +7550,43 @@
         "off": "已停用",
         "over": "已结束"
       }
+    },
+    "cable": {
+      "title": "线缆",
+      "id": "线缆编号",
+      "type": "类型",
+      "describe": "线缆类型和编号…",
+      "singleMode": "单模",
+      "multimode": "多模",
+      "twistedPair": "铜缆",
+      "direct": "直连",
+      "own": "自定义",
+      "otherMedium": "端口显示为{medium}",
+      "twice": "也是 {cable} 的编号",
+      "list": "{all} 条中 {said} 条有编号",
+      "noID": "无编号",
+      "import": "导入…",
+      "found": "线缆",
+      "otherFibre": "{module} 适用于{fibre}光纤",
+      "isMedium": "{type} 是{medium}线缆",
+      "tooMany": "最多只能描述 {count} 条线缆。",
+      "importTitle": "导入线缆",
+      "listHint": "每行一条线缆：设备、端口、线缆编号、类型。首行可以写明列名并采用其他顺序；地图导出为 CSV 的链路就是这样的列表。",
+      "read": "已读取 {count} 条线缆",
+      "importNote": "在您确认之前不会写入任何内容。行中留空的部分保持不变。",
+      "bring": "{count, plural, =0 {导入} other {导入 # 条线缆}}",
+      "brought": "已描述 {count} 条线缆。",
+      "fate": {
+        "title": "处理结果",
+        "unknown": "没有此名称的设备",
+        "several": "有多台设备使用此名称",
+        "twice": "上方某行对此线缆的描述不同",
+        "replaces": "将替换",
+        "later": "尚无链路：先保留",
+        "new": "已在地图上找到",
+        "same": "已有相同描述"
+      },
+      "unread": "未读取的列：{names}"
     }
   }
 }

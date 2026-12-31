@@ -22,6 +22,7 @@ const (
 	ToolProposePlan      = "plan_propose"
 	ToolProposeSimulated = "simulator_propose"
 	ToolProposeMaintain  = "maintenance_propose"
+	ToolProposeCables    = "cables_propose"
 )
 
 // IncidentProposal is an incident to open, or what to add to one.
@@ -124,7 +125,9 @@ type PlannedCable struct {
 	B     string `json:"b"`
 	APort string `json:"aPort,omitempty"`
 	BPort string `json:"bPort,omitempty"`
-	Media string `json:"media,omitempty" jsonschema:"copper, fibre or wireless"`
+	Media string `json:"media,omitempty" jsonschema:"copper, fibre or wireless; not needed with a cableType that says it"`
+	Type  string `json:"cableType,omitempty" jsonschema:"OS2, OM4, Cat 6A, DAC..."`
+	Label string `json:"cableId,omitempty" jsonschema:"the ID the person's organisation gives it"`
 	There bool   `json:"there,omitempty" jsonschema:"it is in place already"`
 }
 
@@ -148,6 +151,41 @@ func (p PlanProposal) Check() error {
 			return fmt.Errorf("device %q has no name: give one, or the target it is", d.ID)
 		}
 		ids[d.ID] = true
+	}
+	return nil
+}
+
+// CablesProposal is what to write down of some cables of the network: what each is, and the
+// ID the person's organisation gave it.
+type CablesProposal struct {
+	Cables  []DescribedCable `json:"cables"`
+	Summary string           `json:"summary,omitempty" jsonschema:"where it comes from, in a line, in the person's language"`
+}
+
+// DescribedCable is a cable by one of the two ports it is plugged into.
+type DescribedCable struct {
+	Device string `json:"device" jsonschema:"at either end, by its address or label"`
+	Port   string `json:"port" jsonschema:"its port there, as topology gives it"`
+	Type   string `json:"cableType,omitempty" jsonschema:"OS2, OM4, Cat 6A, DAC or the person's own word; left as it is when left out"`
+	Label  string `json:"cableId,omitempty" jsonschema:"what its label says; left as it is when left out"`
+}
+
+const maxProposedCables = 500
+
+func (p CablesProposal) Check() error {
+	switch {
+	case len(p.Cables) == 0:
+		return errors.New("say which cables")
+	case len(p.Cables) > maxProposedCables:
+		return fmt.Errorf("%d cables: at most %d are proposed at once", len(p.Cables), maxProposedCables)
+	}
+	for i, c := range p.Cables {
+		switch {
+		case strings.TrimSpace(c.Device) == "" || strings.TrimSpace(c.Port) == "":
+			return fmt.Errorf("cable %d: say the device and the port it is plugged into", i+1)
+		case strings.TrimSpace(c.Type) == "" && strings.TrimSpace(c.Label) == "":
+			return fmt.Errorf("cable %d: say its type, its ID or both", i+1)
+		}
 	}
 	return nil
 }

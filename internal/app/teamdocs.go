@@ -8,8 +8,8 @@ import (
 	"SnmpLens/internal/team"
 )
 
-// Three of the interface's documents are a team's (design/server.md): the settings,
-// the network maps and the plans. Not all of them: a theme, a language, how one looks at a
+// Four of the interface's documents are a team's (design/server.md): the settings,
+// the network maps, the plans and the cables. Not all of them: a theme, a language, how one looks at a
 // map are a person's, wherever they work, and which targets their operations go
 // to, the map they have on screen are theirs of one server. A window works on the
 // document whole, as it does alone, and it is divided here, where it is kept.
@@ -18,6 +18,7 @@ const (
 	settingsKey    = "settings"
 	mapsKey        = "snmplens_native_maps"
 	plansKey       = "snmplens_native_plans"
+	cablesKey      = "snmplens_native_cables"
 	mapSeenKey     = "snmplens_native_map_seen"
 	monitorViewKey = "snmpMonitorView"
 )
@@ -59,6 +60,13 @@ var teamDocuments = map[string]teamDocument{
 		// A field each, by its ID.
 		shape: team.Shape{Records: [][]string{{"*", "spots", "*"}}},
 		split: splitPlans, join: joinPlans,
+	},
+	// A field each, by the port it is known by, and nothing in it is a person's own.
+	cablesKey: {
+		split: func(whole map[string]any) parts {
+			return parts{team: whole, own: map[string]any{}, of: map[string]any{}}
+		},
+		join: func(p parts) map[string]any { return p.team },
 	},
 }
 
@@ -329,6 +337,8 @@ func personal(key string, e team.Edit) bool {
 		return slices.ContainsFunc(ownSettings, func(p []string) bool { return strings.HasPrefix(at, strings.Join(p, "/")+"/") })
 	}
 	switch {
+	case key == cablesKey:
+		return false
 	case key == plansKey:
 		return len(fields) > 1 && fields[1] == "group"
 	case len(fields) == 0:
@@ -337,4 +347,11 @@ func personal(key string, e team.Edit) bool {
 		return slices.Contains(OwnMapFields, fields[2]) || slices.Contains(MapViewFields, fields[2])
 	}
 	return slices.Contains(OwnMapsFields, fields[0])
+}
+
+// forgets says that a change comes of not knowing what it takes away: a window from before the
+// cables had a type writes a plan again without it, where one that knows it writes "".
+func forgets(key string, e team.Edit) bool {
+	return key == plansKey && e.Value == nil && e.Order == nil && len(e.Path) == 5 && e.Path[2].Field == "cables" &&
+		(e.Path[4].Field == "cableType" || e.Path[4].Field == "cableId")
 }

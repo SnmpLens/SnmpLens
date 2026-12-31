@@ -165,6 +165,8 @@ type plannedCable struct {
 	B     string `json:"b"`
 	BPort string `json:"bPort,omitempty"`
 	Media string `json:"medium,omitempty"`
+	Type  string `json:"cableType,omitempty"`
+	Label string `json:"cableId,omitempty"`
 	There bool   `json:"there,omitempty"`
 }
 
@@ -399,7 +401,7 @@ func (t tools) plans(_ context.Context, in plansIn) (plansOut, error) {
 	from = min(from, len(p.Devices))
 	leaves := map[string][]plannedCable{}
 	for _, c := range p.Cables {
-		leaves[c.A] = append(leaves[c.A], plannedCable{A: c.A, APort: c.APort, B: c.B, BPort: c.BPort, Media: c.Media, There: c.There})
+		leaves[c.A] = append(leaves[c.A], plannedCable{A: c.A, APort: c.APort, B: c.B, BPort: c.BPort, Media: c.Media, Type: c.CableType, Label: c.CableID, There: c.There})
 	}
 	limit, size, more := clamp(in.Limit, plansDevices, plansMax), sizeOf(out), false
 	for i := range p.Devices[from:] {

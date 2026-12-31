@@ -507,8 +507,13 @@ func (u *ui) targetRenamed(from, to string) {
 	if i := slices.Index(u.isolated.list, from); i >= 0 {
 		u.isolated.list[i] = to
 	}
+	p := &u.network.topo
 	if u.mayPlan() {
-		u.network.topo.referTo(from, to)
+		p.referTo(from, to)
+	}
+	if u.mayCables() && p.doc.Cables.Readdress(from, to) > 0 {
+		p.cables.rev++
+		p.touch(0)
 	}
 }
 

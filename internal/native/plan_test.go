@@ -630,7 +630,7 @@ func TestAPlanIsExported(t *testing.T) {
 	}
 	cables := s.u.planCableTable()
 	if len(cables) != 4 || !slices.ContainsFunc(cables, func(r []string) bool {
-		return slices.Equal(r, []string{"fw-lyon-01", "port2", "sw-lyon-01", "Gi1/0/48", "copper", "planned", "20 m"})
+		return slices.Equal(r, []string{"fw-lyon-01", "port2", "sw-lyon-01", "Gi1/0/48", "copper", "planned", "20 m", "", ""})
 	}) {
 		t.Errorf("cables %v", cables)
 	}
@@ -742,12 +742,13 @@ func TestThePlansOfOthersAreFollowed(t *testing.T) {
 	}
 }
 
-// One of the two documents that cannot be written keeps nothing from the other, and is
+// One of the documents that cannot be written keeps nothing from the other, and is
 // tried again.
 func TestAPlanThatIsNotWrittenIsSaid(t *testing.T) {
 	s, p := openAPlan(t)
 	s.kept()
 	p.editPlan("", func(m *netMap) { m.Plan.device("fw").Name = "fw" })
+	p.doc.Every++
 	w := p.newWrite()
 	var wrote []string
 	w.save(documentsBy(func(key, was, is string) error {
@@ -756,11 +757,11 @@ func TestAPlanThatIsNotWrittenIsSaid(t *testing.T) {
 		}
 		wrote = append(wrote, key)
 		return nil
-	}), "", "")
-	if !w.kept || w.plansKept || w.err == nil || !slices.Equal(wrote, []string{mapsKey}) {
+	}), mapDocs{})
+	if !w.kept[docMaps] || w.kept[docPlans] || w.err == nil || !slices.Equal(wrote, []string{mapsKey}) {
 		t.Errorf("%+v, wrote %v", w, wrote)
 	}
-	if p.kept(w); p.newWrite().plans != w.plans {
+	if p.kept(w); p.newWrite().docs[docPlans] != w.docs[docPlans] {
 		t.Error("what was not written is taken as written")
 	}
 }

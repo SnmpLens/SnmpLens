@@ -15,6 +15,7 @@ import (
 	"gioui.org/widget"
 
 	"SnmpLens/internal/accounts"
+	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 )
@@ -42,40 +43,58 @@ type mapKeeping struct {
 	tip     kit.Tip
 }
 
-// mapWrite is one write of the documents: text is the maps' and plans the plans', "" for
-// what is not in it, and err why one of the two was not written, read once done is closed.
+// mapDocs are the documents of the maps as they are written: the maps, the plans, and what
+// is said of the cables, each of its own because an earlier version writes one again from
+// what it knows of it.
+type mapDocs [3]string
+
+const (
+	docMaps = iota
+	docPlans
+	docCables
+)
+
+var mapDocKeys = [len(mapDocs{})]string{mapsKey, plansKey, app.CablesKey}
+
+// mapWrite is one write of the documents: docs is what each is to be, "" for one that did
+// not change, and err why one of them was not written, read once done is closed.
 type mapWrite struct {
-	done            chan struct{}
-	text, plans     string
-	kept, plansKept bool
-	err             error
+	done chan struct{}
+	// arranged says that it is of the documents, and not of the sightings alone.
+	arranged bool
+	docs     mapDocs
+	kept     [len(mapDocs{})]bool
+	err      error
 }
 
-// newWrite is a write of what is arranged now. The plans are in it when they changed:
-// they are not whoever only looks at them's to write.
+// newWrite is a write of what is arranged now. A document is in it when it changed: the
+// plans are not whoever only looks at them's to write.
 func (p *mapsState) newWrite() *mapWrite {
-	w := &mapWrite{done: make(chan struct{})}
-	var plans string
-	if w.text, plans, w.err = p.doc.texts(); plans != p.planWas {
-		w.plans = cmp.Or(plans, "{}")
+	w := &mapWrite{done: make(chan struct{}), arranged: true}
+	w.docs, w.err = p.doc.texts()
+	for i := range w.docs {
+		if w.docs[i] == p.docsWas[i] {
+			w.docs[i] = ""
+		} else {
+			w.docs[i] = cmp.Or(w.docs[i], "{}")
+		}
 	}
 	return w
 }
 
 // save writes what a write holds, in the place of what was read or written last.
-func (w *mapWrite) save(src mapDocuments, was, plansWere string) {
+func (w *mapWrite) save(src mapDocuments, was mapDocs) {
 	if w.err != nil {
 		return
 	}
-	if w.err = src.SaveDocument(mapsKey, was, w.text); w.err == nil {
-		w.kept = true
-	}
-	if w.plans == "" {
-		return
-	}
-	err := src.SaveDocument(plansKey, plansWere, w.plans)
-	if w.plansKept = err == nil; w.err == nil {
-		w.err = err
+	for i, text := range w.docs {
+		if text == "" {
+			continue
+		}
+		err := src.SaveDocument(mapDocKeys[i], was[i], text)
+		if w.kept[i] = err == nil; w.err == nil {
+			w.err = err
+		}
 	}
 }
 
@@ -85,13 +104,12 @@ type mapDocuments interface {
 
 // kept takes what a write that is over has written.
 func (p *mapsState) kept(w *mapWrite) {
-	if w.kept {
-		p.text = w.text
-	}
-	if w.plansKept {
-		p.planText, p.planWas = w.plans, w.plans
-		if w.plans == "{}" {
-			p.planWas = ""
+	for i, text := range w.docs {
+		if !w.kept[i] {
+			continue
+		}
+		if p.docs[i], p.docsWas[i] = text, text; text == "{}" {
+			p.docsWas[i] = ""
 		}
 	}
 }
@@ -137,11 +155,9 @@ func (u *ui) keepMaps(gtx C) {
 		w = &mapWrite{done: make(chan struct{})}
 	}
 	k.writing = w
-	src, was, plansWere := u.app, p.text, p.planText
+	src, was := u.app, p.docs
 	go func() {
-		if w.text != "" {
-			w.save(src, was, plansWere)
-		}
+		w.save(src, was)
 		var err error
 		if sightings != nil {
 			var seen []byte
@@ -168,7 +184,7 @@ func (u *ui) mapsKept(w *mapWrite) {
 	k.writing = nil
 	p.kept(w)
 	switch {
-	case w.text == "":
+	case !w.arranged:
 	case w.err != nil:
 		if p.dirtyAt.IsZero() {
 			p.dirtyAt = time.Now().Add(keepAgain)
@@ -195,27 +211,29 @@ func (u *ui) followMaps() {
 		return
 	}
 	p.others, p.following = false, true
-	src, was, plansWere := u.app, p.text, p.planText
+	src, was := u.app, p.docs
 	go func() {
-		text, err := src.Document(mapsKey)
-		plans := ""
-		if err == nil {
-			plans, err = src.Document(plansKey)
+		var docs mapDocs
+		var err error
+		for i, key := range mapDocKeys {
+			if err == nil {
+				docs[i], err = src.Document(key)
+			}
 		}
 		if err != nil {
 			u.failed(err)
 		}
-		doc := readAllMaps(text, plans)
+		doc := readAllMaps(docs)
 		// What is written here is told of as what others write is.
-		same := err != nil || text == was && plans == plansWere || reflect.DeepEqual(doc, readAllMaps(was, plansWere))
+		same := err != nil || docs == was || reflect.DeepEqual(doc, readAllMaps(was))
 		u.m.post(func() {
 			p.following = false
 			switch {
 			case same:
-			case busy() || p.text != was || p.planText != plansWere:
+			case busy() || p.docs != was:
 				p.others = true
 			default:
-				p.adoptOthers(doc, text, plans)
+				p.adoptOthers(doc, docs)
 			}
 		})
 	}()
@@ -223,8 +241,8 @@ func (u *ui) followMaps() {
 
 // adoptOthers has the maps be as somebody else left them, and the page stay where it is.
 // What others arrange is written by them, so nothing is here.
-func (p *topoPage) adoptOthers(doc netMaps, text, plans string) {
-	p.readFrom(doc, text, plans)
+func (p *topoPage) adoptOthers(doc netMaps, docs mapDocs) {
+	p.readFrom(doc, docs)
 	shown, was := p.shown(), *p.shown()
 	for i, m := range doc.Maps {
 		o := p.mapByID(m.ID)
@@ -287,7 +305,7 @@ func (u *ui) keepMapsNow() {
 		return
 	}
 	w := p.newWrite()
-	w.save(u.app, p.text, p.planText)
+	w.save(u.app, p.docs)
 	p.kept(w)
 	if w.err != nil {
 		log.Printf("native: the network maps are not kept: %v", w.err)

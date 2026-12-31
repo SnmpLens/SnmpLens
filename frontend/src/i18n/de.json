@@ -2645,7 +2645,9 @@
       "maintainMoves": "Ende ändern",
       "maintainThen": "Sie würde um {time} enden.",
       "maintainDone": "Erledigt",
-      "maintainGo": "Wartung anzeigen"
+      "maintainGo": "Wartung anzeigen",
+      "cablesTitle": "{count, plural, one {Angaben zu # Kabel} other {Angaben zu # Kabeln}}",
+      "cablesWrite": "Eintragen"
     },
     "agent": {
       "title": "Zugriff für KI-Agenten",
@@ -3160,7 +3162,7 @@
       "depthHint": "Einem Nachbarn wird unter der Verwaltungsadresse gefolgt, die LLDP oder CDP angibt; er wird mit seinen eigenen Zugangsdaten abgefragt, wenn er ein Ziel ist, sonst mit den Standarddaten. Höchstens {count} Geräte.",
       "everyHop": "So weit wie möglich",
       "everyHopHint": "Außer den Zielen werden nur private Adressen abgefragt oder solche in einem Netz, in dem ein Gerät der Karte ist. Ein Nachbar, der nicht antwortet, wird beim Aktualisieren erneut abgefragt.",
-      "find": "Gerät suchen…",
+      "find": "Gerät oder Kabel suchen…",
       "follow": "{count, plural, one {# Nachbarn folgen} other {# Nachbarn folgen}}",
       "followHint": "Fragt die Nachbarn, die ihre Adresse angegeben haben, nach ihren eigenen Nachbarn: einen Sprung weiter.",
       "help": "Ziehen Sie ein Gerät oder eine Gruppe, um sie zu verschieben, die anderen machen Platz; ziehen Sie den Hintergrund oder mit der rechten Taste, um die Karte zu verschieben; Mausrad zum Zoomen. Klicken Sie auf ein Gerät, eine Verbindung oder eine Gruppe für mehr; Rechtsklick für das, was damit getan werden kann.",
@@ -4757,7 +4759,8 @@
         "identifiers": "Zugangsdaten",
         "settings": "Einstellungen",
         "plans": "Pläne",
-        "assets": "Inventarnummern"
+        "assets": "Inventarnummern",
+        "cables": "Kabel"
       },
       "commandLine": "Am Server selbst",
       "mayMibs": "Darf die MIBs ändern",
@@ -7547,6 +7550,43 @@
         "off": "Ausgeschaltet",
         "over": "Beendet"
       }
+    },
+    "cable": {
+      "title": "Kabel",
+      "id": "Kabel-ID",
+      "type": "Typ",
+      "describe": "Typ und ID des Kabels…",
+      "singleMode": "Singlemode",
+      "multimode": "Multimode",
+      "twistedPair": "Kupfer",
+      "direct": "Direkt",
+      "own": "Eigene",
+      "otherMedium": "Die Ports sagen {medium}",
+      "twice": "Auch die ID von {cable}",
+      "list": "{said} von {all} haben eine ID",
+      "noID": "keine ID",
+      "import": "Importieren…",
+      "found": "Kabel",
+      "otherFibre": "{module} braucht {fibre}-Faser",
+      "isMedium": "{type} ist ein Kabel aus {medium}",
+      "tooMany": "Mehr als {count} Kabel können nicht beschrieben werden.",
+      "importTitle": "Kabel importieren",
+      "listHint": "Ein Kabel pro Zeile: ein Gerät, sein Port, die Kabel-ID, der Typ. Eine erste Zeile mit den Spaltennamen kann sie anders anordnen; die Verbindungen, die die Karte als CSV exportiert, sind eine solche Liste.",
+      "read": "{count, plural, one {# Kabel gelesen} other {# Kabel gelesen}}",
+      "importNote": "Vor Ihrer Bestätigung wird nichts geschrieben. Was eine Zeile leer lässt, bleibt, wie es ist.",
+      "bring": "{count, plural, =0 {Importieren} one {# Kabel importieren} other {# Kabel importieren}}",
+      "brought": "{count, plural, one {# Kabel beschrieben.} other {# Kabel beschrieben.}}",
+      "fate": {
+        "title": "Was damit geschieht",
+        "unknown": "Kein Gerät mit diesem Namen",
+        "several": "Mehrere Geräte haben diesen Namen",
+        "twice": "Eine Zeile weiter oben sagt etwas anderes über dieses Kabel",
+        "replaces": "Ersetzt",
+        "later": "Noch keine Verbindung: für später behalten",
+        "new": "Auf der Karte gefunden",
+        "same": "Bereits angegeben"
+      },
+      "unread": "Nicht gelesene Spalten: {names}"
     }
   }
 }

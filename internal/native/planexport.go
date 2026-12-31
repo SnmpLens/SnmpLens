@@ -79,6 +79,15 @@ func svgPorts(b *strings.Builder, c kit.Colours, a, z topoPoint, aPort, zPort st
 	write(z, a, zPort)
 }
 
+// svgNote writes what is said of a cable in the middle of it, when it is long enough to be
+// seen under it.
+func svgNote(b *strings.Builder, c kit.Colours, a, z topoPoint, said string) {
+	if wide := 6.2 * float64(utf8.RuneCountInString(said)); math.Hypot(z.X-a.X, z.Y-a.Y) > 60+wide {
+		fmt.Fprintf(b, `<text x="%.1f" y="%.1f" font-size="10.5" font-weight="bold" text-anchor="middle" fill="%s" stroke="%s" stroke-width="4" paint-order="stroke">%s</text>`+"\n",
+			(a.X+z.X)/2, (a.Y+z.Y)/2+3.5, hexText(c.Text), hexText(c.Bg), html.EscapeString(said))
+	}
+}
+
 // planStateID is the state of a device of a plan in a table, which a program reads.
 func (p *topoPage) planStateID(d *planDevice) string {
 	switch {
@@ -159,13 +168,13 @@ func (u *ui) planDeviceTable() [][]string {
 
 func (u *ui) planCableTable() [][]string {
 	p, anon := &u.network.topo, &u.anon
-	rows := [][]string{{"from", "from_port", "to", "to_port", "medium", "state", "notes"}}
+	rows := [][]string{{"from", "from_port", "to", "to_port", "medium", "state", "notes", "cable_type", "cable_id"}}
 	for _, c := range p.shown().Plan.Cables {
 		state := "planned"
 		if c.There {
 			state = "in-place"
 		}
-		rows = append(rows, []string{p.label(c.A, anon), c.APort, p.label(c.B, anon), c.BPort, c.Media, state, anon.shownDescr(c.Notes)})
+		rows = append(rows, []string{p.label(c.A, anon), c.APort, p.label(c.B, anon), c.BPort, c.Media, state, anon.shownDescr(c.Notes), c.CableType, anon.shownSecret(c.CableID)})
 	}
 	slices.SortStableFunc(rows[1:], func(a, b []string) int {
 		return cmp.Or(naturalCompare(a[0], b[0]), naturalCompare(a[2], b[2]))

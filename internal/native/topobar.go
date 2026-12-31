@@ -91,7 +91,7 @@ func (u *ui) barUpdate(gtx C) {
 			p.openPanel(barPanel(i))
 		}
 	}
-	if s := u.mainShows(); p.plan.modal() || p.choice.Open() || p.every.Open() || p.out.open || s.sheet || s.targets || s.settings || s.simulator || u.network.list.open {
+	if s := u.mainShows(); p.modal() || p.choice.Open() || p.every.Open() || p.out.open || s.sheet || s.targets || s.settings || s.simulator || u.network.list.open {
 		b.pop.Close() // what is over the map, or a list of the bar
 	}
 	if b.foldAll.Clicked(gtx) {
@@ -288,7 +288,7 @@ func (u *ui) mapToolbar(gtx C) D {
 	text, found := u.lookedFor()
 	field := th.Field(&p.find, tr.T("native.map.find")).WithIcon("search").Tall().Wide(fit.find)
 	if text != "" {
-		field = field.Saying(strconv.Itoa(len(found)))
+		field = field.Saying(strconv.Itoa(len(found) + len(u.cablesFound())))
 	}
 	x = put(x, y, field.Layout) + gap
 	x = put(x, y, func(gtx C) D {

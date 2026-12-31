@@ -57,6 +57,8 @@ export const KEYS = [
   'snmplens_native_targets_seen',
   // The networks drawn on it that are not there yet.
   'snmplens_native_plans',
+  // What is said on it of the cables: their types and their IDs.
+  'snmplens_native_cables',
   // The discoveries it does again and again, and what was done of each.
   'snmplens_native_repeats',
   'snmplens_native_repeat_runs',

@@ -820,6 +820,11 @@ func (u *ui) mapFindUpdate(gtx C) {
 	}
 	_, found := u.lookedFor()
 	if len(found) == 0 {
+		if cables := u.cablesFound(); len(cables) > 0 {
+			i := slices.IndexFunc(cables, func(l *topology.Link) bool { return linkKey(*l) == p.link })
+			p.goToCable(gtx.Now, linkKey(*cables[(i+1)%len(cables)]))
+			return
+		}
 		if away := u.foundAway(gtx); len(away) > 0 {
 			var m *netMap
 			if len(away[0].maps) > 0 {

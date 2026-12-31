@@ -155,7 +155,7 @@ func endsOf[P any](ports []P, called func(*P) (index int, name string)) *endsAt[
 	at := &endsAt[P]{index: map[int]*P{}, name: map[string]*P{}}
 	for i := range ports {
 		index, name := called(&ports[i])
-		at.index[index], at.name[portKey(name)] = &ports[i], &ports[i]
+		at.index[index], at.name[PortKey(name)] = &ports[i], &ports[i]
 	}
 	return at
 }
@@ -170,7 +170,7 @@ func (at *endsAt[P]) port(index int, name string) *P {
 	if name == "" {
 		return nil
 	}
-	return at.name[portKey(name)]
+	return at.name[PortKey(name)]
 }
 
 // portsAt are those of the cabling, with the aggregates they make.

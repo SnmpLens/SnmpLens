@@ -79,6 +79,7 @@ func TestTheLastChangeIsKept(t *testing.T) {
 	s.kept()
 	disk := &failing{windowSource: s.u.app, held: make(chan struct{})}
 	s.u.app = disk
+	p.shown().W++ // what is as it was is not written again
 	p.touch(0)
 	s.frame()
 	if p.keeping.writing == nil {

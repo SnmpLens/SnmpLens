@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/unit"
 
+	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/topology"
@@ -231,7 +233,7 @@ func harmOf(faults []linkFault) harm {
 }
 
 // faultRows are the links something is wrong with, what harms first, and what is
-// said when there is none.
+// said when there is none, unless that is nothing.
 func (u *ui) faultRows(of func(*topology.Link) []linkFault, fine string) []layout.Widget {
 	p := &u.network.topo
 	th := u.th
@@ -247,7 +249,7 @@ func (u *ui) faultRows(of func(*topology.Link) []linkFault, fine string) []layou
 	}
 	slices.SortStableFunc(all, func(a, b wrong) int { return int(harmOf(b.faults) - harmOf(a.faults)) })
 	var rows []layout.Widget
-	if len(all) == 0 || harmOf(all[0].faults) == harmless {
+	if fine != "" && (len(all) == 0 || harmOf(all[0].faults) == harmless) {
 		rows = append(rows, layout.Spacer{Height: 8}.Layout, func(gtx C) D { return th.Stated(gtx, kit.StateGood, fine, 13) })
 	}
 	for _, w := range all[:min(len(all), rowsListed)] {
@@ -356,7 +358,7 @@ func (u *ui) drawBundles(gtx C, at func(topoPoint) f32.Point, unit float32, show
 func (u *ui) drawNotes(gtx C, at func(topoPoint) f32.Point, unit float32, close bool, shown func(string) float64, taken []image.Rectangle) []image.Rectangle {
 	p := &u.network.topo
 	c := u.th.C
-	if !p.dressed() {
+	if !p.dressed() && !p.planned() {
 		return taken
 	}
 	of := map[int][]int{}
@@ -366,6 +368,16 @@ func (u *ui) drawNotes(gtx C, at func(topoPoint) f32.Point, unit float32, close 
 		}
 	}
 	said := map[int]bool{}
+	written := p.notesDrawn()
+	var devices []image.Rectangle // what is written of a cable is not over one
+	if close && len(written) > 0 {
+		for i := range p.graph.Nodes {
+			if id := p.graph.Nodes[i].ID; p.pos[id] != nil {
+				o, r := at(p.motion.at(id, gtx.Now)).Round(), int(19*unit)
+				devices = append(devices, image.Rect(o.X-r, o.Y-r, o.X+r, o.Y+r))
+			}
+		}
+	}
 	write := func(i int, wrong bool) {
 		l := &p.graph.Links[i]
 		if l.Lost || !l.Wired() || said[i] || p.threaded[i] || p.pos[l.A] == nil || p.pos[l.B] == nil || min(shown(l.A), shown(l.B), p.linkThere(*l)) < 0.5 {
@@ -375,7 +387,8 @@ func (u *ui) drawNotes(gtx C, at func(topoPoint) f32.Point, unit float32, close 
 		if faults = slices.DeleteFunc(faults, func(f linkFault) bool { return f.harm == harmless }); (len(faults) > 0) != wrong {
 			return
 		}
-		if !wrong && (!close || !p.core[l.A] || !p.core[l.B]) {
+		note, noted := written[i]
+		if !wrong && (!close || !noted && (p.planned() || !p.core[l.A] || !p.core[l.B])) {
 			return
 		}
 		var notes []string
@@ -402,6 +415,16 @@ func (u *ui) drawNotes(gtx C, at func(topoPoint) f32.Point, unit float32, close 
 				notes = []string{notes[0] + " · " + notes[1], notes[0]}
 			}
 		}
+		around := taken
+		if noted && !wrong {
+			// Its ID is what is looked for on it, and is the last to go.
+			text, first := u.noteWords(note), ""
+			if len(notes) > 0 {
+				first = notes[0]
+			}
+			notes = append([]string{joinWords([]string{first, text}), text, u.noteWords(app.CableNote{ID: note.ID})}, notes...)
+			around = append(slices.Clone(taken), devices...)
+		}
 		a, z := beside(p.motion.at(l.A, gtx.Now), p.motion.at(l.B, gtx.Now), p.lanes[i])
 		line := []f32.Point{at(a), at(z)}
 		// What there is no room for whole is said shorter.
@@ -410,7 +433,8 @@ func (u *ui) drawNotes(gtx C, at func(topoPoint) f32.Point, unit float32, close 
 				continue
 			}
 			var box image.Rectangle
-			if box, taken = u.linePill(gtx, line, text, edge, unit, taken); !box.Empty() {
+			if box, _ = u.linePill(gtx, line, text, edge, unit, around); !box.Empty() {
+				taken = append(taken, box)
 				break
 			}
 		}
@@ -418,8 +442,24 @@ func (u *ui) drawNotes(gtx C, at func(topoPoint) f32.Point, unit float32, close 
 	for i := range p.graph.Links {
 		write(i, true)
 	}
-	for i := range p.graph.Links {
+	// Those that say something of a cable first, the shortest line before the others: a long
+	// one has room elsewhere.
+	first := slices.Sorted(maps.Keys(written))
+	length := func(i int) float64 {
+		a, b := p.pos[p.graph.Links[i].A], p.pos[p.graph.Links[i].B]
+		if a == nil || b == nil {
+			return 0
+		}
+		return math.Hypot(b.X-a.X, b.Y-a.Y)
+	}
+	slices.SortStableFunc(first, func(a, b int) int { return cmp.Compare(length(a), length(b)) })
+	for _, i := range first {
 		write(i, false)
+	}
+	for i := range p.graph.Links {
+		if _, done := written[i]; !done {
+			write(i, false)
+		}
 	}
 	return taken
 }
@@ -509,7 +549,11 @@ func (u *ui) cableLayerRows() []layout.Widget {
 	p := &u.network.topo
 	th, tr := u.th, u.tr
 	c := th.C
-	rows := u.faultRows(func(l *topology.Link) []linkFault { return u.cableFaults(l.Cable) }, tr.T("native.map.linksFine"))
+	fine := tr.T("native.map.linksFine")
+	if p.cablesWrong() {
+		fine = "" // the list of the cables says what is
+	}
+	rows := u.faultRows(func(l *topology.Link) []linkFault { return u.cableFaults(l.Cable) }, fine)
 	add := func(space unit.Dp, w layout.Widget) {
 		rows = append(rows, layout.Spacer{Height: space}.Layout, w)
 	}
@@ -528,7 +572,7 @@ func (u *ui) cableLayerRows() []layout.Widget {
 				layout.Rigid(th.Label(12, c.Text, strconv.Itoa(count[k])).Bold().Layout))
 		})
 	}
-	return rows
+	return append(rows, u.cablesListed()...)
 }
 
 // rowsListed is how many links, devices or the like a layer lists.
@@ -559,10 +603,19 @@ func (u *ui) linkRow(l *topology.Link, words string, state kit.State) layout.Wid
 			return u.mapRow(gtx, click, chosen{link: key}, func(gtx C) D {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(th.Label(13, th.C.Text, end(l.A, l.APort)+" — "+end(l.B, l.BPort)).Wrapped(2).Layout),
-					layout.Rigid(func(gtx C) D { return th.Stated(gtx, state, words, 12) }))
+					layout.Rigid(func(gtx C) D { return u.statedLines(gtx, state, words) }))
 			})
 		})
 	}
+}
+
+// statedLines is a mark and the words that say the same, on as many lines as they take.
+func (u *ui) statedLines(gtx C, state kit.State, words string) D {
+	return layout.Flex{}.Layout(gtx,
+		layout.Rigid(func(gtx C) D {
+			return layout.Inset{Top: 4, Right: 6}.Layout(gtx, func(gtx C) D { return u.th.Mark(gtx, u.th.C.Kind(state), 7) })
+		}),
+		layout.Flexed(1, u.th.Label(12, u.th.C.Muted, words).Wrapped(3).Layout))
 }
 
 // cableDetails is what the ports at the ends of a link say of it.

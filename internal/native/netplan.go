@@ -126,22 +126,24 @@ func (n *netPlan) tidy() *netPlan {
 	return out
 }
 
-// readAllMaps are the maps, then the plans, and what is written as each of the two
+// readAllMaps are the maps, then the plans, and what is said of the cables, from their three
 // documents.
-func readAllMaps(arranged, plans string) netMaps {
-	doc := readNetMaps(arranged)
-	doc.Maps = append(doc.Maps, readPlans(plans)...)
+func readAllMaps(docs mapDocs) netMaps {
+	doc := readNetMaps(docs[docMaps])
+	doc.Maps = append(doc.Maps, readPlans(docs[docPlans])...)
+	doc.Cables = app.ReadCableNotes(docs[docCables])
 	return doc
 }
 
-// readFrom takes the documents the maps were read from.
-func (p *mapsState) readFrom(doc netMaps, text, plans string) {
-	p.text, p.planText = text, plans
-	_, p.planWas, _ = doc.texts()
+// readFrom takes the documents the maps were read from. docsWas are they as they would be
+// written had nothing changed.
+func (p *mapsState) readFrom(doc netMaps, docs mapDocs) {
+	p.docs = docs
+	p.docsWas, _ = doc.texts()
 }
 
-// texts are the two documents of the maps.
-func (d netMaps) texts() (arranged, plans string, err error) {
+// texts are the documents of the maps, "" for one that says nothing.
+func (d netMaps) texts() (docs mapDocs, err error) {
 	drawn := map[string]*netMap{}
 	read := make([]*netMap, 0, len(d.Maps))
 	for _, m := range d.Maps {
@@ -152,15 +154,18 @@ func (d netMaps) texts() (arranged, plans string, err error) {
 		}
 	}
 	d.Maps = read
-	raw, err := json.Marshal(d)
-	if err != nil {
-		return "", "", err
+	write := func(i int, doc any) {
+		raw, failed := json.Marshal(doc)
+		docs[i], err = string(raw), cmp.Or(err, failed)
 	}
-	if len(drawn) == 0 {
-		return string(raw), "", nil
+	write(docMaps, d)
+	if len(drawn) > 0 {
+		write(docPlans, drawn)
 	}
-	all, err := json.Marshal(drawn)
-	return string(raw), string(all), err
+	if len(d.Cables) > 0 {
+		write(docCables, d.Cables)
+	}
+	return docs, err
 }
 
 // plans says how many of the maps are plans, and readMapsCount how many are not.

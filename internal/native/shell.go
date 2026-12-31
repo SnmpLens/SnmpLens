@@ -152,9 +152,9 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.network.topo.out.escape()
 			}
-		case u.network.topo.plan.modal() && !u.aside.open:
+		case u.network.topo.modal() && !u.aside.open:
 			if e.Name == key.NameEscape {
-				u.network.topo.plan.escape()
+				u.network.topo.escape()
 			}
 		case u.sim.open:
 			// Escape steps back: the export's question, what the editor

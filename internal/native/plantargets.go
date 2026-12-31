@@ -279,6 +279,24 @@ func (u *ui) makeTargets(rows []*planTargetRow) bool {
 		d := m.Plan.device(x.id)
 		d.Target, d.Address, d.Created, d.There = x.address, x.address, true, false
 	}
+	isNew := func(id string) bool { return slices.ContainsFunc(done, func(x made) bool { return x.id == id }) }
+	for i := range m.Plan.Cables {
+		// What was written of the cables that go to them is of the ports they are in, unless
+		// something is said of those already.
+		c := &m.Plan.Cables[i]
+		if !isNew(c.A) && !isNew(c.B) || c.Said() == (app.CableNote{}) || !u.mayCables() {
+			continue
+		}
+		var ends []app.CableEnd
+		for _, end := range [2][2]string{{c.A, c.APort}, {c.B, c.BPort}} {
+			if d := m.Plan.device(end[0]); d != nil && d.Target != "" && end[1] != "" {
+				ends = append(ends, app.CableEnd{Address: d.Target, Port: end[1]})
+			}
+		}
+		if len(ends) > 0 && p.doc.Cables.Of(ends...) == (app.CableNote{}) {
+			u.sayCable(c.Said(), ends...)
+		}
+	}
 	// The targets are there whatever is undone on the plan.
 	p.plan.forget(m.ID)
 	p.stale = true

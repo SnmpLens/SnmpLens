@@ -1,9 +1,11 @@
 package native
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -65,6 +67,10 @@ func deedOf(tool, input string) (d deed, summary string) {
 	case agent.ToolProposePlan:
 		if in := (&agent.PlanProposal{}); read(in) {
 			return &planDeed{in: *in}, in.Summary
+		}
+	case agent.ToolProposeCables:
+		if in := (&agent.CablesProposal{}); read(in) {
+			return &cablesDeed{in: *in}, in.Summary
 		}
 	case agent.ToolProposeSimulated:
 		if in := (&agent.SimulatorProposal{}); read(in) {
@@ -531,6 +537,90 @@ func (u *ui) drawPlan(plan app.Plan) error {
 
 func (d *planDeed) after(*ui) (string, func()) { return "", nil } // it is shown
 func (d *planDeed) named() string              { return "the plan proposed" }
+
+// --- What the cables are ---
+
+type cablesDeed struct {
+	in    agent.CablesProposal
+	plans []app.CablePlan
+	link  string // the one it described, when there was one
+}
+
+func (d *cablesDeed) title(u *ui) (string, string) {
+	return u.tr.T("native.assistant.cablesTitle", "count", cmp.Or(len(d.plans), len(d.in.Cables))), "cable"
+}
+
+func (d *cablesDeed) prepare(u *ui, ready func(error)) {
+	src, in, plans := u.app, d.in, []app.CablePlan(nil)
+	var notes app.CableNotes
+	if p := &u.network.topo; p.adopted {
+		notes = app.CableNotes{}
+		maps.Copy(notes, p.doc.Cables)
+	}
+	u.apart(func() (err error) { plans, err = src.PlanCables(in, notes); return err }, func(err error) {
+		d.plans = plans
+		ready(err)
+	})
+}
+
+func (d *cablesDeed) rows(u *ui) []layout.Widget {
+	var lines []layout.Widget
+	for _, c := range d.plans {
+		said := u.noteWords(c.Is)
+		if c.Was != (app.CableNote{}) && c.Was != c.Is {
+			said += " · " + u.tr.T("native.cable.fate.replaces") + " " + u.noteWords(c.Was)
+		}
+		lines = append(lines, u.deedPair(u.deviceName(c.Device.Address)+" "+c.Port, said, false))
+	}
+	return []layout.Widget{u.deedLines(lines)}
+}
+
+func (d *cablesDeed) button(u *ui) (string, string) {
+	return u.tr.T("native.assistant.cablesWrite"), u.cablesBarred()
+}
+
+// do writes them once the map is there, which knows the other end of each: what is said of a
+// cable is kept at one of its ends.
+func (d *cablesDeed) do(u *ui, done func(string, error)) {
+	u.toTopology()
+	p := &u.network.topo
+	var write func()
+	write = func() {
+		if p.planned() {
+			if i := slices.IndexFunc(p.doc.Maps, func(m *netMap) bool { return m.Plan == nil && m.Part == nil }); i >= 0 {
+				p.showMap(p.doc.Maps[i])
+				p.plan.proposed = write
+				return
+			}
+		}
+		if p.entire == nil {
+			p.plan.proposed = write
+			return
+		}
+		find := u.cableFinder()
+		lines := make([]cableLine, len(d.plans))
+		for i, c := range d.plans {
+			l := &lines[i]
+			*l = cableLine{device: c.Device.Address, port: c.Port, say: c.Is}
+			if find(l); l.fate != cableNew { // it is no longer on the map, and is still a target
+				l.fate, l.ends = cableNew, []app.CableEnd{{Address: c.Device.Address, Port: c.Port}}
+			}
+			if len(lines) == 1 && l.link != nil {
+				d.link = linkKey(*l.link)
+			}
+		}
+		u.settleCables(lines)
+		n := u.bringCables(lines)
+		if d.link != "" {
+			p.goToCable(time.Now(), d.link)
+		}
+		done(u.tr.T("native.cable.brought", "count", n), nil)
+	}
+	p.plan.proposed = write
+}
+
+func (d *cablesDeed) after(*ui) (string, func()) { return "", nil } // the map is shown
+func (d *cablesDeed) named() string              { return "what the cables proposed are" }
 
 // --- The simulated devices ---
 

@@ -18,7 +18,8 @@ Three kinds of device, never drawn as one that answers or not:
 | Existing | plain, in grey | already there: one of the targets, by its address, or a device nothing asks |
 | Created | plain, in the accent | planned, and its target was created from the plan since |
 
-A cable has two ends, a port at each if known, what it is made of and notes. Green, orange and red say how a device
+A cable has two ends, a port at each if known, what it is made of, its type, its ID (`map-layers.md`, "What the cables
+are") and notes. Green, orange and red say how a device
 answers, and are on no plan.
 
 ## Where it is kept

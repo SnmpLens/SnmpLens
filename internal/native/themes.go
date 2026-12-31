@@ -326,7 +326,7 @@ func (u *ui) lookSection(gtx C) D {
 				for _, t := range l.themes {
 					cards = append(cards, func(gtx C) D { return u.themeCard(gtx, t, t == worn) })
 				}
-				return kit.Flow(gtx, 12, cards...)
+				return kit.Flow(gtx, 10, cards...)
 			},
 		}
 		for _, s := range l.says {
@@ -386,8 +386,11 @@ func (u *ui) lookMode(gtx C, worn *theme.Theme) D {
 		layout.Flexed(1, th.Label(12, th.C.Muted, only).Wrapped(2).Layout))
 }
 
+// A card is a small window: what is in it is placed as on one of 132 by 78.
 const (
-	cardWide, cardHigh = unit.Dp(132), unit.Dp(78)
+	cardWide, cardHigh = unit.Dp(112), unit.Dp(66)
+	drawnWide          = 132
+	drawnHigh          = 78
 )
 
 // themeCard is a theme as a small window drawn in it, on the side it would be worn on, with
@@ -452,17 +455,17 @@ func (u *ui) themeCard(gtx C, t *theme.Theme, on bool) D {
 // page with a button, a curve and the three states.
 func miniature(gtx C, c kit.Colours, size image.Point) {
 	defer clip.UniformRRect(image.Rectangle{Max: size}, gtx.Dp(6)).Push(gtx.Ops).Pop()
+	px := float32(size.X) / drawnWide
 	dp := func(x, y, w, h float32) image.Rectangle {
-		at := func(v float32) int { return int(v*gtx.Metric.PxPerDp + 0.5) }
+		at := func(v float32) int { return int(v*px + 0.5) }
 		return image.Rect(at(x), at(y), at(x+w), at(y+h))
 	}
 	bar := func(col color.NRGBA, x, y, w, h float32) { kit.Fill(gtx, col, dp(x, y, w, h), dp(0, 0, h/2, h/2).Dy()) }
-	wide := float32(cardWide)
 	kit.Fill(gtx, c.Bg, image.Rectangle{Max: size}, 0)
-	kit.Fill(gtx, c.Card, dp(0, 13, 42, float32(cardHigh)), 0)
-	kit.Fill(gtx, c.Border, dp(42, 13, 1, float32(cardHigh)), 0)
-	kit.Fill(gtx, c.Cell, dp(0, 0, wide, 13), 0)
-	kit.Fill(gtx, c.Border, dp(0, 13, wide, 1), 0)
+	kit.Fill(gtx, c.Card, dp(0, 13, 42, drawnHigh), 0)
+	kit.Fill(gtx, c.Border, dp(42, 13, 1, drawnHigh), 0)
+	kit.Fill(gtx, c.Cell, dp(0, 0, drawnWide, 13), 0)
+	kit.Fill(gtx, c.Border, dp(0, 13, drawnWide, 1), 0)
 	bar(c.Accent, 7, 5, 4, 4)
 	bar(c.Text, 14, 5.5, 18, 3)
 	bar(c.Muted, 50, 5.5, 14, 3)
@@ -477,19 +480,19 @@ func miniature(gtx C, c kit.Colours, size image.Point) {
 	kit.Fill(gtx, c.Fill, dp(100, 19, 25, 11), gtx.Dp(3))
 	bar(c.OnFill, 106, 23, 13, 3)
 	kit.Fill(gtx, c.Card, dp(50, 38, 75, 24), gtx.Dp(3))
-	kit.Outline(gtx, c.Border, dp(50, 38, 75, 24), gtx.Dp(3), max(1, gtx.Dp(0.7)))
+	kit.Outline(gtx, c.Border, dp(50, 38, 75, 24), gtx.Dp(3), max(1, int(px)))
 	for i, line := range [][]float32{{57, 52, 54, 46, 48, 42, 45}, {50, 53, 49, 55, 51, 56, 53}} {
 		var p clip.Path
 		p.Begin(gtx.Ops)
 		for j, y := range line {
-			at := f32.Pt((54+float32(j)*11)*gtx.Metric.PxPerDp, y*gtx.Metric.PxPerDp)
+			at := f32.Pt((54+float32(j)*11)*px, y*px)
 			if j == 0 {
 				p.MoveTo(at)
 			} else {
 				p.LineTo(at)
 			}
 		}
-		paint.FillShape(gtx.Ops, c.Series(i), clip.Stroke{Path: p.End(), Width: 1.4 * gtx.Metric.PxPerDp}.Op())
+		paint.FillShape(gtx.Ops, c.Series(i), clip.Stroke{Path: p.End(), Width: 1.4 * px}.Op())
 	}
 	for i, col := range []color.NRGBA{c.Good, c.Warn, c.Bad} {
 		bar(col, 50+float32(i)*15, 67, 10, 5)

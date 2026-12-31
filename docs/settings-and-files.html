@@ -195,8 +195,17 @@ try {
       <h2>General settings</h2>
       <p><kbd>Ctrl ,</kbd>, then <span data-ui="settings.tabs.general">General</span>. Most are what they say; these are worth a word:</p>
       <ul>
-        <li>
+        <li data-old>
           <strong data-ui="settings.general.theme">Theme</strong>: dark, light, or the system's, which SnmpLens follows when it changes.
+          <strong data-ui="settings.general.language">Language</strong>: English, French, German, Spanish or Chinese.
+        </li>
+        <li data-next hidden>
+          <strong data-ui="native.themes.title">Appearance</strong>: light, dark, or the system's, which SnmpLens follows when it changes; a
+          theme; the <span data-ui="native.themes.textSize">Text size</span>; and the <span data-ui="native.themes.density">Density</span>, which is how much room there is
+          around things. You see each choice as you make it, and <span data-ui="common.save">Save</span> keeps it. You can also
+          <a href="#themes">make a theme of your own</a>.
+        </li>
+        <li data-next hidden>
           <strong data-ui="settings.general.language">Language</strong>: English, French, German, Spanish or Chinese.
         </li>
         <li>
@@ -225,6 +234,45 @@ try {
           <strong data-ui="settings.general.interfaceTitle">Interface</strong> goes back to the classic window, and has the form to say why.
         </li>
       </ul>
+    </section>
+    <section id="themes" data-next hidden data-find="theme colours palette appearance custom import export json dark light contrast skin">
+      <h2 data-toc="A theme of your own">Make a theme of your own</h2>
+      <p>
+        A theme is a small file of colours. The quickest way to make one is to begin from one you like: choose it in
+        <strong data-ui="app.settings settings.tabs.general">Settings &gt; General</strong>, press <strong data-ui="native.themes.export">Save as a file…</strong>, change the
+        colours in a text editor, give it another <code>id</code> and <code>name</code>, and press
+        <strong data-ui="native.themes.import">Import a theme…</strong>. Importing a file with the same <code>id</code> again replaces the theme, so you can try a
+        colour, import, and look.
+      </p>
+      <p>A file can be as short as this. SnmpLens works out the other colours from these three:</p>
+      <pre><code>{
+  "kind": "snmplens-theme",
+  "formatVersion": 1,
+  "id": "my-amber",
+  "name": "My amber",
+  "dark": {
+    "--bg-color": "#14110d",
+    "--text-color": "#f1e9dc",
+    "--accent-color": "#ffb454"
+  }
+}</code></pre>
+      <ul>
+        <li>
+          <code>dark</code> and <code>light</code> are the two sides. A theme can have only one, and is then used whether you asked for light or dark.
+        </li>
+        <li>A colour is written <code>#rrggbb</code>. <code>author</code>, <code>source</code> and <code>licence</code> can say where the theme comes from.</li>
+        <li>
+          The colours you can give are those of a file you saved: <code>--bg-…</code> for the grounds, <code>--border-…</code> for the
+          lines, <code>--text-…</code> for the texts, <code>--accent-…</code> for links and buttons, <code>--success-color</code>,
+          <code>--warning-color</code> and <code>--error-color</code> for the states, <code>--hue-…</code> for the icons of the MIB tree and
+          <code>--series-1</code> to <code>--series-8</code> for the curves of a chart.
+        </li>
+        <li>
+          If something in the file is not right, SnmpLens says what and where, and imports nothing. If two colours are too close to be read one on the
+          other, it takes the theme and says which.
+        </li>
+      </ul>
+      <p>Your themes are in the <code>themes</code> folder beside your MIBs, and in your backups.</p>
     </section>
     <section id="backup" data-for="settings/backup" data-find="save export configuration restore move to another computer migrate copy settings">
       <h2>Backup and restore</h2>
@@ -287,6 +335,7 @@ try {
             <tr><td><code>mib-backups/</code></td><td>Automatic backups taken before a bundled MIB is overwritten</td></tr>
             <tr><td><code>mib-drafts/</code></td><td>Unsaved editor buffers, so they survive closing the window</td></tr>
             <tr><td><code>presets/</code></td><td><span>The <a href="snmp-monitoring.html#models">models</a>, those SnmpLens comes with included</span></td></tr>
+            <tr data-next hidden><td><code>themes/</code></td><td>The <a href="#themes">themes</a> you imported, a file each</td></tr>
             <tr><td><code>assets/</code></td><td>The map backgrounds you added</td></tr>
             <tr><td><code>monitoring.db</code></td><td>SQLite: history, events, sessions, rules, destinations, the outbox</td></tr>
             <tr><td><code>service.json</code></td><td>The few preferences that must be read before the window exists</td></tr>

@@ -291,3 +291,51 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+// Eight curves are told apart by their colour alone, so no two of a theme's are nearer to each
+// other than those of the default nearly are.
+func TestTheCurvesAreToldApart(t *testing.T) {
+	apart := func(a, b uint32) float64 {
+		l, m, n := oklab(a)
+		x, y, z := oklab(b)
+		return math.Sqrt((l-x)*(l-x) + (m-y)*(m-y) + (n-z)*(n-z))
+	}
+	for _, th := range Embedded() {
+		for _, dark := range []bool{true, false} {
+			c := th.Colours(dark)
+			for i := range Series {
+				for j := range i {
+					a, b := c[SeriesToken(j)], c[SeriesToken(i)]
+					if c != nil && apart(a, b) < 0.055 {
+						t.Errorf("%s, dark %v: curves %d and %d are %s and %s", th.Name, dark, j+1, i+1, Hex(a), Hex(b))
+					}
+				}
+			}
+		}
+	}
+}
+
+// The one for whom reading is hard asks for more: 7:1, WCAG's AAA, and lines that are seen.
+func TestHighContrastIsHigh(t *testing.T) {
+	th := Get("contrast")
+	if th == nil {
+		t.Skip("it is not among them")
+	}
+	for _, dark := range []bool{true, false} {
+		c := th.Colours(dark)
+		for _, p := range Pairs() {
+			most := 7.0
+			if p.Least == GraphicRatio {
+				most = TextRatio
+			}
+			if n := Contrast(c[p.Of], c[p.On]); n < most {
+				t.Errorf("dark %v: %s on %s is %.2f:1", dark, p.Of, p.On, n)
+			}
+		}
+		for _, line := range []string{"--border-color", "--border-hover"} {
+			if n := least(c[line], []uint32{c["--bg-color"], c["--bg-light-color"], c["--bg-lighter-color"]}); n < GraphicRatio {
+				t.Errorf("dark %v: %s is %.2f:1", dark, line, n)
+			}
+		}
+	}
+}

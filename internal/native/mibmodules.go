@@ -155,7 +155,8 @@ func (u *ui) setByModule(on bool) {
 }
 
 // rowIcon is what a row is drawn with: each kind a glyph and a colour, and
-// the values that are only read, which are most of a tree, muted.
+// the values that are only read, which are most of a tree, muted. The pencil is
+// for what the MIB says can be written, never for one it says nothing of.
 func rowIcon(n *mib.Node, open bool) (string, kit.Hue) {
 	switch n.MibType {
 	case moduleKind:
@@ -175,12 +176,11 @@ func rowIcon(n *mib.Node, open bool) (string, kit.Hue) {
 		switch {
 		case n.IsIndex:
 			return "key-round", kit.HueRed
-		case writable(n.Access):
+		case normalAccess(n.Access) == "read-write":
 			return "pencil", kit.HueGreen
 		case normalAccess(n.Access) == "not-accessible":
 			return "eye-off", kit.HueNone
 		}
-		return "circle-dot", kit.HueNone
 	}
 	return kindIcon(n.MibType), kit.HueNone
 }

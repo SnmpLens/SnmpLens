@@ -11,6 +11,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -29,7 +30,7 @@ type TreeRow struct {
 	Open     bool
 	Selected bool
 	Icon     string
-	Hue      Hue // the icon's colour
+	Hue      Hue // the icon's colour, while the row is not the one chosen
 	// Path is what the compact view folds into the row ahead of Label.
 	Path    string
 	Label   string
@@ -70,7 +71,7 @@ type treeRow struct {
 }
 
 // TreeIndent is how far a level is set in.
-const TreeIndent = unit.Dp(12)
+const TreeIndent = unit.Dp(18)
 
 func (t *Tree) row(key any) *treeRow {
 	if t.rows == nil {
@@ -199,7 +200,10 @@ func (s TreeStyle) row(gtx C, r TreeRow) D {
 	indent := gtx.Dp(TreeIndent) * r.Depth
 	return st.click.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		text, dim := c.Text, c.Muted
+		text, dim, hue := c.Text, c.Muted, c.Hue(r.Hue)
+		if r.Selected {
+			text, dim, hue = c.OnFill, Wash(c.OnFill, 0.72), c.OnFill
+		}
 		size := unit.Sp(s.th.TextSize - 1)
 		m := op.Record(gtx.Ops)
 		dims := layout.Inset{Left: unit.Dp(gtx.Metric.PxToDp(indent)) + 5, Right: 6, Top: 3, Bottom: 3}.Layout(gtx, func(gtx C) D {
@@ -215,10 +219,14 @@ func (s TreeStyle) row(gtx C, r TreeRow) D {
 								}
 								return icon.Layout(gtx, glyph, 14, dim)
 							}
+							// A leaf: a dot where a chevron would be.
+							d := gtx.Dp(4)
+							o := image.Pt((side-d)/2, (side-d)/2)
+							paint.FillShape(gtx.Ops, dim, clip.Ellipse{Min: o, Max: o.Add(image.Pt(d, d))}.Op(gtx.Ops))
 							return D{Size: image.Pt(side, side)}
 						}),
 						layout.Rigid(layout.Spacer{Width: 5}.Layout),
-						layout.Rigid(func(gtx C) D { return icon.Layout(gtx, r.Icon, 15, c.Hue(r.Hue)) }),
+						layout.Rigid(func(gtx C) D { return icon.Layout(gtx, r.Icon, 15, hue) }),
 						layout.Rigid(layout.Spacer{Width: 6}.Layout),
 						layout.Flexed(1, func(gtx C) D { return s.name(gtx, r, size, text, dim) }),
 					)
@@ -235,9 +243,14 @@ func (s TreeStyle) row(gtx C, r TreeRow) D {
 		box := image.Rect(indent, 0, dims.Size.X, dims.Size.Y)
 		switch {
 		case r.Selected:
-			Fill(gtx, c.Selected(c.Bg), box, gtx.Dp(4))
+			Fill(gtx, c.Fill, box, gtx.Dp(4))
 		case st.click.Hovered():
 			Fill(gtx, c.Hover(), box, gtx.Dp(4))
+		}
+		// The line down each level, as .tree-children's border.
+		for d := 0; d < r.Depth; d++ {
+			x := gtx.Dp(TreeIndent)*d + gtx.Dp(12)
+			paint.FillShape(gtx.Ops, c.Border, clip.Rect{Min: image.Pt(x, 0), Max: image.Pt(x+gtx.Dp(1), dims.Size.Y)}.Op())
 		}
 		call.Add(gtx.Ops)
 		area := clip.Rect{Max: dims.Size}.Push(gtx.Ops)

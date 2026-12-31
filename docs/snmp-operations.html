@@ -195,10 +195,24 @@ try {
         GET, SET, GETNEXT, GETBULK and WALK. Give several targets — separated by commas or
         newlines — and they are queried concurrently, one result block per device.
       </p>
-      <p>
-        In the native window, the operation, the OID and the button are on one line, with what else
-        the operation asks for under it. A <strong data-ui="operations.walk">WALK</strong> is offered on a single object too, in the
-        MIB tree's menu: on a column it reads every row of that column alone.
+
+      <h3 id="query" data-next hidden data-find="get set walk button where is the oid field one line query bar">The query</h3>
+      <p data-next hidden>
+        In the native window, the operation, the OID and the button that sends it are on one line,
+        and what else the operation asks for is under it.
+        <em data-ui="savedQueries.save">+ Save</em> keeps a query under a name.
+      </p>
+      <h3 id="mib-tree" data-next hidden data-find="mib tree icons colours pencil green writable read-only key index folder what can be written">The MIB tree</h3>
+      <p data-next hidden>
+        The tree on the left fills the query with the object you choose, and its menu, on the right
+        button, runs an operation on it. In the native window an icon says what each object is: a
+        green pencil can be written, a grey one is only read, a red key is a column of a table's
+        INDEX, a crossed-out eye is an object no request reads by itself. A table is blue, a
+        notification orange, a folder yellow, a module violet.
+      </p>
+      <p data-next hidden>
+        A <strong data-ui="operations.walk">WALK</strong> is offered on a single object too: on a
+        column it reads every row of that column alone, and shows no other.
       </p>
 
       <h3>Reading the results</h3>

@@ -356,6 +356,9 @@ func (t *mibTree) flatten() {
 			}
 			row.Icon, row.Hue = rowIcon(end, row.Open && row.Branch)
 			if len(names) > 0 {
+				if end.MibType == "Row" {
+					row.Icon = "table" // a row's one parent is its table, folded into it
+				}
 				row.Path = strings.Join(names, ".") + "."
 				if len(ks) > 1 {
 					row.Hint = fmt.Sprintf("(%d)", len(ks))

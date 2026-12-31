@@ -228,9 +228,11 @@ func TestEachKindHasItsIcon(t *testing.T) {
 	}{
 		{mib.Node{MibType: moduleKind}, false, "package", kit.HueViolet},
 		{mib.Node{MibType: "Column", IsIndex: true, Access: "not-accessible"}, false, "key-round", kit.HueRed},
-		{mib.Node{MibType: "Column", Access: "read-only"}, false, "circle-dot", kit.HueNone},
+		{mib.Node{MibType: "Column", Access: "read-only"}, false, "columns-3", kit.HueNone},
+		{mib.Node{MibType: "Scalar", Access: "read-only"}, false, "circle-dot", kit.HueNone},
 		{mib.Node{MibType: "Column", Access: "not-accessible"}, false, "eye-off", kit.HueNone},
 		{mib.Node{MibType: "Scalar", Access: "read-write"}, false, "pencil", kit.HueGreen},
+		{mib.Node{MibType: "Scalar"}, false, "circle-dot", kit.HueNone},
 		{mib.Node{MibType: "Table"}, true, "table", kit.HueBlue},
 		{mib.Node{MibType: "Row"}, true, "rows-3", kit.HueBlue},
 		{mib.Node{MibType: "Notification"}, false, "bell", kit.HueOrange},

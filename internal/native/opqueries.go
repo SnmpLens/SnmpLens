@@ -250,8 +250,8 @@ func (u *ui) queriesUpdate(gtx C) {
 	}
 }
 
-// queriesView is .saved-queries-bar, with what a GET does by itself, and the list under it when it is
-// shown and holds something.
+// queriesView is .saved-queries-bar, with what a GET does by itself, and the
+// list under it when it is shown and holds something.
 func (u *ui) queriesView(gtx C) D {
 	q := &u.ops.queries
 	th, tr := u.th, u.tr

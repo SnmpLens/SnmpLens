@@ -352,9 +352,13 @@ func (t *mibTree) flatten() {
 			row := kit.TreeRow{
 				Key: n, Depth: depth, Branch: len(ks) > 0, Open: t.open[t.openKey(n)],
 				Selected: t.sel != nil && t.inChain(n, end, t.sel),
-				Icon:     rowIcon(end), Label: end.Name, Snippet: snippet(end, term),
+				Label:    end.Name, Snippet: snippet(end, term),
 			}
+			row.Icon, row.Hue = rowIcon(end, row.Open && row.Branch)
 			if len(names) > 0 {
+				if end.MibType == "Row" {
+					row.Icon = "table" // a row's one parent is its table, folded into it
+				}
 				row.Path = strings.Join(names, ".") + "."
 				if len(ks) > 1 {
 					row.Hint = fmt.Sprintf("(%d)", len(ks))
@@ -548,8 +552,10 @@ func (u *ui) menuItems(n *mib.Node) ([]kit.MenuItem, []menuAction) {
 		add(actGetNext, tr.T("mib.contextMenu.snmpGetNext"), "arrow-right-to-line", false)
 		add(actSet, tr.T("mib.contextMenu.snmpSet"), "upload", !writable(n.Access) || !u.team.now.MayWrite())
 	}
-	if canWalk(n.MibType) {
+	if offersWalk(n.MibType) {
 		add(actWalk, tr.T("mib.contextMenu.snmpWalk"), "footprints", false)
+	}
+	if canWalk(n.MibType) {
 		add(actGetBulk, tr.T("mib.contextMenu.snmpGetBulk"), "layers", false)
 	}
 	if canWalkAsTable(n.MibType) {
@@ -601,6 +607,9 @@ func (u *ui) act(gtx C, a menuAction, n *mib.Node) {
 		u.operate(n, opGetBulk)
 		u.toasts.Add(u.tr.T("mib.readyGetBulk", "name", n.Name), kit.StateValue, gtx.Now)
 	case actWalk, actWalkTable:
+		if a == actWalkTable {
+			u.ops.raw = false
+		}
 		u.operate(n, opWalk)
 		u.toasts.Add(u.tr.T("mib.readyWalk", "name", n.Name), kit.StateValue, gtx.Now)
 	case actSet:

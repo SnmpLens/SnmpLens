@@ -192,7 +192,7 @@ func TestTheTextMenuKnowsWhatTheMibsSayOfAName(t *testing.T) {
 	s.frame()
 
 	s.textMenuAt(e, 2, 12)
-	want := []string{"definition", "copyOid", "showInTree", "get", "highlight"}
+	want := []string{"definition", "copyOid", "showInTree", "get", "walk", "highlight"}
 	if got := actions(e.textMenu.entries); !slices.Equal(got[:len(want)], want) {
 		t.Fatalf("on sysDescr: %v", got)
 	}

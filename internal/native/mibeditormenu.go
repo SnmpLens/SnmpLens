@@ -79,7 +79,7 @@ func (u *ui) askedOfText() {
 	t.at, about.ask = s.menuAt, u.m.assist.found
 	about.diags = diagsAt(s.text(), s.menuAt, s.diags)
 	if n := t.node; n != nil {
-		about.inTree, about.get, about.walk = true, canGet(n.MibType), canWalk(n.MibType)
+		about.inTree, about.get, about.walk = true, canGet(n.MibType), offersWalk(n.MibType)
 	}
 	t.entries = textMenu(about)
 	switch {

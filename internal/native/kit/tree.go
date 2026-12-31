@@ -30,6 +30,7 @@ type TreeRow struct {
 	Open     bool
 	Selected bool
 	Icon     string
+	Hue      Hue // the icon's colour, while the row is not the one chosen
 	// Path is what the compact view folds into the row ahead of Label.
 	Path    string
 	Label   string
@@ -199,9 +200,9 @@ func (s TreeStyle) row(gtx C, r TreeRow) D {
 	indent := gtx.Dp(TreeIndent) * r.Depth
 	return st.click.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		text, dim := c.Text, c.Muted
+		text, dim, hue := c.Text, c.Muted, c.Hue(r.Hue)
 		if r.Selected {
-			text, dim = c.OnFill, Wash(c.OnFill, 0.72)
+			text, dim, hue = c.OnFill, Wash(c.OnFill, 0.72), c.OnFill
 		}
 		size := unit.Sp(s.th.TextSize - 1)
 		m := op.Record(gtx.Ops)
@@ -225,7 +226,7 @@ func (s TreeStyle) row(gtx C, r TreeRow) D {
 							return D{Size: image.Pt(side, side)}
 						}),
 						layout.Rigid(layout.Spacer{Width: 5}.Layout),
-						layout.Rigid(func(gtx C) D { return icon.Layout(gtx, r.Icon, 15, text) }),
+						layout.Rigid(func(gtx C) D { return icon.Layout(gtx, r.Icon, 15, hue) }),
 						layout.Rigid(layout.Spacer{Width: 6}.Layout),
 						layout.Flexed(1, func(gtx C) D { return s.name(gtx, r, size, text, dim) }),
 					)

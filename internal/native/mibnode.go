@@ -18,8 +18,14 @@ var (
 	tableKinds = []string{"Table", "Row"}
 )
 
-func canGet(kind string) bool         { return slices.Contains(valueKinds, kind) }
-func canWalk(kind string) bool        { return slices.Contains(walkKinds, kind) }
+func canGet(kind string) bool  { return slices.Contains(valueKinds, kind) }
+func canWalk(kind string) bool { return slices.Contains(walkKinds, kind) }
+
+// offersWalk says whether a walk is offered on a node: a subtree's, as the
+// webview's, and this window's alone, an object's own instances — every row of
+// one column.
+func offersWalk(kind string) bool { return canWalk(kind) || canGet(kind) }
+
 func canWalkAsTable(kind string) bool { return slices.Contains(tableKinds, kind) }
 
 // normalAccess is the access filter's bucket for a node: read-only,

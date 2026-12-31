@@ -42,6 +42,10 @@ or warning colour is `--text-on-status`: dark in the dark theme, white in the li
 green is 2:1. `frontend/tests/contrast.test.mjs` holds both: what each fill may carry, and every pair the theme
 declares at 4.5:1 or more in both themes.
 
+**The MIB tree's icons are coloured** (`kit/hue.go`, the native window's alone), since its kinds are told apart at a
+glance: a module violet, a folder yellow, a table and its row blue, an index column red, an object a SET writes green,
+a notification orange, and what is only read grey. The shape says each too.
+
 ## The type
 
 Inter for the interface and JetBrains Mono for every OID, value and identifier (`--font-mono`), both variable fonts

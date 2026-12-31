@@ -112,8 +112,11 @@ func (u *ui) refresh(s *opShown) {
 func shownOf(src windowSource, k int, sent app.Operation, node *mib.Node, ran app.Ran, locale string) *opShown {
 	shown := resultCards(k, ran.Results, src.ResolveOids(oidsOf(ran.Results)), targetLabels(src.Targets()), locale)
 	if k == opWalk || k == opGetBulk {
-		shown.table = conceptTable(src, node, shown)
-		shown.tableView = shown.table != nil
+		asked := ""
+		if k == opWalk {
+			asked = sent.OID // a GETBULK goes on past the column it was asked for
+		}
+		shown.table = conceptTable(src, node, asked, shown)
 	}
 	sent.Resume = nil
 	shown.op, shown.node, shown.ran = sent, node, ran
@@ -138,6 +141,7 @@ func (s *opShown) take(next *opShown) {
 	// A device that missed one round has no table for it, and the one drawn
 	// is still the walk's.
 	if next.table != nil {
+		next.table.noNarrower(s.table)
 		s.table = next.table
 	}
 	if s.cmp != nil && next.cmp != nil {
@@ -176,6 +180,7 @@ func (c *resultCard) take(n *resultCard) {
 	}
 	c.res, c.label, c.walk, c.walked, c.rows = n.res, n.label, n.walk, n.walked, n.rows
 	c.name, c.value, c.short = n.name, n.value, n.short
+	c.longName, c.longOID = n.longName, n.longOID
 	c.version++
 }
 

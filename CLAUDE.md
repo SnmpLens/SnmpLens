@@ -404,8 +404,8 @@ tree does (`Menu.Update` early in the panel's frame), or Up and Enter move the t
 the compact view's, kept in the layout document: under each module what it defines and the path down to it, a node
 several modules define under each (`Node.Modules`, the definition in use first). Its nodes are copies, made only once
 asked for. `byOID` stays the tree the load returned, so a node looked up there reaches the tree through `choose` or
-`inModule`, which give its copy, and what is unfolded is kept per module (`openKey`). In both trees a column of its
-row's INDEX is drawn with a key.
+`inModule`, which give its copy, and what is unfolded is kept per module (`openKey`). Each kind has an icon and a
+colour (`rowIcon`, `kit/hue.go`), a column of its row's INDEX a key.
 
 **The Targets window is this window's own** (`internal/native/targets.go` for its state and what is done,
 `targetsview.go`, `targetdetail.go`, `targetbulk.go`, `targetadd.go`; `design/targets-window.md`), over
@@ -454,6 +454,11 @@ five come across the service's pipe and not every walk ever kept); the compariso
 (`opcompare.go`). A translucent fill in Gio is blended in linear light, so a `-subtle` colour at a tenth is a third of
 it to the eye: what the stylesheet washes, the window mixes over its background (`kit.Mix`, whose first colour is the
 one weighed).
+
+The query is this window's: the operation, the OID and the button on one line (`queryLine`), what else it asks for under
+it. A walk is offered on a scalar and a column too (`offersWalk`), and one column's is drawn as the index and that column
+(`columnAlone`): the others were not read. A column is as wide as what it holds (`fitted`, measured once a result). Raw
+or table is what was last chosen (`operations.raw`, in the layout document).
 
 **Three things of the Operations tab are this window's own** (`oprefresh.go`, `opfile.go`, `app.Operation`). A GET's
 field may hold several OIDs (`SplitOIDs`), read in one request (`GetMany`) so that they are one instant of the device: a

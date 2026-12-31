@@ -196,6 +196,58 @@ func TestASiteIsAMap(t *testing.T) {
 	}
 }
 
+// What a device of a part cuts off is counted on all the network: the core of one
+// network has the others hang from it, and none of them is on its map.
+func TestAPartKnowsWhatTheWholeDependsOn(t *testing.T) {
+	s, p := openLarge(t)
+	const top = "d:10.1.1.1"
+	of := p.shown()
+	s.u.openPart(p.partFor(partGroup, p.groupOf[top]))
+	s.frame()
+	if p.shown() == of || p.byID[top] == nil || p.byID["d:10.2.1.10"] != nil {
+		t.Fatalf("the part has %v", p.drawnIDs())
+	}
+	s.fromPanel(p, panelStudy, &p.weakest)
+	s.frame()
+	if len(p.weak) == 0 || p.weak[0].ID != top {
+		t.Fatalf("weak points: %+v", p.weak)
+	}
+	for _, w := range p.weak {
+		if p.byID[w.ID] == nil {
+			t.Errorf("%s is listed, and is not on the map", w.ID)
+		}
+	}
+	s.wants("cuts off 92 devices", "11 of them switches or routers")
+	s.push(p.weakRows[top])
+	s.frame()
+	here := 0
+	for id := range p.cut {
+		if p.byID[id] != nil {
+			here++
+		}
+	}
+	said := s.u.tr.T("native.map.cutHere", "count", here)
+	s.wants("92 devices are cut off · 11 of them switches or routers · " + said)
+	if _, about := s.u.exportTitle(); !strings.Contains(about, said) {
+		t.Errorf("the export says %q", about)
+	}
+	if got := strings.Join(s.u.deviceAsked(top), "\n"); !strings.Contains(got, "when it stops, 92 others are cut off") || strings.Contains(got, "d:10.") {
+		t.Errorf("the assistant is told %q", got)
+	}
+	if got := strings.Join(s.u.wholeAsked(), "\n"); !strings.Contains(got, ": 92") {
+		t.Errorf("of the map, %q", got)
+	}
+
+	// On the whole map, nothing is said of a map.
+	p.showMap(of)
+	s.frame()
+	p.fell(top)
+	s.frame()
+	if text, any := s.u.fallWords(); !any || strings.Contains(text, "on this map") {
+		t.Errorf("on the whole, %q", text)
+	}
+}
+
 // Every kind of group makes a map, of the very devices it has with those they are
 // linked to.
 func TestEveryGroupMakesAMap(t *testing.T) {

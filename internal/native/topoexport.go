@@ -355,10 +355,8 @@ func (u *ui) exportTitle() (title, about string) {
 		parts = append(parts, u.aloneName())
 	}
 	if p.falls != "" {
-		parts = append(parts, tr.T("native.map.fallNothing", "device", p.label(p.falls, &u.anon)))
-		if n := len(p.cut); n > 0 {
-			parts[len(parts)-1] = tr.T("native.map.fall", "device", p.label(p.falls, &u.anon), "count", n)
-		}
+		text, _ := u.fallWords()
+		parts = append(parts, text)
 	}
 	if at := p.ended[m.ID]; !at.IsZero() {
 		parts = append(parts, localDate(tr.Locale(), at.Local())+" "+at.Local().Format("15:04"))

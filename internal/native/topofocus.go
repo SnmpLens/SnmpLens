@@ -2,6 +2,7 @@ package native
 
 import (
 	"image"
+	"slices"
 	"time"
 
 	"gioui.org/io/event"
@@ -180,13 +181,63 @@ func (p *topoPage) findCuts() {
 	}
 	if p.falls != "" {
 		p.cut = map[string]bool{}
-		for _, id := range topology.CutsOf(p.all).Without(p.falls) {
+		for _, id := range p.cutWith(p.falls) {
 			p.cut[id] = true
 		}
 	}
 	if p.board == boardWeak {
-		p.weak = topology.WeakPoints(p.all, p.core)
+		p.weak = p.weakPoints()
 	}
+}
+
+// cutWith are the devices cut off when one stops: those of the whole network,
+// which the map shown may be a part of. Read on the part alone, the core of a
+// site cut off nothing, all that hangs from it being on another map.
+func (p *topoPage) cutWith(id string) []string { return topology.CutsOf(p.entire).Without(id) }
+
+// weakPoints are the devices of the map shown something depends on, wherever on
+// the network that is.
+func (p *topoPage) weakPoints() []topology.WeakPoint {
+	return slices.DeleteFunc(topology.WeakPoints(p.entire, p.wholeCore()), func(w topology.WeakPoint) bool { return p.byID[w.ID] == nil })
+}
+
+// wholeCore are the switches and the routers of the whole network.
+func (p *topoPage) wholeCore() map[string]bool {
+	if p.part == nil {
+		return p.core
+	}
+	return topology.Core(p.entire)
+}
+
+// fallWords says what is cut off with the device that is shown as if it stopped,
+// and how much of it is on the map shown when that is a part of another.
+func (u *ui) fallWords() (text string, any bool) {
+	p, tr := &u.network.topo, u.tr
+	all, core, here := 0, 0, 0
+	cores := p.wholeCore()
+	for id := range p.cut {
+		if n := p.node(id); n == nil || topology.FarEnd(n.Kind) {
+			continue
+		}
+		if all++; cores[id] {
+			core++
+		}
+		if p.byID[id] != nil {
+			here++
+		}
+	}
+	name := p.label(p.falls, &u.anon)
+	if all == 0 {
+		return tr.T("native.map.fallNothing", "device", name), false
+	}
+	text = tr.T("native.map.fall", "device", name, "count", all)
+	if core > 0 {
+		text += " · " + tr.T("native.map.cutCore", "count", core)
+	}
+	if here < all {
+		text += " · " + tr.T("native.map.cutHere", "count", here)
+	}
+	return text, true
 }
 
 // fell shows what is cut off when a device stops.
@@ -324,24 +375,9 @@ func (u *ui) focusBar(gtx C, size image.Point) {
 	switch {
 	case p.falls != "":
 		glyph, tint = "circle-x", c.Bad
-		name := p.label(p.falls, &u.anon)
-		cut, core := 0, 0
-		for id := range p.cut {
-			if n := p.byID[id]; n != nil && !topology.FarEnd(n.Kind) {
-				cut++
-			}
-			if p.core[id] {
-				core++
-			}
-		}
-		if cut == 0 {
+		var any bool
+		if text, any = u.fallWords(); !any {
 			tint = c.Good
-			text = tr.T("native.map.fallNothing", "device", name)
-			break
-		}
-		text = tr.T("native.map.fall", "device", name, "count", cut)
-		if core > 0 {
-			text += " · " + tr.T("native.map.cutCore", "count", core)
 		}
 	case p.only != nil:
 		text = tr.T("native.map.alone", "what", u.aloneName(), "count", p.standing(nil))

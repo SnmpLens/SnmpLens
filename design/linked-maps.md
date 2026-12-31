@@ -30,7 +30,7 @@ many they are: they are parts of nothing without it.
 
 ## From one map to another (`topowhere.go`, `topofind.go`)
 
-A cable that leaves the map of a site ends on a device of another one, which is on it for that alone. Four things follow
+A cable that leaves the map of a site ends on a device of another one, which is on it for that alone. Five things follow
 from it.
 
 - **The panel of a link says where its two ends are**, under each: "Paris · Floor 2 · Room B2 · Rack 3 · U12", whatever
@@ -45,6 +45,10 @@ from it.
   field with the maps they are on, those most like it first, and Return goes to the first. A target that is on none is
   said to be, with its sheet: nothing is added to a map by a search. The maps are read a few at a frame, on a page of their
   own (`readPage`), only while something is looked for.
+- **What stops with a device is counted on the whole network** (`cutWith`), and so is what the network depends on. Counted
+  on the part, the router of a site cut nothing off: what is behind it is on another map. The line says how many of those
+  cut off are on the map shown, which is what is drawn as such. A device is said to be one the network depends on only
+  where it is drawn, on the map it is on.
 
 **Going back is to where one was**, with what was chosen there: a jump (a cable, a path, a search) remembers the map it
 left (`mapCame`), and "Back to Lyon" and Alt+Left go there before they go up. The names over the map still say what it is

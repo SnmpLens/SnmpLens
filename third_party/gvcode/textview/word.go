@@ -1,9 +1,11 @@
 package textview
 
 import (
+	"bytes"
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -142,19 +144,15 @@ func (e *TextView) WordBoundariesAt(caret int, bySpace bool) (start, end int) {
 // are considered separators (true) or custom word separators are used (false).
 // This implementation scans the document once with O(n) complexity.
 func (e *TextView) FindAllWordOccurrences(start, end int, bySpace bool) [][2]int {
-	if start >= end {
+	return e.FindWordOccurrences(e.runeWindow(start, end), 0, e.src.Len(), bySpace)
+}
+
+// FindWordOccurrences is FindAllWordOccurrences for the words that have something between the
+// runes from and to, which are read at once. SnmpLens's patch: see Visible.
+func (e *TextView) FindWordOccurrences(targetWord []rune, from, to int, bySpace bool) [][2]int {
+	wordLen := len(targetWord)
+	if wordLen == 0 {
 		return nil
-	}
-	wordLen := end - start
-	// Read the target word runes for comparison
-	targetWord := make([]rune, wordLen)
-	for i := 0; i < wordLen; i++ {
-		r, err := e.src.ReadRuneAt(start + i)
-		if err != nil {
-			// Should not happen if start/end are valid, but bail out
-			return nil
-		}
-		targetWord[i] = r
 	}
 
 	separator := func(r rune) bool {
@@ -164,8 +162,20 @@ func (e *TextView) FindAllWordOccurrences(start, end int, bySpace bool) [][2]int
 		return e.IsWordSeperator(r)
 	}
 
+	// A word cut by an edge is read whole, or what is left of it would be taken for another.
+	cut := func(at int) bool {
+		return at > 0 && at < e.src.Len() && !separator(e.peekRune(at-1)) && !separator(e.peekRune(at))
+	}
+	for cut(from) {
+		from--
+	}
+	for cut(to) {
+		to++
+	}
+	text := e.runeWindow(from, to)
+
 	var occurrences [][2]int
-	totalLen := e.src.Len()
+	totalLen := len(text)
 
 	// Helper to compare rune slices
 	runeSliceEqual := func(a, b []rune) bool {
@@ -183,7 +193,7 @@ func (e *TextView) FindAllWordOccurrences(start, end int, bySpace bool) [][2]int
 	i := 0
 	for i < totalLen {
 		// Skip separators
-		for i < totalLen && separator(e.peekRune(i)) {
+		for i < totalLen && separator(text[i]) {
 			i++
 		}
 		if i >= totalLen {
@@ -193,9 +203,8 @@ func (e *TextView) FindAllWordOccurrences(start, end int, bySpace bool) [][2]int
 		wordStart := i
 		// Collect runes for current word
 		wordBuf := make([]rune, 0, wordLen)
-		for i < totalLen && !separator(e.peekRune(i)) {
-			r, _ := e.src.ReadRuneAt(i)
-			wordBuf = append(wordBuf, r)
+		for i < totalLen && !separator(text[i]) {
+			wordBuf = append(wordBuf, text[i])
 			i++
 			// Early exit if word already longer than target
 			if len(wordBuf) > wordLen {
@@ -205,7 +214,7 @@ func (e *TextView) FindAllWordOccurrences(start, end int, bySpace bool) [][2]int
 
 		// Check if this word matches the target
 		if len(wordBuf) == wordLen && runeSliceEqual(wordBuf, targetWord) {
-			occurrences = append(occurrences, [2]int{wordStart, wordStart + wordLen})
+			occurrences = append(occurrences, [2]int{from + wordStart, from + wordStart + wordLen})
 		}
 		// i is already positioned at separator or end, loop continues
 	}
@@ -217,49 +226,34 @@ func (e *TextView) FindAllWordOccurrences(start, end int, bySpace bool) [][2]int
 // spanning from start to end (exclusive). This implementation scans the document once with O(n) complexity.
 // It matches exact rune sequences regardless of word boundaries.
 func (e *TextView) FindAllTextOccurrences(start, end int) [][2]int {
-	if start == end {
-		return nil
-	}
-	
+	return e.FindTextOccurrences(start, end, 0, e.src.Len())
+}
+
+// FindTextOccurrences is FindAllTextOccurrences for those that have something between the runes
+// from and to. SnmpLens's patch: see Visible. Which ones are found in "aaaaa" depends on where the
+// search began, each being passed over once found: it begins where the text does, all the same,
+// but in bytes that are read at once.
+func (e *TextView) FindTextOccurrences(start, end, from, to int) [][2]int {
 	if start > end {
 		start, end = end, start
 	}
-
 	textLen := end - start
-	// Read the target text runes for comparison
-	targetText := make([]rune, textLen)
-	for i := 0; i < textLen; i++ {
-		r, err := e.src.ReadRuneAt(start + i)
-		if err != nil {
-			// Should not happen if start/end are valid, but bail out
-			return nil
-		}
-		targetText[i] = r
+	target, text := e.byteWindow(start, end), e.byteWindow(0, to+textLen)
+	if len(target) == 0 {
+		return nil
 	}
 
 	var occurrences [][2]int
-	totalLen := e.src.Len()
-
-	i := 0
-	for i < totalLen {
-		// Look for potential match of first rune
-		r := e.peekRune(i)
-		if r == targetText[0] && i+textLen <= totalLen {
-			// Possible match, check remaining runes
-			match := true
-			for j := 1; j < textLen; j++ {
-				if e.peekRune(i+j) != targetText[j] {
-					match = false
-					break
-				}
-			}
-			if match {
-				occurrences = append(occurrences, [2]int{i, i + textLen})
-				i += textLen // skip over matched text (non-overlapping)
-				continue
-			}
+	for at := 0; at < to; at += textLen {
+		i := bytes.Index(text, target)
+		if i < 0 {
+			break
 		}
-		i++
+		at += utf8.RuneCount(text[:i])
+		if at < to && at+textLen > from {
+			occurrences = append(occurrences, [2]int{at, at + textLen})
+		}
+		text = text[i+len(target):]
 	}
 
 	return occurrences

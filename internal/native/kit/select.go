@@ -109,13 +109,12 @@ func (s *Select) update(gtx C, n int) {
 			s.open = false
 		}
 	}
-	// With the focus: the arrows move the choice, as a <select>'s do, and
-	// Escape closes the list.
+	// With the focus, the arrows move the choice, as a <select>'s do. Escape on a list that
+	// is closed is for the dialog it is in.
 	for {
 		ev, ok := gtx.Event(
 			key.Filter{Focus: &s.button, Name: key.NameUpArrow},
 			key.Filter{Focus: &s.button, Name: key.NameDownArrow},
-			key.Filter{Focus: &s.button, Name: key.NameEscape},
 		)
 		if !ok {
 			break
@@ -129,8 +128,6 @@ func (s *Select) update(gtx C, n int) {
 			s.step(-1, n)
 		case key.NameDownArrow:
 			s.step(1, n)
-		case key.NameEscape:
-			s.open = false
 		}
 	}
 }

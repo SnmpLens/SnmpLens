@@ -71,10 +71,11 @@ const (
 var viewHWND atomic.Uintptr
 
 // takeView keeps the window's handle as Gio gives it.
-func takeView(e gioapp.ViewEvent) {
-	if v, ok := e.(gioapp.Win32ViewEvent); ok {
-		viewHWND.Store(v.HWND)
-	}
+func takeView(e gioapp.ViewEvent) { viewHWND.Store(handleOf(e)) }
+
+func handleOf(e gioapp.ViewEvent) uintptr {
+	v, _ := e.(gioapp.Win32ViewEvent)
+	return v.HWND
 }
 
 // vcall calls slot i of a COM object's vtable.

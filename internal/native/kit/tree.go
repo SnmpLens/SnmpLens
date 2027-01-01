@@ -224,12 +224,29 @@ func (s TreeStyle) laid(gtx C) D {
 	return dims
 }
 
+// place is where a line is among those that hang from the same one.
+func (s TreeStyle) place(i int) a11y.Place {
+	depth, p := s.Rows[i].Depth, a11y.Place{At: 1, Level: s.Rows[i].Depth + 1}
+	for j := i - 1; j >= 0 && s.Rows[j].Depth >= depth; j-- {
+		if s.Rows[j].Depth == depth {
+			p.At++
+		}
+	}
+	p.Of = p.At
+	for j := i + 1; j < len(s.Rows) && s.Rows[j].Depth >= depth; j++ {
+		if s.Rows[j].Depth == depth {
+			p.Of++
+		}
+	}
+	return p
+}
+
 func (s TreeStyle) row(gtx C, i int, r TreeRow) D {
 	return s.th.saying(gtx, func() a11y.Said {
 		about := strings.Join(strings.Fields(r.Hint+" "+strings.TrimSuffix(r.Path, ".")+" "+r.Snippet), " ")
 		return a11y.Said{Role: a11y.TreeItem, Key: s.t.row(r.Key), Takes: s.t, Name: r.Label, About: about,
 			State: a11y.Selects | a11y.Selected.When(r.Selected) | a11y.Opens.When(r.Branch) | a11y.Open.When(r.Branch && r.Open) | active(r.Selected && gtx.Focused(s.t)),
-			Place: a11y.Place{At: i + 1, Of: len(s.Rows), Level: r.Depth + 1}}
+			Place: s.place(i)}
 	}, func(gtx C) D { return s.laidRow(gtx, r) })
 }
 

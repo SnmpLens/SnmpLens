@@ -33,6 +33,7 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 	o.tab.Update(gtx)
 	k := o.tab.Selected
 	u.hintsUpdate(gtx)
+	u.th.Offers(gtx, &u.ops.hints.offer, u.hintSaid(), u.ops.hints.shows)
 	typed := false
 	for i := range o.oid {
 		for {

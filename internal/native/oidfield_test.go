@@ -55,6 +55,44 @@ func (s *shell) hot() string {
 	return ""
 }
 
+// The keyboard stays in the field while a list is open under it: whoever does not see the
+// list is told what Return would take, once they stop typing, and where each arrow goes.
+func TestWhatIsProposedIsSaid(t *testing.T) {
+	s := newShell(t, 1400)
+	s.ear.always = true
+	h := s.typing(opGet)
+	s.ear.told = nil
+	s.types("sys")
+	if len(h.flat()) < 2 || s.hot() == "" {
+		t.Fatalf("it proposes %q", s.hinted())
+	}
+	if len(s.ear.told) != 0 {
+		t.Errorf("told %q while it is typed", s.ear.told)
+	}
+	heard := func(name string) {
+		t.Helper()
+		s.settle("what is proposed", func() bool { return len(s.ear.told) > 0 })
+		if len(s.ear.told) != 1 || !strings.HasPrefix(s.ear.told[0], name+", ") {
+			t.Errorf("told %q, on %s", s.ear.told, name)
+		}
+		s.ear.told = nil
+	}
+	heard(s.hot())
+	first := s.hot()
+	s.press(key.NameDownArrow, 0)
+	if len(s.ear.told) == 0 {
+		t.Error("the arrow waits to say where it went")
+	}
+	if heard(s.hot()); s.hot() == first {
+		t.Error("the arrow went nowhere")
+	}
+	s.press(key.NameEscape, 0)
+	s.frame()
+	if len(s.ear.told) != 0 {
+		t.Errorf("told %q of a list that is closed", s.ear.told)
+	}
+}
+
 func TestANameIsTypedForItsOID(t *testing.T) {
 	s := newShell(t, 1400)
 	h := s.typing(opGet)

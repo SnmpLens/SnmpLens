@@ -2,6 +2,7 @@ package kit
 
 import (
 	"image"
+	"time"
 
 	"gioui.org/io/event"
 	"gioui.org/io/semantic"
@@ -135,6 +136,38 @@ func (th *Theme) Tell(text string) {
 	if th.used.hears && text != "" {
 		th.told = append(th.told, text)
 	}
+}
+
+// Offer is what a list opened by a field is on, while the keyboard stays in the field: the
+// list is not gone to, and whoever does not see it would choose in it without knowing what.
+type Offer struct {
+	what, told string
+	since      time.Time
+}
+
+// offerPause is for how long nothing changes before it is said: each letter typed is said
+// too, and would be cut short.
+const offerPause = 700 * time.Millisecond
+
+// Offers has what the list is on said, "" for a list that is closed: at once when an arrow
+// went there, and once the typing pauses otherwise.
+func (th *Theme) Offers(gtx C, o *Offer, what string, moved bool) {
+	if !th.used.hears || what == "" {
+		*o = Offer{}
+		return
+	}
+	if o.what != what {
+		o.what, o.since = what, gtx.Now
+	}
+	if o.what == o.told {
+		return
+	}
+	if left := offerPause - gtx.Now.Sub(o.since); left > 0 && !moved {
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(left)})
+		return
+	}
+	o.told = what
+	th.Tell(what)
 }
 
 // Told is what there is to say since it was last asked.

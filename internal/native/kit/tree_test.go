@@ -8,6 +8,8 @@ import (
 	"gioui.org/f32"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+
+	"SnmpLens/internal/native/a11y"
 )
 
 func (h *harness) rightClick(at image.Point) {
@@ -90,5 +92,18 @@ func TestATreeLaysOutWhatIsOnScreen(t *testing.T) {
 	}
 	if len(tr.rows) > 4*len(tr.laid)+256 {
 		t.Errorf("%d rows kept", len(tr.rows))
+	}
+}
+
+// A line is counted among those that hang from the same one, for a screen reader.
+func TestALineOfATreeIsCountedAmongItsOwn(t *testing.T) {
+	var s TreeStyle
+	for _, depth := range []int{0, 0, 1, 2, 2, 1, 0} {
+		s.Rows = append(s.Rows, TreeRow{Depth: depth})
+	}
+	for i, want := range []a11y.Place{{At: 1, Of: 3, Level: 1}, {At: 2, Of: 3, Level: 1}, {At: 1, Of: 2, Level: 2}, {At: 1, Of: 2, Level: 3}, {At: 2, Of: 2, Level: 3}, {At: 2, Of: 2, Level: 2}, {At: 3, Of: 3, Level: 1}} {
+		if got := s.place(i); got != want {
+			t.Errorf("line %d is %+v and not %+v", i, got, want)
+		}
 	}
 }

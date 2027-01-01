@@ -173,6 +173,67 @@ func TestTheKeyboardKeepsItsPlace(t *testing.T) {
 	}
 }
 
+// A button that opens another page in the place of its own is gone with it: the keyboard goes
+// on in the page that is there, and not from the top of the window. Somebody who sees
+// nothing is told of it by being there at once.
+func TestTheKeyboardGoesOnInThePageThatCame(t *testing.T) {
+	for _, hears := range []bool{false, true} {
+		s := maintained(t)
+		s.ear.always, s.ear.never = hears, !hears
+		s.u.tab.Selected = indexOf(tabEvents)
+		s.frame()
+		b := &s.u.maint.toAll
+		s.gtx.Execute(key.FocusCmd{Tag: b})
+		s.frame()
+		s.push(b)
+		s.frame()
+		if s.gtx.Focused(b) || s.u.maint.all == nil {
+			t.Fatal("the page did not open")
+		}
+		if !hears {
+			s.press(key.NameTab, 0)
+		}
+		s.frame()
+		s.frame()
+		if !s.gtx.Focused(&s.u.maint.all.back) {
+			t.Errorf("hearing %v, the keyboard is not at the start of the page", hears)
+		}
+	}
+}
+
+// A panel that drops under a button is next after it, and gives it the keyboard back.
+func TestAPanelGivesTheKeyboardBack(t *testing.T) {
+	for _, hears := range []bool{false, true} {
+		s, p := openMap(t)
+		s.ear.always, s.ear.never = hears, !hears
+		b := &p.bar.opens[panelLook]
+		s.push(b)
+		s.frame()
+		if !p.bar.pop.IsOpen() || !s.gtx.Focused(b) {
+			t.Fatal("the panel did not open")
+		}
+		s.press(key.NameTab, 0)
+		s.frame()
+		if s.gtx.Focused(b) || s.gtx.Focused(&p.bar.opens[panelLook+1]) {
+			t.Fatal("Tab does not go in the panel")
+		}
+		s.press(key.NameTab, key.ModShift)
+		s.frame()
+		if !s.gtx.Focused(b) {
+			t.Error("Shift+Tab does not go back to the button")
+		}
+		s.press(key.NameTab, 0)
+		s.frame()
+		s.press(key.NameEscape, 0)
+		for range 4 {
+			s.frame()
+		}
+		if p.bar.pop.IsOpen() || hears && !s.gtx.Focused(b) {
+			t.Error("it is closed, and the keyboard is not on its button")
+		}
+	}
+}
+
 // What a list drops over is not gone to: the keyboard stays in the list, where the arrows
 // go from tool to tool, and the tool opened is what has it next.
 func TestTheListOfToolsKeepsTheKeyboard(t *testing.T) {

@@ -92,6 +92,37 @@ func TestASelectFollowsTheArrows(t *testing.T) {
 	}
 }
 
+// A list that is closed leaves Escape to the dialog it is in, and one that is open takes it.
+func TestEscapeClosesTheListThenTheDialog(t *testing.T) {
+	h := newHarness(600)
+	var s Select
+	closed := 0
+	draw := func(gtx layout.Context) layout.Dimensions {
+		dims := h.th.Select(&s, "this computer's", "a wrong one").Layout(gtx)
+		for { // as the window does, once all is drawn
+			ev, ok := gtx.Event(key.Filter{Name: key.NameEscape})
+			if !ok {
+				return dims
+			}
+			if e := ev.(key.Event); e.State == key.Press {
+				closed++
+			}
+		}
+	}
+	h.frame(draw)
+	h.gtx.Execute(key.FocusCmd{Tag: &s.button})
+	h.frame(draw)
+	s.open = true
+	h.frame(draw)
+	for want := range 2 {
+		h.r.Queue(key.Event{Name: key.NameEscape, State: key.Press})
+		h.frame(draw)
+		if s.open || closed != want {
+			t.Fatalf("after Escape %d, the list is open %v and the dialog was closed %d times", want+1, s.open, closed)
+		}
+	}
+}
+
 // The toasts go after five seconds, or when clicked, and never more than six
 // are shown.
 func TestToastsGoWhenTheirTimeIsUp(t *testing.T) {

@@ -93,7 +93,9 @@ type smiCompletion struct {
 	rows  []widget.Clickable
 	list  widget.List
 	// keys says whether the arrows, Enter and Escape are the list's.
-	keys bool
+	keys  bool
+	offer kit.Offer
+	moved bool
 }
 
 var _ gvcode.Completion = (*smiCompletion)(nil)
@@ -202,6 +204,7 @@ func (c *smiCompletion) move(by int) {
 		c.hot = min(max(next, 0), n-1)
 	}
 	c.list.ScrollTo(max(c.hot-3, 0))
+	c.moved = true
 }
 
 // accept writes the name chosen over the word, as one edit.
@@ -224,7 +227,7 @@ func (c *smiCompletion) OnConfirm(i int) {
 }
 
 func (c *smiCompletion) Cancel() {
-	c.open, c.explicit, c.items = false, false, nil
+	c.open, c.explicit, c.items, c.offer = false, false, nil, kit.Offer{}
 	if c.keys {
 		c.keys = false
 		c.s.ed.RemoveCommands(c)
@@ -243,6 +246,8 @@ func (c *smiCompletion) Layout(gtx C) D {
 	}
 	th := c.th
 	col := th.C
+	th.Offers(gtx, &c.offer, c.items[c.hot].Name+", "+c.items[c.hot].Module, c.moved)
+	c.moved = false
 	for len(c.rows) < len(c.items) {
 		c.rows = append(c.rows, widget.Clickable{})
 	}

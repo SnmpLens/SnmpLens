@@ -2526,7 +2526,7 @@
       "without": "Seguir sin ellos",
       "stillMissing": "WebView2 sigue sin encontrarse en este equipo.",
       "readerInstall": "Hay un lector de pantalla activo, así que SnmpLens abre su ventana clásica, que los lectores de pantalla pueden leer. Necesita Microsoft Edge WebView2, que falta en este equipo o es demasiado antiguo.\n\nPulse Aceptar para descargarlo de Microsoft e instalarlo. Sin acceso a Internet, pulse Cancelar e instálelo con el «Evergreen Standalone Installer» de Microsoft, descargado en otro equipo.",
-      "readerFailed": "No se pudo instalar WebView2. SnmpLens abre su ventana nueva, que los lectores de pantalla aún no pueden leer. Para instalar WebView2 usted mismo: https://developer.microsoft.com/microsoft-edge/webview2/"
+      "readerFailed": "No se pudo instalar WebView2. SnmpLens abre su ventana nueva, que los lectores de pantalla pueden leer, salvo el mapa y los gráficos. Para instalar WebView2 usted mismo: https://developer.microsoft.com/microsoft-edge/webview2/"
     },
     "reset": {
       "confirm": "¿Restablecer todos los ajustes a sus valores predeterminados? Los destinos, sus anulaciones y los perfiles de credenciales se van con ellos, y se olvida la clave con la que se sellan sus credenciales. El historial de monitorización, los eventos y las MIB se conservan.",
@@ -7419,7 +7419,8 @@
       "last": "Últimos pedidos",
       "favourites": "Sus favoritos",
       "none": "Ningún objeto llamado «{name}» en las MIB cargadas.",
-      "lookSources": "Buscarlo en las fuentes de MIB"
+      "lookSources": "Buscarlo en las fuentes de MIB",
+      "on": "{name}, {group}, {at} de {count}"
     },
     "versions": {
       "title": "Versiones de SNMP permitidas",
@@ -7616,7 +7617,7 @@
     "title": "Esta ventana va a desaparecer",
     "body": "Está usando la interfaz clásica. La próxima actualización de SnmpLens la retira, y la ventana nueva se abrirá en su lugar, con los mismos ajustes, objetivos, historial y MIB.",
     "now": "Puede abrir la ventana nueva ahora mismo. Si algo le retiene en esta, díganoslo, para corregirlo antes.",
-    "reader": "SnmpLens ha abierto esta ventana porque hay un lector de pantalla en uso. En Linux, la nueva también se puede leer: ábrala con «snmplens ui». En Windows y macOS todavía no. Si depende de un lector de pantalla, díganoslo, y no instale la próxima actualización hasta que sus notas indiquen que la ventana nueva se puede leer en su sistema.",
+    "reader": "SnmpLens ha abierto esta ventana porque hay un lector de pantalla en uso. En Linux y Windows, la nueva también se puede leer: ábrala con «snmplens ui». En macOS todavía no. Si depende de un lector de pantalla, díganoslo, y no instale la próxima actualización hasta que sus notas indiquen que la ventana nueva se puede leer en su sistema.",
     "report": "Decirnos por qué",
     "stay": "Quedarme por ahora",
     "open": "Abrir la ventana nueva"

@@ -44,7 +44,7 @@ func open() error {
 	}
 	tr := sentences()
 	// The window chosen in the settings, unless the arguments name one; the
-	// classic one while a screen reader runs, since nothing reads the other
+	// classic one while a screen reader runs, since not all of the other is read
 	// (internal/screenreader); and the native one wherever the classic one
 	// would not open (internal/windowpref, Decide).
 	dir, dirErr := datadir.Default()

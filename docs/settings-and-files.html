@@ -399,14 +399,15 @@ try {
     <section id="screen-readers" data-find="accessibility blind orca nvda jaws narrator voiceover a11y" data-next hidden>
       <h2>Screen readers</h2>
       <p>
-        On Linux, Orca reads the SnmpLens window: its pages, its tables cell by cell, the MIB tree, the dialogs, and what an operation gave once it
+        Orca on Linux and NVDA on Windows read the SnmpLens window: its pages, its tables cell by cell, the MIB tree, the dialogs, and what an operation gave once it
         ends. In a table, the up and down arrows go from line to line, and the left and right ones from cell to cell, each said with the
         name of its column.
       </p>
       <p>
-        On Windows and macOS it is not read yet, and on every system the network map and the charts are not. So while a screen reader runs,
-        SnmpLens still opens its classic window, which is read by all of them. To open the new one on Linux, start
-        SnmpLens with <code>snmplens ui</code>.
+        On macOS it is not read yet, and on every system the network map and the charts are not. So while a screen reader runs,
+        SnmpLens still opens its classic window, which is read by all of them. To open the new one, start SnmpLens with
+        <code>snmplens ui</code> on Linux and <code>SnmpLens.exe ui</code> on Windows. Narrator does not tell Windows that it runs: with it,
+        SnmpLens opens the window chosen in the settings, under <span data-ui="settings.tabs.general">General</span>.
       </p>
       <p>
         If you rely on a screen reader, <a href="https://github.com/SnmpLens/SnmpLens/issues/new">tell us what it reads badly</a>: the classic window goes away, and not

@@ -2526,7 +2526,7 @@
       "without": "不使用它们继续",
       "stillMissing": "在此计算机上仍未找到 WebView2。",
       "readerInstall": "读屏软件正在运行，因此 SnmpLens 打开读屏软件可以读取的经典窗口。它需要 Microsoft Edge WebView2，而此计算机上没有它，或版本过旧。\n\n按“确定”从 Microsoft 下载并安装。如果无法访问互联网，请按“取消”，然后使用在另一台计算机上下载的 Microsoft Evergreen Standalone Installer 进行安装。",
-      "readerFailed": "无法安装 WebView2。SnmpLens 将打开新窗口，读屏软件还不能读取它。自行安装 WebView2：https://developer.microsoft.com/microsoft-edge/webview2/"
+      "readerFailed": "无法安装 WebView2。SnmpLens 将打开新窗口，读屏软件可以读取它，但地图和图表除外。自行安装 WebView2：https://developer.microsoft.com/microsoft-edge/webview2/"
     },
     "reset": {
       "confirm": "将所有设置重置为默认值？目标、其覆盖设置和凭据配置文件将一并删除，用于加密其凭据的密钥也会被遗忘。监控历史、事件和 MIB 将保留。",
@@ -7419,7 +7419,8 @@
       "last": "最近请求",
       "favourites": "您的收藏",
       "none": "已加载的 MIB 中没有名为“{name}”的对象。",
-      "lookSources": "在 MIB 来源中查找"
+      "lookSources": "在 MIB 来源中查找",
+      "on": "{name}，{group}，第 {at} 项，共 {count} 项"
     },
     "versions": {
       "title": "允许的 SNMP 版本",
@@ -7616,7 +7617,7 @@
     "title": "此窗口即将移除",
     "body": "您正在使用经典界面。SnmpLens 的下一次更新会将其移除，届时将改为打开新窗口，设置、目标、历史记录和 MIB 都相同。",
     "now": "您现在就可以打开新窗口。如果您仍然需要此窗口，请告诉我们原因，以便事先修复。",
-    "reader": "SnmpLens 打开此窗口是因为屏幕阅读器正在运行。在 Linux 上，新窗口也可以被读取：请使用“snmplens ui”打开。在 Windows 和 macOS 上目前还不能。如果您依赖屏幕阅读器，请告诉我们，并在更新说明表明新窗口可以在您的系统上被读取之前，不要安装下一次更新。",
+    "reader": "SnmpLens 打开此窗口是因为屏幕阅读器正在运行。在 Linux 和 Windows 上，新窗口也可以被读取：请使用“snmplens ui”打开。在 macOS 上目前还不能。如果您依赖屏幕阅读器，请告诉我们，并在更新说明表明新窗口可以在您的系统上被读取之前，不要安装下一次更新。",
     "report": "告诉我们原因",
     "stay": "暂时留下",
     "open": "打开新窗口"

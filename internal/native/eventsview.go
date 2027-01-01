@@ -601,7 +601,7 @@ func (u *ui) payloadDialog(gtx C) {
 	th, tr := u.th, u.tr
 	th.Dialog(&p.payloadDlg, tr.T("events.payloadTitle")).WithIcon("clipboard-list").Wide(760).Layout(gtx,
 		func(gtx C) D {
-			return layout.UniformInset(16).Layout(gtx, th.Field(p.payload, "").Code().Rows(16).Layout)
+			return layout.UniformInset(16).Layout(gtx, th.Field(p.payload, "").Called(tr.T("events.payloadTitle")).Code().Rows(16).Layout)
 		},
 		func(gtx C) D {
 			return layout.Flex{}.Layout(gtx,

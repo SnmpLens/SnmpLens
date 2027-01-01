@@ -111,19 +111,6 @@ func (l *listening) until(last string) []string {
 	}
 }
 
-// page is a window made by hand, each node with the number it is given.
-func page(focus uint32, root *Node) *Page {
-	p := &Page{Root: root, byID: map[uint32]*Node{}}
-	root.each(func(n *Node) {
-		p.byID[n.ID] = n
-		for _, k := range n.Kids {
-			k.Up = n
-		}
-	})
-	p.Focus = p.byID[focus]
-	return p
-}
-
 // A window is asked about, and says what changes, as Orca asks and is told.
 func TestAScreenReaderIsGivenTheWindow(t *testing.T) {
 	l := aBus(t)

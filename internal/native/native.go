@@ -318,6 +318,7 @@ func loop(w *gioapp.Window, u *ui) error {
 		case gioapp.ViewEvent:
 			// What a file dialog is made modal to.
 			takeView(e)
+			a11y.Attach(mainWindow, handleOf(e))
 			u.frames.Lock()
 			u.view = e
 			u.frames.Unlock()

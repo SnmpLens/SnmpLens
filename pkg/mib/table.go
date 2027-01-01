@@ -160,10 +160,21 @@ func (s *Service) DecodeIndexes(tableOid string, instances []string) []DecodedIn
 // file's, the same whichever engine described the MIB.
 type indexObject struct {
 	name string
+	// typeAt is the part before it holding the InetAddressType of an InetAddress,
+	// -1 for anything else and for an address none is given for.
+	typeAt int
 	// decode reads the object off the front of subs and says how many
-	// sub-identifiers it took.
-	decode func(subs []uint32) (IndexValue, int, error)
-	encode func(value string) ([]uint32, error)
+	// sub-identifiers it took. kind is what the part at typeAt says.
+	decode func(subs []uint32, kind inetKind) (IndexValue, int, error)
+	encode func(value string, kind inetKind) ([]uint32, error)
+}
+
+// kind is what the address is, by the first sub-identifier of each part before it.
+func (o indexObject) kind(firsts []uint32) inetKind {
+	if o.typeAt < 0 {
+		return inetUntyped
+	}
+	return inetKind(firsts[o.typeAt])
 }
 
 func decodeInstance(index []indexObject, raw string) DecodedIndex {
@@ -179,14 +190,16 @@ func decodeInstance(index []indexObject, raw string) DecodedIndex {
 	}
 
 	pos := 0
+	firsts := make([]uint32, 0, len(index))
 	for _, idx := range index {
-		value, used, err := idx.decode(subs[pos:])
+		value, used, err := idx.decode(subs[pos:], idx.kind(firsts))
 		if err != nil {
 			res.Error = fmt.Sprintf("%s: %v", idx.name, err)
 			return res
 		}
 		value.Name = idx.name
 		res.Parts = append(res.Parts, value)
+		firsts = append(firsts, subs[pos])
 		pos += used
 	}
 	if pos != len(subs) {
@@ -205,10 +218,14 @@ func encodeIndex(tableOid, tableName string, index []indexObject, values []strin
 	}
 
 	var subs []uint32
+	firsts := make([]uint32, len(index))
 	for i, idx := range index {
-		enc, err := idx.encode(strings.TrimSpace(values[i]))
+		enc, err := idx.encode(strings.TrimSpace(values[i]), idx.kind(firsts))
 		if err != nil {
 			return "", fmt.Errorf("%s: %w", idx.name, err)
+		}
+		if len(enc) > 0 {
+			firsts[i] = enc[0]
 		}
 		subs = append(subs, enc...)
 	}
@@ -235,9 +252,9 @@ func readOID(subs []uint32, implied bool) (IndexValue, int, error) {
 }
 
 // readOctets reads an OCTET STRING index value — fixed octets, the rest of the
-// instance when IMPLIED, or a length and that many — and shows it as an
-// address when it is one.
-func readOctets(subs []uint32, implied bool, fixed int, ipAddress bool) (IndexValue, int, error) {
+// instance when IMPLIED, or a length and that many — and has shown say how it
+// reads.
+func readOctets(subs []uint32, implied bool, fixed int, shown func([]byte) (string, error)) (IndexValue, int, error) {
 	n, start, err := lengthOf(subs, implied, fixed)
 	if err != nil {
 		return IndexValue{}, 0, err
@@ -255,7 +272,8 @@ func readOctets(subs []uint32, implied bool, fixed int, ipAddress bool) (IndexVa
 		}
 		octets[i] = byte(sub)
 	}
-	return IndexValue{Display: displayOctets(ipAddress, octets)}, start + n, nil
+	display, err := shown(octets)
+	return IndexValue{Display: display}, start + n, err
 }
 
 // lengthOf resolves how many sub-identifiers a variable-length index object

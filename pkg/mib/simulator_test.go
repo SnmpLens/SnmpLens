@@ -38,12 +38,12 @@ var simulatedTables = []string{
 }
 
 // Every table a simulated device serves from a bundled MIB decodes, row by row,
-// with nothing left over, through SnmpLens's own decoder: the index each model
-// writes is the one RFC 2578 7.7 reads back — an IpAddress as four
-// sub-identifiers, an InetAddress with its length first, tcpConnTable's four
-// parts. The rules come from the MIB, so a model that wrote an index its own
-// way fails here rather than on screen, as a table of garbled rows. And every
-// row decodes the same through the library as from the files gomib reads as
+// with nothing left over, through SnmpLens's own decoder, and what is shown of a
+// row names it again: the index each model writes is the one RFC 2578 7.7 reads
+// back — an IpAddress as four sub-identifiers, an InetAddress with its length
+// first, tcpConnTable's four parts. The rules come from the MIB, so a model that
+// wrote an index its own way fails here rather than on screen, as a table of
+// garbled rows. And every row decodes the same through the library as from the files gomib reads as
 // they are, part for part: what the MIB says of an index decides how it is
 // split.
 func TestSimulatedTablesDecode(t *testing.T) {
@@ -83,6 +83,10 @@ func TestSimulatedTablesDecode(t *testing.T) {
 				for _, dec := range decoded {
 					if dec.Error != "" || len(dec.Parts) == 0 {
 						t.Errorf("%s, row %s: %q", table, dec.Raw, dec.Error)
+						continue
+					}
+					if back, err := s.EncodeIndex(table, shownOf(dec)); err != nil || back != dec.Raw {
+						t.Errorf("%s: row %s is shown as %q, which names %q (%v)", table, dec.Raw, shownOf(dec), back, err)
 					}
 				}
 				for i, other := range fromGomib.DecodeIndexes(table, instances) {

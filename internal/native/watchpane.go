@@ -328,7 +328,9 @@ func (u *ui) watchPaneView(gtx C) D {
 		u.watching.pane = nil // it is watched no more
 		return D{Size: gtx.Constraints.Min}
 	}
-	u.watchPaneUpdate(gtx, d)
+	if u.watchPaneUpdate(gtx, d); u.watching.pane != p {
+		return D{Size: gtx.Constraints.Min} // it was closed just now
+	}
 	p.ordered(d)
 	th := u.th
 	gtx.Constraints.Min = gtx.Constraints.Max

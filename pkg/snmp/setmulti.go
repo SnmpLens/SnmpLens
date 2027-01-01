@@ -3,7 +3,8 @@ package snmp
 import (
 	"errors"
 	"fmt"
-	"net"
+	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -15,6 +16,9 @@ type SetVar struct {
 	Oid   string `json:"oid"`
 	Value string `json:"value"`
 	Type  string `json:"type"`
+	// Octets are what is written in the place of Value: octets that are no text would not come
+	// through JSON in a string.
+	Octets []byte `json:"-"`
 }
 
 // SetMultiple writes several varbinds in ONE PDU.
@@ -37,7 +41,7 @@ func setAll(g *gosnmp.GoSNMP, vars []SetVar) (*Result, error) {
 	}
 	pdus := make([]gosnmp.SnmpPDU, 0, len(vars))
 	for _, v := range vars {
-		pdu, err := buildPDU(v.Oid, v.Value, v.Type)
+		pdu, err := buildPDU(v)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", v.Oid, err)
 		}
@@ -64,74 +68,65 @@ func setAll(g *gosnmp.GoSNMP, vars []SetVar) (*Result, error) {
 	return ResultOf(v), nil
 }
 
+// CheckSetValue says why a value cannot be sent as its type, before anything is.
+func CheckSetValue(v SetVar) error {
+	_, err := buildPDU(v)
+	return err
+}
+
 // buildPDU maps a textual value and SMI type onto a varbind.
 //
 // Shared with the single-varbind SET rather than copied: two mappings of MIB
 // syntax to ASN.1 tag are two mappings that drift, and a wrong tag is refused
 // by the agent as wrongType with nothing saying which of the two was used.
-// CheckSetValue says why a value cannot be sent as a type, before anything is.
-func CheckSetValue(oid, value, valueType string) error {
-	_, err := buildPDU(oid, value, valueType)
-	return err
-}
-
-func buildPDU(oid, value, valueType string) (gosnmp.SnmpPDU, error) {
-	pdu := gosnmp.SnmpPDU{Name: oid}
-
-	// An exact wire type first. pkg/mib works one out from the column's BASE
-	// type, which is the only place the answer actually is; the substring
-	// matching below is for the manual SET form, where the user picks a name
-	// from a list and "Gauge32" arriving as INTEGER is refused as wrongType.
-	if t, ok := wireTypes[valueType]; ok {
-		v, err := encodeWire(t, value)
-		if err != nil {
-			return pdu, err
+func buildPDU(v SetVar) (gosnmp.SnmpPDU, error) {
+	pdu := gosnmp.SnmpPDU{Name: v.Oid, Type: typeNamed(v.Type, v.Value)}
+	if v.Octets != nil {
+		if pdu.Type != gosnmp.Opaque {
+			pdu.Type = gosnmp.OctetString
 		}
-		pdu.Type = t
-		pdu.Value = v
+		pdu.Value = v.Octets
 		return pdu, nil
 	}
+	var err error
+	pdu.Value, err = encodeWire(pdu.Type, v.Value)
+	return pdu, err
+}
 
-	lowerType := strings.ToLower(valueType)
-
-	switch {
-	case strings.Contains(lowerType, "integer") || strings.Contains(lowerType, "gauge") ||
-		strings.Contains(lowerType, "unsigned") || strings.Contains(lowerType, "counter32") ||
-		strings.Contains(lowerType, "timeticks") || lowerType == "truthvalue" ||
-		lowerType == "testandincr" || lowerType == "rowstatus" || lowerType == "storagetype":
-		val, err := strconv.Atoi(value)
-		if err != nil {
-			return pdu, fmt.Errorf("value '%s' is not a valid integer", value)
-		}
-		pdu.Type = gosnmp.Integer
-		pdu.Value = val
-	case strings.Contains(lowerType, "counter64"):
-		val, err := strconv.ParseUint(value, 10, 64)
-		if err != nil {
-			return pdu, fmt.Errorf("value '%s' is not a valid counter64", value)
-		}
-		pdu.Type = gosnmp.Counter64
-		pdu.Value = val
-	case strings.Contains(lowerType, "ipaddress"):
-		pdu.Type = gosnmp.IPAddress
-		pdu.Value = value
-	case strings.Contains(lowerType, "octet") || strings.Contains(lowerType, "string") ||
-		strings.Contains(lowerType, "displaystring") || strings.Contains(lowerType, "hexstring"):
-		pdu.Type = gosnmp.OctetString
-		pdu.Value = []byte(value)
-	case strings.Contains(lowerType, "objectidentifier") || strings.Contains(lowerType, "oid"):
-		pdu.Type = gosnmp.ObjectIdentifier
-		pdu.Value = value
-	default:
-		if val, err := strconv.Atoi(value); err == nil {
-			pdu.Type = gosnmp.Integer
-			pdu.Value = val
-		} else {
-			pdu.Type = gosnmp.OctetString
-			pdu.Value = []byte(value)
-		}
+// typeNamed is the tag of a type by its name. pkg/mib works one out from the
+// object's BASE type, which is the only place the answer actually is; the
+// substrings are for an object no loaded MIB describes, sent as the type somebody
+// gave it, and for a name nothing here knows, which goes by its value.
+func typeNamed(name, value string) gosnmp.Asn1BER {
+	if t, ok := wireTypes[name]; ok {
+		return t
 	}
-	return pdu, nil
+	name = strings.ToLower(strings.ReplaceAll(name, " ", "")) // OBJECT IDENTIFIER
+	has := func(parts ...string) bool {
+		return slices.ContainsFunc(parts, func(p string) bool { return strings.Contains(name, p) })
+	}
+	switch {
+	case has("gauge", "unsigned"):
+		return gosnmp.Gauge32
+	case has("counter32"):
+		return gosnmp.Counter32
+	case has("counter64"):
+		return gosnmp.Counter64
+	case has("timeticks"):
+		return gosnmp.TimeTicks
+	case has("integer"), name == "truthvalue", name == "testandincr", name == "rowstatus", name == "storagetype":
+		return gosnmp.Integer
+	case has("ipaddress"):
+		return gosnmp.IPAddress
+	case has("octet", "string"):
+		return gosnmp.OctetString
+	case has("objectidentifier", "oid"):
+		return gosnmp.ObjectIdentifier
+	}
+	if _, err := strconv.ParseInt(value, 10, 32); err == nil {
+		return gosnmp.Integer
+	}
+	return gosnmp.OctetString
 }
 
 // RowStatus values from RFC 2579. Only the three a manager sends are named
@@ -180,8 +175,8 @@ func encodeWire(t gosnmp.Asn1BER, value string) (interface{}, error) {
 		}
 		return n, nil
 	case gosnmp.IPAddress:
-		if net.ParseIP(value) == nil {
-			return nil, fmt.Errorf("value %q is not an IP address", value)
+		if a, err := netip.ParseAddr(value); err != nil || !a.Is4() {
+			return nil, fmt.Errorf("value %q is not an IPv4 address", value)
 		}
 		return value, nil
 	case gosnmp.ObjectIdentifier:

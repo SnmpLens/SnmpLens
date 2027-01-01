@@ -15,6 +15,7 @@ import (
 	"gioui.org/widget"
 
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/mib"
 )
 
 // The saved queries are the webview's (operations/SavedQueries.svelte,
@@ -106,7 +107,11 @@ func (u *ui) saveQuery() {
 	params := map[string]any{}
 	switch k {
 	case opSet:
-		params["value"], params["type"] = o.set.value.Text(), o.set.typ
+		v := u.written()
+		params["value"], params["type"] = v.text, o.set.typ
+		if v.reading == mib.AsHex {
+			params["reading"] = string(v.reading)
+		}
 	case opGetBulk:
 		maxRep, _ := number(&o.maxRep, maxRepLimit)
 		nonRep, _ := number(&o.nonRep, nonRepLimit)
@@ -163,6 +168,10 @@ func (u *ui) loadQuery(i int) {
 	case opSet:
 		if v, ok := param("value"); ok && rawText(v) != "" {
 			o.set.value.SetText(rawText(v))
+			o.set.forgotten()
+			if as, _ := param("reading"); as == string(mib.AsHex) {
+				o.set.as.Selected = 1
+			}
 		}
 		if v, ok := param("type"); ok && rawText(v) != "" {
 			o.set.typ = rawText(v)

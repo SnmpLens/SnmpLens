@@ -32,17 +32,24 @@ func writingMib() (text string, at map[string]string) {
 		{"wCpuUsageFine", "Gauge32", "", "The processor's use, in tenths of a percent."},
 		{"wCpuLoad", "Integer32 (0..1000)", "", "The percentage of time it was busy."},
 		{"wState", "INTEGER { up(1), down(2) }", "", "A state."},
+		{"wCard", "MacAddress", "", "A card."},
+		{"wPorts", "PortList", "", "Ports."},
+		{"wBridge", "OCTET STRING (SIZE (8))", "", "A bridge."},
+		{"wWords", "WWords", "", "Octets by two."},
+		{"wCount", "Unsigned32", "", "A number."},
 	}
 	var b strings.Builder
 	b.WriteString(`WRITING-MIB DEFINITIONS ::= BEGIN
 IMPORTS
-    MODULE-IDENTITY, OBJECT-TYPE, Integer32, Gauge32, enterprises FROM SNMPv2-SMI
-    TEXTUAL-CONVENTION, DateAndTime, PhysAddress, DisplayString FROM SNMPv2-TC
+    MODULE-IDENTITY, OBJECT-TYPE, Integer32, Unsigned32, Gauge32, enterprises FROM SNMPv2-SMI
+    TEXTUAL-CONVENTION, DateAndTime, PhysAddress, MacAddress, DisplayString FROM SNMPv2-TC
     InetAddress, InetAddressIPv4, InetAddressIPv6, InetAddressIPv6z FROM INET-ADDRESS-MIB;
 writing MODULE-IDENTITY
     LAST-UPDATED "202701010000Z" ORGANIZATION "Example" CONTACT-INFO "Example" DESCRIPTION "Ways to write a value."
     ::= { enterprises 99981 }
 WVersion ::= TEXTUAL-CONVENTION DISPLAY-HINT "1d.1d-2x" STATUS current DESCRIPTION "1.2-00FF" SYNTAX OCTET STRING (SIZE (4))
+WWords ::= TEXTUAL-CONVENTION DISPLAY-HINT "2x:" STATUS current DESCRIPTION "00FF:0102" SYNTAX OCTET STRING
+PortList ::= TEXTUAL-CONVENTION STATUS current DESCRIPTION "Eight ports an octet." SYNTAX OCTET STRING
 WHundredths ::= TEXTUAL-CONVENTION DISPLAY-HINT "d-2" STATUS current DESCRIPTION "Hundredths" SYNTAX Integer32
 WTenths ::= TEXTUAL-CONVENTION DISPLAY-HINT "d-1" STATUS current DESCRIPTION "Tenths" SYNTAX Integer32
 `)
@@ -57,20 +64,27 @@ WTenths ::= TEXTUAL-CONVENTION DISPLAY-HINT "d-1" STATUS current DESCRIPTION "Te
 	return b.String() + "END\n", at
 }
 
-// written is an object of writingMib, or of a bundled one by its OID.
-func written(t *testing.T) func(name string) OidInfo {
+// writingService has writingMib loaded beside the bundled ones.
+func writingService(t *testing.T) (s *Service, at map[string]string) {
 	t.Helper()
 	dir, names := corpusCopy(t)
 	text, at := writingMib()
 	if err := os.WriteFile(filepath.Join(dir, "WRITING-MIB"), []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := NewService(dir)
+	s = NewService(dir)
 	for _, r := range s.LoadWithDiagnostics(append(names, "WRITING-MIB")).Diagnostics {
 		if !r.Success || len(r.Warnings) > 0 {
 			t.Fatalf("%+v", r)
 		}
 	}
+	return s, at
+}
+
+// written is an object of writingMib, or of a bundled one by its OID.
+func written(t *testing.T) func(name string) OidInfo {
+	t.Helper()
+	s, at := writingService(t)
 	return func(name string) OidInfo {
 		if oid, ok := at[name]; ok {
 			return s.ResolveOid(oid)
@@ -103,6 +117,8 @@ func TestOctetsAreWrittenAsTheirMibSays(t *testing.T) {
 		{"wName", "b\xe2timent 3", "bâtiment 3"},
 		{"wName", "\x01\x02", raw},
 		{"wPlain", "\x00\x1a", raw},
+		{"wPorts", "@\xf0", "40:F0"},
+		{"wPorts", "@", "40"},
 		{"wPlain", "text", raw},
 		{"wInet", "\x0a\x00\x00\x01", "10.0.0.1"},
 		{"wInet", "dddd", "100.100.100.100"},

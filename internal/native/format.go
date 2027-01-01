@@ -13,6 +13,7 @@ import (
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/snmp"
+	"SnmpLens/pkg/textual"
 )
 
 // How values and figures are written: what an object's MIB says of it comes
@@ -243,11 +244,7 @@ func readText(r *snmp.Result, info mib.OidInfo, locale string) (text, sent strin
 		return valueText(r.Value, info, r.Type, locale), ""
 	}
 	if s != string(b) {
-		parts := make([]string, len(b))
-		for i, c := range b {
-			parts[i] = fmt.Sprintf("%02X", c)
-		}
-		if sent = strings.Join(parts, ":"); sent == s {
+		if sent = textual.Hex(b); sent == s {
 			sent = ""
 		}
 	}

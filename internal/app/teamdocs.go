@@ -40,7 +40,7 @@ type teamDocument struct {
 // TeamShares are the documents a server keeps for its team, said to each window that comes,
 // and what it knows in them that an earlier one does not.
 func TeamShares() []string {
-	return append(slices.Sorted(maps.Keys(teamDocuments)), sharesSince, sharesVersions, sharesOutage)
+	return append(slices.Sorted(maps.Keys(teamDocuments)), sharesSince, sharesVersions, sharesOutage, team.TakesOctets)
 }
 
 // sharesOutage is a server that says what stops with some devices, and reads the layers that

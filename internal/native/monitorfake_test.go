@@ -98,6 +98,11 @@ var fakeObjects = []mib.ObjectInfo{
 	{Name: "exAlias", Oid: "1.3.6.1.4.1.99999.3.1.1", Kind: "Column", Syntax: "DisplayString", WireType: "OctetString", Access: "read-write"},
 	{Name: "exOctets", Oid: "1.3.6.1.4.1.99999.3.1.2", Kind: "Column", WireType: "Counter64", Access: "read-only"},
 	{Name: "tcpCurrEstab", Oid: "1.3.6.1.2.1.6.9", Kind: "Scalar", WireType: "Gauge32", Access: "read-only"},
+	{Name: "exCard", Oid: "1.3.6.1.4.1.99999.4", Kind: "Scalar", Syntax: "MacAddress", WireType: "OctetString", Access: "read-write",
+		Sizes: []mib.Size{{Min: 6, Max: 6}}, Writing: mib.Writing{Hint: "1x:"}},
+	{Name: "exPlain", Oid: "1.3.6.1.4.1.99999.5", Kind: "Scalar", Syntax: "OCTET STRING", WireType: "OctetString", Access: "read-write"},
+	{Name: "exCaps", Oid: "1.3.6.1.4.1.99999.6", Kind: "Scalar", Syntax: "BITS", WireType: "OctetString", Access: "read-write",
+		EnumValues: map[string]int64{"bridge": 2, "router": 4}, Writing: mib.Writing{Bits: true}},
 }
 
 // DescribeObject knows those, by name and by OID.

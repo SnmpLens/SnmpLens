@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/gosnmp/gosnmp"
 
@@ -93,6 +94,40 @@ type DeviceAnswer struct {
 // DeviceWrite is a SET: its varbinds are taken together or not at all.
 type DeviceWrite struct {
 	Vars []snmp.SetVar `json:"vars"`
+	// Octets are those of each varbind that no text holds, at its place. A server that does not
+	// know of them would write what Value says: it is not sent any (TakesOctets).
+	Octets [][]byte `json:"octets,omitempty"`
+}
+
+// TakesOctets is what a server that reads DeviceWrite.Octets says that it knows (Welcome.Shares).
+const TakesOctets = "octets"
+
+// writeOf is a SET as it crosses. Octets that are a text go as one, which every server reads.
+func writeOf(vars []snmp.SetVar) DeviceWrite {
+	w := DeviceWrite{Vars: slices.Clone(vars)}
+	for i, v := range vars {
+		switch {
+		case v.Octets == nil:
+		case utf8.Valid(v.Octets):
+			w.Vars[i].Value = string(v.Octets)
+		default:
+			if w.Octets == nil {
+				w.Octets = make([][]byte, len(vars))
+			}
+			w.Octets[i] = v.Octets
+		}
+	}
+	return w
+}
+
+// Asked are its varbinds as they were asked for.
+func (w DeviceWrite) Asked() []snmp.SetVar {
+	for i, b := range w.Octets {
+		if i < len(w.Vars) && len(b) > 0 {
+			w.Vars[i].Octets = b
+		}
+	}
+	return w.Vars
 }
 
 // Asker makes a call of the server: a Link, or a connection of a test.
@@ -404,7 +439,7 @@ func (d Devices) write(r snmp.SnmpRequest, vars []snmp.SetVar, w *snmp.Watch) []
 	return each(r.Targets, func(target string) *snmp.BulkResult {
 		out := &snmp.BulkResult{Target: target}
 		var got DeviceAnswer
-		if err := d.Call(contextOf(w, target), nil, "DeviceSet", []any{question(r, target), DeviceWrite{vars}}, &got); err != nil {
+		if err := d.Call(contextOf(w, target), nil, "DeviceSet", []any{question(r, target), writeOf(vars)}, &got); err != nil {
 			out.Error = stopped(err)
 		} else {
 			out.Error, out.ResponseTimeMs, out.Result = got.Error, got.TookMs, got.Result.Result()
@@ -415,11 +450,7 @@ func (d Devices) write(r snmp.SnmpRequest, vars []snmp.SetVar, w *snmp.Watch) []
 }
 
 func (d Devices) SetWatched(r snmp.SetRequest, w *snmp.Watch) []*snmp.BulkResult {
-	return d.write(r.SnmpRequest, []snmp.SetVar{{Oid: r.OID, Value: r.Value, Type: r.ValueType}}, w)
-}
-
-func (d Devices) Set(targets []string, oid, community, value, valueType, version string, port, timeoutSec, retries int, v3 snmp.V3Params) []*snmp.BulkResult {
-	return d.write(plain(targets, oid, port, timeoutSec, retries, community, version, v3), []snmp.SetVar{{Oid: oid, Value: value, Type: valueType}}, nil)
+	return d.write(r.SnmpRequest, []snmp.SetVar{{Oid: r.OID, Value: r.Value, Type: r.ValueType, Octets: r.Octets}}, w)
 }
 
 func (d Devices) SetMultiple(targets []string, vars []snmp.SetVar, community, version string, port, timeoutSec, retries int, v3 snmp.V3Params) []*snmp.BulkResult {

@@ -36,6 +36,7 @@ type fakeOps struct {
 	// The rows written, and what a device answers them.
 	rowsWritten []writtenRow
 	rowRefusal  string
+	rowWrong    error
 	// vendorNamed names the enterprise's OID down to an object, as a MIB
 	// the finder fetched does once it is loaded.
 	vendorNamed bool

@@ -338,13 +338,13 @@ func (x *Answerer) DeviceSet(ctx context.Context, q team.DeviceQuestion, write t
 	}
 	var got []*snmp.BulkResult
 	c := x.t.a.snmpClient
-	if len(write.Vars) == 1 {
-		v := write.Vars[0]
+	if vars := write.Asked(); len(vars) == 1 {
+		v := vars[0]
 		r.OID = v.Oid
-		got = c.SetWatched(snmp.SetRequest{SnmpRequest: r, Value: v.Value, ValueType: v.Type},
+		got = c.SetWatched(snmp.SetRequest{SnmpRequest: r, Value: v.Value, ValueType: v.Type, Octets: v.Octets},
 			&snmp.Watch{Context: func(string) context.Context { return ctx }})
 	} else {
-		got = c.SetMultiple(r.Targets, write.Vars, r.Community, r.Version, r.Port, r.Timeout, r.Retries, r.V3)
+		got = c.SetMultiple(r.Targets, vars, r.Community, r.Version, r.Port, r.Timeout, r.Retries, r.V3)
 	}
 	if len(got) != 1 {
 		return team.DeviceAnswer{}, errors.New("the device was not asked")

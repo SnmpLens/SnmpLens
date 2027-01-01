@@ -375,6 +375,12 @@ func enumOptions(col mib.TableColumn) (labels []string, values []int64) {
 	return labels, values
 }
 
+// oneOfNames says that a column takes one of a list of names: those of a BITS, which goes as
+// octets, are as many as one wants.
+func oneOfNames(col mib.TableColumn) bool {
+	return col.EnumValues != nil && col.WireType != "OctetString"
+}
+
 // startNewRow opens the dialog for a row of the table on target.
 func (u *ui) startNewRow(t *opTable, target string) {
 	f := &newRowForm{target: target, index: make([]widget.Editor, len(t.info.Index))}
@@ -415,7 +421,7 @@ func rowVarbinds(info *mib.TableInfo, instance string, values map[string]string,
 func (f *newRowForm) newRowValues() map[string]string {
 	out := map[string]string{}
 	for i, col := range f.columns {
-		if col.EnumValues != nil {
+		if oneOfNames(col) {
 			if _, values := enumOptions(col); f.enums[i].Selected > 0 {
 				out[col.Oid] = strconv.FormatInt(values[f.enums[i].Selected-1], 10)
 			}
@@ -427,7 +433,8 @@ func (f *newRowForm) newRowValues() map[string]string {
 }
 
 // submitNewRow encodes the index in Go, then writes the row and closes the
-// dialog; an index that does not encode is said in it.
+// dialog; an index that does not encode is said in it, and a value that cannot be
+// written.
 func (u *ui) submitNewRow(t *opTable) {
 	f := u.ops.newRow
 	if f == nil || f.busy {
@@ -442,6 +449,10 @@ func (u *ui) submitNewRow(t *opTable) {
 	src := u.app
 	go func() {
 		instance, err := src.MibEncodeIndex(t.info.Oid, values)
+		vars := rowVarbinds(t.info, instance, columns, status)
+		if err == nil {
+			err = src.CheckRow(vars)
+		}
 		u.m.post(func() {
 			f.busy = false
 			if err != nil {
@@ -452,7 +463,7 @@ func (u *ui) submitNewRow(t *opTable) {
 				u.ops.newRow = nil
 			}
 			label := t.info.Name + " [" + strings.Join(values, ", ") + "]"
-			u.writeRow(f.target, rowVarbinds(t.info, instance, columns, status), label, false)
+			u.writeRow(f.target, vars, label, false)
 		})
 	}()
 }
@@ -646,7 +657,7 @@ func (u *ui) newRowDialog(gtx C, t *opTable) {
 	}
 	for i, col := range f.columns {
 		w := th.Field(&f.values[i], "").Code().Layout
-		if col.EnumValues != nil {
+		if oneOfNames(col) {
 			labels, _ := enumOptions(col)
 			w = th.Select(&f.enums[i], labels...).Layout
 		}

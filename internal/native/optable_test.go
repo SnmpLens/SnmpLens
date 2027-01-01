@@ -3,6 +3,7 @@ package native
 import (
 	"errors"
 	"image"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -100,6 +101,8 @@ func (f *fakeOps) MibEncodeIndex(table string, values []string) (string, error) 
 	}
 	return values[0], nil
 }
+
+func (f *fakeOps) CheckRow(vars []snmp.SetVar) error { return f.rowWrong }
 
 func (f *fakeOps) WriteRow(target string, vars []snmp.SetVar) (*snmp.BulkResult, error) {
 	f.opsMu.Lock()
@@ -329,6 +332,13 @@ func TestARowIsCreatedAndDestroyedOnItsTarget(t *testing.T) {
 	}
 
 	f.index[0].SetText("5")
+	ops.rowWrong = &mib.TypedError{Name: "exName", Text: "00:1", Why: mib.NotOctets}
+	s.push(&f.create)
+	s.settle("the value", func() bool { return !f.busy })
+	if !strings.HasPrefix(f.err, "exName takes octets in hexadecimal") || o.newRow == nil || len(ops.written()) != 0 {
+		t.Fatalf("a value that cannot be written: %q", f.err)
+	}
+	ops.rowWrong = nil
 	f.values[0].SetText("edge")
 	f.enums[1].Selected = 2 // "up (1)", after "—" and "down (2)"
 	asked := len(ops.asked())
@@ -339,7 +349,7 @@ func TestARowIsCreatedAndDestroyedOnItsTarget(t *testing.T) {
 		{Oid: exampleTable + ".1.3.5", Value: "1", Type: "Integer"},
 		{Oid: exampleTable + ".1.4.5", Value: "4", Type: "RowStatus"},
 	}
-	if w := ops.written(); len(w) != 1 || w[0].target != "127.0.0.1" || !slices.Equal(w[0].vars, want) {
+	if w := ops.written(); len(w) != 1 || w[0].target != "127.0.0.1" || !reflect.DeepEqual(w[0].vars, want) {
 		t.Errorf("written %+v", w)
 	}
 	if !slices.Contains(said, "Row created in exampleTable [5]") || o.newRow != nil {
@@ -354,7 +364,7 @@ func TestARowIsCreatedAndDestroyedOnItsTarget(t *testing.T) {
 	s.frame()
 	s.push(&o.destroyYes)
 	said = s.settle("the destruction", func() bool { return len(ops.written()) == 2 && !o.busy })
-	if w := ops.written()[1]; !slices.Equal(w.vars, []snmp.SetVar{{Oid: exampleTable + ".1.4.1", Value: "6", Type: "RowStatus"}}) {
+	if w := ops.written()[1]; !reflect.DeepEqual(w.vars, []snmp.SetVar{{Oid: exampleTable + ".1.4.1", Value: "6", Type: "RowStatus"}}) {
 		t.Errorf("destroyed with %+v", w.vars)
 	}
 	if !slices.Contains(said, "Row destroyed: exampleTable [1]") {

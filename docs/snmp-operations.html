@@ -365,6 +365,20 @@ try {
         Gauge32, a TimeTicks and a Counter32 are not INTEGERs on the wire, and one wrong tag
         makes an agent refuse the request.
       </p>
+      <p data-next hidden id="set-octets" data-find="mac address date time inetaddress portlist bits octets hexadecimal hex binary write type unsigned32">
+        What you type is written as what it means for the object. A MAC address may be typed
+        <code>00:1A:2B:3C:4D:5E</code>, <code>00-1A-2B-3C-4D-5E</code> or <code>001A.2B3C.4D5E</code>,
+        a date <code>2027-01-31 09:05:00 +01:00</code>, an address <code>192.168.1.1</code>, and flags by
+        their names: the octets they stand for are sent, and the form says which. A value that is
+        none of what the MIB allows, or not of the size it gives, is not sent, and the form says why.
+      </p>
+      <p data-next hidden>
+        When the MIB says nothing of an object's octets and the value could be a text as well as
+        octets, such as <code>AB:CD</code>, the form asks with
+        <em data-ui="native.set.asText">Text</em> and <em data-ui="native.set.asHex">Hexadecimal</em>. A value that a GET filled in goes back
+        as the very octets that were read, until you change it. In the classic window, such a value
+        is refused.
+      </p>
       <h3 id="write-in-place" data-find="change edit modify value in a table writable cell pencil ifAdminStatus ifAlias shut down port set from a walk">Changing a value where you read it</h3>
       <p>
         In the native window, a green pencil stands before every value that can be written. Press

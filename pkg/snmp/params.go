@@ -21,6 +21,8 @@ type SetRequest struct {
 	SnmpRequest
 	Value     string `json:"value"`
 	ValueType string `json:"valueType"`
+	// Octets are what is written in the place of Value (SetVar).
+	Octets []byte `json:"-"`
 }
 
 // GetBulkRequest extends SnmpRequest with GETBULK-specific fields.

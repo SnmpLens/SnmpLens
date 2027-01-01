@@ -18,7 +18,6 @@ type devices interface {
 	GetNext(targets []string, oid, community, version string, port, timeoutSec, retries int, v3 snmp.V3Params) []*snmp.BulkResult
 	GetBulk(targets []string, oid, community, version string, port, timeoutSec, retries, nonRepeaters, maxRepetitions int, v3 snmp.V3Params) []*snmp.BulkResult
 	Walk(targets []string, oid, community, version string, port, timeoutSec, retries int, v3 snmp.V3Params) []*snmp.BulkResult
-	Set(targets []string, oid, community, value, valueType, version string, port, timeoutSec, retries int, v3 snmp.V3Params) []*snmp.BulkResult
 	SetMultiple(targets []string, vars []snmp.SetVar, community, version string, port, timeoutSec, retries int, v3 snmp.V3Params) []*snmp.BulkResult
 	GetMany(ctx context.Context, targets []string, oids []string, community, version string, port, timeoutSec, retries int, v3 snmp.V3Params) []*snmp.MultiResult
 
@@ -54,12 +53,6 @@ type ownDevices struct {
 }
 
 var _ devices = ownDevices{}
-
-func (d ownDevices) Set(targets []string, oid, community, value, valueType, version string, port, timeoutSec, retries int, v3 snmp.V3Params) []*snmp.BulkResult {
-	return d.SetWatched(snmp.SetRequest{Value: value, ValueType: valueType, SnmpRequest: snmp.SnmpRequest{
-		Targets: targets, OID: oid, Community: community, Version: version, Port: port, Timeout: timeoutSec, Retries: retries, V3: v3,
-	}}, nil)
-}
 
 func (d ownDevices) SetWatched(req snmp.SetRequest, w *snmp.Watch) []*snmp.BulkResult {
 	results := d.Client.SetWatched(req, w)

@@ -7646,6 +7646,23 @@
       "ports": "Ports, die mit ihnen ausfallen",
       "portsOf": "{name}: {count, plural, one {# Port} other {# Ports}}",
       "listed": "{what}: {names}"
+    },
+    "set": {
+      "asText": "Text",
+      "asHex": "Hexadezimal",
+      "read": "Die gelesenen Oktette: {octets} ({count})",
+      "readEmpty": "Leer, wie gelesen",
+      "octets": "Geschrieben als {count, plural, one {# Oktett} other {# Oktette}}: {octets}",
+      "letters": "Geschrieben als dieser Text, Zeichen für Zeichen",
+      "no": {
+        "size": "{name} nimmt {allowed} Oktette, und dies sind {count}.",
+        "date": "{name} ist ein Datum: Schreiben Sie es als 2027-01-31 09:05:00, dahinter die Zeitzone, falls es eine gibt (+01:00 oder UTC).",
+        "address": "{name} ist eine Adresse, und „{value}“ ist keine, die es nimmt.",
+        "bits": "{name} nimmt einen oder mehrere dieser Namen, oder „{none}“: {allowed}.",
+        "hint": "„{value}“ ist nicht so geschrieben, wie die MIB es für {name} angibt ({allowed}).",
+        "octets": "{name} nimmt Oktette in Hexadezimal, etwa 00:1A:2B, und „{value}“ ist keines.",
+        "twoWays": "„{value}“ kann ein Text oder Oktette in Hexadezimal sein, und die MIB sagt nicht, was {name} nimmt. Das SET-Formular im Tab „Operationen“ fragt danach."
+      }
     }
   },
   "classicLeaving": {

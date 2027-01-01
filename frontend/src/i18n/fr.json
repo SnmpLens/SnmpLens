@@ -7646,6 +7646,23 @@
       "ports": "Ports qui tombent avec eux",
       "portsOf": "{name} : {count, plural, one {# port} other {# ports}}",
       "listed": "{what} : {names}"
+    },
+    "set": {
+      "asText": "Texte",
+      "asHex": "Hexadécimal",
+      "read": "Les octets lus : {octets} ({count})",
+      "readEmpty": "Vide, comme à la lecture",
+      "octets": "Écrit sur {count, plural, one {# octet} other {# octets}} : {octets}",
+      "letters": "Écrit comme ce texte, lettre par lettre",
+      "no": {
+        "size": "{name} prend {allowed} octets, et ceci en fait {count}.",
+        "date": "{name} est une date : écrivez-la sous la forme 2027-01-31 09:05:00, suivie de son fuseau horaire s’il y en a un (+01:00 ou UTC).",
+        "address": "{name} est une adresse, et « {value} » n’en est pas une qu’il accepte.",
+        "bits": "{name} prend un ou plusieurs de ces noms, ou « {none} » : {allowed}.",
+        "hint": "« {value} » n’est pas écrit comme la MIB le dit pour {name} ({allowed}).",
+        "octets": "{name} prend des octets en hexadécimal, comme 00:1A:2B, et « {value} » n’en est pas.",
+        "twoWays": "« {value} » peut être un texte ou des octets en hexadécimal, et la MIB ne dit pas ce que prend {name}. Le formulaire SET de l’onglet Opérations le demande."
+      }
     }
   },
   "classicLeaving": {

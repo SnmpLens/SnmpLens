@@ -62,7 +62,9 @@ type AgentMap struct {
 	Cables map[int]CableNote
 	labels CableNotes
 
+	// Weak is what something depends on, and Cuts what each cuts off.
 	Weak []topology.WeakPoint
+	Cuts *topology.Cuts
 }
 
 // agentMapRead is what the devices said, kept for the next question about them.
@@ -109,23 +111,8 @@ func (r *AgentReader) Map(ctx context.Context, devices, ask []string, fresh bool
 	if len(all) > maxAgentMap {
 		return nil, fmt.Errorf("%d devices are more than one map reads: name at most %d", len(all), maxAgentMap)
 	}
-	if err := r.openSecrets(); err != nil {
-		return nil, err
-	}
-	addresses := make([]string, len(all))
-	for i, d := range all {
-		addresses[i] = d.Address
-	}
-	slices.Sort(addresses)
 	ask = slices.Compact(slices.Sorted(slices.Values(ask)))
-	off := r.a.versionsOff()
-	reads := r.scans.reading(addresses, ask, off, fresh)
-	key := fmt.Sprintf("map %q %q %q", reads, addresses, off.Names())
-	read, at, err := scanned(ctx, &r.scans, key, fresh, func(ctx context.Context) (agentMapRead, error) {
-		read, err := r.readMap(ctx, addresses, reads)
-		read.off = off
-		return read, err
-	})
+	read, at, err := r.mapRead(ctx, all, ask, fresh)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +120,7 @@ func (r *AgentReader) Map(ctx context.Context, devices, ask []string, fresh bool
 	if err != nil {
 		return nil, err
 	}
-	m := agentMap(read, all, addresses, ask, readTargetBook(d).places, (&Lifecycle{a: r.a}).OwnAddresses())
+	m := agentMap(read, all, read.of, ask, readTargetBook(d).places, (&Lifecycle{a: r.a}).OwnAddresses())
 	m.Read = at
 	notes, err := r.a.cableNotes()
 	if err != nil {
@@ -148,6 +135,26 @@ func (r *AgentReader) Map(ctx context.Context, devices, ask []string, fresh bool
 		}
 	}
 	return m, nil
+}
+
+// mapRead is what some devices say for a map, and when they said it.
+func (r *AgentReader) mapRead(ctx context.Context, devices []AgentDevice, ask []string, fresh bool) (agentMapRead, time.Time, error) {
+	if err := r.openSecrets(); err != nil {
+		return agentMapRead{}, time.Time{}, err
+	}
+	addresses := make([]string, len(devices))
+	for i, d := range devices {
+		addresses[i] = d.Address
+	}
+	slices.Sort(addresses)
+	off := r.a.versionsOff()
+	reads := r.scans.reading(addresses, ask, off, fresh)
+	key := fmt.Sprintf("map %q %q %q", reads, addresses, off.Names())
+	return scanned(ctx, &r.scans, key, fresh, func(ctx context.Context) (agentMapRead, error) {
+		read, err := r.readMap(ctx, addresses, reads)
+		read.off = off
+		return read, err
+	})
 }
 
 // reading is what to read of some devices to answer for some layers: those, or those
@@ -353,7 +360,7 @@ func agentMap(read agentMapRead, devices []AgentDevice, addresses, ask []string,
 	m.Sites, _ = topology.Sites(&g, sites)
 	_, _, m.Places = topology.Places(&g, written, topology.ByRack)
 	m.Core = topology.Core(&g)
-	m.Weak = topology.WeakPoints(&g, m.Core)
+	m.Weak, m.Cuts = topology.WeakFrom(&g, seen, at, own)
 	return m
 }
 

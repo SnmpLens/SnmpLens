@@ -22,9 +22,12 @@
 package topology
 
 import (
+	"maps"
 	"net"
 	"net/netip"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -51,6 +54,7 @@ const (
 	// was configured, and who made it. LLDP has no word for either.
 	prtConfigChanges = "1.3.6.1.2.1.43.5.1.1.1"
 	upsManufacturer  = "1.3.6.1.2.1.33.1.1.1"
+	ifStackStatus    = "1.3.6.1.2.1.31.1.2.1.3"
 )
 
 // Roots are what to walk on each device: who it is, and whom it hears.
@@ -59,7 +63,7 @@ var Roots = []string{
 	"1.0.8802.1.1.2.1.3.1", "1.0.8802.1.1.2.1.3.2", lldpLocCapsOn,
 	"1.3.6.1.2.1.31.1.1.1.1", "1.3.6.1.2.1.2.2.1.2", "1.3.6.1.2.1.17.1.4.1.2",
 	"1.0.8802.1.1.2.1.3.7.1", "1.0.8802.1.1.2.1.4.1.1", "1.0.8802.1.1.2.1.4.2.1",
-	"1.3.6.1.4.1.9.9.23.1.2.1.1",
+	"1.3.6.1.4.1.9.9.23.1.2.1.1", ifStackStatus,
 }
 
 // Device is one device walked, and the address it was walked at.
@@ -159,6 +163,9 @@ type Sighting struct {
 	// IP is what Address resolved to, when it is a name.
 	IP         string  `json:"ip,omitempty"`
 	Neighbours []Heard `json:"neighbours,omitempty"`
+	// Over are the interfaces that are made of others, one a neighbour is heard on among
+	// them, with all those they are made of: an aggregate, by its ifIndex.
+	Over map[int][]int `json:"over,omitempty"`
 	// Behind is where a switch has learnt it, and Stations how many addresses
 	// it has learnt itself: when the switches' tables were read.
 	Behind   *Behind `json:"behind,omitempty"`
@@ -206,6 +213,7 @@ func See(d Device) Sighting {
 	var caps []byte
 	var masks addressMasks
 	hostOnly, is := false, ""
+	over := map[int][]int{}
 	for _, p := range d.Walk {
 		name := strings.TrimPrefix(p.Name, ".")
 		switch {
@@ -237,6 +245,12 @@ func See(d Device) Sighting {
 			masks.add(name[len(ipAdEntNetMask)+1:], netaddr.MaskBits(str(p.Value)))
 		case strings.HasPrefix(name, ipAddressPrefix+"."):
 			masks.addRow(name[len(ipAddressPrefix)+1:], str(p.Value))
+		case strings.HasPrefix(name, ifStackStatus+"."):
+			above, under, _ := strings.Cut(name[len(ifStackStatus)+1:], ".")
+			a, _ := strconv.Atoi(above)
+			if u, _ := strconv.Atoi(under); a > 0 && u > 0 && num(p.Value) == 1 {
+				over[a] = append(over[a], u)
+			}
 		}
 	}
 	for _, a := range masks {
@@ -255,6 +269,12 @@ func See(d Device) Sighting {
 	}
 	for _, nb := range portmap.Neighbours(d.Walk) {
 		s.Neighbours = append(s.Neighbours, Heard{On: nb.Port, Index: nb.IfIndex, Neighbour: nb.Neighbour})
+	}
+	maps.DeleteFunc(over, func(_ int, under []int) bool {
+		return !slices.ContainsFunc(s.Neighbours, func(h Heard) bool { return h.Index > 0 && slices.Contains(under, h.Index) })
+	})
+	if len(over) > 0 {
+		s.Over = over
 	}
 	return s
 }

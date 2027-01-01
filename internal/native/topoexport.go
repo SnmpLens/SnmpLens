@@ -354,7 +354,7 @@ func (u *ui) exportTitle() (title, about string) {
 	if p.only != nil {
 		parts = append(parts, u.aloneName())
 	}
-	if p.falls != "" {
+	if len(p.falls) > 0 {
 		text, _ := u.fallWords()
 		parts = append(parts, text)
 	}

@@ -153,12 +153,7 @@ type netMaps struct {
 }
 
 // mapSeen is what a device said the last time it answered, and when.
-type mapSeen struct {
-	topology.Sighting
-	At time.Time `json:"at"`
-	// Said is what it says for the layers it was asked for.
-	layers.Said
-}
+type mapSeen = app.MapSeen
 
 // readNetMaps reads the document, what is out of bounds taken as absent: a
 // backup may have been written by anybody.
@@ -281,7 +276,9 @@ type mapsState struct {
 	// writes go one after the other.
 	dirtyAt   time.Time
 	seenDirty bool
-	keeping   mapKeeping
+	// remembered is the network those make, nil until somebody asks what stops with some of it.
+	remembered *topology.Remembered
+	keeping    mapKeeping
 	// docs are the documents as they were last read or written here, docsWas as they
 	// would be written had nothing changed since, and others says that somebody else has
 	// changed one; following is the reading of them.
@@ -360,7 +357,7 @@ func (p *mapsState) ensure() {
 }
 
 func (p *mapsState) adoptDoc(doc netMaps, seen map[string]*mapSeen) {
-	p.doc, p.seen = doc, seen
+	p.doc, p.seen, p.remembered = doc, seen, nil
 	p.every.Selected = max(0, slices.Index(mapPeriods, time.Duration(doc.Every)*time.Second))
 	p.loadSetup()
 }
@@ -482,6 +479,7 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 		p.redraw()
 	}
 	p.lookOn(gtx.Now)
+	u.fallAsked(gtx.Now)
 	u.mapRounds(gtx)
 	u.trafficRounds(gtx)
 	u.mapAlerts(gtx)
@@ -556,6 +554,7 @@ func (u *ui) planPageUpdate(gtx C) {
 		p.redraw()
 	}
 	p.lookOn(gtx.Now)
+	u.fallAsked(gtx.Now)
 	u.mapNetworkUpdate(gtx)
 	u.mapFindUpdate(gtx)
 	if p.stale {
@@ -593,7 +592,7 @@ func (p *topoPage) showMap(m *netMap) {
 	p.asOf(m)
 	p.loadSetup()
 	p.choose(chosen{})
-	p.only, p.falls, p.opened, p.partAsks = nil, "", nil, nil
+	p.only, p.falls, p.opened, p.partAsks = nil, nil, nil, nil
 	p.drag, p.stale, p.fresh, p.placedIn = nil, true, true, nil
 	p.toFit = m.Part != nil || m.Plan != nil // its drawing is as large as what shows it, however few they are
 	p.plan.letGo()
@@ -1126,6 +1125,9 @@ func (u *ui) readMap(m *netMap, devices []string, links, asked bool) {
 // took is a round's answers.
 func (p *topoPage) took(id string, r app.MapReading) {
 	now, moved := time.Now(), false
+	if p.stale = p.stale || len(r.Last) > 0; len(r.Last)+len(r.Seen) > 0 {
+		p.remembered = nil
+	}
 	for address, why := range r.Answers {
 		if was, asked := p.answers[address]; asked && (was == "") != (why == "") && !unasked(why) {
 			moved = true
@@ -1133,16 +1135,18 @@ func (p *topoPage) took(id string, r app.MapReading) {
 		}
 		p.answers[address] = why
 		if k := p.seen[address]; why == "" && k != nil {
-			p.seen[address] = &mapSeen{k.Sighting, now, k.Said}
+			p.seen[address] = &mapSeen{Sighting: k.Sighting, At: now, Said: k.Said}
 		}
 	}
 	for _, s := range r.Last {
 		// From when it answered, as the server remembers it.
 		was := p.seen[s.Address]
 		if was == nil {
-			p.seen[s.Address] = &mapSeen{Sighting: s.Sighting, At: s.At}
+			p.seen[s.Address] = &s
 		} else if was.At.Before(s.At) {
-			p.seen[s.Address] = &mapSeen{s.Sighting, s.At, was.Said}
+			said := was.Said
+			said.Take(s.Said)
+			p.seen[s.Address] = &mapSeen{Sighting: s.Sighting, At: s.At, Said: said}
 		}
 	}
 	if m := p.mapByID(id); m != nil && moved {
@@ -1197,7 +1201,7 @@ func (p *topoPage) took(id string, r app.MapReading) {
 				s.Behind = was.Behind
 			}
 		}
-		p.seen[s.Address] = &mapSeen{s, now, said}
+		p.seen[s.Address] = &mapSeen{Sighting: s, At: now, Said: said}
 		p.answers[s.Address] = ""
 		if !slices.Contains(devices, s.Address) {
 			m.Followed = append(m.Followed, s.Address)

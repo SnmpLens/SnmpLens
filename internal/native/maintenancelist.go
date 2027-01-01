@@ -5,6 +5,7 @@ import (
 	"image"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"gioui.org/layout"
@@ -577,6 +578,38 @@ func (u *ui) maintenanceMeta(r maintenanceRow) string {
 	return said + by
 }
 
+// workedAndCut are the devices that are worked on, and those that are no more than cut off.
+func workedAndCut(list []maintenance.Device) (worked, cut []maintenance.Device) {
+	for _, d := range list {
+		if d.Why == maintenance.Cut {
+			cut = append(cut, d)
+		} else {
+			worked = append(worked, d)
+		}
+	}
+	return worked, cut
+}
+
+// nearView says which ports of other devices go down with those of one.
+func (u *ui) nearView(near []maintenance.Near) []layout.Widget {
+	if len(near) == 0 {
+		return nil
+	}
+	const named = 8
+	var said []string
+	for _, n := range near[:min(named, len(near))] {
+		said = append(said, u.tr.T("native.outage.portsOf", "name", u.maintained(maintenance.Device{Address: n.Address, Name: n.Name}), "count", len(n.Ports)))
+	}
+	text := strings.Join(said, ", ")
+	if more := len(near) - named; more > 0 {
+		text = u.tr.T("native.maint.andMore", "names", text, "count", more)
+	}
+	return []layout.Widget{
+		func(gtx C) D { return layout.Inset{Top: 7}.Layout(gtx, u.grpHead(u.tr.T("native.outage.ports"))) },
+		u.th.Label(12, u.th.C.Muted, text).Wrapped(6).Layout,
+	}
+}
+
 func (u *ui) maintenanceParts(r maintenanceRow, now time.Time) []layout.Widget {
 	l := u.maint.all
 	th, tr := u.th, u.tr
@@ -614,11 +647,15 @@ func (u *ui) maintenanceParts(r maintenanceRow, now time.Time) []layout.Widget {
 			}
 			parts = append(parts, head(tr.T("native.maint.next", "time", u.spanTime(w.Next, now)), zone))
 		}
-		parts = append(parts, part(tr.T("native.maint.devices")))
-		names := func(gtx C) D {
-			return th.Label(13, c.Text, u.maintainedAll(devices, 0, maintainedShown)).Wrapped(20).Layout(gtx)
+		worked, cut := workedAndCut(devices)
+		names := func(title string, list []maintenance.Device) {
+			if len(list) > 0 {
+				parts = append(parts, part(title), th.Label(13, c.Text, u.maintainedAll(list, 0, maintainedShown)).Wrapped(20).Layout)
+			}
 		}
-		return unseen(append(parts, names))
+		names(tr.T("native.maint.devices"), worked)
+		names(tr.T("native.outage.with"), cut)
+		return append(unseen(parts), u.nearView(r.window.Near)...)
 	}
 	run := r.run
 	var parts []layout.Widget
@@ -646,11 +683,8 @@ func (u *ui) maintenanceParts(r maintenanceRow, now time.Time) []layout.Widget {
 	// Those that are not back first, each with what began last.
 	left := map[string]events.Event{}
 	for _, e := range run.Left {
-		for _, d := range devices {
-			if d.Sends(e) {
-				left[d.Address] = e
-				break
-			}
+		if address, its := run.Takes(e); its {
+			left[address] = e
 		}
 	}
 	line := func(good bool, name, said string) layout.Widget {
@@ -674,7 +708,12 @@ func (u *ui) maintenanceParts(r maintenanceRow, now time.Time) []layout.Widget {
 				}))
 		}
 	}
-	for _, d := range devices {
+	worked, cut := workedAndCut(devices)
+	known := slices.Concat(worked, cut)
+	for _, n := range run.Near {
+		known = append(known, maintenance.Device{Address: n.Address, Name: n.Name})
+	}
+	for _, d := range known {
 		if e, there := left[d.Address]; there {
 			parts = append(parts, line(false, u.maintained(d), tr.T("native.maint.since", "what", u.eventNamed(e), "time", eventAt(e.Ts, "15:04"))))
 		}
@@ -682,16 +721,22 @@ func (u *ui) maintenanceParts(r maintenanceRow, now time.Time) []layout.Widget {
 	if run.More > 0 {
 		parts = append(parts, th.Label(12, c.Bad, tr.T("native.maint.leftMore", "count", run.More)).Layout)
 	}
-	if well := len(devices) - len(left); well > 8 {
-		parts = append(parts, line(true, tr.T("native.maint.count", "count", well), tr.T("native.maint.nothing")))
-	} else {
-		for _, d := range devices {
-			if _, there := left[d.Address]; !there {
-				parts = append(parts, line(true, u.maintained(d), tr.T("native.maint.nothing")))
-			}
+	well := func(title string, list []maintenance.Device) {
+		list = slices.DeleteFunc(slices.Clone(list), func(d maintenance.Device) bool { _, there := left[d.Address]; return there })
+		if len(list) > 0 && title != "" {
+			parts = append(parts, part(title))
+		}
+		if len(list) > 8 {
+			parts = append(parts, line(true, tr.T("native.maint.count", "count", len(list)), tr.T("native.maint.nothing")))
+			return
+		}
+		for _, d := range list {
+			parts = append(parts, line(true, u.maintained(d), tr.T("native.maint.nothing")))
 		}
 	}
-	parts = unseen(parts)
+	well("", worked)
+	well(tr.T("native.outage.with"), cut)
+	parts = append(unseen(parts), u.nearView(run.Near)...)
 	parts = append(parts, part(tr.T("native.maint.notSentCount", "count", run.Held)))
 	if run.Held == 0 {
 		return append(parts, th.Label(12, c.Muted, tr.T("native.maint.nothingHeld")).Wrapped(2).Layout)

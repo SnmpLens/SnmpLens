@@ -15,6 +15,7 @@ import (
 	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/maintenance"
 	"SnmpLens/pkg/notify"
+	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
 )
 
@@ -48,8 +49,12 @@ type maintenances struct {
 	of, from map[string][]cover
 }
 
-// cover is a window or a run a device is in, by its place in the list.
-type cover struct{ window, run int }
+// cover is a window or a run a device is in, by its place in the list, and what is expected
+// of it there.
+type cover struct {
+	window, run int
+	takes       func(events.Event) bool
+}
 
 const (
 	// lately is how long a run that is over is remembered: what is routed was journalled
@@ -80,20 +85,28 @@ func (m *maintenances) load() error {
 		return err
 	}
 	of, from := map[string][]cover{}, map[string][]cover{}
-	add := func(devices []maintenance.Device, c cover) {
+	add := func(c cover, address string, senders []string) {
+		of[address] = append(of[address], c)
+		for _, a := range senders {
+			from[a] = append(from[a], c)
+		}
+	}
+	all := func(devices []maintenance.Device, near []maintenance.Near, c cover) {
 		for _, d := range devices {
-			of[d.Address] = append(of[d.Address], c)
-			for _, a := range d.Senders {
-				from[a] = append(from[a], c)
-			}
+			c.takes = d.Takes
+			add(c, d.Address, d.Senders)
+		}
+		for _, n := range near {
+			c.takes = n.Takes
+			add(c, n.Address, n.Senders)
 		}
 	}
 	for i, r := range runs {
-		add(r.Devices, cover{window: -1, run: i})
+		all(r.Devices, r.Near, cover{window: -1, run: i})
 	}
 	for i, w := range windows {
 		if !w.Off {
-			add(w.Devices, cover{window: i, run: -1})
+			all(w.Devices, w.Near, cover{window: i, run: -1})
 		}
 	}
 	m.mu.Lock()
@@ -109,27 +122,44 @@ type covered struct {
 	over bool
 }
 
-// around are the times a device is in maintenance that are near a moment: what the runs
-// say, and for one that has not been written yet, what its window does.
-func (m *maintenances) around(category, source string, at time.Time) (out []covered) {
+// around are the times of the maintenances near a moment during which an event is to be
+// expected of its device: what the runs say, and for one that has not been written yet, what
+// its window does.
+func (m *maintenances) around(e events.Event, at time.Time) (out []covered) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	covers := m.of[source]
-	if category == events.CategoryTrap {
-		covers = append(slices.Clip(covers), m.from[source]...)
+	covers := m.of[e.Source]
+	if e.Category == events.CategoryTrap {
+		covers = append(slices.Clip(covers), m.from[e.Source]...)
 	}
 	for _, c := range covers {
-		if c.run >= 0 {
-			r := m.runs[c.run]
-			out = append(out, covered{maintenance.Span{From: r.Start, To: r.End}, r.Key(), r.Over})
-			continue
+		if c.takes(e) {
+			out = m.timed(out, c, at)
 		}
-		w := m.windows[c.window]
-		s, ok := w.At(at)
-		if !ok || !s.From.After(w.Seen) {
-			continue // written, if it was to be
-		}
-		out = append(out, covered{s, maintenance.Key{Window: w.Number, Start: s.From}, false})
+	}
+	return out
+}
+
+// timed adds the time of a window or of a run near a moment. mu is held.
+func (m *maintenances) timed(to []covered, c cover, at time.Time) []covered {
+	if c.run >= 0 {
+		r := m.runs[c.run]
+		return append(to, covered{maintenance.Span{From: r.Start, To: r.End}, r.Key(), r.Over})
+	}
+	w := m.windows[c.window]
+	s, ok := w.At(at)
+	if !ok || !s.From.After(w.Seen) {
+		return to // written, if it was to be
+	}
+	return append(to, covered{s, maintenance.Key{Window: w.Number, Start: s.From}, false})
+}
+
+// anyOf are the times a device is in a maintenance near a moment, whatever for.
+func (m *maintenances) anyOf(address string, at time.Time) (out []covered) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, c := range m.of[address] {
+		out = m.timed(out, c, at)
 	}
 	return out
 }
@@ -139,7 +169,8 @@ func (m *maintenances) around(category, source string, at time.Time) (out []cove
 func (eng *Engine) heard(name string, data ...any) {
 	if name == trapHeard && len(data) > 0 {
 		if t, ok := data[0].(map[string]any); ok {
-			e := events.Event{Category: events.CategoryTrap, Source: textOf(t["source"]), Ts: textOf(t["timestamp"])}
+			vars, _ := t["variables"].([]snmp.Result)
+			e := snmp.TrapEvent(textOf(t["source"]), textOf(t["timestamp"]), vars)
 			if eng.maint.during(e) > 0 {
 				t["maintenance"] = true
 			}
@@ -163,7 +194,7 @@ func (m *maintenances) during(e events.Event) int64 {
 	}
 	at := momentOf(e)
 	var first covered
-	for _, c := range m.around(e.Category, e.Source, at) {
+	for _, c := range m.around(e, at) {
 		if !c.over && c.Has(at) && (first.key.Window == 0 || c.From.Before(first.From)) {
 			first = c
 		}
@@ -176,7 +207,7 @@ func (m *maintenances) during(e events.Event) int64 {
 func (m *maintenances) timeOf(e events.Event) (key maintenance.Key, since time.Time) {
 	at := momentOf(e)
 	key.Window, since = e.Maintenance, at
-	near := m.around(e.Category, e.Source, at)
+	near := m.around(e, at)
 	for _, c := range near {
 		// Its end may have been moved to this very second meanwhile.
 		if c.key.Window == e.Maintenance && !at.Before(c.From) && at.Before(c.To.Add(5*time.Second)) && c.From.After(key.Start) {
@@ -235,7 +266,7 @@ func (m *maintenances) begin(now time.Time) error {
 		}
 		var runs []maintenance.Run
 		for _, s := range w.Begun(w.Seen, now, missed) {
-			runs = append(runs, maintenance.Run{Window: w.Number, Start: s.From, End: s.To, Planned: s.To, Reason: w.Reason, Devices: w.Devices, By: w.By})
+			runs = append(runs, maintenance.Run{Window: w.Number, Start: s.From, End: s.To, Planned: s.To, Reason: w.Reason, Devices: w.Devices, Near: w.Near, By: w.By})
 		}
 		if len(runs) == 0 {
 			continue
@@ -364,16 +395,19 @@ func (m *maintenances) finish(r maintenance.Run) error {
 // with, and that are not over at its end: whether a rule would have sent them or not,
 // oldest first.
 func (m *maintenances) left(r maintenance.Run) ([]events.Event, error) {
-	since := map[string]time.Time{} // by address
-	first := r.End
+	first := r.Start
 	var sources []string
-	for _, d := range r.Devices {
-		at := goingBack(m.around("", d.Address, r.End), r.Start)
-		since[d.Address] = at
-		if at.Before(first) {
+	of := func(address string, senders []string) {
+		if at := goingBack(m.anyOf(address, r.End), r.Start); at.Before(first) {
 			first = at
 		}
-		sources = append(append(sources, d.Address), d.Senders...)
+		sources = append(append(sources, address), senders...)
+	}
+	for _, d := range r.Devices {
+		of(d.Address, d.Senders)
+	}
+	for _, n := range r.Near {
+		of(n.Address, n.Senders)
 	}
 	slices.Sort(sources)
 	list, err := m.eng.storage.EventsSince(slices.Compact(sources), first.Add(-time.Second)) // one with its fraction of a second is written before it
@@ -382,8 +416,7 @@ func (m *maintenances) left(r maintenance.Run) ([]events.Event, error) {
 	}
 	open := map[string]events.Event{}
 	for _, s := range m.eng.subjectsOf(list) {
-		i := slices.IndexFunc(r.Devices, func(d maintenance.Device) bool { return !since[d.Address].IsZero() && d.Sends(s.Event) })
-		if i < 0 || momentOf(s.Event).Before(since[r.Devices[i].Address]) {
+		if _, its := r.Takes(s.Event); !its || momentOf(s.Event).Before(goingBack(m.around(s.Event, r.End), r.Start)) {
 			continue
 		}
 		switch s.Subject.Phase {
@@ -410,9 +443,9 @@ func (m *maintenances) left(r maintenance.Run) ([]events.Event, error) {
 	return out, nil
 }
 
-// keptByAnother says that a device is in another maintenance at the end of one.
-func (m *maintenances) keptByAnother(r maintenance.Run, address string) bool {
-	return slices.ContainsFunc(m.around("", address, r.End), func(c covered) bool { return c.key != r.Key() && !c.over && c.Has(r.End) })
+// keptByAnother says that an event is to be expected of another maintenance at the end of one.
+func (m *maintenances) keptByAnother(r maintenance.Run, e events.Event) bool {
+	return slices.ContainsFunc(m.around(e, r.End), func(c covered) bool { return c.key != r.Key() && !c.over && c.Has(r.End) })
 }
 
 // sayLeft writes what is said of the alerts a run leaves, to each destination of its own.
@@ -436,14 +469,13 @@ func (eng *Engine) sayLeft(r maintenance.Run, left []events.Event) ([]storage.Ro
 		now := e
 		now.Ts = r.End.UTC().Format(time.RFC3339) // a rule for the day has it said in the day
 		for _, c := range notify.ChooseAt(routes, now, time.Local) {
-			i := slices.IndexFunc(r.Devices, func(d maintenance.Device) bool { return d.Sends(e) })
-			if c.Rule.Always || i < 0 || eng.maint.keptByAnother(r, r.Devices[i].Address) {
+			address, its := r.Takes(e)
+			if c.Rule.Always || !its || eng.maint.keptByAnother(r, e) {
 				continue // it was sent, or it is the other's to tell of
 			}
 			if theirs[c.SinkID] == nil {
 				theirs[c.SinkID] = map[string][]events.Event{}
 			}
-			address := r.Devices[i].Address
 			theirs[c.SinkID][address] = append(theirs[c.SinkID][address], e)
 		}
 	}
@@ -627,7 +659,7 @@ func (eng *Engine) MaintenanceSave(w maintenance.Window, by string) (maintenance
 				if !w.Same(was.Window) {
 					return maintenance.ErrRunning
 				}
-				run.Reason, run.Devices = w.Reason, w.Devices
+				run.Reason, run.Devices, run.Near = w.Reason, w.Devices, w.Near
 				if err := eng.storage.ChangeRun(run); err != nil {
 					return err
 				}

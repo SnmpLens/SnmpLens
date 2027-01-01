@@ -1,6 +1,7 @@
 package native
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -55,6 +56,13 @@ func (f *fakeIncidents) ExtendMaintenance(number int64, until time.Time) error {
 
 func (f *fakeIncidents) DeleteMaintenance(number int64) error {
 	return f.onMaintenances(func(eng *engine.Engine, _ string) error { return eng.MaintenanceDelete(number) })
+}
+
+func (f *fakeIncidents) Outage(_ context.Context, addresses []string) (app.Outage, error) {
+	if f.stops == nil {
+		return app.Outage{}, nil
+	}
+	return f.stops(addresses)
 }
 
 // maintained is a window with a supervision that has a rule for everything, and two switches.
@@ -125,7 +133,7 @@ func TestDevicesArePutInMaintenance(t *testing.T) {
 	s.wants("sw-7", "sw-8", "Now", "Later", "30m", "4h", "No alert of these devices is sent meanwhile")
 	f.reason.SetText("Replacing the switch")
 	s.plans()
-	if now := s.now(); len(now) != 1 || len(now[0].Devices) != 2 || now[0].End.Sub(now[0].Start) != time.Hour || p.until["10.0.0.7"].IsZero() {
+	if now := s.now(); len(now) != 1 || len(now[0].Devices) != 2 || now[0].End.Sub(now[0].Start) != time.Hour || p.until["10.0.0.7"].until.IsZero() {
 		t.Fatalf("in progress: %+v", now)
 	}
 	s.port("10.0.0.7", "3", false, 0)

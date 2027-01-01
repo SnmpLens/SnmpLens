@@ -422,3 +422,92 @@ func TestAMaintenanceOfARunningEngine(t *testing.T) {
 		t.Errorf("another's: %+v", page)
 	}
 }
+
+// cutOff puts a switch in maintenance, with the access point it cuts off and the core's port
+// that leads to it.
+func (k *kept) cutOff() maintenance.Window {
+	k.Helper()
+	list := devices("10.0.0.2", "10.0.0.3")
+	list[1].Why = maintenance.Cut
+	return k.save(maintenance.Window{Devices: list, Near: []maintenance.Near{{Address: "10.0.0.1", Name: "core", Senders: []string{"10.9.9.1"}, Ports: []int{7}}}})
+}
+
+// reading is an alert on one of a device's values.
+func (k *kept) reading(source, oid, corr string) events.Event {
+	return k.record(events.Event{Category: events.CategoryThreshold, Kind: events.KindThresholdOpened, Severity: "major", State: events.StateOpen,
+		Source: source, OID: oid, DedupKey: corr, CorrID: corr, Summary: oid + " on " + source}, "")
+}
+
+// What is expected while a switch is worked on is not sent; what has nothing to do with it is.
+func TestWhatAMaintenanceCutsOff(t *testing.T) {
+	k := newKept(t, notify.RouteMatch{})
+	w := k.cutOff()
+	const down, state, traffic, disk = "1.3.6.1.6.3.1.1.5.3", "1.3.6.1.2.1.2.2.1.8.", "1.3.6.1.2.1.31.1.1.1.6.", "1.3.6.1.4.1.2021.9.1.9.1"
+	for _, c := range []struct {
+		what     string
+		e        events.Event
+		withheld bool
+	}{
+		{"the switch does not answer", k.device("10.0.0.2", false, "c1"), true},
+		{"a disk of the switch is full", k.reading("10.0.0.2", disk, "c2"), true},
+		{"the access point does not answer", k.device("10.0.0.3", false, "c3"), true},
+		{"a disk of the access point is full", k.reading("10.0.0.3", disk, "c4"), false},
+		{"the access point says something", k.trap("10.0.0.3", "1.3.6.1.4.1.9.9.41.2.0.1", 0), false},
+		{"the core's port to the switch", k.trap("10.0.0.1", down, 7), true},
+		{"the same, from another of its addresses", k.trap("10.9.9.1", down, 7), true},
+		{"its state is watched", k.reading("10.0.0.1", state+"7", "c5"), true},
+		{"and its traffic", k.reading("10.0.0.1", traffic+"7", "c6"), true},
+		{"another port of the core", k.trap("10.0.0.1", down, 12), false},
+		{"one whose number begins as it does", k.reading("10.0.0.1", state+"71", "c7"), false},
+		{"another table, at the same place", k.reading("10.0.0.1", "1.3.6.1.2.1.25.3.3.1.2.7", "c8"), false},
+		{"the core does not answer", k.device("10.0.0.1", false, "c9"), false},
+	} {
+		if got := k.event(c.e.ID); got.Withheld != c.withheld || (got.Maintenance == w.Number) != c.withheld {
+			t.Errorf("%s: in maintenance %d, withheld %v", c.what, got.Maintenance, got.Withheld)
+		}
+	}
+}
+
+// What stays wrong is said at the end, of those that were cut off and of the ports too, and
+// what was sent meanwhile is not said again.
+func TestWhatWasCutOffAndDoesNotComeBack(t *testing.T) {
+	k := newKept(t, notify.RouteMatch{})
+	w := k.cutOff()
+	k.device("10.0.0.2", false, "c1")
+	k.device("10.0.0.2", true, "c1")
+	k.device("10.0.0.3", false, "c3")
+	k.reading("10.0.0.3", "1.3.6.1.4.1.2021.9.1.9.1", "c4")
+	k.trap("10.0.0.1", "1.3.6.1.6.3.1.1.5.3", 7)
+	k.want("", 1)
+	if err := k.eng.MaintenanceEnd(w.Number, ""); err != nil {
+		t.Fatal(err)
+	}
+	log := k.want("", 2)
+	body := log[0].Body + log[1].Body
+	for _, want := range []string{"2 alerts are still open, on 2 devices", "sw-3 (10.0.0.3)", "core (10.0.0.1)", "Nothing to say of: sw-2"} {
+		if !strings.Contains(log[0].Subject+log[1].Subject+body, want) {
+			t.Errorf("%q is not said:\n%s", want, body)
+		}
+	}
+	past := k.page().Past
+	if len(past) != 1 || len(past[0].Near) != 1 || past[0].Devices[1].Why != maintenance.Cut {
+		t.Errorf("%+v", past)
+	}
+}
+
+// A device worked on, then only cut off by a maintenance that goes on: what had begun and is
+// no business of the second is said as the first ends, and the rest as the second does.
+func TestWhatTheNextOneDoesNotExpectIsSaid(t *testing.T) {
+	k := newKept(t, notify.RouteMatch{})
+	first := k.save(maintenance.Window{Devices: devices("10.0.0.3")})
+	k.cutOff()
+	k.device("10.0.0.3", false, "c1")
+	k.reading("10.0.0.3", "1.3.6.1.4.1.2021.9.1.9.1", "c2")
+	k.want("", 0)
+	if err := k.eng.MaintenanceEnd(first.Number, ""); err != nil {
+		t.Fatal(err)
+	}
+	if log := k.want("", 1); !strings.Contains(log[0].Body, "1.3.6.1.4.1.2021.9.1.9.1") || strings.Contains(log[0].Body, "stopped responding") {
+		t.Errorf("%s", log[0].Body)
+	}
+}

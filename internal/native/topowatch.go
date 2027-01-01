@@ -154,8 +154,12 @@ func (u *ui) maintenanceBadge(n *topology.Node) []mapBadge {
 	if len(u.maint.until) == 0 {
 		return nil
 	}
-	if _, in := u.maint.until[n.Address]; !in {
+	in, is := u.maint.until[n.Address]
+	if !is {
 		return nil
+	}
+	if in.cut {
+		return []mapBadge{{u.tr.T("native.outage.onMapCut"), u.th.C.Muted}}
 	}
 	return []mapBadge{{u.tr.T("native.maint.onMap"), u.th.C.Accent}}
 }

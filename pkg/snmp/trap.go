@@ -631,6 +631,14 @@ func describeTrap(ev *events.Event, source, trapOID string, vars []Result) {
 	}
 }
 
+// TrapEvent is the event of a notification as the window is told of it (newTrap), without what
+// only the journal has of it.
+func TrapEvent(source, ts string, vars []Result) events.Event {
+	ev := events.Event{Ts: ts, Params: map[string]any{}}
+	describeTrap(&ev, source, trapOIDFrom(vars), vars)
+	return ev
+}
+
 // recordTrap writes a received trap to the event journal. The full varbind list
 // goes to the payload side so listing the journal never reads it.
 //

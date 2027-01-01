@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
@@ -62,10 +63,13 @@ type MapReading struct {
 	Last []MapSeen
 }
 
-// MapSeen is what a device said the last time it answered, and when.
+// MapSeen is what a device said the last time it answered, and when: all that is known of
+// the network is a list of those, whatever a map shows of it (outage.go).
 type MapSeen struct {
 	topology.Sighting
 	At time.Time `json:"at"`
+	// Said is what it says for the layers it was asked for.
+	layers.Said
 }
 
 // mapAsks are the questions of a round: whether a device answers, what it says of

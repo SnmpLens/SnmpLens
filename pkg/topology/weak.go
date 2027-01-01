@@ -56,8 +56,10 @@ type WeakPoint struct {
 }
 
 // Cuts works out what is cut off when a device stops: what no link leads to
-// any more, seen from the largest part of what is left.
+// any more, seen from the part SnmpLens is in, or from the largest of what is left.
 type Cuts struct {
+	here map[string]bool // the devices nearest to it, when they are known
+	core map[string]bool // the switches and the routers
 	ids  []string
 	at   map[string]int
 	near [][]int
@@ -67,7 +69,7 @@ type Cuts struct {
 
 // CutsOf reads the ways there are through a map.
 func CutsOf(g *Graph) *Cuts {
-	c := &Cuts{at: make(map[string]int, len(g.Nodes)), near: make([][]int, len(g.Nodes)), seen: make([]int, len(g.Nodes))}
+	c := &Cuts{core: Core(g), at: make(map[string]int, len(g.Nodes)), near: make([][]int, len(g.Nodes)), seen: make([]int, len(g.Nodes))}
 	for i, n := range g.Nodes {
 		c.ids = append(c.ids, n.ID)
 		c.at[n.ID] = i
@@ -91,30 +93,13 @@ func (c *Cuts) Without(id string) []string {
 	c.turn++
 	c.seen[at] = c.turn
 	var parts [][]int
-	largest := 0
 	for _, from := range c.near[at] {
-		if c.seen[from] == c.turn {
-			continue
-		}
-		c.seen[from] = c.turn
-		part := []int{from}
-		for i := 0; i < len(part); i++ {
-			for _, o := range c.near[part[i]] {
-				if c.seen[o] != c.turn {
-					c.seen[o] = c.turn
-					part = append(part, o)
-				}
-			}
-		}
-		if parts = append(parts, part); len(part) > len(parts[largest]) {
-			largest = len(parts) - 1
+		if c.seen[from] != c.turn {
+			parts = append(parts, c.reached(from, nil))
 		}
 	}
 	var out []string
-	for i, part := range parts {
-		if i == largest {
-			continue
-		}
+	for _, part := range c.away(parts) {
 		for _, o := range part {
 			out = append(out, c.ids[o])
 		}
@@ -125,8 +110,9 @@ func (c *Cuts) Without(id string) []string {
 // WeakPoints are the devices of a map something depends on, the one that cuts off
 // the most first. What a tunnel or a session leads to is none of them: it is somebody
 // else's, whatever goes through it.
-func WeakPoints(g *Graph, core map[string]bool) []WeakPoint {
-	c := CutsOf(g)
+func WeakPoints(g *Graph, core map[string]bool) []WeakPoint { return CutsOf(g).weak(g, core) }
+
+func (c *Cuts) weak(g *Graph, core map[string]bool) []WeakPoint {
 	far := map[string]bool{}
 	for i := range g.Nodes {
 		far[g.Nodes[i].ID] = FarEnd(g.Nodes[i].Kind)

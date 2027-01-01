@@ -2,6 +2,7 @@ package native
 
 import (
 	"image"
+	"maps"
 	"slices"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/topology"
 )
 
@@ -25,11 +27,15 @@ import (
 type mapFocus struct {
 	only  *isolation
 	toFit bool // all that is drawn is brought to the middle, once it has its places
-	// falls is the device shown as if it stopped, and cut what goes with it.
-	falls string
-	cut   map[string]bool
-	board mapBoard
-	weak  []topology.WeakPoint
+	// falls are the devices shown as if they stopped, and cut what goes with them: those of
+	// the map, and how many in all.
+	falls            []string
+	cut              map[string]bool
+	cutAll, cutCores int
+	// toFall are the addresses of those to be shown so, once the map is drawn.
+	toFall []string
+	board  mapBoard
+	weak   []topology.WeakPoint
 	// link is the link chosen, by its key.
 	link string
 
@@ -142,13 +148,13 @@ func (p *topoPage) isolate(o isolation) {
 	if o.back = p.view; p.only != nil {
 		o.back = p.only.back
 	}
-	p.only, p.falls = &o, ""
+	p.only, p.falls = &o, nil
 	p.stale, p.toFit, p.flow.soon = true, true, true
 }
 
 // showAll ends what is seen alone, and what is shown of a device that stops.
 func (p *topoPage) showAll(now time.Time) {
-	p.falls = ""
+	p.falls = nil
 	p.findCuts()
 	if p.only == nil {
 		return
@@ -161,7 +167,10 @@ func (p *topoPage) showAll(now time.Time) {
 }
 
 // partly says that a part of the map is seen alone, or as if a device stopped.
-func (p *topoPage) partly() bool { return p.only != nil || p.falls != "" }
+func (p *topoPage) partly() bool { return p.only != nil || len(p.falls) > 0 }
+
+// down says that a device is shown as if it stopped, or as cut off with those that do.
+func (p *topoPage) down(id string) bool { return p.cut[id] || slices.Contains(p.falls, id) }
 
 // fitDrawn brings all that is drawn to the middle of the canvas.
 func (p *topoPage) fitDrawn(now time.Time) {
@@ -176,13 +185,16 @@ func (p *topoPage) fitDrawn(now time.Time) {
 // map.
 func (p *topoPage) findCuts() {
 	p.cut, p.weak = nil, nil
-	if p.byID[p.falls] == nil {
-		p.falls = ""
-	}
-	if p.falls != "" {
-		p.cut = map[string]bool{}
-		for _, id := range p.cutWith(p.falls) {
-			p.cut[id] = true
+	p.falls = slices.DeleteFunc(slices.Clone(p.falls), func(id string) bool { return p.node(id) == nil })
+	if len(p.falls) > 0 {
+		p.cut, p.cutAll, p.cutCores = map[string]bool{}, 0, 0
+		network, cut := p.stops(p.falls...)
+		core := topology.Core(&network.Graph)
+		for _, id := range cut {
+			if p.cutAll++; core[id] {
+				p.cutCores++
+			}
+			p.cut[p.here(network, id)] = true
 		}
 	}
 	if p.board == boardWeak {
@@ -190,49 +202,88 @@ func (p *topoPage) findCuts() {
 	}
 }
 
-// cutWith are the devices cut off when one stops: those of the whole network,
-// which the map shown may be a part of. Read on the part alone, the core of a
-// site cut off nothing, all that hangs from it being on another map.
-func (p *topoPage) cutWith(id string) []string { return topology.CutsOf(p.entire).Without(id) }
+// network is what is asked what stops with some devices (design/outage.md): all that was ever
+// read, and no less for what the map shows of it, or for who answers now. A plan is as it is
+// drawn.
+func (p *topoPage) network() *topology.Remembered {
+	if p.shown().Plan != nil {
+		return topology.Drawn(p.entire)
+	}
+	if p.remembered == nil {
+		var seen []topology.Sighting
+		var said []layers.Said
+		for _, address := range slices.Sorted(maps.Keys(p.seen)) {
+			s := p.seen[address].Sighting
+			s.Address = address
+			seen, said = append(seen, s), append(said, p.seen[address].Said)
+		}
+		p.remembered = topology.Remember(seen, said)
+	}
+	return p.remembered
+}
+
+// stops are the devices of the network cut off when some of the map stop.
+func (p *topoPage) stops(ids ...string) (*topology.Remembered, []string) {
+	n := p.network()
+	there := make([]string, len(ids))
+	for i, id := range ids {
+		there[i] = id
+		for _, address := range p.asked[id] {
+			if at, ok := n.Node[address]; ok {
+				there[i] = at
+			}
+		}
+	}
+	return n, slices.Concat(n.Stops(there, p.own).Cut...)
+}
+
+// here is what a device of the network is on the map: one that is asked at two addresses may
+// be called after the other.
+func (p *topoPage) here(n *topology.Remembered, id string) string {
+	if p.node(id) == nil {
+		for _, address := range n.Asked[id] {
+			if at := topology.WalkedAs(address); p.node(at) != nil {
+				return at
+			}
+		}
+	}
+	return id
+}
 
 // weakPoints are the devices of the map shown something depends on, wherever on
 // the network that is.
 func (p *topoPage) weakPoints() []topology.WeakPoint {
-	return slices.DeleteFunc(topology.WeakPoints(p.entire, p.wholeCore()), func(w topology.WeakPoint) bool { return p.byID[w.ID] == nil })
-}
-
-// wholeCore are the switches and the routers of the whole network.
-func (p *topoPage) wholeCore() map[string]bool {
-	if p.part == nil {
-		return p.core
+	n := p.network()
+	list := n.Weak(p.own)
+	for i := range list {
+		list[i].ID = p.here(n, list[i].ID)
 	}
-	return topology.Core(p.entire)
+	return slices.DeleteFunc(list, func(w topology.WeakPoint) bool { return p.byID[w.ID] == nil })
 }
 
-// fallWords says what is cut off with the device that is shown as if it stopped,
-// and how much of it is on the map shown when that is a part of another.
+// fallWords says what is cut off with the devices that are shown as if they stopped, and how
+// much of it is on the map shown.
 func (u *ui) fallWords() (text string, any bool) {
 	p, tr := &u.network.topo, u.tr
-	all, core, here := 0, 0, 0
-	cores := p.wholeCore()
+	all, here := p.cutAll, 0
 	for id := range p.cut {
-		if n := p.node(id); n == nil || topology.FarEnd(n.Kind) {
-			continue
-		}
-		if all++; cores[id] {
-			core++
-		}
 		if p.byID[id] != nil {
 			here++
 		}
 	}
-	name := p.label(p.falls, &u.anon)
-	if all == 0 {
+	name, more := p.label(p.falls[0], &u.anon), len(p.falls)-1
+	switch {
+	case all == 0 && more > 0:
+		return tr.T("native.map.fallNothings", "device", name, "more", more), false
+	case all == 0:
 		return tr.T("native.map.fallNothing", "device", name), false
+	case more > 0:
+		text = tr.T("native.map.falls", "device", name, "more", more, "count", all)
+	default:
+		text = tr.T("native.map.fall", "device", name, "count", all)
 	}
-	text = tr.T("native.map.fall", "device", name, "count", all)
-	if core > 0 {
-		text += " · " + tr.T("native.map.cutCore", "count", core)
+	if p.cutCores > 0 {
+		text += " · " + tr.T("native.map.cutCore", "count", p.cutCores)
 	}
 	if here < all {
 		text += " · " + tr.T("native.map.cutHere", "count", here)
@@ -240,9 +291,9 @@ func (u *ui) fallWords() (text string, any bool) {
 	return text, true
 }
 
-// fell shows what is cut off when a device stops.
-func (p *topoPage) fell(id string) {
-	p.falls = id
+// fell shows what is cut off when some devices stop.
+func (p *topoPage) fell(ids ...string) {
+	p.falls = ids
 	p.findCuts()
 }
 
@@ -267,7 +318,7 @@ func (p *topoPage) showBoard(b mapBoard) {
 }
 
 func (p *topoPage) openBoard(b mapBoard) {
-	p.board, p.falls = b, ""
+	p.board, p.falls = b, nil
 	p.bar.pop.Close()
 	p.choose(chosen{})
 	p.findCuts()
@@ -294,7 +345,7 @@ func (u *ui) boardWeakRows() []layout.Widget {
 			return click.Layout(gtx, func(gtx C) D {
 				return u.mapRow(gtx, click, chosen{node: w.ID}, func(gtx C) D {
 					col := c.Text
-					if p.falls == w.ID {
+					if slices.Contains(p.falls, w.ID) {
 						col = c.Bad
 					}
 					said := tr.T("native.map.cutCount", "count", w.Cut)
@@ -346,7 +397,7 @@ func (u *ui) focusUpdate(gtx C) {
 		p.showBoard(boardWeak)
 	}
 	if p.boardClose.Clicked(gtx) {
-		p.board, p.falls = boardNone, ""
+		p.board, p.falls = boardNone, nil
 		p.findCuts()
 	}
 	if p.barClose.Clicked(gtx) {
@@ -373,7 +424,7 @@ func (u *ui) focusBar(gtx C, size image.Point) {
 	c := th.C
 	glyph, text, tint := "eye", "", c.Accent
 	switch {
-	case p.falls != "":
+	case len(p.falls) > 0:
 		glyph, tint = "circle-x", c.Bad
 		var any bool
 		if text, any = u.fallWords(); !any {
@@ -402,7 +453,7 @@ func (u *ui) focusBar(gtx C, size image.Point) {
 			layout.Rigid(layout.Spacer{Width: 10}.Layout),
 			layout.Rigid(func(gtx C) D {
 				part := p.partNow()
-				if part == nil || p.falls != "" {
+				if part == nil || len(p.falls) > 0 {
 					return D{}
 				}
 				label := tr.T("native.map.ownKeep")
@@ -413,7 +464,12 @@ func (u *ui) focusBar(gtx C, size image.Point) {
 				}
 				return layout.Inset{Right: 8}.Layout(gtx, th.Button(&p.keep, kit.Tertiary, label).WithIcon("arrow-right-to-line").Smaller().Layout)
 			}),
-			layout.Rigid(th.Button(&p.barClose, kit.Secondary, tr.T("native.map.showAll")).Smaller().Layout))
+			layout.Rigid(func(gtx C) D {
+				if u.maint.waits != nil && len(p.falls) > 0 {
+					return th.Button(&p.barClose, kit.Secondary, tr.T("native.outage.back")).WithIcon(maintenanceIcon).Smaller().Layout(gtx)
+				}
+				return th.Button(&p.barClose, kit.Secondary, tr.T("native.map.showAll")).Smaller().Layout(gtx)
+			}))
 	})
 	call := m.Stop()
 	defer op.Offset(image.Pt(gtx.Dp(mapInset), gtx.Dp(mapInset))).Push(gtx.Ops).Pop()

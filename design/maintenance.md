@@ -54,6 +54,7 @@ Two maintenances of a device that touch or overlap are one for it: what is over 
   server's side: somebody held to some groups of targets sees the maintenances of their devices, plans some for those alone, and
   changes none that is also of a device they do not see.
 - `internal/native/maintenance.go` and the files beside it: the banner over the journal, the list in its place, the form.
+- What its devices cut off, which are then in it for that alone, and the neighbours whose ports go down: `design/outage.md`.
 - An agent reads them (`maintenances`), is told of them where it looks at what is wrong (`problems`, `targets`, `events`), and proposes one
   (`maintenance_propose`), which the person accepts.
 

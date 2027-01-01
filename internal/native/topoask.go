@@ -151,8 +151,11 @@ func (u *ui) deviceAsked(id string) []string {
 			lines = append(lines, fmt.Sprintf("  %s, %s, %d times: %s", e.Event.Ts, e.Event.Severity, e.Count, e.Event.Summary))
 		}
 	}
-	if cut := p.cutWith(id); len(cut) > 0 {
-		lines = append(lines, fmt.Sprintf("when it stops, %d others are cut off from the largest part of the network: %s", len(cut), p.namesOf(cut)))
+	if n, cut := p.stops(id); len(cut) > 0 {
+		for i := range cut {
+			cut[i] = p.here(n, cut[i])
+		}
+		lines = append(lines, fmt.Sprintf("when it stops, %d others are cut off from the rest of the network: %s", len(cut), p.namesOf(cut)))
 	}
 	lines = append(lines, "its links:")
 	for i := range p.all.Links {

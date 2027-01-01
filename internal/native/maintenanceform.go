@@ -126,6 +126,8 @@ type maintenanceForm struct {
 	last    kit.Choice
 	zone    string
 
+	cost outageView
+
 	save, no    widget.Clickable
 	begunTyping bool
 	busy        bool
@@ -191,14 +193,19 @@ func (u *ui) newMaintenanceForm(w maintenance.Window) *maintenanceForm {
 		ed.SingleLine = true
 	}
 	f.reason.SetText(w.Reason)
-	if len(w.Devices) > pickedDevices {
-		var all []string
-		for _, d := range w.Devices {
-			all = append(all, d.Address)
+	worked := maintenance.Worked(w.Devices)
+	for _, d := range w.Devices {
+		if d.Why == maintenance.Cut {
+			f.cost.with = append(f.cost.with, d.Address)
 		}
-		f.of.chosen = []deviceSet{{name: u.tr.T("native.maint.chosen"), devices: all}}
+	}
+	if len(worked) > pickedDevices {
+		f.of.chosen = []deviceSet{{name: u.tr.T("native.maint.chosen"), devices: worked}}
 	} else {
 		for _, d := range w.Devices {
+			if d.Why == maintenance.Cut {
+				continue
+			}
 			f.of.chosen = append(f.of.chosen, deviceSet{key: "device " + d.Address, name: u.maintained(d), devices: []string{d.Address}, alone: true})
 		}
 	}
@@ -234,8 +241,10 @@ func (f *maintenanceForm) window(now time.Time) (maintenance.Window, *message) {
 		if i := slices.IndexFunc(f.was.Devices, func(o maintenance.Device) bool { return o.Address == a }); i >= 0 {
 			d = f.was.Devices[i]
 		}
+		d.Why = "" // it was chosen, whatever it was there for
 		w.Devices = append(w.Devices, d)
 	}
+	w.Devices = append(w.Devices, f.cost.devices(f.was.Devices)...)
 	var wrong *message
 	switch {
 	case f.begun:
@@ -282,6 +291,7 @@ func (u *ui) maintenanceFormUpdate(gtx C) {
 	f := p.form
 	u.targetsNow(gtx)
 	u.watchPlaces(gtx)
+	u.outageUpdate(gtx, f)
 	if !f.begunTyping {
 		f.begunTyping = true
 		gtx.Execute(key.FocusCmd{Tag: &f.reason})
@@ -411,9 +421,14 @@ func (u *ui) maintenanceSays(f *maintenanceForm, w maintenance.Window, now time.
 		said = append(said, tr.T("native.maint.says.zone", "zone", f.zone))
 	}
 	if f.going {
-		return strings.Join(append(said, tr.T("native.maint.says.nextOnes")), " ")
+		said = append(said, tr.T("native.maint.says.nextOnes"))
+	} else {
+		said = append(said, tr.T("native.maint.says.meanwhile"))
 	}
-	return strings.Join(append(said, tr.T("native.maint.says.meanwhile")), " ")
+	if near := u.outageSays(f); near != "" {
+		said = append(said, near)
+	}
+	return strings.Join(said, " ")
 }
 
 func (u *ui) momentView(m *moment, day, hour string, withDay bool) layout.Widget {
@@ -442,7 +457,16 @@ func (u *ui) maintenanceFormView(gtx C) {
 	}
 	later := f.when.Selected == 1
 	rows := []layout.Widget{
-		u.fld(tr.T("native.maint.devices"), func(gtx C) D { return u.devicePickView(gtx, &f.of, nil) }, ""),
+		u.fld(tr.T("native.maint.devices"), func(gtx C) D {
+			of := []layout.Widget{func(gtx C) D { return u.devicePickView(gtx, &f.of, nil) }}
+			if len(f.cost.with) > 0 {
+				of = append(of, func(gtx C) D { return u.withView(gtx, &f.cost) })
+			}
+			if said := u.outageView(f, gtx.Now); said != nil {
+				of = append(of, said)
+			}
+			return u.rows(gtx, 10, of...)
+		}, ""),
 		u.fld(tr.T("native.maint.reason"), th.Field(&f.reason, tr.T("native.maint.reasonHint")).Layout, ""),
 	}
 	var when []layout.Widget

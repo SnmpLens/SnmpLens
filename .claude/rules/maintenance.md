@@ -7,6 +7,11 @@ paths:
   - "internal/mcpserver/maintenance*.go"
   - "internal/native/maintenance*.go"
   - "design/maintenance.md"
+  - "pkg/topology/outage.go"
+  - "internal/app/*outage.go"
+  - "internal/native/outage.go"
+  - "internal/mcpserver/outage.go"
+  - "design/outage.md"
 ---
 
 # The maintenances
@@ -31,6 +36,14 @@ destination that would have been told.
   their devices alone, and changes none that is also of another's (`theirMaintenance`).
 - A device is known by its target's address and by the addresses its traps come from (`maintained`), looked for when the window
   is kept. A target whose address changes is not followed, as sessions are not.
+- **What its devices cut off is worked out in one place** (`design/outage.md`): `topology.Remember` is the network as every device
+  last described it, `Remembered.Outage` what stops, and `Lifecycle.Outage` the one door, here or on a server, asked aside and
+  never in a frame. The form, the map's "if it stops", the weak points and the agent go through it. What is not known is said
+  (`Outage.Sure`), and with no map a maintenance is planned as it was before there was one.
+- **The supervision knows nothing of the map**: `Device.Why` says whether one is worked on (everything is withheld) or `Cut` (only
+  that it does not answer), and `Window.Near` which ports of which neighbours go down. All is settled when it is kept, `Near` and
+  `Senders` by `App.maintained` and never by a form. `Device.Takes` and
+  `Near.Takes` decide of an event.
 - The window reads them again when `maintenance:changed` says so, once a second at most, wherever it is: their wrench is beside
   every state of a device (`maintenanceMark`). The dialogs are drawn by the shell, over the targets' window.
 - A window's backup has those planned, not the times they were.

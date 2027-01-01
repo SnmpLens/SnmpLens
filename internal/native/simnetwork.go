@@ -562,7 +562,7 @@ func (p *topoPage) forgetSimulated(n *simNetwork) {
 			delete(p.doc.Names, sub.Prefix.String())
 		}
 	}
-	p.seenDirty, p.stale = true, true
+	p.seenDirty, p.stale, p.remembered = true, true, nil
 	if !slices.Contains(p.doc.Maps, shown) {
 		p.showMap(p.doc.Maps[0])
 	} else {

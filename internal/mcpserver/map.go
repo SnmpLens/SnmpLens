@@ -46,12 +46,16 @@ type topologyIn struct {
 	Cable string `json:"cable,omitempty" jsonschema:"keep only the cable of this ID, or whose ID has it in it, and what it joins"`
 	Fresh bool   `json:"fresh,omitempty" jsonschema:"read them again instead of answering from a map made in the last minutes"`
 	After string `json:"after,omitempty" jsonschema:"next of the previous page, to go on from it"`
+
+	Stopped     []string `json:"ifStopped,omitempty" jsonschema:"answer instead what is cut off while these devices are stopped together, by address or label"`
+	Maintenance int64    `json:"ifMaintenance,omitempty" jsonschema:"the same for the devices of this maintenance, by its number"`
 }
 
 type topologyOut struct {
 	Read    string `json:"read" jsonschema:"when the devices were read"`
 	Devices []node `json:"devices"`
 	Links   []link `json:"links" jsonschema:"after the devices: on a large map, on the next pages"`
+	Stops   *stops `json:"ifStopped,omitempty" jsonschema:"what was asked with ifStopped or ifMaintenance, alone"`
 	// The rest is of the whole map, and given with the first page.
 	Total     *mapTotal     `json:"total,omitempty"`
 	Problems  []mapProblem  `json:"problems,omitempty" jsonschema:"what is not as it should be, on the whole map: the device or the link, and what"`
@@ -201,8 +205,14 @@ type serviceUsed struct {
 func addMap(s *mcp.Server, rs source) {
 	add(s, rs, tool[topologyIn, topologyOut]{
 		name: "topology", title: "The network map", device: true,
-		description: "The network as its devices describe it: each device with where it is, each neighbour it names by LLDP or CDP, the ports they are linked by, what is wrong with any of it, and which devices the rest depends on. With layers, also what each link is and carries. A large network takes a few minutes: ask again when told to.",
+		description: "The network as its devices describe it: each device with where it is, each neighbour it names by LLDP or CDP, the ports they are linked by, what is wrong with any of it, and which devices the rest depends on. With layers, also what each link is and carries. With ifStopped, what stops with some devices. A large network takes a few minutes: ask again when told to.",
 		asked: func(in topologyIn) (string, string) {
+			if in.Maintenance != 0 {
+				return "", "if the devices of maintenance " + strconv.FormatInt(in.Maintenance, 10) + " stop"
+			}
+			if len(in.Stopped) > 0 {
+				return "", "if these stop: " + cut(strings.Join(in.Stopped, " "), 200)
+			}
 			what := "every device"
 			if len(in.Targets) > 0 {
 				what = strings.Join(in.Targets, " ")
@@ -237,6 +247,13 @@ type mapWords struct {
 
 func (t tools) topology(ctx context.Context, in topologyIn) (topologyOut, error) {
 	out := topologyOut{Devices: []node{}, Links: []link{}}
+	if len(in.Stopped) > 0 || in.Maintenance != 0 {
+		var err error
+		if out.Stops, err = t.ifStopped(ctx, in); err == nil {
+			out.Read = outageAt(out.Stops)
+		}
+		return out, err
+	}
 	got, err := t.r.Map(ctx, in.Targets, in.Layers, in.Fresh)
 	if err != nil {
 		return out, err
@@ -378,14 +395,13 @@ func (m mapWords) overview(out *topologyOut, keep scope) {
 	if n := len(out.Problems); n > mapProblems {
 		out.Problems, out.More = out.Problems[:mapProblems], n-mapProblems
 	}
-	cuts := topology.CutsOf(m.Graph)
 	kinds := map[string]string{}
 	for i := range m.Nodes {
 		kinds[m.Nodes[i].ID] = m.Nodes[i].Kind
 	}
 	for _, w := range m.Weak[:min(len(m.Weak), mapWeak)] {
 		p := weakPoint{Device: m.names[w.ID], Cut: w.Cut, Core: w.Core}
-		for _, id := range cuts.Without(w.ID) {
+		for _, id := range m.Cuts.Without(w.ID) {
 			if len(p.Names) < mapCutNames && !topology.FarEnd(kinds[id]) {
 				p.Names = append(p.Names, m.names[id])
 			}

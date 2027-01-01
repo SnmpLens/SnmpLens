@@ -14,6 +14,7 @@ import (
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/incidents"
+	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/maintenance"
 	"SnmpLens/pkg/simulator"
 	"SnmpLens/pkg/simulator/simtest"
@@ -187,11 +188,23 @@ func TestSomebodyHeldToAGroupSeesNothingElse(t *testing.T) {
 		t.Errorf("a map: %+v", round.Answers)
 	}
 	round.Answers = nil
+	// Both are of one network, and what stops with hers is told of hers alone.
+	var stops app.Outage
+	ask("TeamOutage", []any{[]string{lyon.Target()}}, &stops)
+	if !stops.Mapped || len(stops.Stopped) != 1 {
+		t.Errorf("what stops with hers: %+v", stops)
+	}
+	if err := dora.ask("TeamOutage", []any{[]string{lyon.Target(), paris.Target()}}); !errors.Is(err, team.NotYours) {
+		t.Errorf("what stops with another's: %v", err)
+	}
+	if err := dora.Call(t.Context(), func(raw json.RawMessage) { told.WriteString("TeamLayers " + string(raw) + "\n") }, "TeamLayers", []any{app.LayerRound{Ask: map[string][]string{paris.Target(): {layers.VPN}, lyon.Target(): {layers.VPN, layers.Served}}}}); err != nil {
+		t.Error(err)
+	}
 	if err := dora.Call(t.Context(), func(raw json.RawMessage) { told.WriteString("TeamReadings " + string(raw) + "\n") }, "TeamReadings", []any{100, []string{made["paris"], made["lyon"], made["both"]}}); err != nil {
 		t.Error(err)
 	}
 	for line := range strings.Lines(told.String()) {
-		if strings.HasPrefix(line, "TeamMap ") {
+		if strings.HasPrefix(line, "TeamMap ") || strings.HasPrefix(line, "TeamLayers ") && strings.Contains(line, team.NotListed.Text) {
 			continue // it says that this one is not hers, which she named
 		}
 		for _, never := range []string{paris.Target(), made["paris"], made["both"], "Paris", "g-paris", "10.1.0.0"} {

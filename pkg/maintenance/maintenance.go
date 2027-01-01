@@ -4,7 +4,10 @@
 package maintenance
 
 import (
+	"cmp"
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,20 +35,117 @@ type Device struct {
 	// Senders are the addresses its notifications come from, those that are no other
 	// target's.
 	Senders []string `json:"senders,omitempty"`
+	// Why is what it is in the window for: nothing is said of one that is worked on, which is
+	// the first meaning of a device here, and Cut is one that the others cut off.
+	Why string `json:"why,omitempty"`
+}
+
+// Cut is a device nobody works on, and that is out of reach while others are stopped
+// (design/outage.md).
+const Cut = "cut"
+
+// Near is a device that stays, and the ports of it whose cable leads to one that is worked on:
+// they will be down.
+type Near struct {
+	Address string   `json:"address"`
+	Name    string   `json:"name,omitempty"`
+	Senders []string `json:"senders,omitempty"`
+	// Ports are their ifIndex.
+	Ports []int `json:"ports"`
 }
 
 // Sends says that an event is of this device: by the address it is a target by, or for a trap
 // by one of those it sends from.
-func (d Device) Sends(e events.Event) bool {
-	return e.Source == d.Address || e.Category == events.CategoryTrap && slices.Contains(d.Senders, e.Source)
+func (d Device) Sends(e events.Event) bool { return sends(d.Address, d.Senders, e) }
+
+func sends(address string, senders []string, e events.Event) bool {
+	return e.Source == address || e.Category == events.CategoryTrap && slices.Contains(senders, e.Source)
+}
+
+// Takes says that an event of the device is to be expected meanwhile: any of one that is
+// worked on, and of one that is cut off, that it does not answer, or does again.
+func (d Device) Takes(e events.Event) bool {
+	return d.Sends(e) && (d.Why != Cut || e.Category == events.CategoryReachability ||
+		e.Kind == events.KindSystemTimeLost || e.Kind == events.KindSystemTimeBack)
+}
+
+// Takes says that an event is about one of these ports: its link, or a reading of it.
+func (n Near) Takes(e events.Event) bool {
+	if !sends(n.Address, n.Senders, e) {
+		return false
+	}
+	port, ok := portOf(e)
+	return ok && slices.Contains(n.Ports, port)
+}
+
+// The objects of a port: linkDown and linkUp name theirs, and a reading is of one by its
+// place in ifTable or ifXTable.
+const (
+	linkDown = "1.3.6.1.6.3.1.1.5.3"
+	linkUp   = "1.3.6.1.6.3.1.1.5.4"
+	ifEntry  = "1.3.6.1.2.1.2.2.1."
+	ifXEntry = "1.3.6.1.2.1.31.1.1.1."
+)
+
+// portOf is the ifIndex of the port an event is about, when it is about one.
+func portOf(e events.Event) (int, bool) {
+	oid := strings.TrimPrefix(e.OID, ".")
+	index := ""
+	switch e.Category {
+	case events.CategoryTrap:
+		if oid == linkDown || oid == linkUp {
+			index = fmt.Sprint(e.Params["ifIndex"])
+		}
+	case events.CategoryThreshold:
+		rest, ok := strings.CutPrefix(oid, ifEntry)
+		if !ok {
+			rest, _ = strings.CutPrefix(oid, ifXEntry)
+		}
+		if _, after, ok := strings.Cut(rest, "."); ok && rest != oid {
+			index = after
+		}
+	}
+	n, err := strconv.Atoi(index)
+	return n, err == nil && n > 0
+}
+
+// whose is the address of the device an event is of, among those of a maintenance that are to
+// say such a thing.
+func whose(devices []Device, near []Near, e events.Event) (address string, ok bool) {
+	for _, d := range devices {
+		if d.Takes(e) {
+			return d.Address, true
+		}
+	}
+	for _, n := range near {
+		if n.Takes(e) {
+			return n.Address, true
+		}
+	}
+	return "", false
+}
+
+// Takes says that an event is to be expected during it, and of which device it is.
+func (r Run) Takes(e events.Event) (address string, ok bool) { return whose(r.Devices, r.Near, e) }
+
+// Worked are the addresses of those that are worked on.
+func Worked(devices []Device) (out []string) {
+	for _, d := range devices {
+		if d.Why != Cut {
+			out = append(out, d.Address)
+		}
+	}
+	return out
 }
 
 // Window is some work that is planned.
 type Window struct {
 	Number int64  `json:"number"`
 	Reason string `json:"reason"`
-	// Devices are those whose alerts do not leave.
+	// Devices are those whose alerts do not leave, and Near those that stay and have a port
+	// whose alerts do not either.
 	Devices []Device `json:"devices"`
+	Near    []Near   `json:"near,omitempty"`
 	// Start and End are the first time. One that comes again keeps the hours they are on
 	// the clocks of its zone.
 	Start time.Time `json:"start"`
@@ -76,6 +176,7 @@ type Run struct {
 	Over    bool      `json:"over,omitempty"`
 	Reason  string    `json:"reason"`
 	Devices []Device  `json:"devices"`
+	Near    []Near    `json:"near,omitempty"`
 	By      string    `json:"by,omitempty"`
 	// MovedBy is who ended it, or had it last longer.
 	MovedBy string `json:"movedBy,omitempty"`
@@ -153,7 +254,10 @@ func (w Window) Check() (Window, error) {
 		w.Reason = string(r[:MaxReason])
 	}
 	w.Devices = slices.Clone(w.Devices)
-	slices.SortStableFunc(w.Devices, func(a, b Device) int { return strings.Compare(a.Address, b.Address) })
+	// One that is there twice is worked on, if it is so once.
+	slices.SortStableFunc(w.Devices, func(a, b Device) int {
+		return cmp.Or(strings.Compare(a.Address, b.Address), strings.Compare(a.Why, b.Why))
+	})
 	w.Devices = slices.CompactFunc(w.Devices, func(a, b Device) bool { return a.Address == b.Address })
 	w.Devices = slices.DeleteFunc(w.Devices, func(d Device) bool { return d.Address == "" })
 	w.Days = slices.Compact(slices.Sorted(slices.Values(w.Days)))
@@ -165,7 +269,7 @@ func (w Window) Check() (Window, error) {
 	switch {
 	case w.Reason == "":
 		return w, ErrNoReason
-	case len(w.Devices) == 0:
+	case len(Worked(w.Devices)) == 0:
 		return w, ErrNoDevice
 	case len(w.Devices) > MostDevices:
 		return w, ErrTooMany

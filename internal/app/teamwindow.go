@@ -276,7 +276,7 @@ func (t *teamWindow) keepToken(token string) {
 func (t *teamWindow) arrived(ctx context.Context, c *remote.Client, w team.Welcome) error {
 	if t.agent {
 		t.mu.Lock()
-		t.client, t.own = c, nil
+		t.client, t.own, t.shares = c, nil, w.Shares
 		t.mu.Unlock()
 		return t.shared.Arrive(ctx)
 	}

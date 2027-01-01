@@ -87,6 +87,8 @@ type App struct {
 	// names holds the addresses the targets a dashboard shows the events of
 	// have (dashboards.go).
 	names hostNames
+	// known is the network the devices of the maps make (outage.go).
+	known knownNetwork
 	// mibStatuses holds what the last load did with each MIB and the analysis
 	// of each, for the one verdict every screen shows (mibstatus.go).
 	mibStatuses mibStatusCache

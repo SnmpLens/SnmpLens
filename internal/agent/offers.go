@@ -312,6 +312,7 @@ type MaintenanceProposal struct {
 	Repeats string   `json:"repeats,omitempty" jsonschema:"of a new one: daily, weekly or monthly at the same hours; once when left out"`
 	Days    []string `json:"days,omitempty" jsonschema:"for weekly: mon, tue, wed, thu, fri, sat, sun; the day it begins when left out"`
 	LastDay bool     `json:"lastDayOfMonth,omitempty" jsonschema:"for monthly: the last day of each month, whichever it is; else a month without that day is skipped"`
+	CutOff  bool     `json:"withCutOff,omitempty" jsonschema:"of a new one: with the devices these cut off while they are stopped, of which only that they do not answer is then withheld"`
 	Summary string   `json:"summary,omitempty" jsonschema:"why, in a line, in the person's language"`
 }
 
@@ -324,7 +325,7 @@ func (p MaintenanceProposal) Check() error {
 		return errors.New("give until or for, not both")
 	case p.Number < 0:
 		return fmt.Errorf("there is no maintenance %d", p.Number)
-	case p.Number > 0 && (len(p.Devices) > 0 || p.Reason != "" || p.From != "" || p.Repeats != "" || len(p.Days) > 0 || p.LastDay):
+	case p.Number > 0 && (len(p.Devices) > 0 || p.Reason != "" || p.From != "" || p.Repeats != "" || len(p.Days) > 0 || p.LastDay || p.CutOff):
 		return errors.New("one in progress is ended, or ends at another time: with a number, give until, for or nothing. What else it is, the person changes in SnmpLens")
 	case p.Number > 0:
 		return nil

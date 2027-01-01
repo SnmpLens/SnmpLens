@@ -112,7 +112,9 @@ func (p *topoPage) litNow(now time.Time) map[string]lit {
 		}
 	}
 	of(chosen{node: p.selected, link: p.link}, 1)
-	of(chosen{node: p.falls}, 1)
+	for _, id := range p.falls {
+		of(chosen{node: id}, 1)
+	}
 	of(p.marks.pointed, 1)
 	of(p.marks.gone, p.marks.beacon(now))
 	return out

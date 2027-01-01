@@ -19,6 +19,8 @@ import (
 // fakeIncidents answers with the supervision the journal has, as somebody of this name, or
 // has none.
 type fakeIncidents struct {
+	// stops is what stops with some devices, nothing being known of the network when it is nil.
+	stops   func(addresses []string) (app.Outage, error)
 	journal *fakeJournal
 	incMu   sync.Mutex
 	as_     string

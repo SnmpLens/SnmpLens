@@ -185,7 +185,7 @@ func (v mapView) is(now mapView) bool {
 // unless the view is theirs and has another shape: the map can then be put back.
 func (p *topoPage) look(v mapView) {
 	p.board = boardNone
-	p.only, p.falls = nil, ""
+	p.only, p.falls = nil, nil
 	p.layers.spot = spotlight{}
 	p.showView(v.Core, v.Group)
 	for _, y := range mapLayerList {

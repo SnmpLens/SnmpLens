@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/engine"
+	"SnmpLens/pkg/availability"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/incidents"
 	"SnmpLens/pkg/maintenance"
@@ -147,6 +148,9 @@ type Host interface {
 	MaintenanceEnd(number int64, by string) error
 	MaintenanceExtend(number int64, until time.Time, by string) error
 	MaintenanceDelete(number int64) error
+	// MonitorAvailability is how much of a time some devices answered
+	// (design/availability.md): the native window's.
+	MonitorAvailability(q availability.Query) (availability.Answer, error)
 	// Journal records an event of the window's own: a refused SET.
 	Journal(e events.Event)
 	// RecordSystemEvent journals a system event: a MIB that did not load.

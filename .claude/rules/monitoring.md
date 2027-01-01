@@ -3,12 +3,14 @@ paths:
   - "pkg/watch/**"
   - "pkg/preset/{follow,fit,shows,bound,threshold,discover}*.go"
   - "pkg/calc/**"
+  - "pkg/availability/**"
+  - "pkg/storage/reach*.go"
   - "presets/**"
-  - "internal/engine/{monitor,standing}*.go"
+  - "internal/engine/{monitor,standing,availability}*.go"
   - "internal/app/{models,follow,nextmodels,formats,dashboards}*.go"
-  - "internal/native/{watch*,models*,modelwords*,topowatch*,chartparts,calcdialog}.go"
+  - "internal/native/{watch*,availability*,models*,modelwords*,topowatch*,chartparts,calcdialog}.go"
   - "docs/snmp-monitoring.html"
-  - "design/monitoring.md"
+  - "design/{monitoring,availability}.md"
 ---
 
 # The Monitor, by device
@@ -44,3 +46,8 @@ window. A profile is SNMP identifiers and nothing else, a dashboard a view someb
   `u.watching`, never the tab.
 - **A page of five hundred devices** reads the last value of each series, then what the supervision says. A line's curve is asked for once it
   is on screen (`watchcurves.go`), and a chart is laid out when its line is opened.
+- **How available a device was is the same list over a period** (`availability*.go`, `design/availability.md`), never a page beside it. What
+  is kept is stretches, what a session found from one moment to another, and everything else is worked out when asked: a time
+  nobody measured is unknown and never counted, never "up". A share is never rounded up to the goal or to 100 % (`Goal.Shown`),
+  which the page, the exports and the agent all go through. Whatever polls in another way must tell the tracker
+  (`Scheduler.Reached`), or its time is a hole.

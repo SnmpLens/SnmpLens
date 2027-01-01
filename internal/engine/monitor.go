@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"SnmpLens/pkg/availability"
 	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/events"
@@ -208,6 +209,10 @@ func (eng *Engine) initScheduler() {
 		return eng.evaluator.Ingest(sessionID, name, samples, th)
 	}
 
+	s.Reached = func(sessionID string, at time.Time, every time.Duration, answered map[string]bool) {
+		eng.reach.Round(sessionID, at.UnixMilli(), every.Milliseconds(), answered)
+	}
+
 	// With no window open this does nothing, and nothing else changes: by the
 	// time it runs the samples are already stored and already evaluated.
 	s.Emit = func(sessionID string, points []monitor.Point) {
@@ -336,7 +341,7 @@ func (eng *Engine) buildFetch(sess storage.Session) monitor.FetchFunc {
 			readings := make([]monitor.Reading, 0, len(targets)*len(oids))
 			for _, t := range targets {
 				for _, oid := range oids {
-					readings = append(readings, monitor.Reading{Target: t, OID: oid, Error: why})
+					readings = append(readings, monitor.Reading{Target: t, OID: oid, Error: why, Unasked: true})
 				}
 			}
 			return readings
@@ -390,6 +395,7 @@ func ToReading(target, oid string, res *snmp.Result, errMsg string, ms int64) mo
 		Error:          errMsg,
 		ResponseTimeMs: int(ms),
 	}
+	out.Answered = res != nil || errMsg == ""
 	if res == nil {
 		if out.Error == "" {
 			// Neither a value nor an error: the agent answered without this
@@ -509,6 +515,7 @@ func (eng *Engine) MonitorStop(sessionID string) error {
 		return nil
 	}
 	eng.scheduler.Stop(sessionID)
+	eng.reach.Stop(sessionID, time.Now().UnixMilli(), availability.Stopped)
 	if eng.storage == nil {
 		return nil
 	}

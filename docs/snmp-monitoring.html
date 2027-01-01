@@ -214,7 +214,7 @@ try {
         </div>
         <p>
           <strong>Click a device</strong> to open it beside the list: a line for each port, disk or figure,
-          what is wrong first. Open a line for its chart, over an hour, a day, 7 or 30 days. Its limit is
+          what is wrong first. Open a line for its chart, over an hour, a day, <span data-old>7 or 30 days</span><span data-next hidden>7, 30 or 90 days</span>. Its limit is
           changed from there, for this device alone, and it is where watching is paused, stopped or added
           to. <strong data-ui="native.watch.by.what">By what is watched</strong> turns the same list round: every
           disk of every device, the fullest first. Tick some to draw them in one chart and to change their
@@ -306,6 +306,53 @@ try {
         A round spent waiting for a device that is down does not count: that is not load, and
         backing off would slow down noticing that it is down. Stopping a session returns
         within one request timeout rather than finishing the round.
+      </p>
+    </section>
+
+    <section id="availability" data-for="monitor/availability" data-toc="Availability" data-next hidden data-find="uptime downtime outage sla percentage share of the time answered report 99.9 month">
+      <h2>Availability</h2>
+      <p>
+        At the top of the <span data-ui="app.tabs.monitor">Monitor</span> tab, leave <strong data-ui="native.avail.now">Now</strong> for
+        24 hours, 7, 30 or 90 days: the same list says how much of that time each device answered. Those under the goal
+        come first, the least available before the others.
+      </p>
+      <p>
+        Each bar is a day, or an hour over 24 hours. Point at one for its figures. Red is a time the device did not answer,
+        blue a <a href="snmp-alerting.html#maintenances">maintenance</a>, and a hollow bar a time nobody measured.
+      </p>
+      <div class="table-scroll">
+        <table>
+          <caption class="visually-hidden">What the figures are</caption>
+          <thead><tr><th scope="col">Figure</th><th scope="col">Meaning</th></tr></thead>
+          <tbody>
+            <tr><td data-ui="native.avail.share">Available</td><td>The time it answered, out of the time it was asked. It is never rounded up: 100 % means that there was no outage</td></tr>
+            <tr><td data-ui="native.avail.cut">Down</td><td>How long it did not answer, and how many times</td></tr>
+            <tr><td data-ui="native.avail.measured">Measured</td><td>How much of the period is known. SnmpLens was closed or the device was paused the rest of the time, which counts neither way</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        A maintenance is left out of the count, for the devices that were in it. Since nothing is read while SnmpLens is closed,
+        <a href="#background">let it run in the background</a> or as a <a href="#system-service">service</a> to have the whole period measured.
+      </p>
+      <h3>The goal</h3>
+      <p>
+        The goal, at the right of the list, is what the devices are compared with: 99.9 % at first, and how much is to
+        be measured for a device to be judged at all, 90 %. On a <a href="team-server.html">team server</a> an administrator sets it.
+      </p>
+      <h3>The outages of a device</h3>
+      <p>
+        Open a device: the <strong data-ui="native.avail.title">Availability</strong> card lists its outages, the
+        <a href="snmp-alerting.html#incidents">incidents</a> opened for them, its maintenances and the times nobody measured, with the reason.
+        <strong data-ui="native.avail.see">See</strong> leads to each.
+      </p>
+      <p>
+        <strong data-ui="common.export">Export</strong> writes the list as a table, as a table with a line a day, or as a picture, and
+        copies it for a document.
+      </p>
+      <p class="note">
+        This is the share of the time a device answered over SNMP, and no proof that it worked. When each device answered is
+        kept for 400 days, longer than the readings. What was read before this version is taken from the readings still there.
       </p>
     </section>
 

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/headless"
+	"SnmpLens/pkg/availability"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/simulator/simtest"
 	"SnmpLens/pkg/snmp"
@@ -72,6 +73,14 @@ func (b *bench) seed(st *storage.Storage) (shared, others string) {
 	}
 	points = append(points, storage.DataPoint{SessionID: shared, Target: core, Timestamp: at.Add(119*time.Minute + time.Second).Format(time.RFC3339Nano), OID: status, Error: "timeout"})
 	st.QueueDataPoints(points)
+	minute := time.Minute.Milliseconds()
+	seen := func(session, target string, up bool, from, to int64, ended string) availability.Stretch {
+		return availability.Stretch{Session: session, Target: target, Up: up, From: at.UnixMilli() + from*minute, To: at.UnixMilli() + to*minute, Every: minute, Ended: ended}
+	}
+	if err := st.SaveReach([]availability.Stretch{seen(shared, core, true, 0, 100, ""), seen(shared, core, false, 100, 101, ""), seen(shared, core, true, 101, 200, "stopped"),
+		seen(shared, other, false, 0, 200, "stopped")}); err != nil {
+		b.t.Fatal(err)
+	}
 	return shared, others
 }
 

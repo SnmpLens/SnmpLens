@@ -88,7 +88,11 @@ func lived(t *testing.T, p Place) map[string]string {
 	must("MonitorStop", []any{id})
 	r.stop()
 	r.beside.Close()
-	return keeps(t, p)
+	is := keeps(t, p)
+	if !strings.Contains(is["reach"], dev.Target()) {
+		t.Errorf("when the device answered is not kept: %q", is["reach"])
+	}
+	return is
 }
 
 // keeps is all that a server that does not run keeps, table by table.

@@ -306,6 +306,9 @@ func (s *Storage) Cleanup(olderThan time.Duration) (int64, []string, error) {
 	if err != nil {
 		return n, nil, err
 	}
+	if err := s.forgetReach(time.Now()); err != nil {
+		logs.Warnf("storage: cleanup could not remove when devices answered long ago: %v", err)
+	}
 	// Also remove sessions with no data points that are inactive.
 	//
 	// Their ids are RETURNED, because a session's community and v3 passphrases

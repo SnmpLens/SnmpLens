@@ -3,6 +3,7 @@ package native
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/guide"
@@ -88,6 +89,15 @@ var docPlaces = slices.Concat([]docPlace{
 		}
 		u.watchObjectOf(with)
 	}},
+	{id: "monitor/availability", icon: "target", path: []message{{key: "app.tabs.monitor"}, {key: "native.avail.title"}},
+		words: []string{"native.avail.below", "native.avail.withCut", "native.avail.atLeast", "native.avail.measuredAtLeast"},
+		open: func(u *ui, _ string) {
+			u.tab.Selected = indexOf(tabMonitor)
+			u.watching.library = nil
+			if !u.watching.overPeriod() {
+				u.showPeriod(slices.Index(availSpans, 30*24*time.Hour))
+			}
+		}},
 	{id: "monitor/watch", icon: "plus", path: []message{{key: "app.tabs.monitor"}, {key: "native.watch.start"}},
 		words: []string{"native.watch.new.model", "native.watch.new.object", "native.watch.new.next"},
 		open: func(u *ui, _ string) {
@@ -279,6 +289,9 @@ func (u *ui) placeNow() string {
 	case tabMonitor:
 		if u.watching.library != nil {
 			return "monitor/models"
+		}
+		if u.watching.overPeriod() {
+			return "monitor/availability"
 		}
 		return "monitor"
 	case tabDashboard:

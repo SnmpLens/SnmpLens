@@ -398,7 +398,7 @@ func TestAnAgentFromOutsideProposes(t *testing.T) {
 		}
 		return len(res.Tools)
 	}
-	if n := tools(); n != 38 {
+	if n := tools(); n != 39 {
 		t.Fatalf("%d tools before the person lets it", n)
 	}
 	_, life, _ := b.window()
@@ -408,7 +408,7 @@ func TestAnAgentFromOutsideProposes(t *testing.T) {
 	ctx, done := context.WithCancel(context.Background())
 	t.Cleanup(done)
 	go settle(ctx)
-	eventually(t, "it has the tools that propose", func() bool { return tools() == 50 })
+	eventually(t, "it has the tools that propose", func() bool { return tools() == 51 })
 
 	in := map[string]any{"tool": "settings/notify"}
 	b.refused("open_tool_propose", "classic one", in)
@@ -447,5 +447,5 @@ func TestAnAgentFromOutsideProposes(t *testing.T) {
 	if err := life.AllowProposals(false); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "they are taken back", func() bool { return tools() == 38 })
+	eventually(t, "they are taken back", func() bool { return tools() == 39 })
 }

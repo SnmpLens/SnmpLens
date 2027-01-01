@@ -96,6 +96,8 @@ type Engine struct {
 	programs   Programs
 	asks       func(target string) bool
 	scheduler  *monitor.Scheduler
+	// reach is when each device answered (availability.go).
+	reach reach
 	// boards has the dashboards saved one after another (MonitorSetBoard).
 	boards sync.Mutex
 	// trapEngineID is the trap listener's snmpEngineID (trapengine.go).
@@ -219,6 +221,9 @@ func (eng *Engine) Open() error {
 	// The poll clock lives here so that monitoring, thresholds and the
 	// notification routes keep working with no window open.
 	eng.initScheduler()
+	if eng.storage != nil {
+		eng.followReach()
+	}
 	return storeErr
 }
 
@@ -349,6 +354,7 @@ func (eng *Engine) close() {
 	if eng.scheduler != nil {
 		eng.scheduler.StopAll()
 	}
+	eng.endReach()
 	if eng.pacer != nil {
 		eng.pacer.stop()
 	}

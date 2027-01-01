@@ -316,7 +316,7 @@ func sameChart(rows []whatRow) (values []*watchedValue, others int) {
 // whatSpan is how far back the curves of a family go: a disk fills up in weeks.
 func whatSpan(f watch.Family) time.Duration {
 	if f == watch.Disk {
-		return paneSpans[len(paneSpans)-1]
+		return 30 * 24 * time.Hour
 	}
 	return 24 * time.Hour
 }

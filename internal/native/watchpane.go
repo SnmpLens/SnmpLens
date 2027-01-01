@@ -27,7 +27,7 @@ import (
 // wrong is first, and a chart is drawn once its line is opened.
 
 // paneSpans are how far back it looks.
-var paneSpans = []time.Duration{time.Hour, 24 * time.Hour, 7 * 24 * time.Hour, 30 * 24 * time.Hour}
+var paneSpans = []time.Duration{time.Hour, 24 * time.Hour, 7 * 24 * time.Hour, 30 * 24 * time.Hour, 90 * 24 * time.Hour}
 
 // watchCards are the cards of the panel, in their order: the families each gathers.
 var watchCards = []struct {
@@ -71,6 +71,11 @@ type watchPane struct {
 	// wrong is no longer the same.
 	order map[string]int
 	wrong string
+
+	// avail is the card of its availability, which answered has come first: the panel was
+	// opened from the list over a period.
+	avail    availCard
+	answered bool
 
 	// full is the chart drawn over the whole page.
 	full *paneChart
@@ -186,18 +191,24 @@ func (p *watchPane) ordered(d *watchedDevice) {
 	}
 }
 
+// showSpan has the panel look back over one of its periods.
+func (p *watchPane) showSpan(i int) {
+	p.period = i
+	for _, l := range p.lines {
+		for _, c := range l.charts {
+			c.scope = scope{follow: true}
+		}
+	}
+}
+
 func (u *ui) watchPaneUpdate(gtx C, d *watchedDevice) {
 	p := u.watching.pane
 	for i := range p.periods {
 		if p.periods[i].Clicked(gtx) {
-			p.period = i
-			for _, l := range p.lines {
-				for _, c := range l.charts {
-					c.scope = scope{follow: true}
-				}
-			}
+			p.showSpan(i)
 		}
 	}
+	u.availCardUpdate(gtx, d)
 	for i, c := range p.more {
 		if c.Clicked(gtx) {
 			p.all[i] = !p.all[i]
@@ -399,6 +410,9 @@ func (u *ui) watchPaneItems(d *watchedDevice) []layout.Widget {
 			})
 		}
 	}
+	if p.answered {
+		items = append(append(items, u.availItems(d)...), layout.Spacer{Height: 12}.Layout)
+	}
 	banners := len(items)
 	order := []int{p.first}
 	for i := range watchCards {
@@ -454,6 +468,9 @@ func (u *ui) watchPaneItems(d *watchedDevice) []layout.Widget {
 				return layout.Inset{Top: 4}.Layout(gtx, th.Button(p.more[i], kit.Ghost, text).Smaller().Layout)
 			})
 		})
+	}
+	if !p.answered {
+		items = append(append(items, layout.Spacer{Height: 12}.Layout), u.availItems(d)...)
 	}
 	return items
 }

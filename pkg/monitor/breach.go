@@ -46,6 +46,9 @@ type Sample struct {
 	// Derived says it was computed from other readings of the round, which are
 	// what says whether the target answers.
 	Derived bool `json:"derived,omitempty"`
+	// Answered says that the target did, be it with a text or to say that it has no such
+	// object: neither is a number, and neither is a device that does not answer.
+	Answered bool `json:"-"`
 }
 
 // called is what an event calls what was read.
@@ -224,7 +227,7 @@ func (e *Evaluator) Ingest(sessionID, sessionName string, samples []Sample, thre
 		}
 		st := perTarget[s.Target]
 		st.total++
-		if s.Value == nil || s.Error != "" {
+		if !s.Answered && (s.Value == nil || s.Error != "") {
 			st.failed++
 		}
 		perTarget[s.Target] = st

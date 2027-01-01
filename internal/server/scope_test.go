@@ -12,6 +12,7 @@ import (
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/availability"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/incidents"
 	"SnmpLens/pkg/layers"
@@ -178,6 +179,13 @@ func TestSomebodyHeldToAGroupSeesNothingElse(t *testing.T) {
 			return len(r.Devices) != 1 || (r.Others == 1) != (r.Reason == "both")
 		}) {
 			t.Errorf("the maintenances she sees: %+v", page)
+		}
+	}
+	for _, targets := range [][]string{nil, {paris.Target(), lyon.Target()}, {paris.Target()}} {
+		var a availability.Answer
+		ask("MonitorAvailability", []any{availability.Query{Edges: []int64{time.Now().Add(-time.Hour).UnixMilli(), time.Now().UnixMilli()}, Targets: targets, Listed: true}}, &a)
+		if want := len(targets) != 1; want != (len(a.Devices) == 1 && a.Devices[0].Target == lyon.Target()) || len(a.Devices) > 1 {
+			t.Errorf("how available %v were, she is told %+v", targets, a)
 		}
 	}
 	var alerts []storage.SourceAlerts

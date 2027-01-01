@@ -78,7 +78,7 @@ func (eng *Engine) MonitorDeleteSession(sessionID string) error {
 		}
 	}
 	was, unknown := eng.findSession(sessionID)
-	if err := eng.storage.DeleteSession(sessionID); err != nil {
+	if err := eng.forgetSession(sessionID); err != nil {
 		return err
 	}
 	if unknown == nil {

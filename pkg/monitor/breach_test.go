@@ -284,3 +284,18 @@ func TestAWrongStateIsAnEpisode(t *testing.T) {
 		t.Errorf("it says %q, %v", e.Summary, e.Params)
 	}
 }
+
+// A device asked for texts, or for what it has not, answers all the same.
+func TestADeviceThatAnswersATextIsReached(t *testing.T) {
+	h := newHarness()
+	h.Ingest("s1", "session", []Sample{{Target: "a", OID: "text", Timestamp: at(0), Answered: true}}, nil)
+	h.Ingest("s1", "session", []Sample{{Target: "a", OID: "text", Timestamp: at(5), Error: "noSuchInstance", Answered: true}}, nil)
+	if len(h.recorded) != 0 {
+		t.Errorf("it is said to be %v", h.kinds())
+	}
+	h.Ingest("s1", "session", []Sample{{Target: "a", OID: "text", Timestamp: at(10), Error: "request timeout"}}, nil)
+	h.Ingest("s1", "session", []Sample{{Target: "a", OID: "text", Timestamp: at(15), Answered: true}}, nil)
+	if got := h.kinds(); len(got) != 2 || got[0] != events.KindReachabilityDown || got[1] != events.KindReachabilityUp {
+		t.Errorf("silent, then back, it is said to be %v", got)
+	}
+}

@@ -3,6 +3,7 @@ package storage
 import (
 	_ "embed"
 	"fmt"
+	"time"
 
 	"SnmpLens/pkg/database"
 )
@@ -130,6 +131,28 @@ var Part = database.Part{Name: "monitoring", Steps: []database.Step{
 	{Name: "what is beside a maintenance", SQL: `
 		ALTER TABLE maintenances ADD COLUMN near <json> NOT NULL DEFAULT '[]';
 		ALTER TABLE maintenance_runs ADD COLUMN near <json> NOT NULL DEFAULT '[]';`},
+	{Name: "when each device answered", SQL: `
+		-- What a session found of a device, and from when to when, in milliseconds since 1970
+		-- (pkg/availability). It outlives the readings.
+		CREATE TABLE reach (
+			target     TEXT NOT NULL,
+			session_id TEXT NOT NULL,
+			starts_at  BIGINT NOT NULL,
+			ends_at    BIGINT NOT NULL,
+			up         BOOLEAN NOT NULL,
+			every      BIGINT NOT NULL,
+			ended      TEXT NOT NULL DEFAULT '',
+			PRIMARY KEY (target, session_id, starts_at)
+		);
+		CREATE INDEX idx_reach_ends ON reach(ends_at);
+		-- The sessions whose readings from before a moment are still to be gone through.
+		CREATE TABLE reach_past (
+			session_id TEXT PRIMARY KEY,
+			before     BIGINT NOT NULL
+		);`, Do: func(tx *database.Tx) error {
+		_, err := tx.Exec(`INSERT INTO reach_past (session_id, before) SELECT id, CAST(? AS BIGINT) FROM sessions`, time.Now().UnixMilli())
+		return err
+	}},
 }}
 
 // fillSQLite gives a database from before there were steps the columns its tables lack, and

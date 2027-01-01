@@ -82,6 +82,8 @@ type watchPage struct {
 	what   byWhat
 	// library is the page of the models, in the place of the list; nil when it is not open.
 	library *modelsPage
+	// avail is the list when it is of a period and not of what is now.
+	avail availPage
 
 	// where is the site, the group and the kind of each device and of each target, worked
 	// out now and then.
@@ -277,35 +279,10 @@ func (u *ui) makeRows(gtx C) {
 		})
 		put(&watchGroup{key: "!", devices: wrong, wrong: true, open: true})
 	}
-	of := map[string]*watchGroup{}
-	var groups []*watchGroup
-	for _, d := range all {
-		where := p.where[d.address]
-		g := watchGroup{}
-		switch p.grouping() {
-		case watchBySite:
-			g.key, g.name = topology.SiteKey(where.site), where.site
-		case watchByGroup:
-			g.key, g.name = where.group, where.group
-		case watchByKind:
-			g.key, g.name, g.icon = where.kind, u.tr.T(topoKindKey(where.kind)), topoKindIcon(where.kind)
-		}
-		if of[g.key] == nil {
-			of[g.key], groups = &g, append(groups, &g)
-		}
-		of[g.key].devices = append(of[g.key].devices, d)
-	}
-	slices.SortStableFunc(groups, func(a, b *watchGroup) int {
-		// Those nobody says anything of are last.
-		return cmp.Or(cmp.Compare(b2i(a.key == ""), b2i(b.key == "")), kit.NaturalCompare(a.name, b.name))
-	})
+	groups := u.groupsOf(all, p.grouping())
 	for _, g := range groups {
 		slices.SortStableFunc(g.devices, byName)
-		chosen, said := p.open[p.grouping()+" "+g.key]
-		if g.open = len(all) <= watchFewDevices || len(groups) == 1; said {
-			g.open = chosen
-		}
-		g.open = g.open || narrowed
+		g.open = p.opens(p.grouping(), g.key, len(all), len(groups)) || narrowed
 		put(g)
 	}
 }
@@ -361,6 +338,7 @@ func (u *ui) watchingUpdate(gtx C, f frame) {
 	if p.by.Update(gtx, len(watchGroupings)) {
 		p.list.Forget()
 	}
+	u.availUpdate(gtx)
 	if p.start.Clicked(gtx) {
 		u.openWatch()
 	}
@@ -391,6 +369,9 @@ func (u *ui) watchingUpdate(gtx C, f frame) {
 	}
 	if !p.typedAt.IsZero() && gtx.Now.Sub(p.typedAt) >= searchPause {
 		p.typedAt, p.searched = time.Time{}, strings.ToLower(strings.TrimSpace(p.search.Text()))
+	}
+	if p.overPeriod() {
+		return
 	}
 	if p.grouping() == watchByWhat {
 		u.whatUpdate(gtx)
@@ -480,13 +461,6 @@ func (u *ui) watchList(gtx C) D {
 			layout.Rigid(layout.Spacer{Width: 8}.Layout),
 			layout.Rigid(u.forRole(&p.start, accounts.Operator, th.Button(&p.start, kit.Primary, tr.T("native.watch.start")).WithIcon("plus"))))
 	}
-	find := func(gtx C) D {
-		words := []string{tr.T("native.watch.by.site"), tr.T("native.watch.by.group"), tr.T("native.watch.by.kind"), tr.T("native.watch.by.what"), tr.T("native.watch.by.none")}
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, th.Field(&p.search, tr.T("native.watch.search")).WithIcon("search").Layout),
-			layout.Rigid(layout.Spacer{Width: 8}.Layout),
-			layout.Rigid(th.Select(&p.by, words...).Wide(210).Called(tr.T("native.map.bar.group")).Layout))
-	}
 	chips := func(gtx C) D {
 		items := []func(C) D{func(gtx C) D {
 			return u.chip(gtx, &p.allChip, tr.T("native.watch.any"), p.any, color.NRGBA{}, false, th.Label(12, c.Muted, strconv.Itoa(len(p.book.devices))).Bold().Layout)
@@ -501,10 +475,13 @@ func (u *ui) watchList(gtx C) D {
 		}
 		return kit.Flow(gtx, 6, items...)
 	}
-	if p.grouping() == watchByWhat {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(head), gap, layout.Rigid(find), gap, layout.Flexed(1, u.whatView))
+	if p.overPeriod() {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(head), gap, layout.Rigid(u.watchFind), gap, layout.Flexed(1, u.availView))
 	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(head), gap, layout.Rigid(find), gap, layout.Rigid(chips), gap,
+	if p.grouping() == watchByWhat {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(head), gap, layout.Rigid(u.watchFind), gap, layout.Flexed(1, u.whatView))
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(head), gap, layout.Rigid(u.watchFind), gap, layout.Rigid(chips), gap,
 		layout.Flexed(1, u.watchTable))
 }
 
@@ -698,20 +675,7 @@ func (u *ui) watchHeading(gtx C, g *watchGroup) D {
 		if g.open {
 			mark = "chevron-down"
 		}
-		name := u.anon.shownText(g.name)
-		if g.key == "" {
-			switch u.watching.grouping() {
-			case watchBySite:
-				name = tr.T("native.watch.noSite")
-			case watchByNone:
-				name = tr.T("native.watch.others")
-				if g.devices != nil && len(g.devices) == len(u.watching.book.devices) {
-					name = tr.T("native.watch.allDevices")
-				}
-			case watchByGroup:
-				name = tr.T("native.watch.noGroup")
-			}
-		}
+		name := u.watchGroupName(g, u.watching.grouping())
 		parts := []layout.FlexChild{layout.Rigid(func(gtx C) D { return icon.Layout(gtx, mark, 14, c.Muted) }), space}
 		if g.icon != "" {
 			parts = append(parts, layout.Rigid(func(gtx C) D { return icon.Layout(gtx, g.icon, 14, c.TextLight) }), layout.Rigid(layout.Spacer{Width: 6}.Layout))
@@ -729,6 +693,25 @@ func (u *ui) watchHeading(gtx C, g *watchGroup) D {
 			layout.Flexed(1, th.Label(12, c.Muted, u.condsSay(g.devices, watch.Normal)).Layout))
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, parts...)
 	})
+}
+
+// watchGroupName is what a group is called, or what those nobody says anything of are.
+func (u *ui) watchGroupName(g *watchGroup, by string) string {
+	if g.key != "" {
+		return u.anon.shownText(g.name)
+	}
+	switch by {
+	case watchBySite:
+		return u.tr.T("native.watch.noSite")
+	case watchByNone:
+		if len(g.devices) == len(u.watching.book.devices) {
+			return u.tr.T("native.watch.allDevices")
+		}
+		return u.tr.T("native.watch.others")
+	case watchByGroup:
+		return u.tr.T("native.watch.noGroup")
+	}
+	return u.anon.shownText(g.name)
 }
 
 // column is a part of a line of a width of its own.

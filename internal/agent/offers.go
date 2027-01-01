@@ -288,7 +288,7 @@ const (
 var Places = map[string]string{
 	"operations": WithNothing, "get": WithObject, "set": WithObject, "getnext": WithObject, "getbulk": WithObject, "walk": WithObject,
 	"traps": WithNothing, "traps/send": WithNothing, "history": WithNothing,
-	"monitor": WithNothing, "monitor/watch": WithNothing, "monitor/models": WithNothing, "dashboard": WithNothing, "dashboard/new": WithNothing,
+	"monitor": WithNothing, "monitor/availability": WithNothing, "monitor/watch": WithNothing, "monitor/models": WithNothing, "dashboard": WithNothing, "dashboard/new": WithNothing,
 	"events": WithNothing, "events/incidents": WithNothing, "events/maintenances": WithNothing, "rules/try": WithNothing,
 	"mib/library": WithName, "mib/editor": WithNothing, "mib/finder": WithObject,
 	"network/plan": WithNothing, "targets": WithNothing, "sheet": WithDevice,

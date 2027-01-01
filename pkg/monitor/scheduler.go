@@ -25,7 +25,14 @@ type Reading struct {
 	SnmpType       string   `json:"snmpType"`
 	ResponseTimeMs int      `json:"responseTimeMs"`
 	Error          string   `json:"error,omitempty"`
+	// Answered says that the device did, whatever the error: that it has no such object is
+	// an answer. Unasked says that it was asked nothing, which is no fault of its own.
+	Answered bool `json:"-"`
+	Unasked  bool `json:"-"`
 }
+
+// answered says whether the device did.
+func (r Reading) answered() bool { return r.Answered || r.Error == "" }
 
 // FetchFunc performs one GET of oid against every target.
 //
@@ -95,6 +102,9 @@ type Scheduler struct {
 	Persist func(points []Point)
 	// Evaluate feeds the threshold engine. Optional.
 	Evaluate func(sessionID, sessionName string, samples []Sample, thresholds map[string]*Threshold) error
+	// Reached is told which devices answered a round, begun at a moment, and how long there
+	// is until the next one. Optional.
+	Reached func(sessionID string, at time.Time, every time.Duration, answered map[string]bool)
 	// Emit pushes samples to the UI when one is listening. Optional: with no
 	// window open this is simply a no-op, and nothing else changes.
 	Emit func(sessionID string, points []Point)
@@ -296,8 +306,12 @@ func (s *Scheduler) loop(ctx context.Context, h *handle, spec SessionSpec) {
 		default:
 		}
 		take()
-		report(guard.observe(s.safeTick(ctx, spec, last)))
+		stat := s.safeTick(ctx, spec, last)
+		report(guard.observe(stat))
 		recadence()
+		if s.Reached != nil && len(stat.answered) > 0 {
+			s.Reached(spec.ID, stat.at, effective, stat.answered)
+		}
 	}
 	round()
 
@@ -371,7 +385,7 @@ func (s *Scheduler) tick(ctx context.Context, spec SessionSpec, last map[string]
 	now := s.now()
 	stamp := now.UTC().Format(time.RFC3339Nano)
 	started := time.Now()
-	stat := cycleStat{}
+	stat := cycleStat{at: now, answered: map[string]bool{}}
 
 	var points []Point
 	var samples []Sample
@@ -400,6 +414,9 @@ func (s *Scheduler) tick(ctx context.Context, spec SessionSpec, last map[string]
 			// leave a session polling sysDescr with a guardrail that can never
 			// engage.
 			stat.failed++
+		}
+		if !r.Unasked {
+			stat.answered[r.Target] = stat.answered[r.Target] || r.answered()
 		}
 		oid := r.OID
 		key := r.Target + "|" + oid
@@ -439,7 +456,7 @@ func (s *Scheduler) tick(ctx context.Context, spec SessionSpec, last map[string]
 		// A hidden one all the same: whether the device answers is judged on
 		// what was asked of it.
 		samples = append(samples, Sample{
-			Target: r.Target, OID: oid, Timestamp: stamp, Value: r.Value, Error: r.Error,
+			Target: r.Target, OID: oid, Timestamp: stamp, Value: r.Value, Error: r.Error, Answered: r.answered(),
 		})
 	}
 	if len(samples) == 0 {

@@ -14,6 +14,7 @@ import (
 
 	"SnmpLens/internal/localctl"
 	"SnmpLens/internal/remote"
+	"SnmpLens/pkg/availability"
 	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/events"
@@ -54,6 +55,7 @@ type agentSupervision interface {
 	IncidentsQuery(f incidents.Filter) (incidents.Page, error)
 	IncidentRead(number int64) (incidents.Detail, error)
 	MaintenanceQuery(f maintenance.Filter) (maintenance.Page, error)
+	MonitorAvailability(q availability.Query) (availability.Answer, error)
 	TimeWatch() (timewatch.State, error)
 	alerts
 }

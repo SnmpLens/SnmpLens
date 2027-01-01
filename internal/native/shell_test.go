@@ -170,6 +170,7 @@ type fakeApp struct {
 	fakeMonitor
 	fakeDash
 	fakeWatch
+	fakeAvailability
 	fakeModels
 	fakeNetwork
 	fakeMibSettings

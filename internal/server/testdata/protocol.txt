@@ -55,6 +55,7 @@ call MaintenanceExtend(int, time.Time, string)
 call MaintenanceQuery(maintenance.Filter) maintenance.Page
 call MaintenanceSave(maintenance.Window, string) maintenance.Window
 call MonitorAcceptSlow(string)
+call MonitorAvailability(availability.Query) availability.Answer
 call MonitorCleanup(int) int
 call MonitorCreate(engine.SessionDraft) string
 call MonitorCreatePresetSession(engine.SessionDraft) storage.Session
@@ -448,6 +449,38 @@ field app.V3Block.privPass string
 field app.V3Block.privProto string
 field app.V3Block.secLevel string
 field app.V3Block.user string
+field availability.Answer.devices [availability.Device]
+field availability.Answer.filling bool
+field availability.Answer.now int
+field availability.Device.down int
+field availability.Device.listed [availability.Listed]
+field availability.Device.longest int
+field availability.Device.maintenance int
+field availability.Device.more int
+field availability.Device.outages int
+field availability.Device.parts [availability.Part]
+field availability.Device.target string
+field availability.Device.unknown int
+field availability.Device.up int
+field availability.Listed.counts int
+field availability.Listed.event string
+field availability.Listed.from int
+field availability.Listed.goes bool
+field availability.Listed.incident int
+field availability.Listed.kind string
+field availability.Listed.number int
+field availability.Listed.reason string
+field availability.Listed.to int
+field availability.Listed.why string
+field availability.Part.down int
+field availability.Part.i int
+field availability.Part.maintenance int
+field availability.Part.outages int
+field availability.Part.unknown int
+field availability.Part.up int
+field availability.Query.edges [int]
+field availability.Query.listed bool
+field availability.Query.targets [string]
 field calc.Value.formula string
 field calc.Value.key string
 field calc.Value.name string

@@ -83,6 +83,9 @@ type cycleStat struct {
 	dur      time.Duration
 	readings int
 	failed   int
+	// at is when the round began, and answered whether each device it asked did.
+	at       time.Time
+	answered map[string]bool
 }
 
 // evidence reports whether this round says anything about LOAD.

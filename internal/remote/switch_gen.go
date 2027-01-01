@@ -4,6 +4,7 @@ package remote
 
 import (
 	"SnmpLens/internal/engine"
+	"SnmpLens/pkg/availability"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/incidents"
 	"SnmpLens/pkg/maintenance"
@@ -305,6 +306,10 @@ func (s *Switch) MaintenanceExtend(number int64, until time.Time, by string) err
 
 func (s *Switch) MaintenanceDelete(number int64) error {
 	return s.Current().MaintenanceDelete(number)
+}
+
+func (s *Switch) MonitorAvailability(q availability.Query) (availability.Answer, error) {
+	return s.Current().MonitorAvailability(q)
 }
 
 func (s *Switch) Journal(e events.Event) {

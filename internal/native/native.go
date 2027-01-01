@@ -253,6 +253,7 @@ type windowSource interface {
 	updateSource
 	themeSource
 	watchSource
+	availabilitySource
 	modelSource
 	// StateSave writes one of the interface's documents: the favourites.
 	StateSave(key, value string) error

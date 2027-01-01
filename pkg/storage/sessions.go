@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"SnmpLens/pkg/calc"
+	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/preset"
 )
@@ -291,8 +292,17 @@ func (s *Storage) UpdateSessionBoard(sess Session) error {
 
 // DeleteSession removes a session and its readings, which PostgreSQL takes out behind it: they
 // may be millions.
+//
+// What it found of its devices goes with it: whoever deletes a session has its history gone.
 func (s *Storage) DeleteSession(id string) error {
-	if _, err := s.db.Exec(`DELETE FROM sessions WHERE id = ?`, id); err != nil {
+	if err := s.db.In(func(tx *database.Tx) error {
+		for _, of := range []string{`sessions WHERE id`, `reach WHERE session_id`, `reach_past WHERE session_id`} {
+			if _, err := tx.Exec(`DELETE FROM `+of+` = ?`, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
 	s.weeks.forget(id)

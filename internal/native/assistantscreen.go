@@ -318,6 +318,16 @@ func (u *ui) watchedSaid(s *screenSaid, whole bool) {
 	if whole && p.searched != "" {
 		s.say("the devices listed are those found by: %s", p.searched)
 	}
+	if a := &p.avail; whole && p.overPeriod() {
+		last := "24 hours"
+		if span := availSpans[a.span]; span > 24*time.Hour {
+			last = fmt.Sprintf("%d days", int(span/(24*time.Hour)))
+		}
+		s.say("the list is of how much of the last %s each device answered (the tool availability), against a goal of %s", last, percentText(a.goal.Share))
+		if a.all.known {
+			s.say("%d of them, %d under the goal, %d with an outage, %d too little measured to tell", a.counts[availAll], a.counts[availBelow], a.counts[availCut], a.counts[availLittle])
+		}
+	}
 }
 
 func (u *ui) eventsSaid(s *screenSaid, whole bool) {

@@ -127,6 +127,7 @@ var rights = map[string]right{
 	"MonitorLoadSeries":         {least: reader, heavy: true},
 	"MonitorLoadStates":         {least: reader, heavy: true},
 	"MonitorStanding":           {least: reader, agent: true},
+	"MonitorAvailability":       {least: reader, agent: true, heavy: true},
 	"OpenAlerts":                {least: reader, agent: true},
 	"EventsQuery":               {least: reader, agent: true},
 	"EventsPayload":             {least: reader, agent: true},

@@ -271,6 +271,7 @@ func addTools(s *mcp.Server, rs source) {
 	addDevices(s, rs)
 	addIncidents(s, rs)
 	addMaintenances(s, rs)
+	addAvailability(s, rs)
 	addModels(s, rs)
 	addSimulator(s, rs)
 	addTests(s, rs)

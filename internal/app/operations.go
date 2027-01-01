@@ -133,7 +133,8 @@ type Ran struct {
 	// Total is how many varbinds a walk or a GETBULK returned, over every
 	// target.
 	Total int
-	// Entry is what the history keeps it as, "" for one it does not.
+	// Entry is what the history keeps it as, "" for one it does not. It is written there behind
+	// the operation: OpRun.Lost says that it could not be.
 	Entry string
 }
 
@@ -254,7 +255,7 @@ func (a *App) runOperation(op Operation, run *OpRun) (Ran, error) {
 	if err != nil {
 		entry["error"], entry["success"] = err.Error(), false
 		if !op.Quiet {
-			ran.Entry = a.remember(entry, start)
+			ran.Entry, run.saving = a.remember(entry, start, "")
 		}
 		return ran, err
 	}
@@ -301,18 +302,17 @@ func (a *App) runOperation(op Operation, run *OpRun) (Ran, error) {
 		failed = failed || r.Error != "" || r.Partial != ""
 		ran.Total += varbinds(r)
 	}
-	entry["results"], entry["success"] = ran.Results, !failed
+	// The list is whoever asked's from here on, while this one is written.
+	entry["results"], entry["success"] = slices.Clone(ran.Results), !failed
 	if op.Kind == OpWalk || op.Kind == OpGetBulk {
 		entry["totalResults"] = ran.Total
 	}
 	if !op.Quiet {
-		ran.Entry = a.remember(entry, start)
-		if op.Resume != nil && op.Resume.Entry != "" && ran.Entry != "" {
-			// One walk is one entry, the whole of it in the place of its part.
-			if err := a.DeleteHistoryEntry(op.Resume.Entry); err != nil {
-				logs.Warnf("history: %v", err)
-			}
+		part := ""
+		if op.Resume != nil {
+			part = op.Resume.Entry // one walk is one entry, the whole of it in the place of its part
 		}
+		ran.Entry, run.saving = a.remember(entry, start, part)
 	}
 	return ran, nil
 }
@@ -370,21 +370,27 @@ func varbinds(r *snmp.BulkResult) int {
 
 var historySeq atomic.Int64
 
-// remember writes entry into the history, named and dated as
-// historyStore.add names and dates it. A history that cannot be written
-// costs the entry and nothing else, as the webview's fire-and-forget does. What
-// is returned is its ID, "" for one that could not.
-func (a *App) remember(entry map[string]any, start time.Time) string {
+// remember has entry written into the history, in the place of another one when there is,
+// named and dated as historyStore.add names and dates it, and returns its ID at once. A history
+// that cannot be written costs the entry and nothing else, as the webview's fire-and-forget does.
+func (a *App) remember(entry map[string]any, start time.Time, instead string) (string, *saving) {
 	now := time.Now()
 	id := fmt.Sprintf("%d-%d", now.UnixMilli(), historySeq.Add(1)-1)
+	if a.team != nil {
+		id = a.team.name() + "/" + id // as its server calls it (Answerer.SaveHistoryEntry)
+	}
 	entry["id"] = id
 	entry["timestamp"] = now.UTC().Format("2006-01-02T15:04:05.000Z")
 	entry["duration"] = now.Sub(start).Milliseconds()
-	if err := a.SaveHistoryEntry(entry); err != nil {
-		logs.Warnf("history: %v", err)
-		return ""
-	}
-	return id
+	return id, a.history.do(func() error {
+		if err := a.SaveHistoryEntry(entry); err != nil || instead == "" {
+			return err
+		}
+		if err := a.Backend.DeleteHistoryEntry(instead); err != nil {
+			logs.Warnf("history: %v", err)
+		}
+		return nil
+	})
 }
 
 // writeRow writes a conceptual row's varbinds in one SET to the one target

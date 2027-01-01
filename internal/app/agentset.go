@@ -120,7 +120,7 @@ func (l *Lifecycle) SendSet(plan SetPlan) error {
 		a.remember(map[string]any{
 			"operation": OpSet, "targets": []string{dev.Address}, "oid": c.OID, "version": version, "value": c.Value, "valueType": c.Type,
 			"results": []*snmp.BulkResult{res}, "success": res.Error == "",
-		}, start)
+		}, start, "")
 	}
 	if res.Error != "" {
 		return errors.New(res.Error)

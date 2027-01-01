@@ -1,6 +1,7 @@
 package native
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -8,6 +9,8 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/internal/remote"
+	"SnmpLens/pkg/simulator"
 	"SnmpLens/pkg/snmp"
 )
 
@@ -183,4 +186,28 @@ func TestARefreshIsStoppedByWhatIsAskedNext(t *testing.T) {
 		t.Error("the refresh went on")
 	}
 	s.settle("asked", func() bool { return !o.busy })
+}
+
+// fullHistory is a supervision whose history takes nothing more.
+type fullHistory struct{ remote.Backend }
+
+func (fullHistory) SaveHistoryEntry(map[string]interface{}) error { return errors.New("full") }
+
+// What was found is shown whatever becomes of the history, which is offered once it may be there
+// and no longer when it is known not to be.
+func TestWhatTheHistoryLostIsNotOfferedThere(t *testing.T) {
+	s, _ := newLive(t, 1400, simulator.Device{})
+	a := s.u.app.(appOf).App
+	shown := s.send(opGet, "1.3.6.1.2.1.1.5.0")
+	if kept := shown.ran.Entry; kept == "" {
+		t.Error("it has no entry")
+	} else if e, err := s.u.app.HistoryEntry(kept); err != nil || e == nil {
+		t.Errorf("its entry is not there: %v", err)
+	}
+	a.Backend = fullHistory{a.Backend}
+	shown = s.send(opGet, "1.3.6.1.2.1.1.5.0")
+	s.settle("the entry is given up", func() bool { return shown.ran.Entry == "" })
+	if s.u.ops.shown != shown || len(shown.cards) != 1 || shown.cards[0].res.Error != "" {
+		t.Error("what was found went with it")
+	}
 }

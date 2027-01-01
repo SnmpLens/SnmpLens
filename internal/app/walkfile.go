@@ -62,7 +62,7 @@ func (l *Lifecycle) OpenWalk(path string) (OpenedWalk, error) {
 		Results: []*snmp.BulkResult{{Target: name, Result: &snmp.Result{Oid: base, Type: "WalkResponse", Value: varbinds}}},
 	}}
 	l.a.remember(map[string]any{"operation": OpWalk, "targets": out.Targets, "oid": base, "version": "",
-		"file": true, "results": out.Results, "success": true, "totalResults": out.Total}, start)
+		"file": true, "results": out.Results, "success": true, "totalResults": out.Total}, start, "")
 	return out, nil
 }
 

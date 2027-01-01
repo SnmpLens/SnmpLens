@@ -55,6 +55,8 @@ type App struct {
 	// shared the ones of a server's window (documents.go).
 	files  documentFiles
 	shared documents
+	// history writes what is kept of the operations, behind them (history.go).
+	history historyWriter
 	// settingsMu serialises a read, change and write of the settings by a
 	// window drawn in Go, or by those of a server. The webview writes them
 	// whole from the renderer, and the two windows are never open at once
@@ -598,6 +600,7 @@ func (a *App) shutdown() {
 	}
 	a.stopAppearance()
 	a.tray.Stop()
+	a.history.settle()
 	// Then the supervision: the service let go of, or the window's own engine
 	// closed — its producers before its consumers.
 	a.stopLink()

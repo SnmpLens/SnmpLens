@@ -23,6 +23,8 @@ type OpRun struct {
 	targets map[string]*opTarget
 	// tail is the last objects a walk read, the newest last.
 	tail []OpRead
+	// saving is its entry in the history, nil when there is none.
+	saving *saving
 }
 
 // opTail is how many of them are kept.
@@ -88,6 +90,16 @@ func (r *OpRun) Stop(target string) {
 	if t := r.targets[target]; t != nil {
 		t.cancel()
 	}
+}
+
+// Lost waits for an operation that is over to be in the history, and says that it could not be
+// written there.
+func (r *OpRun) Lost() bool {
+	if r.saving == nil {
+		return false
+	}
+	<-r.saving.done
+	return r.saving.lost
 }
 
 // Progress is where it is: since when, each target as it stands, and the last

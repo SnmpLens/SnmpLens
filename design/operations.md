@@ -14,8 +14,15 @@ the first one asked. Then a card, refreshed four times a second:
   attempt this is, or how it ended; with its objects, its requests and its time;
 - the last six objects a walk read, named by the MIBs.
 
-Reading is not the whole of a large walk. Measured on 106 375 objects of twenty simulated switches: 0.14 s to read them,
-1.9 s to write them in the history. The card then says that they are being prepared, and there is nothing left to stop.
+Reading is not the whole of a large walk: what was read is named and laid out after it. The card then says that they are
+being prepared, and there is nothing left to stop.
+
+Writing it in the history is nobody's to wait for ([#511](https://github.com/SnmpLens/SnmpLens/issues/511)), and is done
+behind, each operation in its turn (`internal/app/history.go`), with the results on screen and everything there to be
+pressed. Measured on 130 000 objects of twenty simulated switches: 0.14 s instead of 0.28. It is in a team that it was waited
+for, since the entry goes back to the server the objects came from: over a line of 50 ms and 20 Mbit/s, a walk of 26 000
+objects is there after 1.0 s instead of 2.1, and a GET after 52 ms instead of 125. The entry has its name from the start, and
+what reads the history or takes something out of it waits for what is being written, as closing SnmpLens does.
 
 ## Stopping
 

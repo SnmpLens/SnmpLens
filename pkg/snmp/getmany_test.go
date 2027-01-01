@@ -3,6 +3,7 @@ package snmp
 import (
 	"context"
 	"net"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -80,6 +81,29 @@ func TestAnUnreachableDeviceCostsOneTimeoutNotOnePerOid(t *testing.T) {
 		if res[0].Results[oid] != nil {
 			t.Errorf("a value was reported for %s by a device that never answered", oid)
 		}
+	}
+}
+
+// Nor with the number of requests they make: a silent device is sent the first
+// and one more that settles it, where it was sent every one. Counted and not
+// timed, since each is waited for as long as the others.
+func TestASilentDeviceIsSentTwoRequestsHoweverManyOidsThereAre(t *testing.T) {
+	c, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Skipf("no UDP socket: %v", err)
+	}
+	defer c.Close()
+	var heard atomic.Int32
+	go func() {
+		for buf := make([]byte, 65535); ; heard.Add(1) {
+			if _, _, err := c.ReadFrom(buf); err != nil {
+				return
+			}
+		}
+	}()
+	m := NewClient().GetMany(t.Context(), []string{"127.0.0.1"}, manyOIDs(180), "public", "v2c", c.LocalAddr().(*net.UDPAddr).Port, 1, 0, V3Params{})[0]
+	if n := heard.Load(); n != 2 || len(m.Errors) != 180 {
+		t.Errorf("sent %d requests, with %d errors for 180 OIDs", n, len(m.Errors))
 	}
 }
 

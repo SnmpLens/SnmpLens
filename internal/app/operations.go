@@ -100,8 +100,9 @@ func (a *App) getMany(r snmp.SnmpRequest, oids []string, w *snmp.Watch) []*snmp.
 			case msg != "":
 				// The same of every OID, it is the device's error and not
 				// one of theirs.
-				silent = silent && (why == "" || why == msg)
-				why = msg
+				failed := snmp.DeviceError(msg)
+				silent = silent && (why == "" || why == failed)
+				why = failed
 				list = append(list, &snmp.Result{Oid: oid, Type: "Error", Value: msg})
 			default:
 				list = append(list, &snmp.Result{Oid: oid, Type: "Error", Value: "this is not a numeric OID"})

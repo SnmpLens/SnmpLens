@@ -205,6 +205,9 @@ const MaxVarbindsPerGet = 30
 // it concerns and never a value, and SNMPv1's noSuchName costs the one OID it
 // names rather than its whole chunk.
 //
+// A device that failed as a whole is not asked for the chunks that are left, and
+// each of their OIDs says so and why (DeviceError gives back the why).
+//
 // The context is the poll's, and it is what makes a session STOPPABLE while it
 // is on the wire. Chunking is serial within one target, so without it a stop
 // waited for every remaining chunk: measured against a silent device, 90 OIDs

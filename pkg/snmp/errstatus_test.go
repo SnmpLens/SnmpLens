@@ -2,9 +2,13 @@ package snmp
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
+	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"SnmpLens/pkg/simulator"
@@ -295,6 +299,124 @@ func TestReadOIDsDropsTheVarbindAStatusNames(t *testing.T) {
 		want := statusName(refusal.Error)
 		if len(results) != 0 || len(errs) != len(oids) || !strings.Contains(errs[oids[4]], want) || len(agent.asked) != 1 {
 			t.Errorf("%s at %d: read %d, errors %v, asked %d times", want, refusal.ErrorIndex, len(results), errs, len(agent.asked))
+		}
+	}
+}
+
+// What ends a request tells whether the chunks left are worth waiting for. Every
+// OID has its entry, those that were not asked for saying so and why.
+func TestReadOIDsLeavesADeviceThatFailedAsAWhole(t *testing.T) {
+	silence := fmt.Errorf("request timeout (after 1 retries): %w", gosnmp.ErrMaxRetriesExceeded)
+	oids := manyOIDs(100)
+	for name, c := range map[string]struct {
+		err  error
+		asks []int // OIDs to each request
+	}{
+		"silent":                     {silence, []int{30, 1}},
+		"switched off":               {&net.OpError{Op: "read", Net: "udp", Err: os.NewSyscallError("read", syscall.EHOSTUNREACH)}, []int{30, 1}},
+		"its port closed":            {errNothingListens, []int{30}},
+		"another passphrase":         {errors.New(gosnmpNotAuthentic + ", discarding"), []int{30}},
+		"another user":               {gosnmp.ErrUnknownUsername, []int{30}},
+		"an answer that is not read": {errors.New("unable to decode"), []int{30, 30, 30, 10}},
+	} {
+		var asks []int
+		results, errs := read(func(asked []string) (*gosnmp.SnmpPacket, error) {
+			asks = append(asks, len(asked))
+			return nil, c.err
+		}, oids)
+		if !slices.Equal(asks, c.asks) || len(results) != 0 || len(errs) != len(oids) {
+			t.Errorf("%s: asked %v, want %v, with %d errors", name, asks, c.asks, len(errs))
+		}
+		told := 0
+		for _, n := range asks {
+			if n > 1 {
+				told += n
+			}
+		}
+		for i, oid := range oids {
+			if why := errs[oid]; strings.HasPrefix(why, notAsked) != (i >= told) || DeviceError(why) != errs[oids[0]] {
+				t.Errorf("%s: of OID %d it says %q", name, i+1, why)
+			}
+		}
+	}
+
+	// Refused by the access control, which is an answer and no error of gosnmp's.
+	agent := &fakeAgent{answer: func([]string) *gosnmp.SnmpPacket { return &gosnmp.SnmpPacket{Error: gosnmp.AuthorizationError} }}
+	if _, errs := read(agent.get, oids); len(agent.asked) != 1 || !strings.HasPrefix(errs[oids[99]], notAsked) || len(errs) != len(oids) {
+		t.Errorf("refused: asked %d times, %q of the last", len(agent.asked), errs[oids[99]])
+	}
+}
+
+// A device that does answer is asked for everything, whichever chunk it left: one
+// that cannot answer that much, one that hangs on what the first chunk holds, one
+// that refuses a chunk having given another.
+func TestReadOIDsGoesOnWithADeviceThatAnswers(t *testing.T) {
+	oids := manyOIDs(100)
+	hangs := func(asked []string) bool { return slices.Contains(asked, oids[0]) }
+	for name, c := range map[string]struct {
+		fails func(asked []string) bool
+		read  int
+		asks  []int
+	}{
+		"nothing large":     {func(asked []string) bool { return len(asked) > 20 }, 10, []int{30, 1, 30, 1, 30, 1, 10}},
+		"not the first one": {hangs, 70, []int{30, 1, 30, 30, 10}},
+	} {
+		var asks []int
+		results, errs := read(func(asked []string) (*gosnmp.SnmpPacket, error) {
+			asks = append(asks, len(asked))
+			if c.fails(asked) {
+				return nil, gosnmp.ErrMaxRetriesExceeded
+			}
+			return &gosnmp.SnmpPacket{Variables: values(asked)}, nil
+		}, oids)
+		if !slices.Equal(asks, c.asks) || len(results) != c.read || len(errs) != len(oids)-c.read {
+			t.Errorf("%s: asked %v, want %v; %d read, %d errors", name, asks, c.asks, len(results), len(errs))
+		}
+		for oid, why := range errs {
+			if strings.HasPrefix(why, notAsked) {
+				t.Errorf("%s: %s was not asked for", name, oid)
+			}
+		}
+	}
+
+	agent := &fakeAgent{answer: func(asked []string) *gosnmp.SnmpPacket {
+		if slices.Contains(asked, oids[40]) {
+			return &gosnmp.SnmpPacket{Error: gosnmp.AuthorizationError}
+		}
+		return &gosnmp.SnmpPacket{Variables: values(asked)}
+	}}
+	if results, errs := read(agent.get, oids); len(results) != 70 || len(errs) != 30 {
+		t.Errorf("a chunk refused after another was read: %d read, %d errors", len(results), len(errs))
+	}
+}
+
+// What was read before the device went is kept, and a round that is given up says
+// that and nothing of the device.
+func TestReadOIDsKeepsWhatItReadBeforeTheDeviceWent(t *testing.T) {
+	oids := manyOIDs(100)
+	n := 0
+	results, errs := read(func(asked []string) (*gosnmp.SnmpPacket, error) {
+		if n++; n > 1 {
+			return nil, gosnmp.ErrMaxRetriesExceeded
+		}
+		return &gosnmp.SnmpPacket{Variables: values(asked)}, nil
+	}, oids)
+	if n != 3 || len(results) != 30 || len(errs) != 70 || strings.HasPrefix(errs[oids[59]], notAsked) || !strings.HasPrefix(errs[oids[60]], notAsked) {
+		t.Errorf("%d requests, %d read, %d errors", n, len(results), len(errs))
+	}
+
+	for stopped := 1; stopped <= 2; stopped++ { // while the chunk is waited for, then while its uptime is
+		ctx, stop := context.WithCancel(t.Context())
+		n, errs := 0, map[string]string{}
+		readOIDs(ctx, func([]string) (*gosnmp.SnmpPacket, error) {
+			if n++; n == stopped {
+				stop()
+				return nil, &net.OpError{Op: "read", Net: "udp", Err: net.ErrClosed}
+			}
+			return nil, gosnmp.ErrMaxRetriesExceeded
+		}, oids, map[string]*Result{}, errs)
+		if n != stopped || len(errs) != len(oids) || errs[oids[99]] != context.Canceled.Error() {
+			t.Errorf("stopped at request %d: %d sent, %q of the last", stopped, n, errs[oids[99]])
 		}
 	}
 }

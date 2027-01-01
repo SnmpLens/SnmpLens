@@ -1433,6 +1433,13 @@ read, since gosnmp's ends on any status in silence; noSuchName ends it, as snmpw
 check being unauthenticated and set aside — is said as what it means (`explain`). `gosnmpcontract_test.go` holds
 gosnmp to both the silence and the wording.
 
+**A silent device costs one round of timeouts and a confirmation, however many OIDs are asked for** (`readOIDs`): each
+chunk of thirty used to be waited for in turn, 12 s for 180 of them at one second and one retry. One that refuses
+whoever asks is left at once. One that left a chunk unanswered is asked for its uptime and nothing else, which every
+agent has: a part of the agent may hang, or large answers be lost, while the rest answers, and the other chunks are then
+asked for as before. Every OID that was not asked for has its own entry that says so and why (`notAsked`), so what
+compares the errors of a device's OIDs compares `snmp.DeviceError` of them.
+
 ## MIB lifecycle
 
 Standard SNMPv2 MIBs are embedded via `//go:embed mibs` in `main.go`. On **every start**, `app.startup` copies whichever of them is missing to the per-user config dir, which is what heals a partial directory, points the core load there (`mib.InitPath`), and loads core modules (`SNMPv2-SMI`, `SNMPv2-TC`). Users add their own MIBs into that same persistent directory (via the import UI / drag-&-drop), so it is the single source of truth at runtime — not the embedded `mibs/`.

@@ -4,6 +4,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"SnmpLens/internal/app"
+	"SnmpLens/pkg/routes"
+	"SnmpLens/pkg/topology"
 )
 
 func TestTheMapIsOfTheGrantedDevices(t *testing.T) { onBoth(t, testTheMapIsOfTheGrantedDevices) }
@@ -109,5 +113,38 @@ func testAPathIsFollowedFromAGrantedDevice(t *testing.T, b *bench) {
 	}
 	if msg := b.call("network_path", map[string]any{"from": "Core switch", "to": "the moon"}, nil); !strings.Contains(msg, "the moon") {
 		t.Errorf("to what is no address: %q", msg)
+	}
+}
+
+// A hop of more ways than are given says how many are not, and gives those the verdict
+// rests on.
+func TestTheWaysOfAHopLeftOutAreCounted(t *testing.T) {
+	m := mapWords{&app.AgentMap{Graph: &topology.Graph{Nodes: []topology.Node{{ID: "a", Address: "10.0.0.1"}, {ID: "b"}}}}, map[string]string{"a": "core", "b": "edge"}}
+	ways := func(n int, last routes.End) []routes.Way {
+		out := make([]routes.Way, n)
+		for i := range out {
+			out[i] = routes.Way{Next: "b", End: routes.Goes}
+		}
+		out[n-1].End = last
+		return out
+	}
+	for _, c := range []struct {
+		ways  []routes.Way
+		more  int
+		first string
+		want  string
+	}{
+		{ways(3, routes.Arrives), 0, endWords[routes.Goes], "yes"},
+		{ways(pathWays, routes.NoRoute), 0, endWords[routes.Goes], "no"},
+		{ways(pathWays+1, routes.NoRoute), 1, endWords[routes.NoRoute], "no"},
+		{ways(pathWays+3, routes.Untold), 3, endWords[routes.Untold], "unknown"},
+	} {
+		hops, reached := m.way(routes.Path{From: "a", Hops: []routes.Hop{{Device: "a", Ways: c.ways}}})
+		if len(hops) != 1 || hops[0].More != c.more || len(hops[0].Ways)+hops[0].More != len(c.ways) || hops[0].Ways[0].Then != c.first || reached != c.want {
+			t.Errorf("%d ways: %+v, %q", len(c.ways), hops, reached)
+		}
+		if c.ways[0].End != routes.Goes {
+			t.Error("the path itself is changed")
+		}
 	}
 }

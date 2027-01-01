@@ -1709,8 +1709,9 @@ neighbours are on routed ports); `internal/app/topology.go` walks.
 
 **The same device is one node.** A neighbour is matched to a device walked by its chassis ID (`lldpLocChassisId`),
 then by its name with the domain left off ("core-sw-01" and "core-sw-01.corp.example"), then by an address the
-device answers on (`ipAdEntAddr`), the order in which they are reliable. A neighbour nobody walked is a node too,
-merged across the devices that name it, drawn dashed.
+device answers on (`ipAdEntAddr`), the order in which they are reliable (`pkg/topology/identity.go`). Two devices that
+say chassis IDs of their own are two whatever their name, and a name two have says neither; an ID that is no address, a
+card's name, goes with the machine's. A neighbour nobody walked is a node too, merged across the devices that name it, drawn dashed.
 
 **The same link is one line.** A device says its own port as ifName gives it and its neighbour often says the long
 form, so two links between the same nodes whose ports read the same once shortened — the first two letters and

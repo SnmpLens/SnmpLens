@@ -123,7 +123,8 @@ func (c *Cuts) Without(id string) []string {
 }
 
 // WeakPoints are the devices of a map something depends on, the one that cuts off
-// the most first.
+// the most first. What a tunnel or a session leads to is none of them: it is somebody
+// else's, whatever goes through it.
 func WeakPoints(g *Graph, core map[string]bool) []WeakPoint {
 	c := CutsOf(g)
 	far := map[string]bool{}
@@ -132,6 +133,9 @@ func WeakPoints(g *Graph, core map[string]bool) []WeakPoint {
 	}
 	var out []WeakPoint
 	for _, id := range c.ids {
+		if far[id] {
+			continue
+		}
 		w := WeakPoint{ID: id}
 		for _, o := range c.Without(id) {
 			if far[o] {

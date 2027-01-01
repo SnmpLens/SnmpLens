@@ -7294,7 +7294,44 @@
         "known": "Déjà une cible.",
         "twice": "Une autre ligne a cette adresse."
       },
-      "stamp": "pas une carte du réseau réel"
+      "stamp": "pas une carte du réseau réel",
+      "beside": {
+        "open": "Comparer au réseau",
+        "tip": "Ce qui est en place et ce qui ne l'est pas, d'après ce que vos cartes ont lu",
+        "none": "Vos cartes n'ont encore rien lu du réseau",
+        "title": "Comparé au réseau",
+        "hint": "D'après ce que vos cartes ont lu du réseau en dernier. Rien n'est envoyé.",
+        "check": "À vérifier",
+        "toCome": "Pas encore en place",
+        "fine": "Ce qui est en place est conforme au plan.",
+        "noName": "sans nom",
+        "there": "En place",
+        "heard": "En place : un voisin l'annonce, et aucune carte ne l'interroge",
+        "silent": "Il ne répond plus",
+        "missing": "Introuvable dans ce que vos cartes ont lu",
+        "unread": "C'est une cible, et aucune carte ne l'a encore lue",
+        "unnamed": "Sans adresse ni nom, il ne peut pas être cherché",
+        "elsewhere": "Il répond à l'adresse {found}, et non {written}",
+        "named": "Il se présente comme {name}",
+        "kind": "Il dit être : {kind}",
+        "cable": {
+          "there": "En place",
+          "asDrawn": "En place : {ports}",
+          "supposed": "En place, d'après les adresses apprises par un switch",
+          "elsewhere": "{port} de {device} mène à {other}",
+          "through": "Passe par {device}, qui n'est pas sur le plan",
+          "missing": "Aucun des deux équipements n'annonce l'autre",
+          "unknown": "Impossible à dire : {devices}, introuvable ou qui n'annonce pas ses voisins",
+          "extra": "En place, et absent du plan",
+          "otherPorts": "Sur {ports}, et non {written}"
+        },
+        "thereCount": "{count} en place",
+        "checkCount": "{count} à vérifier",
+        "cablesCount": "{count, plural, one {# câble} other {# câbles}} sur {total} comme prévu",
+        "unknownCount": "{count, plural, one {D'un câble, on ne peut rien dire} other {De # câbles, on ne peut rien dire}} : un équipement au bout est introuvable, ou n'annonce pas ses voisins.",
+        "mark": "{count, plural, one {Marquer # câble en place} other {Marquer # câbles en place}}",
+        "take": "Reprendre ces ports sur le plan"
+      }
     },
     "results": {
       "byInstance": "Par instance",

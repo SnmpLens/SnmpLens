@@ -231,7 +231,7 @@ func TestTheToolsSayTheyOnlyRead(t *testing.T) {
 			t.Errorf("%s does not say what it does", tool.Name)
 			continue
 		}
-		if snmp := strings.HasPrefix(tool.Name, "snmp_") || slices.Contains([]string{"port_map", "targets", "problems", "topology", "network_path", "preset_check", "clocks", "device_sheet", "models",
+		if snmp := strings.HasPrefix(tool.Name, "snmp_") || slices.Contains([]string{"port_map", "targets", "problems", "topology", "network_path", "preset_check", "clocks", "device_sheet", "models", "plans",
 			"test_address", "ping", "trace_path", "dns_lookup", "tls_check", "time_check", "ip_scan"}, tool.Name); *tool.Annotations.OpenWorldHint != snmp {
 			t.Errorf("%s: reaching a device is said %v", tool.Name, !snmp)
 		}

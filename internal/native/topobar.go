@@ -733,6 +733,9 @@ func (u *ui) statusParts() ([]func(C) D, func(C) D) {
 	c := th.C
 	legend := u.legendOf(13)
 	if p.planned() {
+		if p.beside() != nil {
+			return u.besideParts(legend), func(C) D { return D{} }
+		}
 		parts := u.planParts(legend)
 		if p.shown().gathered() && len(p.all.Nodes) > 0 && len(p.groups) == 0 {
 			parts = append(parts, th.Label(13, c.Muted, tr.T("native.map.byNone")).Layout)
@@ -827,6 +830,9 @@ func (u *ui) wholeLegend(legend func(mark func(gtx C) D, text string) func(C) D)
 // it.
 func (u *ui) pictureLegend() []func(C) D {
 	legend := u.legendOf(13)
+	if u.network.topo.beside() != nil {
+		return u.besideParts(legend)
+	}
 	if u.network.topo.planned() {
 		return append(u.planParts(legend), u.planCableMarks(legend)...)
 	}

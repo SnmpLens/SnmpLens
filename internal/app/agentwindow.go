@@ -20,6 +20,7 @@ import (
 	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/scanplan"
 	"SnmpLens/pkg/simulator"
+	"SnmpLens/pkg/topology"
 	"SnmpLens/pkg/updater"
 )
 
@@ -229,6 +230,8 @@ type AgentPlan struct {
 	Plan
 	// Granted are the granted targets its devices refer to, by the device's ID.
 	Granted map[string]AgentDevice
+	// Ungranted are those of its devices that are targets nobody granted.
+	Ungranted map[string]bool
 }
 
 // Plans are the networks the person drew that are not there yet. What a device of one
@@ -257,7 +260,7 @@ func (r *AgentReader) Plans() ([]AgentPlan, error) {
 	}
 	out := []AgentPlan{}
 	for _, p := range readPlans(raw) {
-		a := AgentPlan{Plan: p, Granted: map[string]AgentDevice{}}
+		a := AgentPlan{Plan: p, Granted: map[string]AgentDevice{}, Ungranted: map[string]bool{}}
 		for i := range a.Devices {
 			d := &a.Devices[i]
 			d.Place.Notes, d.Group = "", groups[d.Group]
@@ -270,6 +273,7 @@ func (r *AgentReader) Plans() ([]AgentPlan, error) {
 				// A target nobody granted: its place on the plan and nothing of where it answers.
 				d.Target, d.Address = "", ""
 				d.There = d.There || !d.Created
+				a.Ungranted[d.ID] = true
 			}
 		}
 		for i := range a.Cables {
@@ -278,6 +282,29 @@ func (r *AgentReader) Plans() ([]AgentPlan, error) {
 		out = append(out, a)
 	}
 	return out, nil
+}
+
+// Beside puts a plan beside what the granted devices say of the network, which are asked, and
+// says when they were. Nothing of it comes from a device that was not granted.
+func (r *AgentReader) Beside(ctx context.Context, p AgentPlan, fresh bool) (topology.Built, *topology.Remembered, time.Time, error) {
+	none := func(err error) (topology.Built, *topology.Remembered, time.Time, error) {
+		return topology.Built{}, nil, time.Time{}, err
+	}
+	all, err := r.Devices()
+	switch {
+	case err != nil:
+		return none(err)
+	case len(all) == 0:
+		return none(errors.New("the person has granted no target yet: it is done in SnmpLens, Settings > Agent"))
+	case len(all) > maxAgentMap:
+		return none(fmt.Errorf("%d devices are more than one question reads: the window compares the plan with what the person's maps read", len(all)))
+	}
+	read, at, err := r.mapRead(ctx, all, nil, fresh)
+	if err != nil {
+		return none(err)
+	}
+	net := topology.Remember(read.Seen, nil)
+	return net.Compare(p.Wanted()), net, at, nil
 }
 
 // Discoveries are the scans that are done again and again, with the devices each found that

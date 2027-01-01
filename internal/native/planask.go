@@ -21,6 +21,9 @@ func (u *ui) planAsked(about chosen, most int) []string {
 	p := &u.network.topo
 	n := p.shown().Plan
 	lines := []string{planHead, "the plan: " + u.mapName(p.shown()), fmt.Sprintf("%d devices, %d cables", len(n.Devices), len(n.Cables))}
+	if p.beside() != nil {
+		lines = append(lines, "it is shown beside the network, for what is in place and what is not as it was drawn: the plans tool says that, asked to compare")
+	}
 	devices := func(ids map[string]bool) {
 		said := 0
 		for i := range n.Devices {

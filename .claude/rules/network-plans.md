@@ -15,7 +15,8 @@ a device answers, or move something by itself.
 
 - **Nothing is sent, watched or counted because of a plan.** No round, alert, layer, traffic nor path. What reads devices
   begins with a list of addresses: one that takes it from the map shown asks `planned` first. A credential has no field here.
-- **Its states are not the maps'** (`mapPlanned`, `mapExisting`, `mapCreated`), drawn without green, orange or red. They are worked
+- **Its states are not the maps'** (`mapPlanned`, `mapExisting`, `mapCreated`), drawn without green, orange or red, which are back while it is
+  put beside the network. They are worked
   out from the target list at each reading (`planState`) and never kept: a target deleted elsewhere leaves a device planned.
 - **It is another document** (`snmplens_native_plans`, a field a plan), because an earlier version writes the maps' again from what
   it knows. `readAllMaps` puts the two together, `texts` takes them apart, and each is written only when it changed. A document
@@ -35,5 +36,9 @@ a device answers, or move something by itself.
   (`team.Welcome.Shares`): one from before the plans is told of at once, not after an hour of drawing.
 - **A file of a plan says that it is one** whatever is left out of it (`planStamp`, `svgStamp`, a cell in draw.io), and its CSV has the
   columns a list is read by (`planColumns`), so that a plan can be begun from it.
+- **Put beside the network** (`planbeside.go`, `topology.Compare`, #469) it is worked out of `readNetwork`, what the maps last
+  read, and never of `network()`, which for a plan is its own drawing. `planMark` and `besideLook` are then what is drawn, and
+  `planState` stays what the plan says: what creates targets, exports and counts asks that one. It ends with the map shown
+  (`showBeside`), and a cable nobody can tell of is never said to be missing.
 - The drawings are looked at off screen, in French and at a narrow width too: a port's name over a device's, or a tool over the
   sheet's last row, fails no test.

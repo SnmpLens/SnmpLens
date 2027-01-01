@@ -43,7 +43,11 @@ type lineLook struct {
 func (p *topoPage) lookOf(i int, c kit.Colours) lineLook {
 	l, m := &p.graph.Links[i], p.shown()
 	if m.Plan != nil {
-		return planLook(m.Plan.cable(l.Key), c)
+		cable := m.Plan.cable(l.Key)
+		if b := p.beside(); b != nil && cable != nil {
+			return besideLook(cable, b.cableOf(cable.ID), c)
+		}
+		return planLook(cable, c)
 	}
 	var k lineLook
 	k.first, k.last = p.widthsOf(i)

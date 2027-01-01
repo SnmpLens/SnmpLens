@@ -455,6 +455,16 @@ func (u *ui) planToolbar(gtx C) D {
 		}
 		right = append(right, field.Layout)
 		label := ""
+		if len(m.Plan.Devices) > 0 {
+			hint, known := tr.T("native.plan.beside.tip"), len(p.seen) > 0
+			if !known {
+				hint = tr.T("native.plan.beside.none")
+			}
+			if fit.read {
+				label = tr.T("native.plan.beside.open")
+			}
+			right = append(right, tipped("beside", hint, th.Button(&pl.beside.open, kit.Secondary, label).WithIcon("clipboard-list").Tall().On(pl.beside.on).Off(!known).Layout))
+		}
 		if fit.read {
 			label = tr.T("native.plan.createTargets")
 		}

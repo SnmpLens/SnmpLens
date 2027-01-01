@@ -209,6 +209,10 @@ func (p *topoPage) network() *topology.Remembered {
 	if p.shown().Plan != nil {
 		return topology.Drawn(p.entire)
 	}
+	return p.readNetwork()
+}
+
+func (p *topoPage) readNetwork() *topology.Remembered {
 	if p.remembered == nil {
 		var seen []topology.Sighting
 		var said []layers.Said
@@ -307,6 +311,7 @@ const (
 	boardLayers             // what else is drawn, and what it found
 	boardProblems           // the devices something is wrong with
 	boardUnwatched          // the devices nothing is read of
+	boardBeside             // what of a plan is not as it was drawn
 )
 
 // showBoard opens a list, or closes it when it is the one that is open.
@@ -397,6 +402,9 @@ func (u *ui) focusUpdate(gtx C) {
 		p.showBoard(boardWeak)
 	}
 	if p.boardClose.Clicked(gtx) {
+		if p.board == boardBeside {
+			p.showBeside(false)
+		}
 		p.board, p.falls = boardNone, nil
 		p.findCuts()
 	}

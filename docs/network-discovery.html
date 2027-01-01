@@ -460,14 +460,33 @@ ap-lyon-01;ap;Lyon / 1 / Reception;;30</code></pre>
         The targets then have the name and the place the plan gave them, the plan shows which device each one is, and no monitoring starts by itself.
       </p>
 
+      <h3 id="plan-compare" data-find="as built installed deployed check cabling wrong port missing cable difference between plan and network" data-next hidden>Compare it with the network</h3>
+      <p data-next hidden>
+        Once the work has begun, <strong data-ui="native.plan.beside.open">Compare with the network</strong> puts the plan beside what your
+        <a href="#network-map">maps</a> last read. It sends nothing: refresh a map first if it is old. Devices are found by their address, then by their
+        name, and cables by what the devices at their ends say they are plugged into.
+      </p>
+      <ul data-next hidden>
+        <li>What is in place is drawn as on a map, in green; what calls itself otherwise, or answers at another address, in orange; what was
+          not found stays as it was planned.</li>
+        <li>A cable in other ports, one whose port leads to another device, one that goes through a device you did not draw, one that
+          neither device reports and one that is not on the plan are listed first. Press a line to go there.</li>
+        <li>Nobody can tell of a cable whose device was not found or names no neighbour. Those are counted apart, and never called missing.</li>
+        <li>One button marks the cables that are as you drew them as in place, and writes the ports you had left empty. On a cable in other ports,
+          <strong data-ui="native.plan.beside.take">Use these ports on the plan</strong> corrects the plan. <kbd>Ctrl Z</kbd> takes either back.</li>
+      </ul>
+
       <h3>Give it to somebody</h3>
       <p>
         A plan is exported as a map is, to PNG, SVG, draw.io or CSV, and every picture says that it is a plan and not a live map. The CSV
         of its devices can begin another plan. On a <a href="team-server.html">server</a>, everybody sees the plans, an operator who sees every target draws them, and
         an administrator creates the targets.
       </p>
-      <p class="muted small">
+      <p class="muted small" data-old>
         In the native window. Two things are not there yet: comparing a plan with the network once it is built, and making simulated devices of one.
+      </p>
+      <p class="muted small" data-next hidden>
+        In the native window. One thing is not there yet: making simulated devices of a plan.
       </p>
     </section>
 

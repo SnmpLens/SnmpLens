@@ -190,6 +190,8 @@ type OidInfo struct {
 	// Vendor is set when the OID is under enterprises and no loaded MIB names
 	// the OID's place below enterprises (vendorOf).
 	Vendor string `json:"vendor,omitempty"`
+	// Writing is how its values are written, by its MIB.
+	Writing Writing `json:"writing,omitzero"`
 }
 
 // Translate takes a raw OID string and returns its translated details if found.

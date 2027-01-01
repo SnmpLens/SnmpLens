@@ -84,8 +84,7 @@ func (r reading) latest() *point {
 }
 
 func (u *ui) formatOf(d drawing, r reading) func(float64) string {
-	obj, _ := u.names.of(r.oid)
-	return formatter(obj, r.typ(), d.w.Unit, d.isRate(r), d.view.Decimals)
+	return formatter(u.names.figures(r.oid), r.typ(), d.w.Unit, d.isRate(r), d.view.Decimals)
 }
 
 // deviceOf is what a reading's device is called.

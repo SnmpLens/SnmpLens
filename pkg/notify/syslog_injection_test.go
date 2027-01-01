@@ -11,7 +11,7 @@ import (
 // One event must produce exactly one syslog record, whatever the device sent.
 //
 // A trap arrives from the network unauthenticated. Its varbinds become the
-// summary, the source and the OID, and pkg/snmp's isPrintableOctet deliberately
+// summary, the source and the OID, and pkg/textual's Printable deliberately
 // admits \n, \r and \t so that a legitimate multi-line sysDescr survives. Those
 // fields are then formatted into an RFC5424 line.
 //

@@ -29,6 +29,8 @@ type ObjectInfo struct {
 	Access   string
 	Status   string
 	Units    string
+	// Writing is how its values are written, by its MIB.
+	Writing Writing
 	// WireType is the ASN.1 type a SET carries it as.
 	WireType    string
 	Description string
@@ -116,6 +118,7 @@ func describeNode(n *gm.Node) ObjectInfo {
 	}
 	if o := n.Object(); o != nil {
 		info.Syntax, info.Access, info.Units, info.EnumValues = gomibSyntax(o), gomibAccess(o.Access()), o.Units(), gomibEnums(o)
+		info.Writing = writingOf(o)
 		info.WireType = gomibWireType(o.Type())
 	}
 	return info

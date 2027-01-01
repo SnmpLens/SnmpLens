@@ -145,7 +145,7 @@ func TestTheHistoryIsListedFilteredAndSorted(t *testing.T) {
 		t.Errorf("newest first: %v", got)
 	}
 	get, set, walk := p.entry("get"), p.entry("set"), p.entry("walk")
-	if v, state, _ := s.u.valueBadge(get); v != "8640123" || state != kit.StateValue {
+	if v, state, _ := s.u.valueBadge(get); v != "1d 0h 0m 1s (8,640,123)" || state != kit.StateValue {
 		t.Errorf("a GET's badge: %q %v", v, state)
 	}
 	if v, _, tip := s.u.valueBadge(set); v != "Error" || tip != "noAccess" {

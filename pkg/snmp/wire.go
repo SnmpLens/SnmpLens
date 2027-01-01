@@ -131,8 +131,8 @@ func (w *Wire) Result() *Result {
 	if w == nil {
 		return nil
 	}
-	r := &Result{Oid: w.OID, Type: w.Type, Value: w.Value.v, octets: w.Octets}
-	if w.Has && r.octets == nil {
+	r := &Result{Oid: w.OID, Type: w.Type, Value: w.Value.v}
+	if r.keep(w.Octets); w.Has && r.octets == nil {
 		r.octets = []byte{}
 	}
 	if w.Listed {

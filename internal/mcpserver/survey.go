@@ -434,7 +434,7 @@ func numberIn(r *snmp.Result) (float64, bool) {
 }
 
 // matches compares a cell with a value as an agent writes it: "down", "2" and
-// "down(2)" are the same.
+// "down(2)" are the same. A set of bits is any of those that are set.
 func matches(cell any, want string) bool {
 	if cell == nil {
 		return false
@@ -443,6 +443,9 @@ func matches(cell any, want string) bool {
 	have := fmt.Sprint(cell)
 	if strings.EqualFold(have, want) {
 		return true
+	}
+	if bits := strings.Split(have, "), "); len(bits) > 1 {
+		return slices.ContainsFunc(bits, func(bit string) bool { return matches(strings.TrimSuffix(bit, ")")+")", want) })
 	}
 	name, number, ok := strings.Cut(strings.TrimSuffix(have, ")"), "(")
 	if _, err := strconv.ParseInt(number, 10, 64); !ok || err != nil {

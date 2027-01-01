@@ -33,7 +33,7 @@ func keepVarbinds(vars []Result) ([]byte, error) {
 		if r.octets == nil {
 			continue
 		}
-		if s, ok := r.Value.(string); !ok || s != string(r.octets) {
+		if s, ok := r.Value.(string); !ok || s != string(r.octets) || r.Sent != "" {
 			h := hex.EncodeToString(r.octets)
 			kept[i].Octets = &h
 		}

@@ -522,7 +522,7 @@ func (u *ui) trapDetails(gtx C, t *trapItem) D {
 		if name == "" {
 			name = v.OID
 		}
-		value := trapValue(v.Value, v.Type, u.tr.Locale())
+		value := v.shown(u.app.ResolveOid(v.OID), u.tr.Locale())
 		rows = append(rows, layout.Rigid(func(gtx C) D {
 			return line(gtx,
 				th.Label(12, c.Name, name).Layout,

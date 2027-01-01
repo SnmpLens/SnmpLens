@@ -15,6 +15,7 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/snmp"
 )
 
@@ -22,6 +23,8 @@ import (
 type diffRow struct {
 	oid, a, b string
 	status    string // added, removed, modified, identical
+	// shownA and shownB are the values as they are drawn.
+	shownA, shownB string
 }
 
 // historyDiff is DiffModal.svelte: two walks, OID by OID.
@@ -52,28 +55,28 @@ func diffValue(v any) string {
 
 // oidMap is buildOidMap: every varbind an entry's targets answered, by OID,
 // the last target's where two answered one.
-func oidMap(rs []*snmp.BulkResult) map[string]string {
-	m := map[string]string{}
+func oidMap(rs []*snmp.BulkResult) map[string]*snmp.Result {
+	m := map[string]*snmp.Result{}
 	for _, r := range rs {
 		if r == nil || r.Error != "" || r.Result == nil {
 			continue
 		}
 		if vbs, ok := varbindsOf(r.Result); ok {
 			for _, vb := range vbs {
-				m[vb.Oid] = diffValue(vb.Value)
+				m[vb.Oid] = vb
 			}
 			continue
 		}
-		m[r.Result.Oid] = diffValue(r.Result.Value)
+		m[r.Result.Oid] = r.Result
 	}
 	return m
 }
 
 // diffRows compares two maps, in the OIDs' numeric order.
-func diffRows(a, b map[string]string) []diffRow {
+func diffRows(a, b map[string]*snmp.Result) []diffRow {
 	seen := map[string]bool{}
 	var oids []string
-	for _, m := range []map[string]string{a, b} {
+	for _, m := range []map[string]*snmp.Result{a, b} {
 		for o := range m {
 			if !seen[o] {
 				seen[o] = true
@@ -86,9 +89,15 @@ func diffRows(a, b map[string]string) []diffRow {
 	for _, o := range oids {
 		va, inA := a[o]
 		vb, inB := b[o]
-		r := diffRow{oid: o, a: va, b: vb}
+		r := diffRow{oid: o}
+		if inA {
+			r.a = diffValue(va.Value)
+		}
+		if inB {
+			r.b = diffValue(vb.Value)
+		}
 		switch {
-		case inA && inB && va == vb:
+		case inA && inB && r.a == r.b:
 			r.status = "identical"
 		case inA && inB:
 			r.status = "modified"
@@ -121,9 +130,25 @@ func oidLess(a, b string) bool {
 	return false
 }
 
-func newHistoryDiff(a, b *histEntry) *historyDiff {
+func newHistoryDiff(a, b *histEntry, resolve func([]string) map[string]mib.OidInfo, locale string) *historyDiff {
 	ra, rb := resultsOf(a.raw), resultsOf(b.raw)
-	return &historyDiff{a: a, b: b, rows: diffRows(oidMap(ra), oidMap(rb)), cut: app.Ran{Results: slices.Concat(ra, rb)}.Cut()}
+	ma, mb := oidMap(ra), oidMap(rb)
+	d := &historyDiff{a: a, b: b, rows: diffRows(ma, mb), cut: app.Ran{Results: slices.Concat(ra, rb)}.Cut()}
+	oids := make([]string, len(d.rows))
+	for i, r := range d.rows {
+		oids[i] = r.oid
+	}
+	info := resolve(oids)
+	for i := range d.rows {
+		r := &d.rows[i]
+		if x := ma[r.oid]; x != nil && x.Value != nil {
+			r.shownA = resultText(x, info[r.oid], locale)
+		}
+		if x := mb[r.oid]; x != nil && x.Value != nil {
+			r.shownB = resultText(x, info[r.oid], locale)
+		}
+	}
+	return d
 }
 
 // visible are the rows shown: the identical ones only when asked for.
@@ -190,7 +215,7 @@ func (u *ui) diffModel(d *historyDiff, rows []diffRow) kit.TableModel {
 		Key:  func(i int) any { return rows[i].oid },
 		Text: func(i, col int) string {
 			r := rows[i]
-			return [4]string{diffMarks[r.status], r.oid, cmpOr(r.a, "-"), cmpOr(r.b, "-")}[col]
+			return [4]string{diffMarks[r.status], r.oid, cmpOr(r.shownA, "-"), cmpOr(r.shownB, "-")}[col]
 		},
 		SortKey: func(i, col int) string {
 			r := rows[i]

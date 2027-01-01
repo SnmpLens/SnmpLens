@@ -533,7 +533,7 @@ func (c *Client) handleTrap(packet *gosnmp.SnmpPacket, addr *net.UDPAddr) {
 		}
 		r := *ResultOf(variable)
 		if isTrapCommunity(variable.Name) {
-			r.Type, r.Value, r.octets = gosnmp.OctetString.String(), redacted, nil
+			r.Type, r.Value, r.octets, r.Sent = gosnmp.OctetString.String(), redacted, nil, ""
 		}
 		vars = append(vars, r)
 	}

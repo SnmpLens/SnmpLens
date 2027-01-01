@@ -141,7 +141,7 @@ func Run(opts app.Options, locales fs.FS) error {
 				u.mibsLoaded(resp)
 			})
 			m.setMibs(loaded)
-			n.ready(life.NameOIDs)
+			n.ready(life.NameOIDs, a.ResolveOid)
 			ws.invalidate()
 		}()
 		if m.awaitServer(ctx) {

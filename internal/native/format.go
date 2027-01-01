@@ -12,26 +12,74 @@ import (
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/preset"
+	"SnmpLens/pkg/snmp"
 )
 
-// The rules of frontend/src/utils/snmpUnits.js and stateColour.js, in Go. In
-// the plan's step 4 they would be the ONLY copy, tested with go test.
+// How values and figures are written: what an object's MIB says of it comes
+// first (mib.Writing; .claude/rules/values.md), and the colours of a state are
+// frontend/src/utils/stateColour.js's rule.
 
 var (
-	octetRE   = regexp.MustCompile(`(?i)octets|bytes|bandwidth`)
-	percentRE = regexp.MustCompile(`(?i)percent|pct|utili|usage|load`)
-	goodRE    = regexp.MustCompile(`^(up|ok|on|active|normal|enabled|good|running)$`)
-	badRE     = regexp.MustCompile(`^(down|off|fail|failed|error|critical|inactive|disabled)$`)
-	warnRE    = regexp.MustCompile(`^(testing|unknown|dormant|warning|degraded)$`)
+	octetRE = regexp.MustCompile(`(?i)octets|bytes`)
+	goodRE  = regexp.MustCompile(`^(up|ok|on|active|normal|enabled|good|running)$`)
+	badRE   = regexp.MustCompile(`^(down|off|fail|failed|error|critical|inactive|disabled)$`)
+	warnRE  = regexp.MustCompile(`^(testing|unknown|dormant|warning|degraded)$`)
 )
 
 func isCounter(typ string) bool { return strings.Contains(strings.ToLower(typ), "counter") }
 
-// formatter says how to write a reading: from the object's name, its SNMP type
-// and whether it is shown as a rate. unit, when the preset gives one, wins.
-// decimals, when a widget asks for some, are always that many — a column of
-// figures whose length changes is hard to read; nil leaves each unit its own.
-func formatter(object, typ, unit string, rate bool, decimals *int) func(float64) string {
+// countedBy is what the MIBs say of an object whose figures are drawn.
+type countedBy struct {
+	name string
+	mib.Measure
+}
+
+// octets says that it counts octets, by its unit or, when its MIB gives none, by
+// its name: IF-MIB gives none to ifInOctets.
+func (o countedBy) octets() bool {
+	return o.Power == 0 && (o.Unit == "B" || o.Unit == "" && octetRE.MatchString(o.name))
+}
+
+func (o countedBy) percent() bool { return o.Unit == "%" && o.Power == 0 }
+
+// figure writes a figure of it in the unit its MIB gives. One that is in tenths
+// keeps its own number, and the unit says what it counts: what is drawn is what a
+// limit is compared with, and what a person gives as one.
+func (o countedBy) figure(decimals *int) func(float64) string {
+	switch {
+	case o.Aside:
+		return asItIs(" ("+o.Unit+")", decimals)
+	case o.Power != 0:
+		whole, frac := mib.Shift("1", o.Power)
+		if frac != "" {
+			whole += "." + frac
+		}
+		return asItIs(strings.TrimRight(" × "+whole+" "+o.Unit, " "), decimals)
+	case len(o.Unit) > 3 && o.Unit == strings.ToLower(o.Unit) && !strings.Contains(o.Unit, "/"):
+		// A word, packets: thousands of them are written as thousands of anything.
+		return func(v float64) string {
+			return scaleTo(v, 1000, []string{"", "k", "M", "G", "T"}, " "+o.Unit, 1, decimals)
+		}
+	}
+	return inUnitTo(o.Unit, decimals)
+}
+
+// asItIs writes a figure as it was read, with so much after it.
+func asItIs(after string, decimals *int) func(float64) string {
+	return func(v float64) string {
+		if decimals != nil {
+			return strconv.FormatFloat(v, 'f', *decimals, 64) + after
+		}
+		return trim(v) + after
+	}
+}
+
+// formatter says how to write a reading: from what the MIBs say of the object,
+// its SNMP type and whether it is shown as a rate. unit, when the preset gives
+// one, wins. decimals, when a widget asks for some, are always that many — a
+// column of figures whose length changes is hard to read; nil leaves each unit
+// its own.
+func formatter(o countedBy, typ, unit string, rate bool, decimals *int) func(float64) string {
 	thousand := func(suffix string, digits int) func(float64) string {
 		return func(v float64) string {
 			return scaleTo(v, 1000, []string{"", "k", "M", "G", "T"}, suffix, digits, decimals)
@@ -40,18 +88,20 @@ func formatter(object, typ, unit string, rate bool, decimals *int) func(float64)
 	switch {
 	case !rate && strings.EqualFold(typ, "TimeTicks"):
 		return duration
-	case octetRE.MatchString(object) && rate:
+	case o.octets() && rate:
 		// Octets per second read as a link rate, in bits.
 		bits := thousand("bit/s", 1)
 		return func(v float64) string { return bits(v * 8) }
-	case octetRE.MatchString(object):
+	case o.octets():
 		return inUnitTo("B", decimals)
 	case unit != "":
 		return inUnitTo(unit, decimals)
-	case !rate && percentRE.MatchString(object):
-		return inUnitTo("%", decimals)
+	case rate && o.Unit == "packets":
+		return thousand("pkt/s", 2)
 	case rate:
 		return thousand("/s", 2)
+	case o.Measure != mib.Measure{}:
+		return o.figure(decimals)
 	}
 	return thousand("", 1)
 }
@@ -174,13 +224,43 @@ func instanceOf(oid string) string {
 	return oid
 }
 
-// valueText is formatValueWithEnum (utils/mibTree.js): an enumeration's
-// name and number, a TimeTicks as the time it counts and the count, a number
-// of a numeric type with five figures or more grouped as the window's
-// language groups it — toLocaleString's — and anything else as it came.
+// resultText writes a value as its MIB says to: octets that are a date, an
+// address, a text or a set of bits, and any other as valueText does.
+func resultText(r *snmp.Result, info mib.OidInfo, locale string) string {
+	s, _ := readText(r, info, locale)
+	return s
+}
+
+// readText is resultText, and the octets it was read from in hexadecimal when what
+// it says is not them.
+func readText(r *snmp.Result, info mib.OidInfo, locale string) (text, sent string) {
+	b, ok := r.Octets()
+	if !ok {
+		return valueText(r.Value, info, r.Type, locale), ""
+	}
+	s, ok := info.Octets(b, separatorOf(locale).none)
+	if !ok {
+		return valueText(r.Value, info, r.Type, locale), ""
+	}
+	if s != string(b) {
+		parts := make([]string, len(b))
+		for i, c := range b {
+			parts[i] = fmt.Sprintf("%02X", c)
+		}
+		if sent = strings.Join(parts, ":"); sent == s {
+			sent = ""
+		}
+	}
+	return cmpOr(measuredText(s, 0, info.Writing, r.Type, locale), s), sent
+}
+
+// valueText writes a value that is no octets: an enumeration's name and number, a
+// TimeTicks as the time it counts and the count, a number in the unit its MIB gives
+// (measuredText), one of a numeric type with five figures or more grouped as the
+// window's language groups it, and anything else as it came.
 func valueText(v any, info mib.OidInfo, typ, locale string) string {
 	num, isNum := numberOf(v)
-	if isNum && len(info.EnumValues) > 0 {
+	if isNum && len(info.EnumValues) > 0 && !info.Writing.Bits {
 		names := make([]string, 0, len(info.EnumValues))
 		for name := range info.EnumValues {
 			names = append(names, name)
@@ -192,10 +272,15 @@ func valueText(v any, info mib.OidInfo, typ, locale string) string {
 			}
 		}
 	}
-	if isNum && numericTypes[typ] {
-		if typ == "TimeTicks" {
-			return ticksText(v, num) + " (" + grouped(v, num, locale) + ")"
+	if isNum && typ == "TimeTicks" {
+		return ticksText(v, num) + " (" + grouped(v, num, locale) + ")"
+	}
+	if isNum {
+		if s := measuredText(v, num, info.Writing, typ, locale); s != "" {
+			return s
 		}
+	}
+	if isNum && numericTypes[typ] {
 		if math.Abs(num) >= 10000 {
 			return grouped(v, num, locale)
 		}
@@ -207,6 +292,71 @@ func valueText(v any, info mib.OidInfo, typ, locale string) string {
 		return "null"
 	}
 	return fmt.Sprint(v)
+}
+
+// figureRE is a number written as a text, which some agents send.
+var figureRE = regexp.MustCompile(`^[+-]?[0-9]+([.,][0-9]+)?$`)
+
+// measuredText writes a number in the unit its MIB gives, "" when it gives none.
+// One counted in tenths is written whole, with the number the device sent after
+// it: -23.5 dBm (-235). A time long enough is said in hours as well.
+func measuredText(v any, num float64, w mib.Writing, typ, locale string) string {
+	m := w.Measure()
+	if s, text := v.(string); text {
+		if s = strings.TrimSpace(s); m.Unit == "" || m.Aside || m.Power != 0 || !figureRE.MatchString(s) {
+			return ""
+		}
+		return s + " " + m.Unit
+	}
+	if typ != "" && !numericTypes[typ] {
+		return ""
+	}
+	raw := fmt.Sprint(v)
+	if math.Abs(num) >= 10000 {
+		raw = grouped(v, num, locale)
+	}
+	_, whole := v.(float64)
+	whole = !whole // an Opaque's decimals are what they are
+	switch {
+	case m.Aside:
+		return raw + " (" + m.Unit + ")"
+	case m.Power != 0 && whole:
+		before, after := mib.Shift(fmt.Sprint(v), m.Power)
+		sep := separatorOf(locale)
+		if len(strings.TrimPrefix(before, "-")) < 5 {
+			sep.group = "" // as raw is
+		}
+		return strings.TrimRight(separated(before, after, sep)+" "+m.Unit, " ") + " (" + raw + ")"
+	case w.Hint == "x" && whole && num >= 0:
+		return fmt.Sprintf("0x%X (%s)", v, raw)
+	case m.Unit == "":
+		return ""
+	}
+	if long := longTime(num, m.Unit); long != "" {
+		return raw + " " + m.Unit + " (" + long + ")"
+	}
+	return raw + " " + m.Unit
+}
+
+// longTime says a number of seconds, minutes or hours in the larger units, "" when
+// it has none of them.
+func longTime(n float64, unit string) string {
+	each := map[string]float64{"s": 1, "min": 60, "h": 3600}[unit]
+	if each == 0 || n*each < 60 || n == 1 || unit == "min" && n < 60 || unit == "h" && n < 24 || n*each > 1e12 {
+		return ""
+	}
+	left := int64(n * each)
+	var parts []string
+	for _, u := range []struct {
+		name string
+		of   int64
+	}{{"d", 86400}, {"h", 3600}, {"m", 60}, {"s", 1}} {
+		if k := left / u.of; k > 0 {
+			parts = append(parts, strconv.FormatInt(k, 10)+u.name)
+		}
+		left %= u.of
+	}
+	return strings.Join(parts, " ")
 }
 
 // numericTypes are the SNMP types that carry a number, as gosnmp names them:
@@ -270,17 +420,27 @@ func ticksText(v any, ticks float64) string {
 type separator struct {
 	group, decimal string
 	four           bool
+	// none is how a set of bits with none set is said.
+	none string
+}
+
+// separatorOf is a language's, English's for one the window has not.
+func separatorOf(locale string) separator {
+	if sep, ok := separators[locale]; ok {
+		return sep
+	}
+	return separators["en"]
 }
 
 // separators are how each language of the window writes a number, as the
 // CLDR gives them to toLocaleString: between groups of three figures, before
 // the fraction, and whether a number of four figures is grouped at all.
 var separators = map[string]separator{
-	"en": {",", ".", true},
-	"fr": {" ", ",", true},
-	"de": {".", ",", true},
-	"es": {".", ",", false},
-	"zh": {",", ".", true},
+	"en": {",", ".", true, "none"},
+	"fr": {" ", ",", true, "aucun"},
+	"de": {".", ",", true, "keine"},
+	"es": {".", ",", false, "ninguno"},
+	"zh": {",", ".", true, "无"},
 }
 
 // grouped is a number as toLocaleString writes it in the window's
@@ -288,10 +448,7 @@ var separators = map[string]separator{
 // decimal separator. An integer is written from its own digits, so a
 // Counter64 past 2^53 keeps every one.
 func grouped(v any, num float64, locale string) string {
-	sep, ok := separators[locale]
-	if !ok {
-		sep = separators["en"]
-	}
+	sep := separatorOf(locale)
 	var whole, frac string
 	switch n := v.(type) {
 	case int64:
@@ -310,10 +467,7 @@ func grouped(v any, num float64, locale string) string {
 
 // fixedNumber is x with so many decimals, written in the window's language.
 func fixedNumber(x float64, digits int, locale string) string {
-	sep, ok := separators[locale]
-	if !ok {
-		sep = separators["en"]
-	}
+	sep := separatorOf(locale)
 	whole, frac, _ := strings.Cut(strconv.FormatFloat(x, 'f', digits, 64), ".")
 	return separated(whole, frac, sep)
 }

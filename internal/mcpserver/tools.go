@@ -94,10 +94,20 @@ type value struct {
 	Name   string `json:"name,omitempty" jsonschema:"MODULE::object.instance, when a loaded MIB defines it"`
 	Type   string `json:"type,omitempty"`
 	Value  any    `json:"value,omitempty" jsonschema:"as the device sent it; octets that are not text are in hexadecimal"`
-	Text   string `json:"text,omitempty" jsonschema:"what the value means: the enumeration's name, a duration, the object an OID names"`
-	Units  string `json:"units,omitempty"`
+	Text   string `json:"text,omitempty" jsonschema:"what the value means: the enumeration's name, the bits that are set, a date, a duration, an address, a figure in its unit, the object an OID names"`
+	Units  string `json:"units,omitempty" jsonschema:"what value counts, as it was sent"`
 	Vendor string `json:"vendor,omitempty" jsonschema:"whose the OID is, when no loaded MIB names it"`
 	Error  string `json:"error,omitempty"`
+	// figure says that text is value in its unit: a number to count with is value.
+	figure bool
+}
+
+// said is a value as a row gives it: what it means, or what it is.
+func (v value) said() any {
+	if v.Text != "" && !v.figure {
+		return v.Text
+	}
+	return v.Value
 }
 
 type getOut struct {
@@ -518,7 +528,7 @@ func (t tools) table(ctx context.Context, in tableIn) (tableOut, error) {
 		oids[i] = c.Oid
 		units := ""
 		if o, err := mibs.Describe(c.Oid); err == nil {
-			units = o.Units
+			units = o.Writing.Counted()
 		}
 		out.Columns = append(out.Columns, column{Name: c.Name, Syntax: c.Syntax, Units: units})
 	}
@@ -648,14 +658,8 @@ func instanceLike(q string) bool {
 	return q != "" && strings.Trim(q, "0123456789.") == ""
 }
 
-// cellOf is a value as a row gives it: what it means, or what it is.
-func cellOf(mibs *mib.Service, r *snmp.Result) any {
-	v := shown(mibs, r)
-	if v.Text != "" {
-		return v.Text
-	}
-	return v.Value
-}
+// cellOf is a value as a row gives it.
+func cellOf(mibs *mib.Service, r *snmp.Result) any { return shown(mibs, r).said() }
 
 // columnsOf are the columns to read: those named, or every one a manager may
 // read less those of the index, which every row carries decoded already.
@@ -732,7 +736,7 @@ func objectOf(o mib.ObjectInfo, description int) object {
 	}
 	return object{
 		OID: o.Oid, Name: o.Name, Module: o.Module, Also: o.Also, Instance: o.Instance, Kind: o.Kind, Syntax: o.Syntax,
-		Access: access, Status: o.Status, Units: o.Units, Values: o.EnumValues,
+		Access: access, Status: o.Status, Units: o.Writing.Counted(), Values: o.EnumValues,
 		Description: cut(o.Description, description), Vendor: o.Vendor,
 	}
 }
@@ -792,7 +796,7 @@ func named(mibs *mib.Service, oid string) value {
 	if o.Kind != "Scalar" && o.Kind != "Column" {
 		return v
 	}
-	v.Name, v.Units = o.Name, o.Units
+	v.Name, v.Units = o.Name, o.Writing.Counted()
 	if o.Module != "" {
 		v.Name = o.Module + "::" + v.Name
 	}
@@ -814,6 +818,11 @@ func shown(mibs *mib.Service, r *snmp.Result) value {
 	switch x := r.Value.(type) {
 	case string:
 		v.Value = cut(x, valueMax)
+		if b, ok := r.Octets(); ok {
+			if s, ok := mibs.ResolveOid(v.OID).Octets(b, "none"); ok && s != x {
+				v.Text = cut(s, valueMax)
+			}
+		}
 		if r.Type == "ObjectIdentifier" {
 			if o, err := mibs.Describe(x); err == nil && o.Name != "" {
 				v.Text = strings.Trim(o.Name+"."+o.Instance, ".")
@@ -824,6 +833,13 @@ func shown(mibs *mib.Service, r *snmp.Result) value {
 		}
 	case int64:
 		v.Text = meaning(mibs, v.OID, r.Type, x)
+	}
+	if v.Text == "" && r.Type != "TimeTicks" {
+		// Said only when it is not the value with its units after it.
+		if w := mibs.ResolveOid(v.OID).Writing; w.Measure().Power != 0 {
+			v.Text = w.Figure(fmt.Sprint(r.Value))
+			v.figure = v.Text != ""
+		}
 	}
 	return v
 }
@@ -838,15 +854,8 @@ func meaning(mibs *mib.Service, oid, typ string, n int64) string {
 	if typ != "Integer" {
 		return ""
 	}
-	info := mibs.ResolveOid(oid)
-	var names []string
-	for name, number := range info.EnumValues {
-		if number == n {
-			names = append(names, name)
-		}
+	if name := mibs.ResolveOid(oid).Enum(n); name != "" {
+		return fmt.Sprintf("%s(%d)", name, n)
 	}
-	if len(names) == 0 {
-		return ""
-	}
-	return fmt.Sprintf("%s(%d)", slices.Min(names), n)
+	return ""
 }

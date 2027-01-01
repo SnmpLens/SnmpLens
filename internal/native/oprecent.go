@@ -16,6 +16,7 @@ import (
 
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/theme"
 )
 
@@ -49,7 +50,7 @@ type recentHistory struct {
 // as formatTimestamp writes it, whatever the language, and the value of a
 // GET, a SET or a GETNEXT as the first target answered it, or how many
 // varbinds a walk found.
-func recentRows(entries []map[string]any) []*recentRow {
+func recentRows(entries []map[string]any, resolve func(string) mib.OidInfo, locale string) []*recentRow {
 	rows := make([]*recentRow, 0, len(entries))
 	for _, e := range entries {
 		r := &recentRow{id: rawOr(e["id"]), op: rawOr(e["operation"]), oid: rawOr(e["oid"]), ok: e["success"] == true, by: rawOr(e["by"])}
@@ -72,7 +73,8 @@ func recentRows(entries []map[string]any) []*recentRow {
 						case []any: // of several objects
 							r.found = strconv.Itoa(len(v))
 						default:
-							r.value = jsText(v)
+							x := resultOf(res)
+							r.value = resultText(x, resolve(x.Oid), locale)
 						}
 					}
 				}
@@ -97,13 +99,13 @@ func rawOr(v any) string {
 
 // loadRecent reads the newest entries again, off the window's goroutine.
 func (u *ui) loadRecent() {
-	src := u.app
+	src, locale := u.app, u.tr.Locale()
 	go func() {
 		entries, err := src.RecentHistory(recentCount)
 		if err != nil {
 			return
 		}
-		rows := recentRows(entries)
+		rows := recentRows(entries, src.ResolveOid, locale)
 		u.m.post(func() { u.ops.recent.rows = rows })
 	}()
 }

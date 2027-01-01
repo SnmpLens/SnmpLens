@@ -59,15 +59,17 @@ var historySorts = []struct{ key, label string }{
 type histEntry struct {
 	raw map[string]any
 	// cut says that raw has no results: they are read when they are wanted.
-	cut                                   bool
-	id, op, oid, ts, version, err         string
-	by                                    string // who ran it, on a server
-	value, valueType                      string
-	targets                               []string
-	duration                              int64
-	success                               bool
-	total                                 int
-	first                                 any // a GET's, a SET's or a GETNEXT's value, nil for none
+	cut                           bool
+	id, op, oid, ts, version, err string
+	by                            string // who ran it, on a server
+	value, valueType              string
+	targets                       []string
+	duration                      int64
+	success                       bool
+	total                         int
+	first                         any // a GET's, a SET's or a GETNEXT's value, nil for none
+	// answer is what first is the value of.
+	answer                                *snmp.Result
 	open, reading                         bool
 	head, del, copyOID, copyValue         widget.Clickable
 	nameTip, badgeTip, delTip, targetsTip kit.Tip
@@ -116,7 +118,8 @@ func readHistory(entries []map[string]any) []*histEntry {
 				if res, ok := rs[0].(map[string]any); ok {
 					if result, ok := res["result"].(map[string]any); ok {
 						if _, many := result["value"].([]any); !many {
-							h.first = fromJSON(result["value"])
+							h.answer = resultOf(result)
+							h.first = h.answer.Value
 						}
 					}
 				}
@@ -186,12 +189,18 @@ func resultsOf(entry map[string]any) []*snmp.BulkResult {
 		out := make([]*snmp.Result, 0, len(vbs))
 		for _, x := range vbs {
 			if m, ok := x.(map[string]any); ok {
-				out = append(out, &snmp.Result{Oid: rawOr(m["oid"]), Type: rawOr(m["type"]), Value: fromJSON(m["value"])})
+				out = append(out, resultOf(m))
 			}
 		}
 		r.Result.Value = out
 	}
 	return rs
+}
+
+// resultOf is a varbind the history keeps.
+func resultOf(m map[string]any) *snmp.Result {
+	sent, _ := m["octets"].(string)
+	return &snmp.Result{Oid: rawOr(m["oid"]), Type: rawOr(m["type"]), Value: fromJSON(m["value"]), Sent: sent}
 }
 
 // fromJSON is a value as the operation had it before JSON wrote it: a
@@ -407,12 +416,7 @@ func (u *ui) valueBadge(e *histEntry) (string, kit.State, string) {
 		return tr.T("history.badgeError"), kit.StateBad, cmpOr(e.err, tr.T("history.badgeError"))
 	}
 	if e.first != nil {
-		_, n := u.historyName(e.oid)
-		var info mib.OidInfo
-		if n != nil {
-			info = mib.OidInfo{Name: n.Name, Syntax: n.Syntax, EnumValues: n.EnumValues}
-		}
-		v := valueText(e.first, info, "", tr.Locale())
+		v := resultText(e.answer, u.app.ResolveOid(e.oid), tr.Locale())
 		return v, kit.StateValue, v
 	}
 	if e.total > 0 {
@@ -551,7 +555,7 @@ func (u *ui) historyUpdate(gtx C) {
 		a, b := p.diffA, p.diffB
 		u.withResults([]*histEntry{a, b}, func() {
 			if p.diffA == a && p.diffB == b {
-				p.diff = newHistoryDiff(a, b)
+				p.diff = newHistoryDiff(a, b, u.app.ResolveOids, u.tr.Locale())
 			}
 		})
 	}

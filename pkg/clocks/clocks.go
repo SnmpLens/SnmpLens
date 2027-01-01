@@ -11,6 +11,7 @@ import (
 
 	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/portmap"
+	"SnmpLens/pkg/textual"
 )
 
 // From is the object a time was read in.
@@ -138,30 +139,15 @@ func (c *Clock) Keep(w portmap.Walk) {
 // dateAndTime reads SNMPv2-TC's DateAndTime, of 8 octets without a zone and 11
 // with one.
 func dateAndTime(b []byte) (at time.Time, zone bool, resolution time.Duration) {
-	if len(b) != 8 && len(b) != 11 {
+	d, ok := textual.ReadDate(b)
+	if !ok || d.Year < 1970 {
 		return time.Time{}, false, 0
-	}
-	year := int(b[0])<<8 | int(b[1])
-	// 60 is a leap second, and 0000-00-00 is how an agent says it does not know.
-	if year < 1970 || b[2] < 1 || b[2] > 12 || b[3] < 1 || b[3] > 31 || b[4] > 23 || b[5] > 59 || b[6] > 60 || b[7] > 9 {
-		return time.Time{}, false, 0
-	}
-	in := time.UTC
-	if len(b) == 11 {
-		if b[8] != '+' && b[8] != '-' || b[9] > 14 || b[10] > 59 {
-			return time.Time{}, false, 0
-		}
-		offset := (int(b[9])*60 + int(b[10])) * 60
-		if b[8] == '-' {
-			offset = -offset
-		}
-		in = time.FixedZone("", offset)
 	}
 	// Most agents have no tenths to give, and give none.
-	if resolution = time.Second; b[7] != 0 {
+	if resolution = time.Second; d.Tenths != 0 {
 		resolution = time.Second / 10
 	}
-	return time.Date(year, time.Month(b[2]), int(b[3]), int(b[4]), int(b[5]), int(b[6]), int(b[7])*int(time.Second/10), in), len(b) == 11, resolution
+	return d.In(time.UTC), d.Zoned, resolution
 }
 
 // epoch is when the eras of NTP begin, one every 2^32 seconds.

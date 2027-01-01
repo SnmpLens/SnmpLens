@@ -114,7 +114,7 @@ func TestATablesExportsAreWhatTheScreenShows(t *testing.T) {
 // headed by the targets' addresses.
 func TestTheComparisonsAreExportedAsTheWebviewExportsThem(t *testing.T) {
 	info := map[string]mib.OidInfo{compared + ".1": {Name: "exCount"}}
-	cmp := buildComparison(comparedResults(app.OpWalk), info, map[string]string{"10.9.0.1": "edge"})
+	cmp := buildComparison(comparedResults(app.OpWalk), info, map[string]string{"10.9.0.1": "edge"}, "en")
 	want := "OID,Name,127.0.0.1,10.9.0.1,Delta,% Diff,Status\n" +
 		compared + ".1,exCount,10,15,5.00,50.0%,different\n" +
 		compared + ".2,,10.0.0.1,10.0.0.2,,,different\n" +

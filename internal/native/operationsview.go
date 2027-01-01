@@ -451,7 +451,7 @@ func (u *ui) varbindModel(c *resultCard) kit.TableModel {
 			return th.Label(size, th.C.Bad, r.value).Layout(gtx)
 		}
 		return u.writable(gtx, c, r.oid, func() { u.writeVarbind(c, row) }, func(gtx C) D {
-			return u.marked(gtx, c.changed[r.oid], th.Code(size, th.C.Text, r.value).Layout)
+			return u.marked(gtx, c.changed[r.oid], th.Code(size, th.C.Text, r.full()).Layout)
 		})
 	}
 	return m

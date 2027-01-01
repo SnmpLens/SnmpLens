@@ -14,7 +14,7 @@ func ResultOf(v gosnmp.SnmpPDU) *Result {
 	if v.Type == gosnmp.OctetString || v.Type == gosnmp.Opaque {
 		if b, ok := v.Value.([]byte); ok {
 			// A copy: gosnmp's are a part of the whole datagram.
-			r.octets = append([]byte{}, b...)
+			r.keep(append([]byte{}, b...))
 		}
 	}
 	return r

@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"gioui.org/io/key"
+	"github.com/gosnmp/gosnmp"
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
@@ -181,12 +182,16 @@ func (f *fakeOps) ResolveOids(oids []string) map[string]mib.OidInfo {
 			out[o] = mib.OidInfo{Name: "acmeName.0", Syntax: "DisplayString"}
 		case strings.Contains(o, "99999"):
 			out[o] = mib.OidInfo{Name: "enterprises.99999.1.0", Vendor: "Example Corp"}
+		case strings.HasSuffix(o, ".25.1.2.0"):
+			out[o] = mib.OidInfo{Name: "hrSystemDate.0", Syntax: "DateAndTime", Writing: mib.Writing{Hint: "2d-1d-1d,1d:1d:1d.1d,1a1d:1d"}}
 		default:
 			out[o] = mib.OidInfo{Name: "sysUpTime.0", Syntax: "TimeTicks"}
 		}
 	}
 	return out
 }
+
+func (f *fakeOps) ResolveOid(oid string) mib.OidInfo { return f.ResolveOids([]string{oid})[oid] }
 
 func (f *fakeOps) SetAutoGet(on bool) error {
 	f.opsMu.Lock()
@@ -261,6 +266,105 @@ func TestValuesAreWrittenAsTheWebviewWritesThem(t *testing.T) {
 	} {
 		if got := valueText(c.v, c.info, c.typ, c.locale); got != c.want {
 			t.Errorf("%v %s in %s: %q, want %q", c.v, c.typ, c.locale, got, c.want)
+		}
+	}
+}
+
+// What a value is written as where its MIB says how: octets read, figures in their unit.
+func TestValuesAreWrittenAsTheirMibSays(t *testing.T) {
+	octets := func(s string) *snmp.Result {
+		return snmp.ResultOf(gosnmp.SnmpPDU{Name: ".1", Type: gosnmp.OctetString, Value: []byte(s)})
+	}
+	number := func(typ string, v any) *snmp.Result { return &snmp.Result{Type: typ, Value: v} }
+	in := func(units, hint string) mib.OidInfo {
+		return mib.OidInfo{Writing: mib.Writing{Units: units, Hint: hint}}
+	}
+	date := in("", "2d-1d-1d,1d:1d:1d.1d,1a1d:1d")
+	caps := mib.OidInfo{EnumValues: map[string]int64{"other": 0, "bridge": 2, "router": 4}, Writing: mib.Writing{Bits: true}}
+	for _, c := range []struct {
+		r            *snmp.Result
+		info         mib.OidInfo
+		locale, want string
+	}{
+		{octets("\x07\xe6\x0c\x1f\x0c\x00\x00\x00"), date, "fr", "2022-12-31 12:00:00"},
+		{octets("\x00\x00\x00\x00\x00\x00\x00\x00"), date, "en", "00:00:00:00:00:00:00:00"},
+		{octets("\x28"), caps, "en", "bridge(2), router(4)"},
+		{octets("\x00"), caps, "fr", "aucun"},
+		{octets(""), caps, "de", "keine"}, // and no value 0 of an enumeration
+		{octets("TRON12"), in("", "1x:"), "en", "54:52:4F:4E:31:32"},
+		{octets("TRON12"), mib.OidInfo{}, "en", "TRON12"},
+		{number("Integer", int64(-235)), in("0.1 dBm", ""), "fr", "-23,5 dBm (-235)"},
+		{number("Integer", int64(5)), in("hundredths of a volt", ""), "en", "0.05 V (5)"},
+		{number("Gauge32", uint64(1234567)), in("0.01 V", ""), "en", "12,345.67 V (1,234,567)"},
+		{number("Integer", int64(2150)), in("volts", "d-1"), "en", "215.0 V (2150)"},
+		{number("Integer", int64(12)), in("", "d-2"), "en", "0.12 (12)"},
+		{number("Integer", int64(12)), in("100 bps", ""), "en", "1200 bit/s (12)"},
+		{number("Integer", int64(12)), in("500ms", ""), "en", "12 (500ms)"},
+		{number("Integer", int64(31)), in("", "x"), "en", "0x1F (31)"},
+		{number("Gauge32", uint64(42)), in("percent", ""), "en", "42 %"},
+		{number("Gauge32", uint64(45)), in("seconds", ""), "en", "45 s"},
+		{number("Gauge32", uint64(3600)), in("seconds", ""), "en", "3600 s (1h)"},
+		{number("Gauge32", uint64(93784)), in("seconds", ""), "en", "93,784 s (1d 2h 3m 4s)"},
+		{number("Gauge32", uint64(372)), in("minutes", ""), "en", "372 min (6h 12m)"},
+		{number("Gauge32", uint64(20)), in("hours", ""), "en", "20 h"},
+		{number("Counter64", uint64(18446744073709551615)), in("packets", ""), "en", "18,446,744,073,709,551,615 packets"},
+		{number("TimeTicks", uint64(8640123)), in("hundredths of a second", ""), "en", "1d 0h 0m 1s (8,640,123)"},
+		{number("OpaqueFloat", 0.35), in("", ""), "en", "0.35"},
+		{number("OpaqueFloat", 21.5), in("degrees Celsius", ""), "en", "21.5 °C"},
+		{octets("21.5"), in("degrees Celsius", "255a"), "en", "21.5 °C"},
+		{octets("21.5"), in("degrees Celsius", ""), "en", "21.5 °C"},
+		{octets("21.5 C"), in("degrees Celsius", ""), "en", "21.5 C"},
+		{number("Integer", int64(1)), mib.OidInfo{EnumValues: map[string]int64{"up": 1}, Writing: mib.Writing{Units: "seconds"}}, "en", "up(1)"},
+		{number("NoSuchInstance", nil), in("seconds", ""), "en", "null"},
+	} {
+		if got := resultText(c.r, c.info, c.locale); got != c.want {
+			t.Errorf("%v of %+v in %s: %q, want %q", c.r.Value, c.info.Writing, c.locale, got, c.want)
+		}
+	}
+}
+
+// Where one value is looked at, what the device sent is beside what it means, unless it is
+// said already.
+func TestWhatWasSentIsBesideWhatItMeans(t *testing.T) {
+	info := map[string]mib.OidInfo{
+		"date": {Writing: mib.Writing{Hint: "2d-1d-1d,1d:1d:1d.1d,1a1d:1d"}},
+		"mac":  {Writing: mib.Writing{Hint: "1x:"}},
+		"temp": {Writing: mib.Writing{Units: "degrees Celsius"}},
+		"caps": {EnumValues: map[string]int64{"bridge": 2, "router": 4}, Writing: mib.Writing{Bits: true}},
+	}
+	for _, c := range []struct{ of, octets, want string }{
+		{"date", "\x07\xe6\x0c\x1f\x0c\x00\x00\x00", "2022-12-31 12:00:00 (07:E6:0C:1F:0C:00:00:00)"},
+		{"mac", "\x00\x1a\x2b\x3c\x4d\x5e", "00:1A:2B:3C:4D:5E"},
+		{"temp", "21.5", "21.5 °C"},
+		{"caps", "\x28", "bridge(2), router(4) (28)"}, // the octet is the sign ( too
+		{"caps", "", "none"},
+		{"text", "core", "core"},
+	} {
+		r := snmp.ResultOf(gosnmp.SnmpPDU{Name: c.of, Type: gosnmp.OctetString, Value: []byte(c.octets)})
+		if got := walkRowOf(r, info, "en").full(); got != c.want {
+			t.Errorf("%s: % x is said %q, not %q", c.of, c.octets, got, c.want)
+		}
+	}
+}
+
+// Read back from the history, a value is written as it was when it came.
+func TestWhatTheHistoryKeepsIsWrittenTheSame(t *testing.T) {
+	caps := mib.OidInfo{EnumValues: map[string]int64{"repeater": 1, "bridge": 2}, Writing: mib.Writing{Bits: true}}
+	for _, sent := range []string{"\xa0", "A0", "\x28", "\x00\x1a", "00:1A", ""} {
+		r := snmp.ResultOf(gosnmp.SnmpPDU{Name: ".1", Type: gosnmp.OctetString, Value: []byte(sent)})
+		raw, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		if sent == "A0" {
+			continue // the letters, or the octet an earlier version kept so: left as they are
+		}
+		if got, want := resultText(resultOf(m), caps, "en"), resultText(r, caps, "en"); got != want {
+			t.Errorf("% x came as %q and is kept as %q, %s", sent, want, got, raw)
 		}
 	}
 }

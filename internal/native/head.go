@@ -4,6 +4,7 @@ import (
 	"SnmpLens/internal/native/kit"
 
 	"log"
+	"sync"
 	"time"
 
 	"SnmpLens/internal/app"
@@ -67,7 +68,7 @@ func readHead(src headSource) head {
 		trapPort:  s.TrapPort,
 		listening: src.TrapListenerRunning(),
 		polling:   len(src.MonitorRunning()),
-		notify:    deskPrefs{traps: s.TrapNotifications, events: s.MonitorNotifications, sound: s.AlertSound},
+		notify:    toldOf(s),
 		refs:      s.References,
 	}
 	// One of an earlier version, which cannot say, watches nothing.
@@ -84,6 +85,11 @@ func readHead(src headSource) head {
 	return h
 }
 
+// toldOf is what the settings have the desktop told.
+func toldOf(s app.WindowSettings) deskPrefs {
+	return deskPrefs{traps: s.TrapNotifications, events: s.MonitorNotifications, sound: s.AlertSound}
+}
+
 // headEvery is how often the header is read again when nothing said it
 // changed: the trap listener says nothing when it starts or stops. A server is asked
 // less often, each window of a team asking it, and no sooner than headPause after
@@ -92,14 +98,24 @@ const (
 	headEvery     = 3 * time.Second
 	headEveryTeam = 10 * time.Second
 	headPause     = 500 * time.Millisecond
+	// headWait is how long a window waits for its header before it opens (freshHead).
+	headWait = time.Second
 )
 
 // watchHead reads the header now, whenever asked (refresh), and every
-// headEvery, until stop is closed.
+// headEvery, until stop is closed. While there is no window to show it, which may
+// be for days, all that is read of it is what the desktop is told.
 func (m *model) watchHead(src headSource, stop <-chan struct{}) {
+	var one sync.Mutex // a window that opens reads it too
 	read := func() {
+		one.Lock()
+		defer one.Unlock()
 		if t := m.teamOf(); t.Joined && !t.Connected {
 			return // what was there stays, until it is there again
+		}
+		if !m.windowed() {
+			m.desk.setPrefs(toldOf(src.Settings()))
+			return
 		}
 		h := readHead(src)
 		m.mu.Lock()
@@ -109,6 +125,9 @@ func (m *model) watchHead(src headSource, stop <-chan struct{}) {
 		m.desk.setPrefs(h.notify)
 		m.invalidate()
 	}
+	m.mu.Lock()
+	m.readHead = read
+	m.mu.Unlock()
 	every, pause := headEvery, time.Duration(0)
 	if m.teamOf().Joined {
 		every, pause = headEveryTeam, headPause
@@ -131,6 +150,27 @@ func (m *model) watchHead(src headSource, stop <-chan struct{}) {
 			case <-time.After(pause):
 			}
 		}
+	}
+}
+
+// freshHead reads the header for a window about to open, which would otherwise show
+// what it was when the last one was closed. A supervision that does not answer holds
+// no window up: its header is what was there, until the answer comes.
+func (m *model) freshHead() {
+	m.mu.Lock()
+	read := m.readHead
+	m.mu.Unlock()
+	if read == nil {
+		return // the application is starting, and the window says so
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		read()
+	}()
+	select {
+	case <-done:
+	case <-time.After(headWait):
 	}
 }
 

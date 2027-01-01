@@ -274,6 +274,7 @@ func (u *ui) updateSinkEditor(gtx C) {
 				u.failed(err)
 				return
 			}
+			u.m.tell(message{key: "notify.secretCleared"}, kit.StateGood)
 			u.m.post(func() {
 				if f.sink == e {
 					e.hasSecret = false
@@ -282,7 +283,6 @@ func (u *ui) updateSinkEditor(gtx C) {
 					}
 				}
 			})
-			u.m.tell(message{key: "notify.secretCleared"}, kit.StateGood)
 		}()
 	}
 	if e.test.Clicked(gtx) && f.testing != "new" {

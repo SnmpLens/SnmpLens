@@ -408,15 +408,6 @@ func (u *ui) openUpdate() {
 		if err == nil && path != "" {
 			info, err = src.FindUpdateIn(path)
 		}
-		u.m.post(func() {
-			if g.opening = false; path == "" || err != nil || !info.Available {
-				return
-			}
-			b := &u.upd
-			b.look++
-			b.looking, b.away = false, ""
-			b.checked(info)
-		})
 		switch {
 		case err == nil && path == "":
 		case errors.Is(err, updater.ErrNotBundle):
@@ -432,6 +423,15 @@ func (u *ui) openUpdate() {
 		default:
 			u.m.tell(message{key: "update.upToDate"}, kit.StateGood)
 		}
+		u.m.post(func() {
+			if g.opening = false; path == "" || err != nil || !info.Available {
+				return
+			}
+			b := &u.upd
+			b.look++
+			b.looking, b.away = false, ""
+			b.checked(info)
+		})
 	}()
 }
 

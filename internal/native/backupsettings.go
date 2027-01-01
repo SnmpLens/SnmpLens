@@ -201,9 +201,10 @@ func (u *ui) afterRestore(r app.RestoreReport) {
 		u.reloadMibs(nil)
 		u.m.refreshHead()
 		var problems []message
+		var versions *message
 		for _, k := range r.Renderer {
 			if k == app.VersionsStay { // no problem, and worth being told
-				u.m.tell(message{key: "native.versions.restored", args: []any{"versions", refusedAs(snmp.VersionsOf(src.SnmpVersionsOff()))}}, kit.StateWarn)
+				versions = &message{key: "native.versions.restored", args: []any{"versions", refusedAs(snmp.VersionsOf(src.SnmpVersionsOff()))}}
 				continue
 			}
 			if key, ok := restoreProblemKeys[k]; ok {
@@ -215,14 +216,20 @@ func (u *ui) afterRestore(r app.RestoreReport) {
 		for _, p := range r.Problems {
 			problems = append(problems, message{text: p})
 		}
-		if len(problems) == 0 {
-			u.m.tell(message{key: "backup.restored"}, kit.StateGood)
-			return
-		}
-		u.m.tell(message{key: "backup.restoredWith", args: []any{"count", len(problems)}}, kit.StateWarn)
-		for _, p := range problems[:min(6, len(problems))] {
-			u.m.tell(p, kit.StateBad)
-		}
+		// Once the language is the one that was restored.
+		u.m.post(func() {
+			if versions != nil {
+				u.m.tell(*versions, kit.StateWarn)
+			}
+			if len(problems) == 0 {
+				u.m.tell(message{key: "backup.restored"}, kit.StateGood)
+				return
+			}
+			u.m.tell(message{key: "backup.restoredWith", args: []any{"count", len(problems)}}, kit.StateWarn)
+			for _, p := range problems[:min(6, len(problems))] {
+				u.m.tell(p, kit.StateBad)
+			}
+		})
 	}()
 }
 

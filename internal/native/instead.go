@@ -90,10 +90,10 @@ func (u *ui) tryClassic() {
 		if ready {
 			err = u.app.TryClassicAgain()
 		}
-		u.m.post(func() { d.busy, d.ready, d.looked = false, ready, !ready })
 		if err != nil {
 			u.m.tell(message{key: "settings.general.interfaceRestartFailed", args: []any{"error", err.Error()}}, kit.StateBad)
 		}
+		u.m.post(func() { d.busy, d.ready, d.looked = false, ready, !ready })
 	}()
 }
 

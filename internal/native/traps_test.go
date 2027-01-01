@@ -118,8 +118,24 @@ func TestTheTrapsThatArriveAreListedAndFiltered(t *testing.T) {
 	if got := s.u.trapMessage(list[0]); got != "Cisco · 1.3.6.1.4.1.9.9.41.2.0.1" {
 		t.Errorf("a vendor's notification reads %q", got)
 	}
-	if v, ok := list[3].vars[0].Value.(int64); !ok || trapValue(v, "TimeTicks", "en") != "1d 0h 0m 1s (8,640,123)" {
+	if v, ok := list[3].vars[0].Value.(int64); !ok || (&trapVar{Type: "TimeTicks", Value: v}).shown(mib.OidInfo{}, "en") != "1d 0h 0m 1s (8,640,123)" {
 		t.Errorf("the uptime is %T %v", list[3].vars[0].Value, list[3].vars[0].Value)
+	}
+
+	// A date, and one octet that only its hexadecimal tells from a text.
+	for _, c := range []struct {
+		x    trapVar
+		info mib.OidInfo
+		want string
+	}{
+		{trapVar{Type: "OctetString", Value: "07:E6:0C:1F:0C:00:00:00"}, mib.OidInfo{Writing: mib.Writing{Hint: "2d-1d-1d,1d:1d:1d.1d,1a1d:1d"}}, "2022-12-31 12:00:00"},
+		{trapVar{Type: "OctetString", Value: "A0", Sent: "a0"}, mib.OidInfo{EnumValues: map[string]int64{"a": 0, "c": 2}, Writing: mib.Writing{Bits: true}}, "a(0), c(2)"},
+		{trapVar{Type: "Integer", Value: int64(2)}, mib.OidInfo{EnumValues: map[string]int64{"down": 2}}, "down(2)"},
+		{trapVar{Type: "Null"}, mib.OidInfo{}, "-"},
+	} {
+		if got := c.x.shown(c.info, "en"); got != c.want {
+			t.Errorf("%+v is shown %q, not %q", c.x, got, c.want)
+		}
 	}
 
 	s.u.traps.version.Selected = 3 // v3

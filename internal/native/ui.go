@@ -43,7 +43,9 @@ func alpha(c color.NRGBA, a uint8) color.NRGBA { c.A = a; return c }
 type names struct {
 	mu     sync.Mutex
 	name   func([]string) map[string]mib.OidName
+	info   func(string) mib.OidInfo
 	cache  map[string]mib.OidName
+	counts map[string]countedBy
 	loaded bool
 	turn   int
 }
@@ -56,9 +58,9 @@ func (n *names) rev(locale string) string {
 }
 
 // ready gives the names the loaded MIBs give, from now on.
-func (n *names) ready(name func([]string) map[string]mib.OidName) {
+func (n *names) ready(name func([]string) map[string]mib.OidName, info func(string) mib.OidInfo) {
 	n.mu.Lock()
-	n.name, n.loaded, n.cache = name, true, map[string]mib.OidName{}
+	n.name, n.info, n.loaded, n.cache, n.counts = name, info, true, map[string]mib.OidName{}, map[string]countedBy{}
 	n.turn++
 	n.mu.Unlock()
 }
@@ -66,7 +68,7 @@ func (n *names) ready(name func([]string) map[string]mib.OidName) {
 // forget has every name asked again: the MIBs loaded are others.
 func (n *names) forget() {
 	n.mu.Lock()
-	n.cache = map[string]mib.OidName{}
+	n.cache, n.counts = map[string]mib.OidName{}, map[string]countedBy{}
 	n.turn++
 	n.mu.Unlock()
 }
@@ -85,6 +87,22 @@ func (n *names) of(oid string) (object, instance string) {
 		n.cache[oid] = name
 	}
 	return name.Object, name.Instance
+}
+
+// figures is what those read at oid count, as the MIBs say.
+func (n *names) figures(oid string) countedBy {
+	object, _ := n.of(oid)
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if object == "" || n.info == nil {
+		return countedBy{name: object}
+	}
+	c, ok := n.counts[oid]
+	if !ok {
+		c = countedBy{object, n.info(oid).Writing.Measure()}
+		n.counts[oid] = c
+	}
+	return c
 }
 
 // discovered is the name discovery found for a reading — the port's own — or

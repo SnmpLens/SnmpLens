@@ -23,6 +23,7 @@ import (
 	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/enterprise"
 	"SnmpLens/pkg/netaddr"
+	"SnmpLens/pkg/textual"
 	"SnmpLens/pkg/traffic"
 
 	"github.com/gosnmp/gosnmp"
@@ -707,23 +708,13 @@ func macOf(p gosnmp.SnmpPDU) string {
 	return net.HardwareAddr(b).String()
 }
 
-// dateOf reads a DateAndTime (RFC 2579), of 8 octets or, with a time zone, 11.
+// dateOf reads a DateAndTime, which is in this computer's zone when it gives none.
 func dateOf(p gosnmp.SnmpPDU) time.Time {
-	b, ok := p.Value.([]byte)
-	if !ok || len(b) != 8 && len(b) != 11 {
+	b, _ := p.Value.([]byte)
+	d, ok := textual.ReadDate(b)
+	if !ok || d.Year < 1970 { // 0000-01-01 is how an agent says it does not know
 		return time.Time{}
 	}
-	year := int(b[0])<<8 | int(b[1])
-	if year < 1970 || b[2] < 1 || b[2] > 12 || b[3] < 1 || b[3] > 31 {
-		return time.Time{} // 0000-01-01 is how an agent says it does not know
-	}
-	zone := time.Local
-	if len(b) == 11 {
-		offset := (int(b[9])*60 + int(b[10])) * 60
-		if b[8] == '-' {
-			offset = -offset
-		}
-		zone = time.FixedZone("", offset)
-	}
-	return time.Date(year, time.Month(b[2]), int(b[3]), int(b[4]), int(b[5]), int(b[6]), 0, zone)
+	d.Tenths = 0
+	return d.In(time.Local)
 }

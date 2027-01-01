@@ -3,9 +3,11 @@ package native
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"gioui.org/io/key"
+	"github.com/gosnmp/gosnmp"
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/i18n"
@@ -44,6 +46,57 @@ func comparedResults(kind string) []*snmp.BulkResult {
 	}
 }
 
+// What is compared is what was sent, and what is shown is what it means.
+func TestTheComparisonsSayWhatTheValuesMean(t *testing.T) {
+	const at = ".1.3.6.1.2.1.25.1.2.0"
+	date := map[string]mib.OidInfo{at: {Name: "hrSystemDate.0", Writing: mib.Writing{Hint: "2d-1d-1d,1d:1d:1d.1d,1a1d:1d"}}}
+	sent := func(hour byte) *snmp.Result {
+		return snmp.ResultOf(gosnmp.SnmpPDU{Name: at, Type: gosnmp.OctetString, Value: []byte{0x07, 0xe6, 12, 31, hour, 0, 0, 0}})
+	}
+	results := func(wrap func(*snmp.Result) *snmp.Result) []*snmp.BulkResult {
+		return []*snmp.BulkResult{{Target: "a", Result: wrap(sent(12))}, {Target: "b", Result: wrap(sent(13))}}
+	}
+	cmp := buildComparison(results(func(r *snmp.Result) *snmp.Result { return r }), date, nil, "en")
+	if r := cmp.rows[0]; r.status != compareDifferent || r.shown[0] != "2022-12-31 12:00:00" || *r.values[1] != "07:E6:0C:1F:0D:00:00:00" {
+		t.Errorf("two dates compare as %+v", r)
+	}
+	// How far apart two figures are is in what they are drawn in, and in the file as sent.
+	volts := map[string]mib.OidInfo{".1": {Writing: mib.Writing{Units: "0.1 dBm"}}}
+	apart := buildComparison([]*snmp.BulkResult{{Target: "a", Result: &snmp.Result{Oid: ".1", Type: "Integer", Value: int64(-235)}},
+		{Target: "b", Result: &snmp.Result{Oid: ".1", Type: "Integer", Value: int64(-240)}}}, volts, nil, "en")
+	m := apart.model(newShell(t, 1400).u.th, testCatalog(t), &anonymizer{})
+	if got := []string{m.Text(0, 2), m.Text(0, 3), m.Text(0, 4)}; !slices.Equal(got, []string{"-23.5 dBm (-235)", "-24.0 dBm (-240)", "0.5"}) {
+		t.Errorf("two figures in tenths: %q", got)
+	}
+	if csv := apart.csv(); !strings.Contains(csv, "-235") || !strings.Contains(csv, "5.00") || strings.Contains(csv, "dBm") {
+		t.Errorf("their file: %s", csv)
+	}
+	mx := buildMatrix(opWalk, results(func(r *snmp.Result) *snmp.Result {
+		return &snmp.Result{Oid: at, Type: "WalkResponse", Value: []*snmp.Result{r}}
+	}), date, nil, "en")
+	if !mx.differ[0] || mx.cells[0][1] != "2022-12-31 13:00:00" {
+		t.Errorf("two walks compare as %v %v", mx.cells, mx.differ)
+	}
+	entry := func(r *snmp.Result) *histEntry {
+		raw, err := json.Marshal([]*snmp.BulkResult{{Target: "a", Result: &snmp.Result{Oid: at, Type: "WalkResponse", Value: []*snmp.Result{r}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := map[string]any{}
+		if err := json.Unmarshal([]byte(`{"results":`+string(raw)+`}`), &e); err != nil {
+			t.Fatal(err)
+		}
+		return &histEntry{raw: e}
+	}
+	d := newHistoryDiff(entry(sent(12)), entry(sent(13)), func([]string) map[string]mib.OidInfo { return date }, "en")
+	if r := d.rows[0]; r.status != "modified" || r.shownA != "2022-12-31 12:00:00" || r.shownB != "2022-12-31 13:00:00" || r.a != "07:E6:0C:1F:0C:00:00:00" {
+		t.Errorf("two entries compare as %+v", r)
+	}
+	if csv := diffCSV(d.rows); !strings.Contains(csv, "07:E6:0C:1F:0C:00:00:00") || strings.Contains(csv, "2022") {
+		t.Errorf("the file has %s", csv)
+	}
+}
+
 // testCatalog is the English messages.
 func testCatalog(t *testing.T) *i18n.Catalog {
 	t.Helper()
@@ -57,7 +110,7 @@ func testCatalog(t *testing.T) *i18n.Catalog {
 func TestTargetsAreComparedOIDByOID(t *testing.T) {
 	labels := map[string]string{"10.9.0.1": "edge"}
 	info := map[string]mib.OidInfo{compared + ".1": {Name: "exCount"}}
-	cmp := buildComparison(comparedResults(app.OpWalk), info, labels)
+	cmp := buildComparison(comparedResults(app.OpWalk), info, labels, "en")
 	if cmp == nil || !slices.Equal(cmp.labels, []string{"127.0.0.1", "edge"}) || len(cmp.rows) != 4 {
 		t.Fatalf("comparison %+v", cmp)
 	}
@@ -95,11 +148,11 @@ func TestTargetsAreComparedOIDByOID(t *testing.T) {
 		{Target: "c", Result: &snmp.Result{Oid: "1.1", Value: "10"}},
 		{Target: "d", Error: "request timeout"},
 	}
-	cmp = buildComparison(three, nil, nil)
+	cmp = buildComparison(three, nil, nil, "en")
 	if r := cmp.rows[0]; len(cmp.targets) != 3 || r.delta != 6 || r.pct != 150 || r.status != compareDifferent {
 		t.Errorf("across three: %+v", r)
 	}
-	if buildComparison(three[2:], nil, nil) != nil {
+	if buildComparison(three[2:], nil, nil, "en") != nil {
 		t.Error("one target compared with nothing")
 	}
 }
@@ -254,7 +307,7 @@ func TestTheRecentHistoryListsTheLastOperations(t *testing.T) {
 		return len(o.recent.rows) == 5 && o.recent.rows[0].op == "GET" && o.recent.rows[1].op == "WALK"
 	})
 	first, walk := o.recent.rows[0], o.recent.rows[1]
-	if first.value != "8640123" || first.targets != 2 || first.duration != 12 || !first.ok || first.when == "" {
+	if first.value != "1d 0h 0m 1s (8,640,123)" || first.targets != 2 || first.duration != 12 || !first.ok || first.when == "" {
 		t.Errorf("a GET: %+v", first)
 	}
 	if walk.found != "3" || walk.value != "" {
@@ -265,13 +318,13 @@ func TestTheRecentHistoryListsTheLastOperations(t *testing.T) {
 		s.fromBar(panelRecent, &o.recent.rows[1].click)
 		return tabs[s.u.tab.Selected].id == tabHistory
 	})
-	rows := recentRows([]map[string]any{{"operation": "SET", "oid": "1.3", "success": false, "timestamp": "bad"}})
+	rows := recentRows([]map[string]any{{"operation": "SET", "oid": "1.3", "success": false, "timestamp": "bad"}}, nil, "en")
 	if rows[0].ok || rows[0].when != "" || rows[0].value != "" {
 		t.Errorf("a failed SET: %+v", rows[0])
 	}
 	// Several objects read at once are said by how many.
 	rows = recentRows([]map[string]any{{"operation": "GET", "success": true,
-		"results": []any{map[string]any{"result": map[string]any{"value": []any{map[string]any{"oid": "1.3"}, map[string]any{"oid": "1.4"}}}}}}})
+		"results": []any{map[string]any{"result": map[string]any{"value": []any{map[string]any{"oid": "1.3"}, map[string]any{"oid": "1.4"}}}}}}}, nil, "en")
 	if rows[0].found != "2" || rows[0].value != "" {
 		t.Errorf("a GET of two objects: %+v", rows[0])
 	}

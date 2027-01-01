@@ -261,11 +261,33 @@ try {
         <strong>table view</strong> pivots them into columns and splits them into rows; see
         <a href="snmp-tables.html#tables">conceptual tables</a> for what that involves.
       </p>
-      <p>
+      <p data-old>
         Values are formatted for reading rather than for machines: TimeTicks become a
         duration such as <code>127d 3h 46m</code>, large counters get thousand separators,
         and an OCTET STRING that is not printable is shown as hex. The raw value is always a
         click away, and any cell can be copied on its own.
+      </p>
+      <p data-next hidden id="values" data-find="units UNITS DISPLAY-HINT DateAndTime date time BITS flags hexadecimal octets raw value dBm volts percent seconds scaled tenths hundredths textual convention">
+        A value is written as its MIB says to, by the object's <code>UNITS</code>, its
+        <code>DISPLAY-HINT</code> and its syntax. This needs the MIB that defines the object:
+        without it, a value is shown as it came.
+      </p>
+      <table data-next hidden>
+        <thead><tr><th>What the object is</th><th>What the device sent</th><th>What you read</th></tr></thead>
+        <tbody>
+          <tr><td>A date (<code>DateAndTime</code>)</td><td><code>07:E6:0C:1F:0C:00:00:00</code></td><td><code>2022-12-31 12:00:00</code>, with the time zone when the device gives one</td></tr>
+          <tr><td>Several states at once (<code>BITS</code>)</td><td><code>28</code></td><td><code>bridge(2), router(4)</code></td></tr>
+          <tr><td>A figure in tenths or hundredths</td><td><code>-235</code></td><td><code>-23.5 dBm (-235)</code></td></tr>
+          <tr><td>A duration</td><td><code>4530</code></td><td><code>4530 s (1h 15m 30s)</code></td></tr>
+          <tr><td>Any other figure with a unit</td><td><code>12</code></td><td><code>12 packets</code></td></tr>
+          <tr><td>An address</td><td><code>C0:A8:01:01</code></td><td><code>192.168.1.1</code></td></tr>
+        </tbody>
+      </table>
+      <p data-next hidden>
+        What the device sent is never lost: it is in brackets after the value, for a date or a
+        set of states in the result of a GET and in the
+        <strong data-ui="native.results.raw">Raw</strong> view. Exports hold the values as they
+        came, and so does a comparison: what is compared is what was sent.
       </p>
       <p>
         The filter bar above a result set accepts a regular expression and searches OIDs,

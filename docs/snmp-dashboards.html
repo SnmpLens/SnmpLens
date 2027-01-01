@@ -435,7 +435,7 @@ try {
           <thead><tr><th scope="col">Field</th><th scope="col">What it is</th></tr></thead>
           <tbody>
             <tr><td><code>kind</code></td><td>One of the thirteen below</td></tr>
-            <tr><td><code>title</code>, <code>unit</code></td><td>What the widget is called, and what its readings are in — <code>bit/s</code>, <code>%</code></td></tr>
+            <tr><td><code>title</code>, <code>unit</code></td><td>What the widget is called, and what its readings are in — <code>bit/s</code>, <code>%</code><span data-next hidden>. Without a unit, the one its MIB gives</span></td></tr>
             <tr><td><code>oids</code></td><td>Numeric OIDs, never names — at most <span>5000</span> across the whole preset</td></tr>
             <tr><td><code>calcs</code></td><td>Values computed at each reading, beside the OIDs or instead of them: <code>{"name", "formula"}</code> — see below</td></tr>
             <tr><td><code>labels</code></td><td>A state number to a word, for the kinds that show states: <code>{"1": "up", "2": "down"}</code></td></tr>

@@ -83,6 +83,7 @@ func gomibResolveOid(m *gm.Mib, oid string) OidInfo {
 	if o := n.Object(); o != nil {
 		info.Syntax = gomibSyntax(o)
 		info.EnumValues = gomibEnums(o)
+		info.Writing = writingOf(o)
 	}
 	return info
 }

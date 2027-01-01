@@ -30,6 +30,7 @@ type trapSource interface {
 	SendTrap(target string, port int, community, version, trapOid string, variables []snmp.TrapVariable) error
 	SendInform(target string, port int, community, version, trapOid string, variables []snmp.TrapVariable) snmp.InformResult
 	GetOidDetails(oid string) mib.OidDetails
+	ResolveOid(oid string) mib.OidInfo
 }
 
 // maxTraps is how many the list keeps, trapStore's MAX_TRAPS_DEFAULT: the
@@ -57,6 +58,8 @@ type trapVar struct {
 	OID   string
 	Type  string
 	Value any
+	// Sent are its octets in hexadecimal, when Value does not say them.
+	Sent string
 	// copyOID and copyValue are its copy buttons.
 	copyOID, copyValue widget.Clickable
 }
@@ -116,7 +119,8 @@ func readTrap(data any) (*trapItem, error) {
 	for _, v := range msg.Variables {
 		oid, _ := v["oid"].(string)
 		typ, _ := v["type"].(string)
-		t.vars = append(t.vars, &trapVar{OID: strings.TrimPrefix(oid, "."), Type: typ, Value: plainNumber(v["value"])})
+		sent, _ := v["octets"].(string)
+		t.vars = append(t.vars, &trapVar{OID: strings.TrimPrefix(oid, "."), Type: typ, Value: plainNumber(v["value"]), Sent: sent})
 	}
 	return t, nil
 }
@@ -190,9 +194,9 @@ func (u *ui) trapMessage(t *trapItem) string {
 	return desc
 }
 
-// trapValue is Trap.svelte's formatTrapValue: a number of a numeric type
-// as the Operations tab writes it, anything else as it came.
-func trapValue(v any, typ, locale string) string {
+// shown is a varbind's value as the Operations tab writes it.
+func (x *trapVar) shown(info mib.OidInfo, locale string) string {
+	v := x.Value
 	if v == nil {
 		return "-"
 	}
@@ -204,7 +208,7 @@ func trapValue(v any, typ, locale string) string {
 		raw, _ := json.Marshal(v)
 		return string(raw)
 	}
-	return valueText(v, mib.OidInfo{}, typ, locale)
+	return resultText(&snmp.Result{Oid: x.OID, Type: x.Type, Value: v, Sent: x.Sent}, info, locale)
 }
 
 // trapsPage is the tab's state.

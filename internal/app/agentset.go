@@ -185,6 +185,11 @@ func planSet(mibs *mib.Service, dev AgentDevice, changes []agent.SetChange, get 
 			continue
 		}
 		c.Current = enumShown(infos[i], fmt.Sprint(v.Value))
+		if b, ok := v.Octets(); ok {
+			if s, ok := mibs.ResolveOid(c.OID).Octets(b, "none"); ok {
+				c.Current = s
+			}
+		}
 	}
 	return plan, nil
 }
@@ -223,5 +228,12 @@ func enumShown(o mib.ObjectInfo, value string) string {
 			return name + "(" + value + ")"
 		}
 	}
-	return value
+	switch said := o.Writing.Figure(value); {
+	case said == "":
+		return value
+	case o.Writing.Measure().Power != 0:
+		return said + " (" + value + ")"
+	default:
+		return said
+	}
 }

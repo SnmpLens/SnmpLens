@@ -238,10 +238,25 @@ type resultCard struct {
 // walkRow is a varbind as the walk's table shows it.
 type walkRow struct {
 	oid, name, typ, value, raw string
+	// sent is the octets value was read from, in hexadecimal, "" when they are
+	// value itself.
+	sent string
 	// vendor says the name is the OID's enterprise, which no loaded MIB
 	// names below enterprises; short that the MIBs name it short of an
 	// object (namedShortOfAnObject).
 	vendor, short bool
+	// power is what its MIB counts it in, -1 for tenths.
+	power int8
+}
+
+// full is the value with what the device sent after it, when it is octets that say
+// nothing of themselves: a date is no more than its date in a row, and both where
+// one value is looked at.
+func (r walkRow) full() string {
+	if r.sent == "" {
+		return r.value
+	}
+	return r.value + " (" + r.sent + ")"
 }
 
 // withInstance is the OID a GET of n asks for: a scalar's instance .0, a
@@ -613,7 +628,7 @@ func resultCards(k int, results []*snmp.BulkResult, info map[string]mib.OidInfo,
 		shown.cards = append(shown.cards, c)
 	}
 	if !multi(k) { // the devices of a walk are ticked, and compared as they are looked at
-		shown.cmp = buildComparison(results, info, labels)
+		shown.cmp = buildComparison(results, info, labels, locale)
 		shown.mx = buildMatrix(k, results, info, labels, locale)
 	}
 	return shown
@@ -640,7 +655,7 @@ func (c *resultCard) named(info map[string]mib.OidInfo, locale string) bool {
 		return true
 	default:
 		w := walkRowOf(r.Result, info, locale)
-		c.name, c.short, c.value = w.name, w.short, w.value
+		c.name, c.short, c.value = w.name, w.short, w.full()
 		c.walked, c.octets = []walkRow{w}, map[string]bool{strings.TrimPrefix(r.Result.Oid, "."): !r.Result.Typable()}
 	}
 	return false
@@ -650,8 +665,9 @@ func (c *resultCard) named(info map[string]mib.OidInfo, locale string) bool {
 func walkRowOf(vb *snmp.Result, info map[string]mib.OidInfo, locale string) walkRow {
 	i, known := info[vb.Oid]
 	name, vendor := nameOf(i)
+	value, sent := readText(vb, i, locale)
 	return walkRow{oid: vb.Oid, name: name, vendor: vendor, short: namedShortOfAnObject(i, known),
-		typ: vb.Type, value: valueText(vb.Value, i, vb.Type, locale), raw: rawText(vb.Value)}
+		typ: vb.Type, value: value, raw: rawText(vb.Value), sent: sent, power: int8(i.Writing.Measure().Power)}
 }
 
 // rename names the cards' OIDs again after a load: what the finder fetched
@@ -690,14 +706,14 @@ func (c *resultCard) model(u *ui) kit.TableModel {
 		Key:     func(i int) any { return i },
 		Text: func(i, col int) string {
 			r := c.walked[i]
-			return [4]string{r.name, r.oid, r.typ, r.value}[col]
+			return [4]string{r.name, r.oid, r.typ, r.full()}[col]
 		},
 		SortKey: func(i, col int) string {
 			if col == 3 {
 				return c.walked[i].raw
 			}
 			r := c.walked[i]
-			return [4]string{r.name, r.oid, r.typ, r.value}[col]
+			return [4]string{r.name, r.oid, r.typ, r.full()}[col]
 		},
 	}
 }

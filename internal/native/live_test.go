@@ -61,7 +61,7 @@ func newLive(t *testing.T, width int, devices ...simulator.Device) (*shell, []st
 	}
 	resp := l.LoadMibs()
 	s.u.mibsLoaded(resp)
-	n.ready(l.NameOIDs)
+	n.ready(l.NameOIDs, a.ResolveOid)
 	m.setSource(src)
 	s.frame()
 	return s, targets

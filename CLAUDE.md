@@ -444,7 +444,7 @@ SET, GETNEXT, GETBULK and WALK so far: sent through `Lifecycle.RunOperation` (`i
 a set of identifiers as the renderer groups the targets, and remembered in the history as the webview remembers it. An
 operation may be for some targets alone (`app.Operation.Targets`, those isolated, `isolate.go`): gone, it is refused and never
 sent to all of them. The fields follow the node the tree chooses as `OperationsPanel.svelte`'s do, and a value is
-written as `formatValueWithEnum` writes it (`valueText`), grouped as the window's language groups a number. A SET goes
+written as its MIB says to (`resultText`, `.claude/rules/values.md`), a number grouped as the window's language does. A SET goes
 through `App.SnmpSet`, so a refusal is journalled as the webview's is, as the MIB's syntax and only for an object whose
 access writes; it is confirmed first unless the settings say `skipSetConfirm`, and its value is drawn as the webview
 draws it (a two-valued enumeration as a switch, `isBooleanEnum`'s pairs; any other as a list; a number or a text). A

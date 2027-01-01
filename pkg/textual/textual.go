@@ -1,0 +1,113 @@
+// Package textual reads what SNMPv2-TC says octets may be: a text, and a date.
+package textual
+
+import (
+	"fmt"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+// Printable says that b is a text as it is: UTF-8 whose every character is
+// seen, or one of the blanks that end a line.
+func Printable(b []byte) bool {
+	if !utf8.Valid(b) {
+		return false
+	}
+	for _, r := range string(b) {
+		if r == utf8.RuneError || !unicode.IsPrint(r) && r != '\t' && r != '\n' && r != '\r' {
+			return false
+		}
+	}
+	return true
+}
+
+// Text is b read as the text its definition says it is, and false when it is
+// none. Agents written in C send the NUL that ends their strings, and those set
+// up by hand hold letters of Latin-1, which SNMPv2-TC has no room for: one such
+// letter between others is read, and several in a row are not, since a text in
+// any other writing looks the same.
+func Text(b []byte) (string, bool) {
+	for len(b) > 0 && b[len(b)-1] == 0 {
+		b = b[:len(b)-1]
+	}
+	if Printable(b) {
+		return string(b), true
+	}
+	out := make([]rune, len(b))
+	for i, c := range b {
+		switch {
+		case c < 0x80:
+			if !Printable(b[i : i+1]) {
+				return "", false
+			}
+		case !unicode.IsPrint(rune(c)) || i > 0 && b[i-1] >= 0x80:
+			return "", false
+		}
+		out[i] = rune(c)
+	}
+	return string(out), true
+}
+
+// Date is a DateAndTime: eight octets, or eleven with the time zone. What it
+// does not hold is refused: agents say that they do not know by zeros.
+type Date struct {
+	Year, Month, Day, Hour, Minute, Second, Tenths int
+	// Zoned says that the zone was given, East of UTC by so many minutes.
+	Zoned bool
+	East  int
+}
+
+// ReadDate reads one, and says whether it is one.
+func ReadDate(b []byte) (Date, bool) {
+	if len(b) != 8 && len(b) != 11 {
+		return Date{}, false
+	}
+	d := Date{Year: int(b[0])<<8 | int(b[1]), Month: int(b[2]), Day: int(b[3]), Hour: int(b[4]), Minute: int(b[5]), Second: int(b[6]), Tenths: int(b[7])}
+	// 60 is a leap second.
+	if d.Year < 1 || d.Month < 1 || d.Month > 12 || d.Day < 1 || d.Hour > 23 || d.Minute > 59 || d.Second > 60 || d.Tenths > 9 {
+		return Date{}, false
+	}
+	if last := time.Date(d.Year, time.Month(d.Month)+1, 0, 0, 0, 0, 0, time.UTC).Day(); d.Day > last {
+		return Date{}, false
+	}
+	if len(b) == 11 {
+		if b[8] != '+' && b[8] != '-' || b[9] > 14 || b[10] > 59 {
+			return Date{}, false
+		}
+		if d.Zoned, d.East = true, int(b[9])*60+int(b[10]); b[8] == '-' {
+			d.East = -d.East
+		}
+	}
+	return d, true
+}
+
+// In is the moment it is, in the zone it gives, or in the one given when it
+// gives none.
+func (d Date) In(zone *time.Location) time.Time {
+	if d.Zoned {
+		if zone = time.UTC; d.East != 0 {
+			zone = time.FixedZone("", d.East*60)
+		}
+	}
+	return time.Date(d.Year, time.Month(d.Month), d.Day, d.Hour, d.Minute, d.Second, d.Tenths*int(time.Second/10), zone)
+}
+
+// String writes it with the largest first, so that two are compared at a
+// glance, and says its zone only when the device did.
+func (d Date) String() string {
+	s := fmt.Sprintf("%04d-%02d-%02d %02d:%02d:%02d", d.Year, d.Month, d.Day, d.Hour, d.Minute, d.Second)
+	if d.Tenths != 0 {
+		s += fmt.Sprintf(".%d", d.Tenths)
+	}
+	switch east := d.East; {
+	case !d.Zoned:
+	case east == 0:
+		s += " UTC"
+	case east < 0:
+		s += fmt.Sprintf(" -%02d:%02d", -east/60, -east%60)
+	default:
+		s += fmt.Sprintf(" +%02d:%02d", east/60, east%60)
+	}
+	return s
+}

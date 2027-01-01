@@ -576,7 +576,7 @@ func (u *ui) objectTryView(gtx C, f *watchObject) D {
 			} else if len(f.made[0].calcs) > 0 {
 				value = inUnit(w.Unit)(*last.v)
 			} else {
-				value = formatter(o.info.Name, o.info.Syntax, w.Unit, o.counter(), nil)(*last.v)
+				value = formatter(countedBy{o.info.Name, o.info.Writing.Measure()}, o.info.Syntax, w.Unit, o.counter(), nil)(*last.v)
 			}
 		}
 		rows := []layout.Widget{th.Label(12, c.Muted, name).Layout, th.Label(22, ink, value).Bold().Layout}

@@ -44,13 +44,26 @@ type comparison struct {
 type compareRow struct {
 	oid, name string
 	// values is each target's value as String(value) writes it, nil where
-	// the target did not answer the OID.
+	// the target did not answer the OID, and shown what is drawn of it.
 	values []*string
+	shown  []string
 	// delta and pct are how far apart the numbers are; has says there are
 	// numbers to compare.
 	delta, pct float64
 	has        bool
 	status     int
+	// power is what its MIB counts it in, -1 for tenths: the values are drawn
+	// so, and how far apart they are with them.
+	power int
+}
+
+// howFar is how far apart two figures are, in what they are drawn in.
+func howFar(delta float64, power, decimals int) string {
+	if power == 0 || delta != math.Trunc(delta) || delta > 1<<53 {
+		return strconv.FormatFloat(delta, 'f', decimals, 64)
+	}
+	whole, frac := mib.Shift(strconv.FormatFloat(delta, 'f', 0, 64), power)
+	return strings.TrimSuffix(whole+"."+frac, ".")
 }
 
 // compareNumber is a value read as a number, the whole of it: an address
@@ -87,7 +100,7 @@ func compareItems(r *snmp.BulkResult) []*snmp.Result {
 // buildComparison is buildEnhancedComparisonData: nil with fewer than two
 // targets that answered, whole: what a walk that was cut did not reach would
 // read as what the device has not.
-func buildComparison(results []*snmp.BulkResult, info map[string]mib.OidInfo, labels map[string]string) *comparison {
+func buildComparison(results []*snmp.BulkResult, info map[string]mib.OidInfo, labels map[string]string, locale string) *comparison {
 	cmp := &comparison{}
 	at := map[string]int{}
 	for _, r := range results {
@@ -103,8 +116,7 @@ func buildComparison(results []*snmp.BulkResult, info map[string]mib.OidInfo, la
 	if len(cmp.targets) < 2 {
 		return nil
 	}
-	raw := map[string][]any{}
-	present := map[string][]bool{}
+	raw := map[string][]*snmp.Result{}
 	var oids []string
 	for _, r := range results {
 		if r == nil || r.Error != "" || r.Partial != "" {
@@ -114,26 +126,26 @@ func buildComparison(results []*snmp.BulkResult, info map[string]mib.OidInfo, la
 		for _, item := range compareItems(r) {
 			if _, ok := raw[item.Oid]; !ok {
 				oids = append(oids, item.Oid)
-				raw[item.Oid] = make([]any, len(cmp.targets))
-				present[item.Oid] = make([]bool, len(cmp.targets))
+				raw[item.Oid] = make([]*snmp.Result, len(cmp.targets))
 			}
-			raw[item.Oid][t], present[item.Oid][t] = item.Value, true
+			raw[item.Oid][t] = item
 		}
 	}
 	for _, oid := range oids {
-		row := compareRow{oid: oid, name: info[oid].Name, values: make([]*string, len(cmp.targets))}
+		row := compareRow{oid: oid, name: info[oid].Name, power: info[oid].Writing.Measure().Power, values: make([]*string, len(cmp.targets)), shown: make([]string, len(cmp.targets))}
 		numeric := true
 		var nums []float64
 		for t := range cmp.targets {
-			if !present[oid][t] {
+			r := raw[oid][t]
+			if r == nil {
 				continue
 			}
 			text := ""
-			if v := raw[oid][t]; v != nil {
-				text = rawText(v)
+			if r.Value != nil {
+				text, row.shown[t] = rawText(r.Value), resultText(r, info[oid], locale)
 			}
 			row.values[t] = &text
-			if n, ok := compareNumber(raw[oid][t]); ok {
+			if n, ok := compareNumber(r.Value); ok {
 				nums = append(nums, n)
 			} else {
 				numeric = false
@@ -208,14 +220,14 @@ func (cmp *comparison) model(th *kit.Theme, tr *i18n.Catalog, a *anonymizer) kit
 		case col == 1:
 			return row.name
 		case col < 2+nt:
-			if v := row.values[col-2]; v != nil {
-				return *v
+			if row.values[col-2] != nil {
+				return row.shown[col-2]
 			}
 			return "—"
 		case !row.has:
 			return "—"
 		case col == 2+nt:
-			return strconv.FormatFloat(row.delta, 'f', 2, 64)
+			return howFar(row.delta, row.power, 2)
 		}
 		return strconv.FormatFloat(row.pct, 'f', 1, 64) + "%"
 	}
@@ -229,8 +241,13 @@ func (cmp *comparison) model(th *kit.Theme, tr *i18n.Catalog, a *anonymizer) kit
 		SortKey: func(r, col int) string {
 			row := cmp.rows[r]
 			switch {
-			case col < 2+nt:
+			case col < 2:
 				return text(r, col)
+			case col < 2+nt:
+				if v := row.values[col-2]; v != nil {
+					return *v
+				}
+				return "—"
 			case !row.has:
 				return "-1"
 			case col == 2+nt:
@@ -293,7 +310,7 @@ func buildMatrix(k int, results []*snmp.BulkResult, info map[string]mib.OidInfo,
 		return nil
 	}
 	mx := &matrix{}
-	data := []map[string]any{}
+	data := []map[string]*snmp.Result{}
 	seen := map[string]bool{}
 	for _, r := range results {
 		if r == nil || r.Error != "" || r.Partial != "" {
@@ -303,9 +320,9 @@ func buildMatrix(k int, results []*snmp.BulkResult, info map[string]mib.OidInfo,
 			continue
 		}
 		vbs := compareItems(r)
-		values := map[string]any{}
+		values := map[string]*snmp.Result{}
 		for _, vb := range vbs {
-			values[vb.Oid] = vb.Value
+			values[vb.Oid] = vb
 			if !seen[vb.Oid] {
 				seen[vb.Oid] = true
 				mx.oids = append(mx.oids, vb.Oid)
@@ -327,10 +344,10 @@ func buildMatrix(k int, results []*snmp.BulkResult, info map[string]mib.OidInfo,
 			v, ok := values[oid]
 			present[t] = ok
 			if ok {
-				cells[t] = valueText(v, info[oid], "", locale)
+				cells[t] = resultText(v, info[oid], locale)
 			}
-			_, firstOK := data[0][oid]
-			differ = differ || ok != firstOK || (ok && rawText(v) != rawText(data[0][oid]))
+			first, firstOK := data[0][oid]
+			differ = differ || ok != firstOK || ok && rawText(v.Value) != rawText(first.Value)
 		}
 		mx.cells, mx.present, mx.differ = append(mx.cells, cells), append(mx.present, present), append(mx.differ, differ)
 	}

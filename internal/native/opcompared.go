@@ -84,6 +84,7 @@ type valueRow struct {
 	apart     bool
 	delta, pc float64
 	numbers   bool
+	power     int // what its MIB counts it in
 }
 
 // make works out what the view asks for, again once something it is made of changed.
@@ -265,7 +266,7 @@ func (d *devicesCompared) makeValues(s *opShown, same bool) {
 		if !ok {
 			p = len(rows)
 			where[w.oid] = p
-			rows = append(rows, valueRow{oid: w.oid, name: w.name, in: slices.Repeat([]int{-1}, len(d.cards))})
+			rows = append(rows, valueRow{oid: w.oid, name: w.name, power: int(w.power), in: slices.Repeat([]int{-1}, len(d.cards))})
 		}
 		rows[p].in[i] = at
 	}
@@ -515,7 +516,7 @@ func (d *devicesCompared) valueModel(u *ui) kit.TableModel {
 		case !r.numbers || r.delta == 0:
 			return ""
 		case col == end:
-			return strconv.FormatFloat(r.delta, 'f', -1, 64)
+			return howFar(r.delta, r.power, -1)
 		}
 		return strconv.FormatFloat(r.pc, 'f', 1, 64) + " %"
 	}

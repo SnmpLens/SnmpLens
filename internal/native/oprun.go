@@ -116,7 +116,7 @@ func (l *liveOp) look(src windowSource, locale string, now time.Time) *opSeen {
 	}
 	for _, r := range slices.Backward(last) {
 		s.last = append(s.last, liveRead{target: r.Target, label: cmpOr(labels[r.Target], r.Target), name: name(r.Oid),
-			value: valueText(r.Value, names[r.Oid], r.Type, locale)})
+			value: resultText(r.Result, names[r.Oid], locale)})
 	}
 	// Those still asked first: they are what is waited for.
 	slices.SortStableFunc(s.targets, func(a, b liveTarget) int {

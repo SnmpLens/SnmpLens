@@ -1,6 +1,8 @@
 package snmp
 
 import (
+	"bytes"
+	"encoding/hex"
 	"fmt"
 	"log"
 	"math"
@@ -9,11 +11,10 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/netaddr"
+	"SnmpLens/pkg/textual"
 
 	"github.com/gosnmp/gosnmp"
 )
@@ -49,10 +50,56 @@ type Result struct {
 	Oid   string      `json:"oid"`
 	Type  string      `json:"type"`
 	Value interface{} `json:"value"`
+	// Sent are the octets of an OCTET STRING or an Opaque in hexadecimal, when
+	// Value is not enough to have them back: one octet, 0xA0, is shown as a text of
+	// two letters is. What is written of a result, the history, keeps it so.
+	Sent string `json:"octets,omitempty"`
 	// octets are what an OCTET STRING or an Opaque was sent as: Value is what
-	// is shown of it, from which they cannot be had back. Unexported, so
-	// nothing that writes a Result carries them.
+	// is shown of it. Unexported, so nothing that writes a Result carries them.
 	octets []byte
+}
+
+// Octets are what an OCTET STRING or an Opaque was sent as, and false for any
+// other value and for one that does not say: read back from a history, where
+// "A0" may be the letters or the octet.
+func (r *Result) Octets() ([]byte, bool) {
+	if r == nil || r.Type != gosnmp.OctetString.String() && r.Type != gosnmp.Opaque.String() {
+		return nil, false
+	}
+	if r.octets != nil {
+		return r.octets, true
+	}
+	if r.Sent != "" {
+		b, err := hex.DecodeString(r.Sent)
+		return b, err == nil
+	}
+	shown, ok := r.Value.(string)
+	if !ok || oneOctet.MatchString(shown) {
+		return nil, false
+	}
+	return octetsShown(shown), true
+}
+
+// oneOctet is what one octet that is no text is shown as.
+var oneOctet = regexp.MustCompile(`^[0-9A-F]{2}$`)
+
+// octetsShown are the octets a value is most likely the sight of.
+func octetsShown(shown string) []byte {
+	if shownInHex.MatchString(shown) {
+		if b, err := hex.DecodeString(strings.ReplaceAll(shown, ":", "")); err == nil {
+			return b
+		}
+	}
+	return []byte(shown)
+}
+
+// keep holds the octets a value was sent as, and says them beside it when it
+// does not.
+func (r *Result) keep(octets []byte) {
+	r.octets, r.Sent = octets, ""
+	if shown, ok := r.Value.(string); ok && octets != nil && !bytes.Equal(octetsShown(shown), octets) {
+		r.Sent = hex.EncodeToString(octets)
+	}
 }
 
 // shownInHex is octets as formatOctetString writes them.
@@ -435,7 +482,7 @@ func floatValue(v any) any {
 // made on the Go side: once the value crosses the bridge as a mangled string the
 // original bytes cannot be recovered.
 func formatOctetString(b []byte) string {
-	if isPrintableOctet(b) {
+	if textual.Printable(b) {
 		return string(b)
 	}
 	parts := make([]string, len(b))
@@ -443,27 +490,6 @@ func formatOctetString(b []byte) string {
 		parts[i] = fmt.Sprintf("%02X", c)
 	}
 	return strings.Join(parts, ":")
-}
-
-// isPrintableOctet reports whether b is valid UTF-8 containing only printable
-// runes (common whitespace allowed). Non-printable bytes — as in a MAC address —
-// make it false so the value is shown as hex.
-func isPrintableOctet(b []byte) bool {
-	if len(b) == 0 {
-		return true
-	}
-	if !utf8.Valid(b) {
-		return false
-	}
-	for _, r := range string(b) {
-		if r == utf8.RuneError {
-			return false
-		}
-		if !unicode.IsPrint(r) && r != '\t' && r != '\n' && r != '\r' {
-			return false
-		}
-	}
-	return true
 }
 
 // redacted is what a credential looks like in the debug log.

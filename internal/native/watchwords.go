@@ -64,8 +64,7 @@ func (u *ui) writesOf(v *watchedValue) func(float64) string {
 	if v.last != nil {
 		typ = v.last.typ
 	}
-	object, _ := u.names.of(v.reading)
-	return formatter(object, typ, v.unit, v.rate(), nil)
+	return formatter(u.names.figures(v.reading), typ, v.unit, v.rate(), nil)
 }
 
 // writesLimit writes a limit as a person gave it: 90 %, and not 90.0 %.

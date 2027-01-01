@@ -100,7 +100,7 @@ func word(s string, most int) string {
 //
 // The text and the values of the data are where UNTRUSTED TEXT reaches a line. A trap arrives
 // from the network unauthenticated, its varbinds become the summary and the OID, and
-// `isPrintableOctet` in pkg/snmp/client.go deliberately admits \n, \r and \t, so a device that
+// `Printable` in pkg/textual deliberately admits \n, \r and \t, so a device that
 // sends a newline used to put one straight into the record. Measured against the real
 // formatter: one event produced two lines, the second a well-formed RFC 5424 record claiming
 // another host had accepted an admin login.

@@ -13,6 +13,7 @@ import (
 	"gioui.org/io/key"
 
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/storage"
 )
@@ -367,8 +368,43 @@ func TestAFigureHasTheDecimalsAsked(t *testing.T) {
 		{"x", "Gauge32", "", false, 0, 1534, "2 k"},
 		{"x", "TimeTicks", "", false, 3, 100, duration(100)}, // a time is not a number of decimals
 	} {
-		if got := formatter(c.object, c.typ, c.unit, c.rate, &c.digits)(c.v); got != c.want {
+		if got := formatter(countedBy{name: c.object}, c.typ, c.unit, c.rate, &c.digits)(c.v); got != c.want {
 			t.Errorf("%v %s in %q with %d is %q, want %q", c.v, c.object, c.unit, c.digits, got, c.want)
+		}
+	}
+}
+
+// What a figure counts is what its MIB says; a name is read only where it says nothing.
+func TestAFigureIsDrawnInTheUnitOfItsMib(t *testing.T) {
+	in := func(name, units, hint string) countedBy {
+		return countedBy{name, mib.Writing{Units: units, Hint: hint}.Measure()}
+	}
+	for _, c := range []struct {
+		o         countedBy
+		typ, unit string
+		rate      bool
+		v         float64
+		want      string
+	}{
+		{in("ifHCInOctets", "", ""), "Counter64", "", true, 125e6, "1.0 Gbit/s"},
+		{in("ifHCInOctets", "", ""), "Counter64", "", false, 2048, "2.0 KiB"},
+		{in("xReceived", "octets", ""), "Counter64", "", true, 125e6, "1.0 Gbit/s"},
+		{in("xBytesSent", "kilobits per second", ""), "Gauge32", "", false, 1200, "1200 kbit/s"},
+		{in("laLoadInt", "", ""), "Integer", "", false, 35, "35"}, // a load is no percentage by its name
+		{in("xUsage", "packets", ""), "Gauge32", "", false, 1534, "1.5 k packets"},
+		{in("xUsage", "percent", ""), "Gauge32", "", false, 42, "42.0 %"},
+		{in("xSignal", "0.1 dBm", ""), "Integer", "", false, -235, "-235 × 0.1 dBm"},
+		{in("xVolts", "volts", "d-2"), "Integer", "", false, 23000, "23000 × 0.01 V"},
+		{in("xRatio", "", "d-1"), "Integer", "", false, 7, "7 × 0.1"},
+		{in("xPeriod", "500ms", ""), "Integer", "", false, 4, "4 (500ms)"},
+		{in("xTemp", "degrees Celsius", ""), "Integer", "", false, 21, "21 °C"},
+		{in("xTemp", "degrees Celsius", ""), "Integer", "K", false, 21, "21 K"}, // what the preset says wins
+		{in("xPackets", "packets", ""), "Counter32", "", true, 1534, "1.53 kpkt/s"},
+		{in("xErrors", "errors", ""), "Counter32", "", true, 2, "2 /s"},
+		{in("xUpTime", "hundredths of a second", ""), "TimeTicks", "", false, 6000, "1m 0s"},
+	} {
+		if got := formatter(c.o, c.typ, c.unit, c.rate, nil)(c.v); got != c.want {
+			t.Errorf("%v of %+v, rate %v in %q: %q, want %q", c.v, c.o, c.rate, c.unit, got, c.want)
 		}
 	}
 }

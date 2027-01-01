@@ -118,7 +118,7 @@ func (u *ui) askAboutTrap(t *trapItem) {
 	lines = append(lines, "objects:")
 	for _, v := range t.vars {
 		name := oidLabel(u.traps.details(u.app, v.OID))
-		lines = append(lines, walkLine(walkRow{oid: v.OID, name: cmpOr(name, "(no name)"), typ: v.Type, value: fmt.Sprint(v.Value)}))
+		lines = append(lines, walkLine(walkRow{oid: v.OID, name: cmpOr(name, "(no name)"), typ: v.Type, value: v.shown(u.app.ResolveOid(v.OID), "en")}))
 	}
 	u.askAbout(message+" · "+t.source, lines)
 }

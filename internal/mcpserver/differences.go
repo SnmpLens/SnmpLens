@@ -179,10 +179,7 @@ func scalarsApart(devices []surveyed) map[string][]any {
 				order = append(order, k)
 				values[k], types[k] = make([]any, len(devices)), make([]string, len(devices))
 			}
-			values[k][i], types[k][i] = v.Value, v.Type
-			if v.Text != "" {
-				values[k][i] = v.Text
-			}
+			values[k][i], types[k][i] = v.said(), v.Type
 		}
 	}
 	out := map[string][]any{}

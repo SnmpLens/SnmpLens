@@ -71,14 +71,13 @@ func (u *ui) isPercent(d drawing, r reading) bool {
 	if d.isRate(r) {
 		return false
 	}
-	obj, _ := u.names.of(r.oid)
-	return d.w.Unit == "%" || d.w.Unit == "" && percentRE.MatchString(obj) && !octetRE.MatchString(obj)
+	return d.w.Unit == "%" || d.w.Unit == "" && u.names.figures(r.oid).percent()
 }
 
 // writtenBy is what a figure is multiplied by where it is written: octets per
 // second are read in bits.
 func (u *ui) writtenBy(d drawing, r reading) float64 {
-	if obj, _ := u.names.of(r.oid); d.isRate(r) && octetRE.MatchString(obj) {
+	if d.isRate(r) && u.names.figures(r.oid).octets() {
 		return 8
 	}
 	return 1

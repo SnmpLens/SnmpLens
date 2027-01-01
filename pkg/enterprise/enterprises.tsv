@@ -1,5 +1,5 @@
 # IANA Private Enterprise Numbers: https://www.iana.org/assignments/enterprise-numbers.txt
-# last updated 2026-12-07
+# last updated 2026-12-31
 # CC0 1.0: Joint Statement of IANA and IETF Concerning Copyright Rights in the Protocol Registries (2021).
 # The number and the organisation, nothing else. Written by tools/enterprises.mjs: do not edit.
 1	NxNetworks
@@ -10050,6 +10050,7 @@
 10089	Tek Tools, Inc.
 10090	The ClueNet Project
 10091	Transfar
+10092	Farhikhtegan
 10093	unamite GmbH
 10094	University of Novi Sad
 10095	Wickander & Associates
@@ -10130,7 +10131,7 @@
 10170	Telemig Celular S.A.
 10171	Telsey
 10172	Territory Business Solutions Pty. Ltd.
-10173	Texil
+10173	ians(dot)net
 10174	The Chubb Group of Insurance Companies
 10175	Traffion Technologies
 10176	Univention
@@ -10644,6 +10645,7 @@
 10685	Object Tools Limited
 10686	Thruport Technologies
 10687	Townsend Communications, Inc.
+10688	Datis Pars
 10689	Ahaza Systems
 10690	Celltrex LTD
 10691	Chataigner
@@ -13191,6 +13193,7 @@
 13339	Lange Software GmbH
 13340	Lee Bradshaw
 13341	Live Systems Integration
+13342	Elveo Mobile
 13343	Networking Laboratory of DMIS, BUTE
 13344	Ningbo Success Information Industry CO.,LTD.
 13345	Pacificorp
@@ -15440,7 +15443,7 @@
 15596	SONORK S.R.L.
 15597	Avamar
 15598	Compro Technologies, Inc.
-15599	Groom Lake Laboratories
+15599	KeySupport LLC
 15600	Xeta Technologies
 15601	Velocity Software
 15602	lottasophie.de
@@ -35085,7 +35088,7 @@
 35282	Community Health Network
 35283	Pacific Blue Cross
 35284	UROEP.COM
-35285	Ministry of Administration and Interior - General Directorate for IT & C
+35285	MINISTRY OF INTERNAL AFFAIRS - General Directorate for Communications and Information Technology (DGCTI)
 35286	Johanniter-Unfall-Hilfe e. V. - Landesverband Baden-Wuerttemberg
 35287	Mobile Metrics
 35288	Deep Web GmbH & Co KG
@@ -39936,7 +39939,7 @@
 40143	CookieConcepts
 40144	Understanding SharePoint LLC
 40145	STRYME GmbH
-40146	Ascent Communication Technology
+40146	Ascent Communication Technology Ltd
 40147	IT-Technology GmbH
 40148	Thorsten Pape
 40149	PFA Pension
@@ -44024,7 +44027,7 @@
 44238	Esense Embeded
 44239	Centro de cancer de la mujer de Puerto Rico
 44240	Rocket Internet AG
-44241	LotusCom Inc.
+44241	Lotus Communication Systems Inc.
 44242	Radomir LLC
 44243	NSTEK Inc.
 44244	Gardens Regional Hospital and Medical Center, Inc.
@@ -44980,7 +44983,7 @@
 45196	Of Modems and Men
 45197	C.S.C.D.G.R
 45198	Weichert Lead Network, Inc
-45199	Lite-On Power System Solutions
+45199	LITEON Power System Solutions
 45200	Reserve Bank Of Australia
 45201	BBright
 45202	Fachhochschule Potsdam
@@ -46914,7 +46917,7 @@
 47131	ViktorBalogh
 47132	Thinking Automation, Inc.
 47133	Research Capital Group, Inc.
-47134	FROG CELLSAT LIMITED
+47134	FROG INNOVATIONS LIMITED
 47135	MotionLED Technology Ltd.
 47136	4S Information Technologies
 47137	Andre Grosse Bley
@@ -47511,7 +47514,7 @@
 47729	Niagara Networks Inc
 47730	République et Canton du Jura
 47731	Leidos, Inc.
-47732	Kopano B.V.
+47732	Kopano
 47733	Beijing Lehe Innovation Information Technology Co.,Ltd.
 47734	Nomura Holdings, Inc.
 47735	Toyam Cox
@@ -48214,7 +48217,7 @@
 48433	Wuxi Broadlan Telecommunication Technology Co.,Ltd
 48434	praclear
 48435	Wuxi Neihua Network Technology Co.,(NHN)
-48436	Siemens Energy AG - Transmission
+48436	Omterra Global GmbH & Co.KG
 48437	Ikano Bank
 48438	Trätransporter i Norrbotten AB
 48439	Schönfelder Papierfabrik GmbH
@@ -61450,7 +61453,7 @@
 61708	hotwirestudios
 61709	PatchAmp
 61710	BJS Family
-61711	Jess Schallenberg
+61711	Jessica Schallenberg
 61712	Masoud Shokohi
 61713	NetworkECO
 61714	The Principia Corporation
@@ -61882,7 +61885,7 @@
 62140	AQUASYNC INNOVATION (ZHEJIANG) CO., LTD
 62141	UNEAL - Universidade Estadual de Alagoas
 62142	WingArc1st Inc.
-62143	TRUSTCLOUD TECH, S.L.
+62143	Safetransact Digital S.L.
 62144	Persistent Telecom
 62145	Phoddo
 62146	Datafire Group
@@ -62483,7 +62486,7 @@
 62743	Lerato Khambule
 62744	ArwenSys Monitoring and Services
 62745	MultiPlex Networks LLC
-62746	Antrapolation Technology Sdn Bhd
+62746	Malaysia KAZ Family of PQC Algorithm
 62747	Asga Pensionskasse
 62748	HI-TECH SOFT
 62749	Stephen Tuck
@@ -63714,7 +63717,7 @@
 63977	Beijing Yuelian Technology Co., Ltd.
 63978	Sentra Medika Hospital Group
 63979	Quälgeist Berlin e. V.
-63980	PedSafety
+63980	Pelco Solutions
 63981	Hypertension Nephrology Associates PC
 63982	Pierburg Huayu Pump Technology Co., Ltd.
 63983	ESCUELA SUPERIOR POLITECNICA DE LITORAL (ESPOL)
@@ -67464,8 +67467,6 @@
 67730	Wevo System Sdn. Bhd.
 67731	Terto Networks Ltda
 67732	Thinkstratum Ltd
-67733	Farhikhtegan
-67734	Datis Pars
 67735	Bornholms Regionskommune
 67736	Eurotherm Ltd
 67737	Sogedin Spa
@@ -67718,3 +67719,341 @@
 67984	Carrion Group, LLC
 67985	Futuri Power
 67986	Volyan Labs Pvt Ltd
+67987	Jooneli Inc. Pvt. Ltd.
+67988	LunaLabs
+67989	Shooketh Inc.
+67990	fal - Features & Labels, Inc.
+67991	MULTIMEDIA SYSTEMS s.r.o.
+67992	Agent Substrate
+67993	Guardexy s.r.o.
+67994	Elias Zeidler
+67995	Ambord Tech GmbH
+67996	Argenox
+67997	Polymath Labs
+67998	F7N Labs
+67999	Arukhan Solucoes em Sigilo e Inteligencia Artificial LTDA
+68000	Syntaxis Technologies
+68001	GiiGio
+68002	Parivartan Technologies Pvt. Ltd.
+68003	Adaptive Imaging Systems Inc
+68004	Art Official Intelligence LLC
+68005	Living Dimensions Ltd. Co.
+68006	PACSRAPOR TIBBI GORUNTULEME SAGLIK HIZMETLERI DANISMANLIK VE BILISIM SANAYI TICARET LIMITED SIRKETI
+68007	Diagnovolt ltd
+68008	Technopolis GmbH
+68009	ThinkEx Holdings Pty Ltd
+68010	Uttera Labs S.L.
+68011	RIOSA-Refinacion Industrial Oleicola S.A.
+68012	Espuny Networks
+68013	DMT-Hardware
+68014	Egypt Trust Company for Electronic Signature and Information Security
+68015	James Quinley
+68016	UQ seiot
+68017	DistKontrol
+68018	Christian Baumann
+68019	Vionis GmbH (scopecell)
+68020	Photon Smart
+68021	Digital panel Tech
+68022	Cifrid SpA
+68023	KRK Labs LLC
+68024	Nooran Energy Sabz Khavarmiane Co.
+68025	Vase Digital Trust (Pty) Ltd
+68026	Unsung Limited
+68027	LambdaQ Labs Private Limited
+68028	Cristiano Valentini
+68029	Clubins
+68030	Zaripov renet
+68031	4THEWALL
+68032	LUIGI AI GmbH
+68033	InVision Medical Technology Corporation
+68034	techuz
+68035	Separare LLC
+68036	Yoroo Tech
+68037	D3X Integral
+68038	Kugler Benz GmbH
+68039	AFK OPTIMIZATION SRL
+68040	Ben Kozlowski
+68041	Praxis Health, PC
+68042	Kaypel Corp, S.L.
+68043	HyperBit SRLs
+68044	Hunesion Co., Ltd.
+68045	Laurus Software Technologies Pte Ltd
+68046	武汉雨滴科技有限公司 (Wuhan yuderunx Technology Co., Ltd.)
+68047	Mainspring Energy, Inc
+68048	Aquila Health PBC
+68049	Högbergs Skogstjänst i Värmland AB
+68050	Bisotech India Private Limited
+68051	7systems GmbH
+68052	Königs + Woisetschläger GmbH
+68053	ILO Endoscopic Systems Inc.
+68054	Morgan Philips Group SA
+68055	Peerless Clothing Inc.
+68056	MadSwan
+68057	Astro Baltics OÜ
+68058	TechYc
+68059	Brady Worldwide, Inc.
+68060	Berkshire Hathaway Energy
+68061	Duobus B.V.
+68062	EMIP S.R.L.
+68063	Entropysys
+68064	Infinitra Private Limited
+68065	ALESTEL
+68066	Perodua Manufacturing Sdn. Bhd.
+68067	General Directorate of Internal Protection
+68068	Medilis
+68069	Dexa Solutions GmbH
+68070	Edatalia Data Solutions S.L.
+68071	Telag
+68072	Menger Engineering GmbH
+68073	Optris Gmbh & Co. KG
+68074	SuTan
+68075	EasyEST
+68076	Sciesa, Sebastian Ariel
+68077	LUI & ASSOCIATI S.R.L.
+68078	Dijkstra Solutions Company
+68079	Class II Solutions, LLC
+68080	NSComm Technology Limited
+68081	Finlence Solutions Ltd
+68082	0x307 Inc.
+68083	SARL QAREEB
+68084	Boreal Cryptosystems
+68085	Vernetzen Pty Ltd
+68086	DELTA ELECTRONICS (AUSTRALIA) PTY LTD
+68087	Moksha Digital Software Private Limited
+68088	x-ion GmbH
+68089	TSI Middle East Information Technology Solutions LLC
+68090	Rihs Dayan
+68091	BAIZERLABS
+68092	ChoicePDF
+68093	武汉前沿聚联科技有限公司 (Wuhan AITZ Technology Co., Ltd.)
+68094	SCM Verlagsgruppe GmbH
+68095	KuteLabs
+68096	Sphyrna Security
+68097	COPYRIGHT INTERNATIONAL
+68098	MG Group
+68099	Zero Medium, LLC
+68100	Tricarai, LLC
+68101	Fiscalía General de Justicia del Estado de México
+68102	Wolfspeed
+68103	Provecta
+68104	Rifa Achrinza
+68105	SUKO KUO
+68106	FINANCE WIKI GLOBAL LIMITED
+68107	ISP Technology
+68108	DigitalCryptogram
+68109	TechTies
+68110	Wienburg GmbH
+68111	Nextwave Broadcast B.V.
+68112	上海市数字证书认证中心有限公司（Shanghai Electronic Certification Authority Co., Ltd.）
+68113	AuthTake
+68114	SORIN CRM SAS
+68115	Arbeitssaal Gatrobe e. V.
+68116	Lotus Communication Systems Inc.
+68117	Arch Systems, Inc.
+68118	Autarq SI GmbH
+68119	Tyree Zacharopoulos
+68120	Vollix
+68121	BackendLab
+68122	ANSY-L(China)
+68123	BEXA3 INOVA SIMPLES (I.S.)
+68124	Companion Tech Solutions Co., Ltd.
+68125	Elite Technology Digital Solutions SPC
+68126	Shenzhen Star Instrument Co., Ltd.
+68127	Fabio Traetta
+68128	ANSY-L
+68129	Ben Monypenny
+68130	Getinge AB
+68131	Stefan Schmidt-Egermann
+68132	Feryx
+68133	The Shuffling Swan Holding sp. z o.o.
+68134	Global Modern Telecom Solutions - Globitel
+68135	Harrer Ingenieure GmbH
+68136	Phoneshift SARL
+68137	dried-up-udon
+68138	Fasoo AI Co., Ltd.
+68139	CastNet, Inc.
+68140	Steinemann Technology AG
+68141	Smiths Detection Group Limited
+68142	Cronje Global Sovereign Holdings Infrastructure & Intelligence LLC
+68143	Motorola Solutions (Enterprise Devices)
+68144	Black Diamond Technologies
+68145	MEDContext LLC
+68146	Autel Digital Power Co., Ltd.
+68147	Nanjing Chaohu Information Technology Co., Ltd.
+68148	Ben Coremans
+68149	Ministerium für Schule und Bildung NRW
+68150	Pekao Faktoring Sp. z o.o.
+68151	Fior Group Limited
+68152	Betsi Cadwaladr University Health Board
+68153	Condutek Tecnologia e Servicos Ltda
+68154	Hero EMR LLC
+68155	LENS AUDIO
+68156	Wuxi Mazelu Heat Exchange Technology Co., Ltd.
+68157	Xperi
+68158	MuXu IO
+68159	Passport Financial Services Inc.
+68160	Eurojust – European Union Agency for Criminal Justice Cooperation
+68161	Guangzhou Mofiu Technology Co., Ltd
+68162	RetiSpec Inc.
+68163	NO1MSP LTD
+68164	SP-COM
+68165	SSO-LABS INC
+68166	rsanders16 llc
+68167	Pixelcowboys
+68168	Septimus Johnson
+68169	Domsjö Fabriker AB
+68170	Övik Energi AB
+68171	FLOX
+68172	TELUS Digital
+68173	Steelhead Specialty Group
+68174	Niak Automation
+68175	Drogueria TN Cosmos SA
+68176	Tucuvi Care, S.L
+68177	Network Information Systems, Inc.
+68178	Droseri
+68179	西安普创电子科技有限公司 (Xi'an Puchuang Electronic Technology Co., Ltd.)
+68180	Quellkollektiv e.V.
+68181	National Field Representatives
+68182	OhrTech
+68183	Lake Ave Labs LLC
+68184	Clevvi
+68185	Beijing Zohetec Company
+68186	CompecTA
+68187	Cybrave
+68188	The M.E.N.D. BioSimulator Inc.
+68189	SPM Medica S.r.l.
+68190	Kremer Industriële Automatisering
+68191	NORTHERN POWERGRID (NORTHEAST) PLC
+68192	WORLD WIDE GLOBAL TELEVISIÓN, SL
+68193	GDS Pioneering Light Limited
+68194	SwiftBNG
+68195	Caelith Werkz
+68196	Allocycle LLC
+68197	Salvatore Barone
+68198	Watchtower Monitoring
+68199	Ilara GmbH
+68200	ucs datacenter GmbH
+68201	Translational Imaging Innovations, Inc.
+68202	Alakazam Labs
+68203	Javier Ledesma
+68204	QryptexAI, Inc.
+68205	Shimousa Systems Corporation
+68206	TAISHAN TECHNOLOGY GROUP LIMITED
+68207	Åkerfeldt transport AB
+68208	gonsoTeaM
+68209	RORO QUANTUM AI TECHNOLOGY LLC
+68210	Dream Internet Services
+68211	Venice Security Inc.
+68212	United Data Technologies
+68213	Cablestreet Ltd
+68214	Tescaria LLC
+68215	Revio Cyber Security
+68216	ScarletOps LLC
+68217	pbb online service
+68218	Tessonova Systems Private Limited
+68219	EROOM Co., Ltd
+68220	SSCert
+68221	BEYON CONNECT COMPANY W.L.L
+68222	tukushityann
+68223	Inovar +AZ – Sistemas de Informação
+68224	Visy Oy
+68225	Gatti Construction GmbH
+68226	Kelnik Studios LLC
+68227	Recorded Future, Inc
+68228	VISE Smart Building SRL
+68229	Lightweb Inc.
+68230	Clinic for Colon and Rectal Surgery
+68231	D.M Entry Point
+68232	AMX Medical Systems
+68233	ARNOUT.PRO
+68234	Honeywell technologies IA IMC
+68235	MisaLabs Inc
+68236	Exowatt, Inc.
+68237	Changzhou Yunzhe Network Technology Co., Ltd‌
+68238	Robert Burns
+68239	RG Energy
+68240	famicom
+68241	Envitrans Private Limited
+68242	MINISTRY OF PETROLEUM AND MINERAL RESOURCES-MOPMR
+68243	Takamol EG
+68244	Acutiv
+68245	Bergvik Skog Öst AB
+68246	QUONSE S.A.S.
+68247	Grano Technology Ltda
+68248	SETUP Protokolltester GmbH
+68249	SPANISH TILE FROM NULES SAU
+68250	Transorix
+68251	qirobotics
+68252	NCODI Inc.
+68253	Gerege Systems LLC
+68254	Het Nederlandse Rode Kruis Dienst Communicatie en Informatie
+68255	Black Squeak
+68256	Applied Intuition Inc.
+68257	U2WKOREA
+68258	LaunchFlow UK Limited
+68259	inimax co.
+68260	IMCO POWER, s.r.o.
+68261	UEM TECHNOLOGIES PRIVATE LIMITED
+68262	Recos IC AG
+68263	IMF Network & Data Ltda
+68264	PGD PROCESOS DE GESTION DOCUMENTAL SAS
+68265	TFTSR
+68266	QTeknoloji
+68267	Raccoon Tail
+68268	AskRalph Engineering B.V.
+68269	Smart Clinic
+68270	KYOLIS
+68271	My Smart Logon
+68272	CloudPDF LTD
+68273	IT-GURU MANAGED CYBER & TECHNOLOGIES SERVICES LTD
+68274	Zataverse LLC
+68275	CATIM Pty Ltd
+68276	Megavision Technology
+68277	AR Co., Ltd.
+68278	T4r4L
+68279	SecureKeyLab
+68280	ZKP
+68281	The Dumas IT Guy
+68282	The Airgapped Maverick
+68283	Hartren LLC
+68284	GZ AXEN Heat Pump Technology CO., LTD.
+68285	BES International
+68286	Yonga Teknoloji Mikroelektronik Ar-Ge Tic. A.S
+68287	LLC "Atlas Communication"
+68288	KSE Software
+68289	Catalation Management Inc.
+68290	Christian Jakob – COREpunkt.
+68291	NARANJA Inc.
+68292	ISPClouds
+68293	Bardin Tech
+68294	DEUTZ AG
+68295	VHT FABRICACAO E COMERCIO DE EQUIPAMENTOS DE TELECOMUNICACAO
+68296	iXora B.V.
+68297	Moving Shadow Labs
+68298	exentric
+68299	Stromea
+68300	CREDO-S LLC
+68301	CyberOsnova
+68302	ABUCO ICT s.r.o.
+68303	Nordeira Technologies
+68304	Makercave Deutschland
+68305	Network Access Services Limited
+68306	i-Cell Mobilsoft Zrt
+68307	it smart s.r.o.
+68308	YIYOL
+68309	Capricorn Infotech India Pvt. ltd.
+68310	TIRASOFT
+68311	Serverside Networks Inc.
+68312	Byte Redes LTDA
+68313	Shane Pennicott
+68314	tmlake
+68315	CDAC Noida
+68316	Boxtheta
+68317	Abdelkader Boudih
+68318	Roberto Calcinelli (Encode LTD)
+68319	Sebastien WENSKE
+68320	OPENSOFT INC
+68321	LOPAM.AI
+68322	Onelink Technologies Inc
+68323	2RL SARL-S
+68324	Vladimir Andriyenko

@@ -187,6 +187,7 @@ var docPlaces = slices.Concat([]docPlace{
 	settingPlace("service", "server-cog", "settings.tabs.service"),
 	settingPlace("agent", "plug", "settings.tabs.agent"),
 	settingPlace("backup", "archive", "settings.tabs.backup"),
+	settingPlace("diagnostic", "stethoscope", "settings.tabs.diagnostic", "native.diag.cpu", "native.diag.memory", "native.diag.keeps", "native.diag.copy", "native.diag.exchanges"),
 }, netPlaces())
 
 func netPlaces() []docPlace {

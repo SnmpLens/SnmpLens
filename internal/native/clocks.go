@@ -123,7 +123,7 @@ func (u *ui) clocksUpdate(gtx C, book *app.TargetBook) {
 	p.update(gtx, u, book, u.readClock, clockRows)
 	if p.watchSet.Clicked(gtx) {
 		u.openSection("general")
-		u.settings.toReferences = true
+		u.settings.toward = towardReferences
 	}
 	p.kinds.Update(gtx)
 	p.most.Update(gtx, len(clockLimits))

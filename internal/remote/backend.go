@@ -23,6 +23,7 @@ import (
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/timewatch"
+	"SnmpLens/pkg/vitals"
 )
 
 //go:generate go run ./gen
@@ -184,4 +185,8 @@ type Host interface {
 	// of them, whole.
 	RecentHistory(n int) ([]map[string]interface{}, error)
 	HistoryEntry(id string) (map[string]interface{}, error)
+	// SupervisionVitals is what the process the supervision runs in costs the computer, and
+	// SupervisionWork what it does and keeps: the Diagnostic of the native window.
+	SupervisionVitals() (vitals.Process, error)
+	SupervisionWork() (engine.Work, error)
 }

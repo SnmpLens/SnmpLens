@@ -231,12 +231,12 @@ func TestTheSettingsOfAServer(t *testing.T) {
 		}
 		return strings.Join(ids, " ")
 	}
-	if got := offered(newShell(t, 1400)); got != "general mibs presets snmp notify server service agent backup" {
+	if got := offered(newShell(t, 1400)); got != "general mibs presets snmp notify server service agent backup diagnostic" {
 		t.Errorf("a window of its own is offered %s", got)
 	}
 	s := newMember(t, 1400, accounts.Admin)
 	s.size.Y = 1300
-	if got := offered(s); got != "general mibs presets snmp notify server service agent" {
+	if got := offered(s); got != "general mibs presets snmp notify server service agent diagnostic" {
 		t.Errorf("an administrator is offered %s", got)
 	}
 	s.wants("The same for everybody on this server.", "Cleanup Now")

@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-// stuckProtector is a keychain whose save never returns by itself, as macOS's did once when
-// several processes made their key at the same moment. Another's is kept after a few looks.
+// stuckProtector is a keychain whose save never returns by itself, as macOS's does while it
+// asks something in a dialog. Another's key is kept after a few looks.
 type stuckProtector struct {
 	others []byte
 	looks  atomic.Int32

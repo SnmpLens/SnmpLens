@@ -185,6 +185,7 @@ type fakeApp struct {
 	fakeTeam
 	fakeShared
 	fakeThemes
+	fakeSelf
 }
 
 func (f *fakeApp) Targets() *app.TargetBook { return f.book }

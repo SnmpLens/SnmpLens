@@ -362,3 +362,30 @@ func TestWhatIsPolledChangesWithoutARestart(t *testing.T) {
 		}
 	}
 }
+
+// How much is polled is what the sessions ask for at the pace they have.
+func TestHowMuchIsPolled(t *testing.T) {
+	s := NewScheduler()
+	s.Persist = func([]Point) {}
+	none := func(context.Context, []string, []string) []Reading { return nil }
+	defer s.StopAll()
+	if l := s.Load(); l != (Load{}) {
+		t.Errorf("with nothing to poll: %+v", l)
+	}
+	s.Start(SessionSpec{ID: "a", OIDs: []string{"1.3.6.1.2.1.1.3.0", "1.3.6.1.2.1.1.5.0"}, Targets: []string{"10.0.0.1", "10.0.0.2"}, Interval: 10 * time.Second, Fetch: none})
+	s.Start(SessionSpec{ID: "b", OIDs: []string{"1.3.6.1.2.1.1.3.0"}, Targets: []string{"10.0.0.2"}, Interval: time.Minute, Fetch: none})
+	var l Load
+	for range 3000 {
+		if l = s.Load(); l.Devices == 2 && l.PerMinute > 24 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if l.Sessions != 2 || l.Devices != 2 || l.PerMinute != 25 || l.Late != 0 {
+		t.Errorf("%+v", l)
+	}
+	s.Stop("a")
+	if l := s.Load(); l.Sessions != 1 || l.Devices != 1 || l.PerMinute != 1 {
+		t.Errorf("once one is stopped: %+v", l)
+	}
+}

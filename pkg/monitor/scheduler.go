@@ -142,6 +142,52 @@ type handle struct {
 	spec    SessionSpec
 	next    atomic.Pointer[SessionSpec]
 	changed chan struct{}
+	// pace is how the loop stands, for Load.
+	pace atomic.Pointer[pace]
+}
+
+// pace is what a session asks for, and how often it gets round to it.
+type pace struct {
+	targets []string
+	values  int // of each of them, a round
+	every   time.Duration
+	late    bool
+}
+
+// Load is what the sessions that poll ask for, all together.
+type Load struct {
+	Sessions int `json:"sessions"`
+	// Late is how many cannot finish a round in the time they have.
+	Late    int `json:"late"`
+	Devices int `json:"devices"`
+	// PerMinute is how many values are asked for in a minute, at the pace there is now.
+	PerMinute float64 `json:"perMinute"`
+}
+
+// Load is how much is polled now.
+func (s *Scheduler) Load() Load {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var l Load
+	devices := map[string]bool{}
+	for _, h := range s.running {
+		l.Sessions++
+		p := h.pace.Load()
+		if p == nil {
+			continue // it has just been started
+		}
+		for _, t := range p.targets {
+			devices[t] = true
+		}
+		if p.late {
+			l.Late++
+		}
+		if p.every > 0 {
+			l.PerMinute += float64(p.values*len(p.targets)) * float64(time.Minute) / float64(p.every)
+		}
+	}
+	l.Devices = len(devices)
+	return l
 }
 
 // NewScheduler returns an idle scheduler.
@@ -261,13 +307,15 @@ func (s *Scheduler) loop(ctx context.Context, h *handle, spec SessionSpec) {
 	// them. All of the policy is in overrun.go, which holds no clock.
 	guard := newOverrunGuard(spec.Interval, spec.AcceptSlow)
 	effective := spec.Interval
+	polled, _ := spec.polled()
 	recadence := func() {
 		if guard.effective != effective {
 			effective = guard.effective
 			ticker.Reset(effective)
 		}
+		h.pace.Store(&pace{targets: spec.Targets, values: len(polled), every: effective, late: guard.engaged})
 	}
-	polled, _ := spec.polled()
+	recadence()
 	report := func(o *Overrun) {
 		if o == nil {
 			return

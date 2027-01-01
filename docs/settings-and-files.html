@@ -319,6 +319,29 @@ try {
       </p>
     </section>
 
+    <section id="diagnostic" data-for="settings/diagnostic" data-toc="Diagnostic" data-next hidden data-find="slow cpu processor memory ram usage load disk space full size process performance task manager bug report support debug health">
+      <h2>What SnmpLens costs your computer</h2>
+      <p>
+        <strong data-go="settings/diagnostic" data-ui="app.settings settings.tabs.diagnostic">Settings › Diagnostic</strong> says whether SnmpLens is what
+        slows a computer or fills its disk. It is measured while the page is open, and kept nowhere.
+      </p>
+      <ul>
+        <li><strong data-ui="native.diag.runs">What runs</strong>: the window, the <a href="snmp-monitoring.html#system-service">service</a>, the accesses of
+          AI agents, each with its share of the processor and its memory. 100 % is the whole computer, every core together.
+          Rest the pointer on a line for its peak and its average since it was started.</li>
+        <li><strong data-ui="native.diag.does">What it does</strong>: how many devices and values are read, and whether alerts are still to be sent.</li>
+        <li><strong data-ui="native.diag.keeps">What it keeps</strong>: the room the readings, the MIBs and the backups take, and what is left on the disk.</li>
+      </ul>
+      <p>
+        <strong data-ui="native.diag.copy">Copy the diagnostic…</strong> shows a text to paste in a message, then copies it. It holds no
+        address, no name of a device, no community and no password, and nothing is sent.
+        <strong data-ui="native.diag.exchanges">SNMP exchanges</strong> opens the panel that shows what is sent and received.
+      </p>
+      <p class="note">
+        On a <a href="team-server.html">team server</a>, the page is still about your own computer.
+      </p>
+    </section>
+
     <section id="config" data-here="files" data-find="where are my files folder directory database location path">
       <h2>Files and configuration</h2>
       <p>Settings are in the application (<kbd>Ctrl ,</kbd>). What lands on disk:</p>

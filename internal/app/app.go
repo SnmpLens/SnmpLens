@@ -40,6 +40,8 @@ type App struct {
 	// svc is which supervision the window drives: the service's, or its own
 	// engine (systemservice.go).
 	svc serviceLink
+	// vitals reads the processes of SnmpLens, while somebody looks at what they cost.
+	vitals vitalsReader
 
 	// ctx is the application's: what runs as long as it does is made under
 	// it. desk is the window it is shown in (desktop.go): never bound, so the

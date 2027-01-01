@@ -63,12 +63,15 @@ func TestTheDebugPanelReadsTheLogWhileItIsOn(t *testing.T) {
 	debugEvery = 10 * time.Millisecond
 	s := newShell(t, 1280)
 	s.app.fakeDebug.log = []snmp.DebugEntry{{Timestamp: "12:00:00.000", Message: "SENDING PACKET to 10.0.0.5"}}
-	s.u.openSettings()
-	s.frame()
-	s.push(&s.u.settings.debug)
+	s.size.Y = 1400
+	s.app.workstation()
+	diagnosed(t, s)
+	s.push(&s.u.settings.diagnostic.debug)
 	if !s.u.debug.shown {
-		t.Fatal("the Debug button showed no panel")
+		t.Fatal("the button of the Diagnostic showed no panel")
 	}
+	s.frame()
+	s.wants("They are shown under the pages, once the settings are closed.")
 	s.u.settings.open = false // the dialog covers the panel
 	s.frame()
 	if on, reads, _, _ := s.app.fakeDebug.debugState(); on || reads != 0 {
@@ -93,9 +96,7 @@ func TestTheDebugPanelReadsTheLogWhileItIsOn(t *testing.T) {
 		t.Error("Clear left the entries shown")
 	}
 	// Hidden, it stops reading.
-	s.u.openSettings()
-	s.frame()
-	s.push(&s.u.settings.debug)
+	s.push(&s.u.debug.hide)
 	if s.u.debug.shown || s.u.debug.stop != nil {
 		t.Fatal("the panel hidden still reads the log")
 	}

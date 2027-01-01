@@ -332,6 +332,8 @@ var refused = map[string]string{
 	"NotifySaveProgram":       "TeamChangeSink",
 	"NotifySaveRoute":         "TeamChangeRoute",
 	"NotifyRestoreProgram":    "a backup is restored on the server itself",
+	"SupervisionVitals":       "the Diagnostic is of the computer the window is on",
+	"SupervisionWork":         "the Diagnostic is of the computer the window is on",
 }
 
 // --- What a call is about, never with a value ---

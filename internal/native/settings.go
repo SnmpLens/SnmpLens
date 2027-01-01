@@ -44,6 +44,7 @@ var settingsSections = []settingsSection{
 	{id: "service", key: "settings.tabs.service", icon: "server-cog"},
 	{id: "agent", key: "settings.tabs.agent", icon: "plug"},
 	{id: "backup", key: "settings.tabs.backup", icon: "archive"},
+	{id: "diagnostic", key: "settings.tabs.diagnostic", icon: "stethoscope"},
 }
 
 // sections are those there are for whoever is here: every one in a window that works
@@ -55,6 +56,8 @@ func (u *ui) sections() []settingsSection {
 		switch s.id {
 		case "server":
 			return !app.CanJoin
+		case "diagnostic":
+			return !app.CanDiagnose
 		case "snmp", "notify":
 			return !admin
 		case "backup":
@@ -72,9 +75,8 @@ type settingsDialog struct {
 	offered      []settingsSection
 	list         widget.List
 	save, cancel widget.Clickable
-	// reset and debug are the footer's left: the settings to their defaults,
-	// once asked, and the SNMP debug panel under the pages.
-	reset, debug      widget.Clickable
+	// reset is the footer's left: the settings to their defaults, once asked.
+	reset             widget.Clickable
 	resetting         bool
 	resetDlg          kit.Dialog
 	resetYes, resetNo widget.Clickable
@@ -88,12 +90,19 @@ type settingsDialog struct {
 	presets           presetsForm
 	notify            notifyForm
 	backup            backupForm
+	diagnostic        diagnosticPage
 	// saving is a save under way: the SNMP section's is written on a
 	// goroutine, since it seals and restarts what follows it.
 	saving bool
-	// toReferences has the General section shown from the servers of reference down.
-	toReferences bool
+	// toward has the General section shown from one of its parts down.
+	toward string
 }
+
+// What the General section may be opened at.
+const (
+	towardReferences = "references"
+	towardRetention  = "retention"
+)
 
 // generalForm is GeneralSettings.svelte's: the fields as typed, read back
 // into an app.GeneralSettings on Save.
@@ -149,7 +158,8 @@ func (u *ui) openSettings() {
 	}
 	s.saving = false
 	s.resetting = false
-	s.toReferences = false
+	s.toward = ""
+	s.diagnostic = diagnosticPage{gen: s.diagnostic.gen + 1}
 }
 
 // openSection opens the settings on one of its sections.
@@ -373,9 +383,7 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 	case "backup":
 		u.updateBackup(gtx)
 	}
-	if s.debug.Clicked(gtx) {
-		u.showDebug(!u.debug.shown)
-	}
+	u.updateDiagnostic(gtx, section == "diagnostic")
 	if s.reset.Clicked(gtx) {
 		s.resetting = true
 	}
@@ -430,6 +438,8 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 							return u.notifySection(gtx)
 						case "backup":
 							return u.backupSection(gtx)
+						case "diagnostic":
+							return u.diagnosticSection(gtx)
 						}
 						return D{}
 					})
@@ -448,12 +458,9 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx C) D {
 					if u.team.now.Joined {
-						return D{} // neither the settings nor what is sent is this computer's
+						return D{} // the settings are not this computer's
 					}
-					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(u.th.Button(&s.reset, kit.Tertiary, u.tr.T("common.reset")).Layout),
-						layout.Rigid(layout.Spacer{Width: 8}.Layout),
-						layout.Rigid(u.th.Button(&s.debug, kit.Tertiary, u.tr.T("debug.button")).WithIcon("bug").On(u.debug.shown).Layout))
+					return u.th.Button(&s.reset, kit.Tertiary, u.tr.T("common.reset")).Layout(gtx)
 				}),
 				layout.Flexed(1, func(gtx C) D { return D{Size: gtx.Constraints.Min} }),
 				layout.Rigid(u.th.Button(&s.cancel, kit.Secondary, u.tr.T("common.cancel")).Layout),
@@ -611,6 +618,14 @@ func (u *ui) generalSection(gtx C, f frame) D {
 	}
 	gap := layout.Spacer{Height: 18}.Layout
 	top := gtx.Constraints.Max.Y
+	from := func(gtx C, part string) {
+		if s := &u.settings; s.toward == part {
+			// What the sections over it took is what is left to it of the height.
+			s.toward = ""
+			at := layout.Position{BeforeEnd: true, Offset: top - gtx.Constraints.Max.Y}
+			u.m.post(func() { s.list.Position = at })
+		}
+	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		// Which window opens first: the window is new, and the way back to
 		// the classic one is what someone meeting a problem looks for.
@@ -641,16 +656,12 @@ func (u *ui) generalSection(gtx C, f frame) D {
 		layout.Rigid(u.ownTimeouts),
 		layout.Rigid(gap),
 		layout.Rigid(func(gtx C) D {
-			if s := &u.settings; s.toReferences {
-				// What the sections over it took is what is left to it of the height.
-				s.toReferences = false
-				at := layout.Position{BeforeEnd: true, Offset: top - gtx.Constraints.Max.Y}
-				u.m.post(func() { s.list.Position = at })
-			}
+			from(gtx, towardReferences)
 			return u.referencesSection(gtx)
 		}),
 		layout.Rigid(gap),
 		layout.Rigid(func(gtx C) D {
+			from(gtx, towardRetention)
 			return th.Section(gtx, tr.T("settings.general.persistenceTitle"), "database", func(gtx C) D {
 				_, ok := number(&g.retention, app.RetentionLimit)
 				hint := tr.T("native.retention.alone")

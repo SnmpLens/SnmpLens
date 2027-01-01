@@ -816,8 +816,10 @@ SNMPv3 user is drawn as a password (`anonMask`). A goroutine reads the mode only
 The exports follow the webview's: History's and the topology's SVG masked, a chart's CSV carrying its masked lines,
 and the comparisons, the port map and discovery written as they were read.
 
-**The settings' footer is the webview's** (`debug.go`, `settings.go`): the SNMP debug panel under the pages, read every
-second while it is on and shown and masked in Anonymous Mode; and Reset, which ASKS first — the webview's acts at once,
+**What SnmpLens costs the computer is Settings › Diagnostic** (`diagnostic.go`, `pkg/vitals`, `design/diagnostic.md`): its
+processes, what it polls and keeps, a text for a report that holds no address, and the SNMP debug panel (`debug.go`), read
+every second while it is on and shown and masked in Anonymous Mode. It measures only while it is drawn and keeps nothing; what
+a system does not say is unavailable, never 0. The settings' footer has Reset, which ASKS first — the webview's acts at once,
 and the targets, the profiles and the key sealing their credentials go with the settings document. The sizes dragged in
 this window (the MIB panel's width, the problem table's height, the sides and the columns of the Targets window) are a
 document of its own, `snmplens_native_layout` (`layoutdoc.go`), written once a drag has settled and never before the one

@@ -79,7 +79,8 @@ func (p *keychainProtector) saveKey(key []byte) error {
 	// takes the key that was kept. The secret is passed with -w; `security` is
 	// exec'd directly, never through a shell, so it never reaches a history.
 	//
-	// Of several adds made at once, one may never return.
+	// An add may never return: where the home directory has no keychain, macOS asks what to do
+	// in a dialog, which nobody sees without a desktop.
 	return saveUntilKept(saveFor, lookEvery, func(ctx context.Context) error {
 		cmd := exec.CommandContext(ctx, securityTool, "add-generic-password",
 			"-s", p.service, "-a", p.account, "-w", encoded)

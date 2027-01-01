@@ -490,7 +490,16 @@ func (u *ui) send(k int, op app.Operation) {
 				u.fill(&o.set.value, u.setObject(), op.OID, value, octets)
 			}
 		})
-		u.loadRecent()
+		go func() { // the history is written meanwhile, and what was found is there already
+			if live.run.Lost() {
+				u.m.post(func() {
+					if shown != nil {
+						shown.ran.Entry = ""
+					}
+				})
+			}
+			u.loadRecent()
+		}()
 	}()
 }
 

@@ -314,24 +314,6 @@ func (l *Lifecycle) BindPreset(file, target string) (storage.Session, error) {
 // pollingStore does: a session per set of identifiers its targets use.
 func (l *Lifecycle) StartPolling(f PollForm) (Polling, error) { return l.a.startPolling(f) }
 
-// RecentHistory lists the newest n entries of the query history, all of them when n
-// is negative, from the supervision this window drives: nothing when there is none.
-// A long one comes without its results, which HistoryEntry reads.
-func (l *Lifecycle) RecentHistory(n int) ([]map[string]any, error) {
-	if l.a.host == nil {
-		return nil, nil
-	}
-	return l.a.host.RecentHistory(n)
-}
-
-// HistoryEntry is one entry, whole.
-func (l *Lifecycle) HistoryEntry(id string) (map[string]any, error) {
-	if l.a.host == nil {
-		return nil, nil
-	}
-	return l.a.host.HistoryEntry(id)
-}
-
 // TrapListenerRunning says whether the supervision this window drives is
 // listening for notifications, which the header shows.
 func (l *Lifecycle) TrapListenerRunning() bool {

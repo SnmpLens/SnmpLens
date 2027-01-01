@@ -145,6 +145,13 @@ type teamWindow struct {
 // joinedText is a document put together, and what it was made of.
 type joinedText struct{ team, own, of, whole string }
 
+// name is that of the person who works in it, as their server knows it.
+func (t *teamWindow) name() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.at.User
+}
+
 func newTeamWindow(a *App, at connection) *teamWindow {
 	t := &teamWindow{a: a, at: at, written: at, client: remote.Gone(team.Away), joined: map[string]joinedText{}}
 	t.shared = &team.Shared{

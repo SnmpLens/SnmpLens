@@ -612,6 +612,16 @@ func TestTwoWindowsOfAServer(t *testing.T) {
 		if err != nil || len(ran.Results) != 1 || ran.Results[0].Error != "" || ran.Total < 40 {
 			t.Errorf("%s walks: %v %+v", who, err, ran)
 		}
+		// What is kept of it goes by the name the window was given.
+		if e, err := w.HistoryEntry(ran.Entry); err != nil || e == nil {
+			t.Errorf("%s does not find what was kept of it, %q: %v", who, ran.Entry, err)
+		}
+		if err := w.DeleteHistoryEntry(ran.Entry); err != nil {
+			t.Errorf("%s does not take it out: %v", who, err)
+		}
+		if e, _ := w.HistoryEntry(ran.Entry); e != nil {
+			t.Errorf("%s took it out, and it is still there", who)
+		}
 		docs, err := w.StateLoad()
 		if err != nil {
 			t.Fatal(err)

@@ -397,9 +397,9 @@ the MIBs and the targets.
 **The MIB panel is the webview's** (`mibtree.go`, `mibview.go`): the tree the load returns, searched and filtered by
 `filterTree`'s rule, compact by default, with its breadcrumb, keyboard, favourites and details; what a node offers
 is `utils/mibNode.js`'s lists, held to them by `mibnode_test.go`. The favourites are the webview's document
-(`snmplens_favorites`, written through `StateSave`), so the two windows keep one list. The first rule above bites
-here: the tree reads the arrows once a row has given it the focus, so an open context menu reads them BEFORE the
-tree does (`Menu.Update` early in the panel's frame), or Up and Enter move the tree under the menu.
+(`snmplens_favorites`, written through `StateSave`), so the two windows keep one list. The first rule above would bite
+here, and wherever something has the keyboard under a menu: an open `kit.Menu` has its keys read by `Theme.Root`,
+before anything of the window, or Up and Enter would move the tree under it.
 
 **The tree can be divided by module** (`mibmodules.go`), this window's own and off until asked for, in the menu of
 the button beside the search (`panelhead.go`: whatever is done to the whole tree goes there), kept in the layout document
@@ -793,8 +793,7 @@ the file of the module that defines it (`definitionOf`, F12 too; a module outsid
 Library's search); the OID, the tree's node, a GET or a WALK, as the tree's menu offers them; the name highlighted
 wherever it is written, until Escape or an edit; then undo, the clipboard, and Ctrl+/, which is CodeMirror's
 `toggleLineComment` ported and held to its cases. A right-click puts the caret where it pressed unless that is inside
-the selection, since gvcode reads the primary button alone. The menu reads its keys before the file list and the
-text, either of which may hold the keyboard; and Escape meant for the text while something is shown is a gvcode
+the selection, since gvcode reads the primary button alone. Escape meant for the text while something is shown is a gvcode
 command registered for that time, as the search's is, because gvcode reads Escape before the window does.
 
 **The MIB finder is the webview's** (`internal/native/mibfinder.go`, `mibfinderview.go`), opened empty from the MIB

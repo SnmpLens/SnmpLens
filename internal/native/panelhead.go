@@ -68,14 +68,9 @@ func (u *ui) treeMoreItems() []kit.MenuItem {
 	return items
 }
 
-// treeMoreUpdate is before the tree reads its keys: open, the menu has the arrows.
 func (u *ui) treeMoreUpdate(gtx C) {
 	m := &u.mib.more
-	items := u.treeMoreItems()
-	if m.menu.IsOpen() {
-		// Before the button, which has the keyboard still, takes Enter for itself.
-		m.menu.Update(gtx, items)
-	}
+	u.treeMoreItems() // what each does, as things are now
 	if m.btn.Clicked(gtx) {
 		m.menu.Open(u.th)
 	}

@@ -151,9 +151,6 @@ func (u *ui) networkBook(gtx C) *app.TargetBook {
 func (u *ui) networkUpdate(gtx C) {
 	p := &u.network
 	p.ensure()
-	if u.mapHere() {
-		p.topo.menu.keys(gtx)
-	}
 	book := u.networkBook(gtx)
 	p.profiles = book.Profiles
 	for _, pr := range p.profiles {

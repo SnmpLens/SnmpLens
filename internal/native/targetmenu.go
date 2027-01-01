@@ -87,12 +87,9 @@ func (u *ui) targetMenuItems(f frame) []kit.MenuItem {
 	return items
 }
 
-// updateTargetMenu reads it before the table does, which takes the arrows too.
-func (u *ui) updateTargetMenu(gtx C, f frame) {
+// updateTargetMenu does what was chosen in it.
+func (u *ui) updateTargetMenu(gtx C) {
 	d := &u.targets
-	if d.menu.IsOpen() {
-		d.menu.Update(gtx, u.targetMenuItems(f))
-	}
 	i, chosen := d.menu.Chosen()
 	of := d.menuTargets()
 	if !chosen || len(of) == 0 {

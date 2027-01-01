@@ -568,10 +568,6 @@ func (u *ui) instanceUpdate(gtx C, ci int, c *resultCard) {
 	if v.leave.Clicked(gtx) {
 		v.list.Release()
 	}
-	if o.bar.menu.IsOpen() {
-		// Its keys are its own, before the button it was opened with reads them.
-		o.bar.menu.Update(gtx, u.sheetItems(s))
-	}
 	if o.bar.sheet.Clicked(gtx) {
 		o.bar.menu.Open(u.th)
 	}

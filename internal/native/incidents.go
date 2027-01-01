@@ -291,9 +291,6 @@ func (u *ui) incidentsUpdate(gtx C) {
 	if p.toNew.Clicked(gtx) {
 		u.newIncident(nil)
 	}
-	if p.into.IsOpen() {
-		p.into.Update(gtx, u.intoItems())
-	}
 	if i, ok := p.into.Chosen(); ok && i < len(p.intoOf) {
 		u.joinIncident(p.intoOf[i], u.events.selectedIDs())
 	}

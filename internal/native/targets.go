@@ -737,7 +737,7 @@ func (u *ui) updateTargets(gtx C, f frame) {
 	// A field left is written before anything else is read: what comes next
 	// may open another target.
 	u.updateTargetFields(gtx)
-	u.updateTargetMenu(gtx, f)
+	u.updateTargetMenu(gtx)
 	if !d.open || d.question != nil {
 		return
 	}

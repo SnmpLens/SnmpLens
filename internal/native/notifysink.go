@@ -629,7 +629,7 @@ func (u *ui) templateEditor(gtx C) D {
 		headButtons = append(headButtons, layout.Rigid(th.Button(&t.useDefault, kit.Secondary, tr.T("notify.useDefaultPayload")).Smaller().Layout),
 			layout.Rigid(layout.Spacer{Width: 6}.Layout))
 	}
-	headButtons = append(headButtons, layout.Rigid(th.Button(&t.toggle, kit.Secondary, tr.T("notify.insertVariable")).WithIcon(chevron).Smaller().Layout))
+	headButtons = append(headButtons, layout.Rigid(th.Button(&t.toggle, kit.Secondary, tr.T("notify.insertVariable")).WithIcon(chevron).Folding(t.showVars).Smaller().Layout))
 	rows := []layout.Widget{
 		func(gtx C) D { return layout.Flex{Alignment: layout.Middle}.Layout(gtx, headButtons...) },
 		u.sub(tr.T("notify.templateHint")),

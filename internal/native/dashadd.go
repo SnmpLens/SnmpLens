@@ -1317,7 +1317,7 @@ func (u *ui) objectRow(gtx C, a *addForm, o *addObject) D {
 			if !o.counter() || o.formula != "" || !takesCalcs(a.kind) {
 				return D{}
 			}
-			return layout.Inset{Left: 8}.Layout(gtx, th.Select(&o.way, ways...).Wide(170).Layout)
+			return layout.Inset{Left: 8}.Layout(gtx, th.Select(&o.way, ways...).Wide(170).Called(name).Layout)
 		}),
 		layout.Rigid(func(gtx C) D {
 			if o.formula == "" {

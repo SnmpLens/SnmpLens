@@ -11,6 +11,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 
+	"SnmpLens/internal/native/a11y"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 )
@@ -70,6 +71,7 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 		key.Filter{Required: key.ModShortcut, Name: "L"},
 		key.Filter{Required: key.ModShortcut | key.ModShift, Name: "A"},
 		key.Filter{Name: key.NameF1},
+		key.Filter{Name: "/", Optional: key.ModShift},
 		key.Filter{Name: key.NameEscape},
 	}
 	filters = append(filters, mapKeys...)
@@ -84,6 +86,9 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 		e, ok := ev.(key.Event)
 		if !ok || e.State != key.Press {
 			continue
+		}
+		if e.Name == "/" && u.th.Writes() {
+			continue // a key goes to who asks for it, a field being typed in or not
 		}
 		gtx.Execute(op.InvalidateCmd{})
 		u.th.Use(gtx.Now)
@@ -223,6 +228,11 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			u.panel.drawer = false
 		case e.Name == ",":
 			u.openSettings()
+		case e.Name == "/":
+			if v := u.panel.view(class); v == panelRail || v == panelHidden && !u.panel.drawer {
+				u.panel.switchIt(class)
+			}
+			u.mib.toSearch = true
 		case e.Name == "I" && e.Modifiers.Contain(key.ModShortcut):
 			u.toggleAssistant()
 		case e.Name == "B" && e.Modifiers.Contain(key.ModShortcut):
@@ -232,6 +242,9 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 				if string(e.Name) == t.shortcut {
 					again := u.tab.Selected == i
 					u.tab.Selected = i
+					if u.th.Hears() { // or nothing would say that the page changed
+						gtx.Execute(key.FocusCmd{Tag: u.tab.Option(i)})
+					}
 					u.tabPressed(again)
 				}
 			}
@@ -267,10 +280,10 @@ func (u *ui) tabBar(gtx C, h head, compact bool) D {
 	}
 	return layout.Inset{Left: 12, Right: 12}.Layout(gtx, func(gtx C) D {
 		if !u.anon.on {
-			return u.th.Tabs(&u.tab, row).Layout(gtx)
+			return u.th.Tabs(&u.tab, row).Called(u.tr.T("native.heard.pages")).Layout(gtx)
 		}
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, u.th.Tabs(&u.tab, row).Layout),
+			layout.Flexed(1, u.th.Tabs(&u.tab, row).Called(u.tr.T("native.heard.pages")).Layout),
 			layout.Rigid(layout.Spacer{Width: 8}.Layout),
 			layout.Rigid(u.anonBadge),
 		)
@@ -326,8 +339,12 @@ func (u *ui) panelAndPage(gtx C, f frame, view panelView) D {
 	page := func(gtx C) D {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(layout.Spacer{Height: 4}.Layout),
-			layout.Rigid(func(gtx C) D { return u.tabBar(gtx, f.head, u.panel.class == narrow) }),
-			layout.Flexed(1, func(gtx C) D {
+			layout.Rigid(func(gtx C) D {
+				u.th.Part(gtx)
+				return u.tabBar(gtx, f.head, u.panel.class == narrow)
+			}),
+			layout.Flexed(1, u.th.Is(a11y.Said{Role: a11y.Group, Name: u.tr.T(tabs[u.tab.Selected].key)}, func(gtx C) D {
+				u.th.Part(gtx)
 				// The pages come one at a time (design/native-ui.md, step 4);
 				// the others say they are not drawn here yet.
 				switch t := tabs[u.tab.Selected].id; t {
@@ -350,13 +367,13 @@ func (u *ui) panelAndPage(gtx C, f frame, view panelView) D {
 				default:
 					return u.notDrawn(gtx, t)
 				}
-			}),
+			})),
 		)
 	}
 	switch view {
 	case panelDocked:
 		return layout.Flex{}.Layout(gtx,
-			layout.Rigid(func(gtx C) D { return u.mibPanel(gtx, f, true) }),
+			layout.Rigid(func(gtx C) D { return u.treeRegion(gtx, f) }),
 			layout.Flexed(1, page))
 	case panelRail:
 		return layout.Flex{}.Layout(gtx, layout.Rigid(u.rail), layout.Flexed(1, page))
@@ -421,12 +438,21 @@ func (u *ui) layout(gtx C) D {
 	// painted once under everything.
 	paint.FillShape(gtx.Ops, u.th.C.Bg, clip.Rect{Max: gtx.Constraints.Max}.Op())
 	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx C) D { return u.header(gtx, f, class) }),
+		layout.Rigid(func(gtx C) D {
+			return u.th.Region(gtx, u.tr.T("native.heard.bar"), func(gtx C) D { return u.header(gtx, f, class) })
+		}),
 		layout.Rigid(u.updateBannerView),
 		layout.Rigid(u.teamBanner),
-		layout.Flexed(1, func(gtx C) D { return u.body(gtx, f, view) }),
+		layout.Flexed(1, func(gtx C) D {
+			if view == panelHidden && u.panel.drawer {
+				return u.th.Covered(gtx, func(gtx C) D { return u.body(gtx, f, view) })
+			}
+			return u.body(gtx, f, view)
+		}),
 		layout.Rigid(u.debugView),
-		layout.Rigid(func(gtx C) D { return u.statusBar(gtx, f) }),
+		layout.Rigid(func(gtx C) D {
+			return u.th.Region(gtx, u.tr.T("native.heard.status"), func(gtx C) D { return u.statusBar(gtx, f) })
+		}),
 	)
 	if view == panelHidden && u.panel.drawer {
 		top := gtx.Dp(headerHeight)
@@ -474,6 +500,7 @@ func (u *ui) layout(gtx C) D {
 	}
 	u.th.Toasts(&u.toasts).Layout(said)
 	u.shortcuts(gtx, class)
+	u.th.KeepKeyboard(gtx)
 	u.dialogs = append(u.dialogs[:0], u.th.Dialogs()...)
 	u.docsFollows()
 	return dims

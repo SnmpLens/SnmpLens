@@ -13,6 +13,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/native/a11y"
 	"SnmpLens/internal/native/icon"
 )
 
@@ -30,9 +31,10 @@ func (th *Theme) Bar() unit.Dp {
 // PanelButtonStyle opens a panel: what it is about, what is chosen in it in a
 // quieter voice, how many, and what is wrong.
 type PanelButtonStyle struct {
-	th    *Theme
-	click *widget.Clickable
-	Icon  string
+	called string
+	th     *Theme
+	click  *widget.Clickable
+	Icon   string
 	// Label may be left out where there is no room for it.
 	Label string
 	Value string
@@ -45,6 +47,8 @@ func (th *Theme) PanelButton(click *widget.Clickable, icon, label string) PanelB
 	return PanelButtonStyle{th: th, click: click, Icon: icon, Label: label}
 }
 
+// Called names one whose name there is no room to write.
+func (b PanelButtonStyle) Called(name string) PanelButtonStyle  { b.called = name; return b }
 func (b PanelButtonStyle) Saying(value string) PanelButtonStyle { b.Value = value; return b }
 func (b PanelButtonStyle) Counting(n int) PanelButtonStyle      { b.Count = n; return b }
 func (b PanelButtonStyle) Alarming(n int) PanelButtonStyle      { b.Alarm = n; return b }
@@ -84,6 +88,17 @@ func (b PanelButtonStyle) content(gtx C, fg, quiet color.NRGBA) D {
 }
 
 func (b PanelButtonStyle) Layout(gtx C) D {
+	return b.th.saying(gtx, func() a11y.Said {
+		s := a11y.Said{Role: a11y.Button, Key: b.click, Name: b.Label, About: b.Value}
+		s.State = a11y.Opens | a11y.Open.When(b.Open) | active(gtx.Focused(b.click))
+		if s.Picture = b.called; b.called == "" {
+			s.Picture = b.th.picture(b.Icon)
+		}
+		return s
+	}, b.laid)
+}
+
+func (b PanelButtonStyle) laid(gtx C) D {
 	c := b.th.C
 	return b.click.Layout(gtx, func(gtx C) D {
 		bg, border, fg, quiet := color.NRGBA{}, c.Border, c.Text, c.Muted

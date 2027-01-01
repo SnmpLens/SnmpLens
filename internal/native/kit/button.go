@@ -1,6 +1,7 @@
 package kit
 
 import (
+	"cmp"
 	"image"
 	"image/color"
 
@@ -10,6 +11,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/native/a11y"
 	"SnmpLens/internal/native/icon"
 )
 
@@ -45,6 +47,12 @@ type ButtonStyle struct {
 	// InBar is as high as what stands in a bar of one line, and Halved the first
 	// half of a button whose other half is a Select.
 	InBar, Halved bool
+	// stays says that it is on or off, and not only pressed.
+	stays bool
+	// folds says that it opens something and closes it, and open that it is; name is
+	// what it is for whoever does not see its picture.
+	folds, open bool
+	name        string
 }
 
 // Button is a button of the kind given.
@@ -60,7 +68,9 @@ func (th *Theme) IconButton(click *widget.Clickable, name string) ButtonStyle {
 func (b ButtonStyle) WithIcon(name string) ButtonStyle { b.Icon = name; return b }
 func (b ButtonStyle) Smaller() ButtonStyle             { b.Small = true; return b }
 func (b ButtonStyle) Off(disabled bool) ButtonStyle    { b.Disabled = disabled; return b }
-func (b ButtonStyle) On(active bool) ButtonStyle       { b.Active = active; return b }
+func (b ButtonStyle) On(active bool) ButtonStyle       { b.Active, b.stays = active, true; return b }
+func (b ButtonStyle) Folding(open bool) ButtonStyle    { b.folds, b.open = true, open; return b }
+func (b ButtonStyle) Called(name string) ButtonStyle   { b.name = name; return b }
 func (b ButtonStyle) Telling(lit bool) ButtonStyle     { b.Lit = lit; return b }
 func (b ButtonStyle) Tall() ButtonStyle                { b.InBar = true; return b }
 func (b ButtonStyle) Half() ButtonStyle                { b.Halved = true; return b }
@@ -105,7 +115,21 @@ func (b ButtonStyle) colours() (bg, border, fg color.NRGBA) {
 	return bg, border, fg
 }
 
-func (b ButtonStyle) Layout(gtx C) D { return pressed(gtx, b.click, b.Disabled, b.draw) }
+func (b ButtonStyle) Layout(gtx C) D {
+	if !b.th.used.hears {
+		return pressed(gtx, b.click, b.Disabled, b.draw)
+	}
+	s := a11y.Said{Role: a11y.Button, Key: b.click, Name: cmp.Or(b.name, b.Label)}
+	s.State = a11y.Off.When(b.Disabled) | active(gtx.Focused(b.click))
+	if b.stays {
+		s.Role, s.State = a11y.Toggle, s.State|a11y.Ticks|a11y.Ticked.When(b.Active)
+	}
+	if b.folds {
+		s.State |= a11y.Opens | a11y.Open.When(b.open)
+	}
+	s.Picture = b.th.picture(b.Icon)
+	return b.th.As(gtx, s, func(gtx C) D { return pressed(gtx, b.click, b.Disabled, b.draw) })
+}
 
 // Pressed is what a press is read from: a widget.Clickable, or a widget.Bool.
 type Pressed interface {

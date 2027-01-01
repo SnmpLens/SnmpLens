@@ -69,6 +69,8 @@ func TestTheDebugPanelReadsTheLogWhileItIsOn(t *testing.T) {
 	if !s.u.debug.shown {
 		t.Fatal("the Debug button showed no panel")
 	}
+	s.u.settings.open = false // the dialog covers the panel
+	s.frame()
 	if on, reads, _, _ := s.app.fakeDebug.debugState(); on || reads != 0 {
 		t.Fatalf("a panel just shown switched the log on (%v) or read it (%d)", on, reads)
 	}
@@ -91,6 +93,8 @@ func TestTheDebugPanelReadsTheLogWhileItIsOn(t *testing.T) {
 		t.Error("Clear left the entries shown")
 	}
 	// Hidden, it stops reading.
+	s.u.openSettings()
+	s.frame()
 	s.push(&s.u.settings.debug)
 	if s.u.debug.shown || s.u.debug.stop != nil {
 		t.Fatal("the panel hidden still reads the log")

@@ -3,17 +3,20 @@ package native
 import (
 	"image"
 	"image/color"
+	"slices"
 	"strconv"
+	"strings"
 
+	"gioui.org/io/event"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
-	"gioui.org/widget/material"
 
 	"SnmpLens/internal/accounts"
+	"SnmpLens/internal/native/a11y"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/events"
@@ -110,7 +113,12 @@ func (u *ui) eventsList(gtx C) D {
 	p.list.Axis = layout.Vertical
 	r := image.Rectangle{Max: gtx.Constraints.Max}
 	kit.Fill(gtx, c.Card, r, gtx.Dp(4))
-	material.List(u.th.Material(), &p.list).Layout(gtx, n, func(gtx C, i int) D {
+	u.th.Rows(gtx, &p.list, n, func(i int) event.Tag {
+		if i == len(p.items) {
+			return &p.loadMore
+		}
+		return u.eventKey(p.items[i])
+	}, func(gtx C, i int) D {
 		if i < len(p.items) {
 			return u.eventRowView(gtx, i)
 		}
@@ -183,33 +191,36 @@ func (u *ui) chip(gtx C, click *widget.Clickable, label string, on bool, tint co
 		}
 		fg = c.OnTint(fg, bg)
 	}
-	return click.Layout(gtx, func(gtx C) D {
-		m := op.Record(gtx.Ops)
-		dims := layout.Inset{Left: 10, Right: 10, Top: 3, Bottom: 3}.Layout(gtx, func(gtx C) D {
-			l := u.th.Label(12, fg, label)
-			if on {
-				l = l.Bold()
+	says := a11y.Said{Role: a11y.Toggle, Key: click, State: a11y.Ticks | a11y.Ticked.When(on) | a11y.Active.When(gtx.Focused(click))}
+	return u.th.As(gtx, says, func(gtx C) D {
+		return click.Layout(gtx, func(gtx C) D {
+			m := op.Record(gtx.Ops)
+			dims := layout.Inset{Left: 10, Right: 10, Top: 3, Bottom: 3}.Layout(gtx, func(gtx C) D {
+				l := u.th.Label(12, fg, label)
+				if on {
+					l = l.Bold()
+				}
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(l.Layout),
+					layout.Rigid(func(gtx C) D {
+						if extra == nil {
+							return D{}
+						}
+						return layout.Inset{Left: 5}.Layout(gtx, extra)
+					}),
+				)
+			})
+			call := m.Stop()
+			r := image.Rectangle{Max: dims.Size}
+			kit.Fill(gtx, bg, r, gtx.Dp(12))
+			if click.Hovered() {
+				kit.Fill(gtx, c.Hover(), r, gtx.Dp(12))
 			}
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(l.Layout),
-				layout.Rigid(func(gtx C) D {
-					if extra == nil {
-						return D{}
-					}
-					return layout.Inset{Left: 5}.Layout(gtx, extra)
-				}),
-			)
+			kit.Outline(gtx, edge, r, gtx.Dp(12), gtx.Dp(1))
+			call.Add(gtx.Ops)
+			pointer.CursorPointer.Add(gtx.Ops)
+			return dims
 		})
-		call := m.Stop()
-		r := image.Rectangle{Max: dims.Size}
-		kit.Fill(gtx, bg, r, gtx.Dp(12))
-		if click.Hovered() {
-			kit.Fill(gtx, c.Hover(), r, gtx.Dp(12))
-		}
-		kit.Outline(gtx, edge, r, gtx.Dp(12), gtx.Dp(1))
-		call.Add(gtx.Ops)
-		pointer.CursorPointer.Add(gtx.Ops)
-		return dims
 	})
 }
 
@@ -239,7 +250,7 @@ func (u *ui) eventFilters(gtx C) D {
 	}
 	sevs = append(sevs, th.Checkbox(&p.unacked, tr.T("events.unackedOnly")).Layout)
 	if u.team.now.Joined {
-		sevs = append(sevs, th.Select(&p.taken, tr.T("native.taken.any"), tr.T("native.taken.nobody"), tr.T("native.taken.me")).Wide(210).Layout)
+		sevs = append(sevs, th.Select(&p.taken, tr.T("native.taken.any"), tr.T("native.taken.nobody"), tr.T("native.taken.me")).Wide(210).Called(tr.T("native.incidents.col.assignee")).Layout)
 	}
 	if p.incident > 0 {
 		cats = append(cats, th.Chip(&p.incidentGone, tr.T("native.incidents.number", "number", numbered(p.incident))).On(true).WithIcon("x").Layout)
@@ -341,6 +352,42 @@ func (u *ui) ackedTip(e events.Event) string {
 // eventRowView is one .event-row: its severity down the left edge, faded
 // once acknowledged.
 func (u *ui) eventRowView(gtx C, i int) D {
+	e := u.events.items[i]
+	if u.may(accounts.Operator) {
+		return u.eventRowLaid(gtx, i)
+	}
+	return u.th.Stop(gtx, &u.events.row(e.ID).line, u.eventSaid(e), func(gtx C) D { return u.eventRowLaid(gtx, i) })
+}
+
+// eventKey is what of an event's line has the keyboard first.
+func (u *ui) eventKey(e events.Event) event.Tag {
+	r := u.events.row(e.ID)
+	if u.may(accounts.Operator) {
+		return &r.sel
+	}
+	return &r.line
+}
+
+// eventSaid is an event in one sentence, for whoever does not see the columns.
+func (u *ui) eventSaid(e events.Event) string {
+	if !u.th.Hears() {
+		return ""
+	}
+	said := []string{u.vocabulary(severityKeys, e.Severity), u.eventTitle(e), u.eventFrom(e), eventTime(e.Ts)}
+	if e.Acked {
+		said = append(said, u.tr.T("events.acked"))
+	}
+	return strings.Join(slices.DeleteFunc(said, func(s string) bool { return s == "" }), ", ")
+}
+
+func (u *ui) eventFrom(e events.Event) string {
+	if e.Source == "" {
+		return ""
+	}
+	return u.anon.shownTarget(u.traps.labels, e.Source)
+}
+
+func (u *ui) eventRowLaid(gtx C, i int) D {
 	p := &u.events
 	e := p.items[i]
 	r := p.row(e.ID)
@@ -366,10 +413,7 @@ func (u *ui) eventRowView(gtx C, i int) D {
 			return cell(gtx, wg)
 		})
 	}
-	source := "—"
-	if e.Source != "" {
-		source = u.anon.shownTarget(u.traps.labels, e.Source)
-	}
+	source := cmpOr(u.eventFrom(e), "—")
 	title := u.eventTitle(e)
 	// Beside an incident there is less room: what is the least read goes first.
 	room := gtx.Metric.PxToDp(gtx.Constraints.Max.X)
@@ -392,7 +436,7 @@ func (u *ui) eventRowView(gtx C, i int) D {
 				if !u.may(accounts.Operator) {
 					return D{} // nothing is done to several
 				}
-				return u.tick(gtx, &r.sel, selected)
+				return u.tick(gtx, &r.sel, selected, u.eventSaid(e))
 			}),
 			fixed(eventColumns.dot+8, func(gtx C) D {
 				// The dot is the text's colour at half, as .sev-dot's
@@ -512,7 +556,11 @@ func only(on bool, column layout.FlexChild) layout.FlexChild {
 }
 
 // tick is .sel: a box ticked when the row is selected.
-func (u *ui) tick(gtx C, click *widget.Clickable, on bool) D {
+func (u *ui) tick(gtx C, click *widget.Clickable, on bool, name string) D {
+	return u.th.Ticked(gtx, click, on, u.tr.T("native.heard.tick", "name", name), func(gtx C) D { return u.tickLaid(gtx, click, on) })
+}
+
+func (u *ui) tickLaid(gtx C, click *widget.Clickable, on bool) D {
 	c := u.th.C
 	return click.Layout(gtx, func(gtx C) D {
 		s := gtx.Dp(18)
@@ -534,6 +582,10 @@ const smallIconSize = 19
 
 // smallIcon is .btn-copy-small: an icon that is a button.
 func (u *ui) smallIcon(gtx C, click *widget.Clickable, name string, col color.NRGBA) D {
+	return u.th.Pictured(gtx, name, click, func(gtx C) D { return u.smallIconLaid(gtx, click, name, col) })
+}
+
+func (u *ui) smallIconLaid(gtx C, click *widget.Clickable, name string, col color.NRGBA) D {
 	return click.Layout(gtx, func(gtx C) D {
 		if click.Hovered() {
 			col = u.th.C.Accent

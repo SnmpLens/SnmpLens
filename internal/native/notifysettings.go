@@ -454,7 +454,7 @@ func (u *ui) sinkRow(s notify.SinkConfig) layout.Widget {
 				layout.Rigid(th.Badge(tr.T("notify.redacted")).WithState(kit.StateUnknown).Layout))
 		}
 		children = append(children, u.rowButtons(
-			th.IconButton(&cl.test, glyph).Off(f.testing == s.ID).Layout,
+			u.called("common.test", th.IconButton(&cl.test, glyph).Off(f.testing == s.ID).Layout),
 			th.IconButton(&cl.edit, "pencil").Layout,
 			th.IconButton(&cl.remove, "trash-2").Layout)...)
 		line := func(gtx C) D { return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...) }

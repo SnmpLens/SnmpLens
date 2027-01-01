@@ -343,7 +343,7 @@ func (u *ui) askLine(gtx C, f frame) D {
 	th, tr := u.th, u.tr
 	k := o.tab.Selected
 	ops := th.Segmented(&o.tab, tr.T("operations.get"), tr.T("operations.set"), tr.T("operations.getNext"),
-		tr.T("operations.getBulk"), tr.T("operations.walk")).Filled(u.opFill(opKinds[k])).Layout
+		tr.T("operations.getBulk"), tr.T("operations.walk")).Filled(u.opFill(opKinds[k])).Called(tr.T("native.heard.operation")).Layout
 	gap := layout.Rigid(layout.Spacer{Width: 8}.Layout)
 	rest := []layout.FlexChild{layout.Flexed(1, u.oidEntry(k))}
 	if u.asksInstance() {
@@ -491,7 +491,7 @@ func (u *ui) askRows() []layout.Widget {
 					layout.Flexed(1, th.Field(&q.name, tr.T("savedQueries.namePlaceholder")).Layout),
 					layout.Rigid(layout.Spacer{Width: 6}.Layout),
 					layout.Rigid(th.Button(&q.save, kit.Primary, tr.T("common.save")).Smaller().Layout),
-					layout.Rigid(th.IconButton(&q.cancel, "x").Smaller().Layout))
+					layout.Rigid(u.called("common.cancel", th.IconButton(&q.cancel, "x").Smaller().Layout)))
 			})
 		}))
 	} else {
@@ -556,7 +556,7 @@ func (u *ui) readLine(gtx C) D {
 		if !b.device.Open() {
 			b.device.Selected = at
 		}
-		picks = append(picks, th.Select(&b.device, names...).Tall().Wide(210).Layout)
+		picks = append(picks, th.Select(&b.device, names...).Tall().Wide(210).Called(tr.T("native.routes.device")).Layout)
 	}
 	if n := s.tableEntries(); n > 0 {
 		list, partly := s.tablesListed()
@@ -577,7 +577,7 @@ func (u *ui) readLine(gtx C) D {
 			}
 			names = append(names, alone)
 		}
-		field := th.Select(&b.table, names...).Tall().Wide(220)
+		field := th.Select(&b.table, names...).Tall().Wide(220).Called(tr.T("native.results.table"))
 		if partly >= 0 {
 			if partly > 0 {
 				field = field.Under(0, tr.T("native.compare.onAll"))
@@ -589,7 +589,7 @@ func (u *ui) readLine(gtx C) D {
 	if s.table != nil && (s.across == acrossPicked || s.across == acrossOne && c.res.Error == "") {
 		b.views.Selected = slices.Index(resultsViews[:], s.view)
 		picks = append(picks, th.Segmented(&b.views, tr.T("native.results.instances"), tr.T("native.results.table"), tr.T("native.results.raw")).
-			WithIcons("list-filter", "table", "scroll-text").Layout)
+			WithIcons("list-filter", "table", "scroll-text").Called(tr.T("native.heard.views")).Layout)
 	}
 	said := func(gtx C) D {
 		w := th.Label(13, th.C.Muted, u.readSaid(s)).Layout

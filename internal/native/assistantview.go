@@ -165,11 +165,13 @@ func (u *ui) assistantView(gtx C) D {
 	})
 
 	// The handle, over the edge.
-	area := clip.Rect(image.Rect(0, 0, gtx.Dp(handleWidth), size.Y)).Push(gtx.Ops)
-	p.resize.Add(gtx.Ops)
-	event.Op(gtx.Ops, &p.resize)
-	pointer.CursorColResize.Add(gtx.Ops)
-	area.Pop()
+	area := image.Rect(0, 0, gtx.Dp(handleWidth), size.Y)
+	th.Grip(gtx, &p.resize, "move-horizontal", float64(minAssistantWidth), float64(maxAssistantWidth), float64(gtx.Metric.PxToDp(size.X)), area, func() {
+		defer clip.Rect(area).Push(gtx.Ops).Pop()
+		p.resize.Add(gtx.Ops)
+		event.Op(gtx.Ops, &p.resize)
+		pointer.CursorColResize.Add(gtx.Ops)
+	})
 	if p.resize.Dragging() || gtx.Focused(&p.resize) {
 		h := gtx.Dp(100)
 		kit.Fill(gtx, c.Accent, image.Rect(gtx.Dp(2), (size.Y-h)/2, gtx.Dp(5), (size.Y+h)/2), gtx.Dp(2))
@@ -256,7 +258,7 @@ func (u *ui) assistantQuestion(gtx C) D {
 	return layout.Flex{Alignment: layout.End}.Layout(gtx,
 		layout.Flexed(1, func(gtx C) D {
 			gtx.Constraints.Max.Y = min(gtx.Constraints.Max.Y, gtx.Dp(160))
-			return th.Field(&p.question, tr.T("native.assistant.placeholder")).Rows(2).Off(off).Layout(gtx)
+			return th.Field(&p.question, tr.T("native.assistant.placeholder")).Called(tr.T("native.assistant.title")).Rows(2).Off(off).Layout(gtx)
 		}),
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
 		layout.Rigid(func(gtx C) D {

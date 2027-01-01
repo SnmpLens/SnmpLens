@@ -34,27 +34,41 @@ func (u *ui) windowButtons(gtx C) D {
 	for _, a := range actions {
 		children = append(children, layout.Rigid(func(gtx C) D {
 			click := u.deco.Clickable(a)
-			return click.Layout(gtx, func(gtx C) D {
-				size := image.Pt(gtx.Dp(46), gtx.Constraints.Max.Y)
-				fg := u.th.C.Muted
-				if click.Hovered() {
-					bg := u.th.C.Cell
-					fg = u.th.C.Text
-					if a == system.ActionClose {
-						bg, fg = u.th.C.Bad, u.th.C.OnStatus
+			return u.th.Named(gtx, u.actionName(a), func(gtx C) D {
+				return click.Layout(gtx, func(gtx C) D {
+					size := image.Pt(gtx.Dp(46), gtx.Constraints.Max.Y)
+					fg := u.th.C.Muted
+					if click.Hovered() {
+						bg := u.th.C.Cell
+						fg = u.th.C.Text
+						if a == system.ActionClose {
+							bg, fg = u.th.C.Bad, u.th.C.OnStatus
+						}
+						paint.FillShape(gtx.Ops, bg, clip.Rect{Max: size}.Op())
 					}
-					paint.FillShape(gtx.Ops, bg, clip.Rect{Max: size}.Op())
-				}
-				system.ActionInputOp(a).Add(gtx.Ops)
-				pointer.CursorPointer.Add(gtx.Ops)
-				s := gtx.Dp(10)
-				defer op.Offset(image.Pt((size.X-s)/2, (size.Y-s)/2)).Push(gtx.Ops).Pop()
-				u.windowGlyph(gtx, a, s, fg)
-				return D{Size: size}
+					system.ActionInputOp(a).Add(gtx.Ops)
+					pointer.CursorPointer.Add(gtx.Ops)
+					s := gtx.Dp(10)
+					defer op.Offset(image.Pt((size.X-s)/2, (size.Y-s)/2)).Push(gtx.Ops).Pop()
+					u.windowGlyph(gtx, a, s, fg)
+					return D{Size: size}
+				})
 			})
 		}))
 	}
 	return layout.Flex{}.Layout(gtx, children...)
+}
+
+func (u *ui) actionName(a system.Action) string {
+	switch {
+	case a == system.ActionMinimize:
+		return u.tr.T("native.heard.minimize")
+	case a == system.ActionClose:
+		return u.tr.T("common.close")
+	case u.deco.Maximized:
+		return u.tr.T("native.heard.restore")
+	}
+	return u.tr.T("native.heard.maximize")
 }
 
 // windowGlyph draws an action's glyph in a square of side s.

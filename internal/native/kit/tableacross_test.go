@@ -112,3 +112,45 @@ func TestATablesTitlesUnderARow(t *testing.T) {
 		t.Fatalf("the first column's title, pressed, sorts nothing: %+v", tab.Sort)
 	}
 }
+
+// Titles that fold are gone to by the arrows, and pressed from the keyboard; they are
+// still chosen by nobody.
+func TestTheArrowsStopOnWhatFolds(t *testing.T) {
+	h := newHarness(500)
+	var tab Table
+	model := titled(h, walkOf(10))
+	var events []TableEvent
+	page := func(gtx C) D {
+		events = append(events, tab.Update(gtx)...)
+		m := model()
+		m.Open = func(i int) (bool, bool) { return i == 0, i != 7 } // the second is closed, the third does not fold
+		return h.th.Table(&tab, m).Layout(gtx)
+	}
+	press := func(name key.Name) {
+		h.r.Queue(key.Event{Name: name, State: key.Press})
+		h.frame(page)
+	}
+	h.frame(page)
+	h.click(image.Pt(100, rowY(3)))
+	h.frame(page)
+	press(key.NameDownArrow)
+	if tab.cursor != tab.keyOf(4) || tab.Cursor() != -1 || len(tab.Selection()) != 0 {
+		t.Fatalf("Down goes to %v, and %v is chosen", tab.cursor, tab.Selection())
+	}
+	for _, c := range []struct {
+		name key.Name
+		does bool
+	}{{key.NameLeftArrow, false}, {key.NameRightArrow, true}, {key.NameReturn, true}, {key.NameSpace, true}, {key.NameDeleteForward, false}} {
+		events = nil
+		press(c.name)
+		if did := len(events) == 1 && events[0].Kind == TableClick && events[0].Row == 4; did != c.does || len(events) > 1 {
+			t.Errorf("%s on a closed title: %+v", c.name, events)
+		}
+	}
+	for range 3 {
+		press(key.NameDownArrow)
+	}
+	if tab.Cursor() != 8 {
+		t.Errorf("the title that does not fold is not stepped over: %d", tab.Cursor())
+	}
+}

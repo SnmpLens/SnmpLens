@@ -32,6 +32,8 @@ type edged struct {
 	// not been moved since.
 	pressed time.Duration
 	still   bool
+	// least and most are what it is between, for whoever is told of it.
+	least, most unit.Dp
 }
 
 // widthIn is the part's width where there are max pixels for it: what it was
@@ -58,6 +60,7 @@ func (p *edged) update(gtx C, standard, least, most, room unit.Dp, atEnd bool) {
 	if atEnd {
 		way = -1
 	}
+	p.least, p.most = least, max(least, min(most, room))
 	set := func(w unit.Dp) { p.width = max(least, min(most, room, w)) }
 	for {
 		ev, ok := p.resize.Update(gtx.Metric, gtx.Source, gesture.Horizontal)
@@ -127,11 +130,13 @@ func (p *edged) handle(gtx C, th *kit.Theme, area image.Rectangle, x, width int)
 
 func (p *edged) bar(gtx C, th *kit.Theme, col color.NRGBA, area image.Rectangle, x, width int) {
 	p.drawnAt = width
-	cl := clip.Rect(area).Push(gtx.Ops)
-	p.resize.Add(gtx.Ops)
-	event.Op(gtx.Ops, &p.resize)
-	pointer.CursorColResize.Add(gtx.Ops)
-	cl.Pop()
+	now := gtx.Metric.PxToDp(width)
+	th.Grip(gtx, &p.resize, "move-horizontal", float64(p.least), float64(p.most), float64(now), area, func() {
+		defer clip.Rect(area).Push(gtx.Ops).Pop()
+		p.resize.Add(gtx.Ops)
+		event.Op(gtx.Ops, &p.resize)
+		pointer.CursorColResize.Add(gtx.Ops)
+	})
 	// .resize-handle-inner: a short bar, the border's colour at half, the
 	// accent's while it is held or focused.
 	h := gtx.Dp(60)

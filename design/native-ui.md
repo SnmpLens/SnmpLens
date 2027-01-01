@@ -418,10 +418,10 @@ Proposed on 2026-12-15, the prototype seen.
   does not do everything it should, and goes at step 7.
 - [x] **6d. The classic window says that it goes** (the user's decision of 2026-12-31): v1.21 is its last version, the
   update after it is step 7. Each time it is opened it says so in a dialog (`ClassicLeaving.svelte`), with the way to
-  the native window and to the issue form, and to whoever runs a screen reader it says that the other one cannot be
-  read yet (`InterfaceChoice.Leaving` and `Reader`). Both windows' settings and the native one's own dialogs say it too.
-- [ ] **7. The end.** Two things are to be answered before it. *A screen reader* reads nothing of the native window
-  (below). *An update from 1.11 or earlier* has its settings in the webview's localStorage, and only the classic window
+  the native window and to the issue form, and to whoever runs a screen reader it says where the other one is
+  read (`InterfaceChoice.Leaving` and `Reader`). Both windows' settings and the native one's own dialogs say it too.
+- [ ] **7. The end.** Two things are to be answered before it. *A screen reader* reads the native window on Linux
+  alone (below). *An update from 1.11 or earlier* has its settings in the webview's localStorage, and only the classic window
   reads them (`app.HandOverDue`): without it, the native window has to read the webview's own files, or to say, as it
   says where the classic one would not open (`instead.go`), that v1.21 is to be installed first. Wails, Node, Svelte, `wailsjs` and WebKitGTK removed; the tray (`fyne.io/systray`, already
   independent of Wails), single instance, file drops and dialogs, background mode and its close decision done in Go;
@@ -432,9 +432,9 @@ Proposed on 2026-12-15, the prototype seen.
 
 - **The size.** 82 components, 77 modules and 56 test files rewritten — months of work, the largest change the
   repository has had. Two stacks maintained from step 4 to step 7.
-- **Accessibility**: no screen reader on the desktop until Gio wires its semantic tree beyond Android. To check again
-  before step 7; the WebKit window does support one today, so while one runs the classic window opens whatever the
-  choice says (`internal/screenreader`, 2026-12-16). Step 7 cannot remove the webview before that is answered.
+- **Accessibility**: Gio wires its semantic tree to Android alone, so the native window hands it to the desktop itself
+  (below). Until that is done everywhere, the classic window opens while a screen reader runs, whatever the choice says
+  (`internal/screenreader`, 2026-12-16), and step 7 cannot remove the webview.
 - **The browser demo and the captures** in their current form. The demo could come back as Gio compiled to
   WebAssembly — a normal browser's WebGL is not WebKitGTK's — at a download several times today's; to be measured.
 - **CodeMirror and Chart.js**, which came for free: search, completion, IME and wide characters in an editor, zoom
@@ -448,4 +448,15 @@ packages without WebKit.
 ## Later, if asked
 
 - [x] **The browser demo in WebAssembly**: the whole application in the site's demo, `design/wasm-demo.md`.
-- [ ] **A screen reader on the desktop**, contributed to Gio if it has not come by then.
+- [ ] **A screen reader on the desktop** (`internal/native/a11y`, `.claude/rules/screen-readers.md`). Immediate mode does not
+  prevent it: at each frame Gio knows where everything it drew is, and keeps it for Android. SnmpLens takes that tree, adds
+  what its components say of themselves, and hands it to the system.
+  - [x] Names and roles in the components, the keyboard (one stop a list, F6, dialogs that keep it), and every frame of every
+    test of the window listened to (2027-01-01).
+  - [x] Linux, over AT-SPI, tried with Orca 50 in GNOME, in a Flatpak's sandbox too (2027-01-01).
+  - [ ] Windows, over UI Automation, to be tried with Narrator and NVDA.
+  - [ ] macOS, over NSAccessibility, to be tried with VoiceOver.
+  - [ ] The network map and the charts, as a list or a table: a picture has no lines to read.
+  - [ ] What is further down a page than the window is tall, which is read as far as it is drawn.
+  - [ ] Somebody who works with a screen reader, to say what we do not hear.
+  - Offering it to Gio is a later thing: it reads Gio's router by reflection, which Gio itself would not have to.

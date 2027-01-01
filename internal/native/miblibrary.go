@@ -148,7 +148,7 @@ type libraryPage struct {
 	chips      map[string]*widget.Clickable
 	pick, tick map[string]*widget.Clickable
 	download   map[string]*widget.Clickable
-	list       widget.List
+	list       kit.Rows
 }
 
 // openInLibrary is mibView.js's: the Library at a module, at a search, or at

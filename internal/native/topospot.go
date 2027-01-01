@@ -107,7 +107,7 @@ func (u *ui) spotLine(gtx C, layer, id string, mark func(gtx C) D, name, word st
 	th := u.th
 	c := th.C
 	click, on := clickOf(p.layers.rows, layer+" "+id), p.layers.spot == spotlight{layer, id}
-	return click.Layout(gtx, func(gtx C) D {
+	return th.Among(gtx, &p.layers.rows, click, "", on, func(gtx C) D {
 		return u.mapRow(gtx, click, chosen{}, func(gtx C) D {
 			title := th.Label(13, c.Text, name).Wrapped(2)
 			if on {

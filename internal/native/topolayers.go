@@ -583,7 +583,7 @@ func (u *ui) layerTitle(y mapLayer, name string) layout.Widget {
 				if l.folded[y.id] {
 					way = "chevron-right"
 				}
-				return th.Button(fold, kit.Tertiary, "").WithIcon(way).Smaller().Layout(gtx)
+				return th.Button(fold, kit.Tertiary, "").WithIcon(way).Called(name).Folding(!l.folded[y.id]).Smaller().Layout(gtx)
 			}))
 	}
 }

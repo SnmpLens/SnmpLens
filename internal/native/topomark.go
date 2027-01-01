@@ -311,3 +311,16 @@ func fillLine(gtx C, line []f32.Point, col color.NRGBA) {
 	path.Close()
 	paint.FillShape(gtx.Ops, col, clip.Outline{Path: path.End()}.Op())
 }
+
+// mapHeard is the map for whoever does not see it: its name, and what is chosen on it.
+func (u *ui) mapHeard() string {
+	p := &u.network.topo
+	if !u.th.Hears() {
+		return ""
+	}
+	said := u.mapName(p.shown())
+	if n := p.byID[p.selected]; n != nil {
+		said += ", " + p.nameOf(n, &u.anon)
+	}
+	return said
+}

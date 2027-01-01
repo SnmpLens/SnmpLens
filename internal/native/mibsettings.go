@@ -844,7 +844,7 @@ func (u *ui) sourceRow(l sourceLine, first, last bool) layout.Widget {
 		}
 		return th.Card(gtx, 10, func(gtx C) D {
 			return layout.Flex{}.Layout(gtx,
-				layout.Rigid(th.Checkbox(&cl.ask, "").Layout),
+				layout.Rigid(th.Checkbox(&cl.ask, "").Called(l.Name).Layout),
 				layout.Rigid(layout.Spacer{Width: 8}.Layout),
 				layout.Flexed(1, func(gtx C) D { return u.rows(gtx, 4, text...) }),
 				layout.Rigid(layout.Spacer{Width: 8}.Layout),

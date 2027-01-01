@@ -7587,13 +7587,36 @@
         "same": "Already said"
       },
       "unread": "Columns not read: {names}"
+    },
+    "heard": {
+      "bar": "Title bar",
+      "status": "Status bar",
+      "tree": "MIB tree",
+      "back": "Back",
+      "more": "More actions",
+      "clear": "Clear",
+      "tickAll": "Tick every row",
+      "minimize": "Minimize",
+      "maximize": "Maximize",
+      "restore": "Restore",
+      "component": "Component",
+      "which": "Which one",
+      "operation": "SNMP operation",
+      "views": "Views",
+      "pages": "Pages",
+      "tick": "Select {name}",
+      "remove": "Remove {name}",
+      "colour": "Colour {n}",
+      "width": "Width of the panel",
+      "height": "Height of the list",
+      "cell": "Column {x}, row {y}, {w} wide, {h} high"
     }
   },
   "classicLeaving": {
     "title": "This window is going away",
     "body": "You are using the classic interface. The next update of SnmpLens removes it, and the new window opens in its place, with the same settings, targets, history and MIBs.",
     "now": "You can open the new window now. If something keeps you on this one, please tell us, so that it is fixed first.",
-    "reader": "SnmpLens opened this window because a screen reader is running: the new one cannot be read by a screen reader yet. If you rely on one, please tell us, and do not install the next update before its notes say that the new window can be read.",
+    "reader": "SnmpLens opened this window because a screen reader is running. On Linux, the new one can be read as well: start it with “snmplens ui”. On Windows and macOS it cannot be read yet. If you rely on a screen reader, please tell us, and do not install the next update before its notes say that the new window can be read on your system.",
     "report": "Tell us why",
     "stay": "Stay for now",
     "open": "Open the new window"

@@ -20,6 +20,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
+	"SnmpLens/internal/native/a11y"
 	"SnmpLens/pkg/theme"
 )
 
@@ -265,6 +266,13 @@ type Theme struct {
 	sides [2]Colours
 	// compact is the density.
 	compact bool
+	// heard is what the components said in this frame, for a screen reader (heard.go).
+	heard    []a11y.Said
+	told     []string
+	keyboard keyboard
+	// Glyph is what a button with an icon and no word is called, in the window's
+	// language: a page that means something else by one says so (Named).
+	Glyph func(icon string) string
 }
 
 // Root is the window's first layout, under everything else: it gives the
@@ -273,7 +281,9 @@ type Theme struct {
 // areas enclosing the one it hit — so that a select knows where it is.
 // What it returns is popped once the window is laid out.
 func (th *Theme) Root(gtx C) clip.Stack {
-	th.dialogs = th.dialogs[:0]
+	th.revealFocus(gtx)
+	th.dialogs, th.heard = th.dialogs[:0], nil
+	th.keyboard.begin()
 	th.window = gtx.Constraints.Max
 	for {
 		ev, ok := gtx.Event(pointer.Filter{Target: &th.root, Kinds: pointer.Press | pointer.Move | pointer.Enter | pointer.Drag})
@@ -313,7 +323,7 @@ func NewTheme() *Theme {
 // the two are never laid out at once, and the shapes kept are the same.
 func (th *Theme) Twin() *Theme {
 	twin := newTheme(th.Shaper, th.stacks)
-	twin.used = th.used
+	twin.used, twin.Glyph = th.used, th.Glyph
 	return twin
 }
 

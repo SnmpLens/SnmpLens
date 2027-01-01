@@ -127,6 +127,8 @@ type shell struct {
 	said []string
 	// notes is what the desktop was told.
 	notes *fakeNotifier
+	// ear reads what is drawn.
+	ear listener
 }
 
 // fakeApp is the application as the window asks it, holding its settings in
@@ -352,8 +354,10 @@ func (s *shell) frame() {
 	s.gtx.Reset()
 	s.gtx.Now = time.Now()
 	s.gtx.Constraints = layout.Exact(s.size)
+	s.ear.hears(s.u.th, s.gtx)
 	s.u.layout(s.gtx)
 	s.r.Frame(s.gtx.Ops)
+	s.ear.heard(s.t, s.u.th, &s.r, s.gtx, s.size)
 }
 
 func (s *shell) press(name key.Name, mods key.Modifiers) {

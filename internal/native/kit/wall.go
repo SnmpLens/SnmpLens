@@ -7,6 +7,8 @@ import (
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
+
+	"SnmpLens/internal/native/a11y"
 )
 
 // WallCell is one of the many of a wall: a port of a switch, an outlet.
@@ -46,6 +48,9 @@ func (s WallStyle) Layout(gtx C) D {
 	c := s.th.C
 	size, gap := image.Pt(gtx.Dp(24), gtx.Dp(22)), gtx.Dp(3)
 	per := s.per((gtx.Constraints.Max.X + gap) / (size.X + gap))
+	if len(s.Cells) > 0 {
+		s.th.group(s.choice, s.From, len(s.Cells), per)
+	}
 	for i, cell := range s.Cells {
 		at := image.Pt(i%per*(size.X+gap), i/per*(size.Y+gap))
 		click := s.choice.click(s.From + i)
@@ -60,7 +65,7 @@ func (s WallStyle) Layout(gtx C) D {
 		st := op.Offset(at).Push(gtx.Ops)
 		g := gtx
 		g.Constraints = layout.Exact(size)
-		click.Layout(g, func(gtx C) D {
+		square := func(gtx C) D {
 			box := image.Rectangle{Max: size}
 			if bg.A > 0 {
 				Fill(gtx, bg, box, gtx.Dp(4))
@@ -73,7 +78,9 @@ func (s WallStyle) Layout(gtx C) D {
 			layout.Center.Layout(gtx, s.th.Code(11, fg, cell.Text).Layout)
 			pointer.CursorPointer.Add(gtx.Ops)
 			return D{Size: size}
-		})
+		}
+		s.th.saying(g, func() a11y.Said { return s.choice.said(g, s.From+i, len(s.Cells), a11y.Option, cell.Text) },
+			func(gtx C) D { return click.Layout(gtx, square) })
 		st.Pop()
 	}
 	if len(s.Cells) == 0 {

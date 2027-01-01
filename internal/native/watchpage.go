@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -57,6 +58,7 @@ type watchPage struct {
 	curves  smallCurves
 
 	list     kit.Table
+	beside   string // the row of the device shown beside the list
 	rows     []watchRow
 	rev      int
 	made     madeOf
@@ -403,7 +405,7 @@ func (u *ui) watchingUpdate(gtx C, f frame) {
 		case ev.Kind == kit.TableClick && row.group != nil && !row.group.wrong:
 			p.open[p.grouping()+" "+row.group.key] = !row.group.open
 			p.made = madeOf{}
-		case (ev.Kind == kit.TableClick || ev.Kind == kit.TableKey && ev.Name == "⏎") && row.device != nil:
+		case (ev.Kind == kit.TableClick || ev.Kind == kit.TableKey && (ev.Name == key.NameReturn || ev.Name == key.NameEnter)) && row.device != nil:
 			u.openWatched(row.device.address, row.part)
 		}
 	}
@@ -483,7 +485,7 @@ func (u *ui) watchList(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Flexed(1, th.Field(&p.search, tr.T("native.watch.search")).WithIcon("search").Layout),
 			layout.Rigid(layout.Spacer{Width: 8}.Layout),
-			layout.Rigid(th.Select(&p.by, words...).Wide(210).Layout))
+			layout.Rigid(th.Select(&p.by, words...).Wide(210).Called(tr.T("native.map.bar.group")).Layout))
 	}
 	chips := func(gtx C) D {
 		items := []func(C) D{func(gtx C) D {
@@ -578,10 +580,17 @@ func (u *ui) watchTable(gtx C) D {
 		}
 		return ""
 	}
+	// The line of the device beside the list, until the arrows go to another.
+	beside := ""
 	if p.pane != nil {
-		p.list.Select("d " + p.pane.address)
-	} else {
-		p.list.Select()
+		beside = "d " + p.pane.address
+	}
+	if beside != p.beside {
+		if p.beside = beside; beside != "" {
+			p.list.Select(beside)
+		} else {
+			p.list.Select()
+		}
 	}
 	return th.Table(&p.list, kit.TableModel{
 		Columns: cols, Rows: len(p.rows), Version: p.rev,
@@ -606,6 +615,7 @@ func (u *ui) watchTable(gtx C) D {
 		},
 		Across:  func(row int) bool { return p.rows[row].group != nil },
 		Heading: func(gtx C, row int) D { return u.watchHeading(gtx, p.rows[row].group) },
+		Open:    func(row int) (bool, bool) { g := p.rows[row].group; return g.open, !g.wrong },
 		Cell: func(gtx C, row, col int) D {
 			d := p.rows[row].device
 			switch col {

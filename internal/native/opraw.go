@@ -188,6 +188,7 @@ func (v *rawView) grouped(u *ui, c *resultCard, m kit.TableModel) kit.TableModel
 		return m
 	}
 	m.Across = func(row int) bool { return v.lines[row] < 0 }
+	m.Open = func(row int) (open, folds bool) { return !v.folded[title(row).id], !v.madeFor.searched }
 	m.Heading = func(gtx C, row int) D {
 		g := title(row)
 		glyph := "chevron-down"

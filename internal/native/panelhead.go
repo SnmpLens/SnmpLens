@@ -32,7 +32,7 @@ func (u *ui) panelHead(gtx C, closable bool) D {
 					if !closable {
 						return D{}
 					}
-					return th.IconButton(&u.panel.toggle, "chevron-left").Layout(gtx)
+					return u.called("app.panel.hide", th.IconButton(&u.panel.toggle, "chevron-left").Layout)(gtx)
 				}))
 		}),
 		layout.Rigid(func(gtx C) D {

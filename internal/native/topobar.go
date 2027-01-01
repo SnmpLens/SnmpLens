@@ -298,7 +298,7 @@ func (u *ui) mapToolbar(gtx C) D {
 		return th.Tip(&b.refreshTip, tr.T("native.map.refresh")).Layout(gtx, again(fit).Layout)
 	})
 	x = put(x, y, func(gtx C) D {
-		every := th.Select(&p.every, u.periodWords()...).Tall().Half().Wide(everyWide)
+		every := th.Select(&p.every, u.periodWords()...).Tall().Half().Wide(everyWide).Called(u.tr.T("native.operations.refreshEvery"))
 		if !u.may(accounts.Operator) {
 			return u.notFor(&p.every, u.say(roleOnly[accounts.Operator]), every.Off(true).Layout)(gtx)
 		}

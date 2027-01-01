@@ -2,6 +2,7 @@ package kit
 
 import (
 	"image"
+	"strings"
 
 	"gioui.org/font"
 	"gioui.org/io/pointer"
@@ -12,6 +13,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/native/a11y"
 	"SnmpLens/internal/native/icon"
 )
 
@@ -19,6 +21,7 @@ import (
 // type shown while it is empty, an icon before it, and the accent's border
 // while it has the focus.
 type FieldStyle struct {
+	name        string
 	th          *Theme
 	ed          *widget.Editor
 	Placeholder string
@@ -67,7 +70,30 @@ func (f FieldStyle) Rows(n int) FieldStyle {
 	return f
 }
 
+// Called names the field for a screen reader, where nothing written beside it does.
+func (f FieldStyle) Called(name string) FieldStyle { f.name = name; return f }
+
 func (f FieldStyle) Layout(gtx C) D {
+	return f.th.saying(gtx, func() a11y.Said { return f.said(gtx) }, f.laid)
+}
+
+// said is the field, with what is typed in it: how long it is and nothing more when it
+// is drawn hidden, a passphrase being nobody's to read out.
+func (f FieldStyle) said(gtx C) a11y.Said {
+	s := a11y.Said{Role: a11y.Entry, Key: f.ed, Name: f.name, About: f.Placeholder}
+	if s.Name == "" && f.Icon == "search" { // what is above it is what was found
+		s.Name, s.About = f.Placeholder, ""
+	}
+	s.State = active(gtx.Focused(f.ed)) | a11y.Off.When(f.Disabled) | a11y.Fixed.When(f.Settled) | a11y.Wrong.When(f.Invalid) | a11y.Lines.When(f.Lines > 0)
+	caret, other := f.ed.Selection()
+	s.Typed = &a11y.Typed{Text: f.ed.Text(), Caret: caret, Start: min(caret, other), End: max(caret, other)}
+	if f.ed.Mask != 0 {
+		s.Role, s.Typed.Text = a11y.Password, strings.Repeat("•", f.ed.Len())
+	}
+	return s
+}
+
+func (f FieldStyle) laid(gtx C) D {
 	c := f.th.C
 	if gtx.Focused(f.ed) {
 		caret, _ := f.ed.Selection()

@@ -42,6 +42,10 @@ func (th *Theme) Tip(t *Tip, text string) TipStyle { return TipStyle{th: th, t: 
 // opens under the pointer, inside the window: Root says where the pointer is
 // in it, and the difference with where it is in w is where w is.
 func (s TipStyle) Layout(gtx C, w layout.Widget) D {
+	if s.th.used.hears && s.Text != "" {
+		drawn := w
+		w = func(gtx C) D { return s.th.Named(gtx, s.Text, drawn) }
+	}
 	t := s.t
 	for {
 		ev, ok := gtx.Event(pointer.Filter{Target: t, Kinds: pointer.Enter | pointer.Move | pointer.Leave | pointer.Cancel | pointer.Press})

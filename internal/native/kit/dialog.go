@@ -13,6 +13,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"SnmpLens/internal/native/a11y"
 	"SnmpLens/internal/native/icon"
 )
 
@@ -77,10 +78,7 @@ func (s DialogStyle) Layout(gtx C, body, actions layout.Widget) D {
 	s.th.dialogs = append(s.th.dialogs, s.d)
 	c := s.th.C
 	win := gtx.Constraints.Max
-	s.d.backdrop.Layout(gtx, func(gtx C) D {
-		paint.FillShape(gtx.Ops, c.Backdrop, clip.Rect{Max: win}.Op())
-		return D{Size: win}
-	})
+	s.th.Scrim(gtx, &s.d.backdrop, c.Backdrop)
 
 	size := image.Pt(min(gtx.Dp(s.MaxWidth), win.X*9/10), win.Y*88/100)
 	if s.Whole {
@@ -112,7 +110,10 @@ func (s DialogStyle) Layout(gtx C, body, actions layout.Widget) D {
 	defer clip.Rect(r).Push(gtx.Ops).Pop()
 	// The card takes the pointer: a click in it does not reach the backdrop.
 	event.Op(gtx.Ops, s.d)
-	call.Add(gtx.Ops)
+	s.th.As(gtx, a11y.Said{Role: a11y.Dialog, Key: s.d, Name: s.Title}, func(gtx C) D {
+		call.Add(gtx.Ops)
+		return D{Size: size}
+	})
 	return D{Size: win}
 }
 
@@ -221,6 +222,11 @@ func (th *Theme) Nav(c *Choice, items []NavItem) NavStyle {
 }
 
 func (n NavStyle) Layout(gtx C) D {
+	n.th.group(n.choice, 0, len(n.Items), 0)
+	return n.th.As(gtx, a11y.Said{Role: a11y.TabList, Key: n.choice}, n.laid)
+}
+
+func (n NavStyle) laid(gtx C) D {
 	if n.Across {
 		n.choice.row.Axis = layout.Horizontal
 		// With a scrollbar under it, as overflow-x gives one: a wheel turns a
@@ -246,6 +252,11 @@ func (n NavStyle) Layout(gtx C) D {
 }
 
 func (n NavStyle) item(gtx C, i int, item NavItem) D {
+	return n.th.saying(gtx, func() a11y.Said { return n.choice.said(gtx, i, len(n.Items), a11y.Tab, item.Label) },
+		func(gtx C) D { return n.one(gtx, i, item) })
+}
+
+func (n NavStyle) one(gtx C, i int, item NavItem) D {
 	c := n.th.C
 	click := n.choice.click(i)
 	return click.Layout(gtx, func(gtx C) D {
@@ -287,6 +298,10 @@ func (n NavStyle) item(gtx C, i int, item NavItem) D {
 // Section is App.svelte's fieldset: a rounded border with its legend set into
 // the top edge, an icon beside it when there is one.
 func (th *Theme) Section(gtx C, legend, glyph string, w layout.Widget) D {
+	return th.As(gtx, a11y.Said{Role: a11y.Group, Name: legend}, func(gtx C) D { return th.section(gtx, legend, glyph, w) })
+}
+
+func (th *Theme) section(gtx C, legend, glyph string, w layout.Widget) D {
 	c := th.C
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	// The legend as wide as its words, or its background hides the whole
@@ -294,16 +309,18 @@ func (th *Theme) Section(gtx C, legend, glyph string, w layout.Widget) D {
 	lg := gtx
 	lg.Constraints.Min = image.Point{}
 	lm := op.Record(gtx.Ops)
-	ldims := layout.Inset{Left: 8, Right: 8}.Layout(lg, func(gtx C) D {
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(func(gtx C) D {
-				if glyph == "" {
-					return D{}
-				}
-				return layout.Inset{Right: 6}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, glyph, 15, c.Text) })
-			}),
-			layout.Rigid(th.Label(15, c.Text, legend).Medium().Layout),
-		)
+	ldims := th.As(lg, a11y.Said{Role: a11y.Hidden}, func(gtx C) D {
+		return layout.Inset{Left: 8, Right: 8}.Layout(gtx, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx C) D {
+					if glyph == "" {
+						return D{}
+					}
+					return layout.Inset{Right: 6}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, glyph, 15, c.Text) })
+				}),
+				layout.Rigid(th.Label(15, c.Text, legend).Medium().Layout),
+			)
+		})
 	})
 	legendCall := lm.Stop()
 	top := ldims.Size.Y / 2

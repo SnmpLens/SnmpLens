@@ -246,13 +246,13 @@ func (u *ui) incidentListView(gtx C) D {
 		for _, s := range incidents.Statuses {
 			items = append(items, th.Chip(l.chips[s], u.say(incidentWords[s])+" "+strconv.Itoa(l.page.Counts[s])).On(l.on[s]).Layout)
 		}
-		items = append(items, th.Select(&l.severity, severities...).Wide(190).Layout, th.Select(&l.category, sources...).Wide(170).Layout)
+		items = append(items, th.Select(&l.severity, severities...).Wide(190).Called(tr.T("native.incidents.col.severity")).Layout, th.Select(&l.category, sources...).Wide(170).Called(tr.T("native.plan.col.kind")).Layout)
 		if u.team.now.Joined {
 			names := []string{tr.T("native.incidents.anyAssignee"), tr.T("native.incidents.nobody")}
 			for _, name := range p.people {
 				names = append(names, u.person(name))
 			}
-			items = append(items, th.Select(&l.assignee, names...).Wide(180).Layout)
+			items = append(items, th.Select(&l.assignee, names...).Wide(180).Called(tr.T("native.incidents.col.assignee")).Layout)
 		}
 		if l.device != "" {
 			items = append(items, th.Chip(&l.deviceGone, u.incidentDevice(l.device)).On(true).WithIcon("x").Layout)

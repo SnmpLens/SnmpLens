@@ -411,7 +411,7 @@ func (u *ui) themeCard(gtx C, t *theme.Theme, on bool) D {
 		by += " · " + t.Licence
 	}
 	return th.Tip(&card.tip, strings.TrimPrefix(by, " · ")).Layout(gtx, func(gtx C) D {
-		return card.click.Layout(gtx, func(gtx C) D {
+		return th.Among(gtx, &u.settings.general.look, &card.click, "", on, func(gtx C) D {
 			size := image.Pt(gtx.Dp(cardWide), gtx.Dp(cardHigh))
 			gtx.Constraints = layout.Constraints{Max: image.Pt(size.X, gtx.Constraints.Max.Y)}
 			edge, width := c.Border, gtx.Dp(1)

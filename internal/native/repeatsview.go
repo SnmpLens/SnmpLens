@@ -235,7 +235,7 @@ func (u *ui) repeatRowView(gtx C, x *app.RepeatPlan) D {
 	}
 	row := func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(th.Checkbox(&r.on, "").Layout),
+			layout.Rigid(th.Checkbox(&r.on, "").Called(u.planName(x.Plan)+" "+u.anon.shownText(x.CIDR)).Layout),
 			layout.Rigid(layout.Spacer{Width: 10}.Layout),
 			layout.Flexed(1, what),
 			layout.Rigid(func(gtx C) D { return u.barIcon(gtx, &r.run, run, runs, !busy && x.Invalid != "") }),

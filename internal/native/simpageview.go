@@ -607,7 +607,7 @@ func (u *ui) simState(m *simulator.ModelInfo, c *simulator.PageControl) layout.W
 				)
 			},
 			func(gtx C) D {
-				return th.Select(made(p.states, c.Key), names...).Wide(gtx.Metric.PxToDp(gtx.Constraints.Max.X)).Layout(gtx)
+				return th.Select(made(p.states, c.Key), names...).Called(u.simText(m, c.Name, c.Spot)).Wide(gtx.Metric.PxToDp(gtx.Constraints.Max.X)).Layout(gtx)
 			},
 		)
 	}
@@ -645,7 +645,7 @@ func (u *ui) simBreakdowns(gtx C, dev app.SimulatedDevice, m *simulator.ModelInf
 					for j := range rows {
 						rows[j] = tr.T("native.simpage.nth", "n", spotNumber(b.Spot(j+1)))
 					}
-					return layout.Inset{Right: 6}.Layout(gtx, th.Select(&r.which, rows...).Wide(80).Layout)
+					return layout.Inset{Right: 6}.Layout(gtx, th.Select(&r.which, rows...).Wide(80).Called(tr.T("native.heard.which")).Layout)
 				}),
 				layout.Rigid(th.Button(&r.run, kit.Secondary, tr.T("native.simpage.run")).WithIcon("play").Smaller().Off(!dev.Running).Layout),
 				layout.Rigid(func(gtx C) D {

@@ -16,8 +16,8 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/unit"
 	"gioui.org/widget"
-	"gioui.org/widget/material"
 
+	"SnmpLens/internal/native/a11y"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/mib"
@@ -266,12 +266,27 @@ func (u *ui) editorFiles(gtx C, verdicts map[string]fileVerdict) D {
 	// menu.
 	gtx.Constraints.Min = gtx.Constraints.Max
 	return fileRowArea(gtx, &e.fa.listTag, func(gtx C) D {
-		material.List(th.Material(), &e.fileList).Layout(gtx, len(shown), func(gtx C, i int) D {
+		th.Rows(gtx, &e.fileList, len(shown), func(i int) event.Tag { return clickOf(e.fileRows, shown[i].Name) }, func(gtx C, i int) D {
 			f := shown[i]
 			return fileRowArea(gtx, e.fa.rowTag(f.Name), func(gtx C) D { return u.fileRow(gtx, f, f.Name == open, verdicts[f.Name]) })
 		})
 		return D{Size: gtx.Constraints.Max}
 	})
+}
+
+// fileSaid is a file with what its signs mean, for whoever does not see them.
+func (u *ui) fileSaid(f mib.FileInfo, v fileVerdict) string {
+	said := f.Name
+	if isProblem(v.level) {
+		said += ", " + u.tr.T(verdictKey+v.level, "count", v.count)
+	}
+	switch {
+	case f.Bundled && f.Modified:
+		said += ", " + u.tr.T("mibEditor.bundledModified")
+	case f.Bundled:
+		said += ", " + u.tr.T("mibEditor.bundled")
+	}
+	return said
 }
 
 // fileRow is one file of the list: its mark, its name, the tag of a bundled
@@ -282,7 +297,7 @@ func (u *ui) fileRow(gtx C, f mib.FileInfo, active bool, v fileVerdict) D {
 	c := th.C
 	click := clickOf(e.fileRows, f.Name)
 	marked := len(e.fa.selected) > 1 && slices.Contains(e.fa.selected, f.Name)
-	dims := u.railRowMarked(gtx, click, active, marked, func(gtx C) D {
+	dims := u.railRowMarked(gtx, click, u.fileSaid(f, v), active, marked, func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx C) D {
 				sz := image.Pt(gtx.Dp(14), gtx.Dp(14))
@@ -311,38 +326,40 @@ func (u *ui) fileRow(gtx C, f mib.FileInfo, active bool, v fileVerdict) D {
 
 // railRow is a row of the rail: pressed to act, marked when it is the one
 // open, washed when the pointer is over it.
-func (u *ui) railRow(gtx C, click *widget.Clickable, active bool, w layout.Widget) D {
-	return u.railRowMarked(gtx, click, active, false, w)
+func (u *ui) railRow(gtx C, click *widget.Clickable, w layout.Widget) D {
+	return click.Layout(gtx, func(gtx C) D { return u.railRowLaid(gtx, click, false, false, w) })
 }
 
 // railRowMarked is a railRow that may be one of several selected, outlined
 // apart from the one open, as .file.selected.
-func (u *ui) railRowMarked(gtx C, click *widget.Clickable, active, marked bool, w layout.Widget) D {
+func (u *ui) railRowMarked(gtx C, click *widget.Clickable, name string, active, marked bool, w layout.Widget) D {
+	return u.th.Among(gtx, nil, click, name, active || marked, func(gtx C) D { return u.railRowLaid(gtx, click, active, marked, w) })
+}
+
+func (u *ui) railRowLaid(gtx C, click *widget.Clickable, active, marked bool, w layout.Widget) D {
 	c := u.th.C
-	return click.Layout(gtx, func(gtx C) D {
-		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		m := op.Record(gtx.Ops)
-		dims := layout.Inset{Top: 3, Bottom: 3, Left: 6, Right: 6}.Layout(gtx, w)
-		call := m.Stop()
-		r := image.Rectangle{Max: dims.Size}
-		switch {
-		case active:
-			kit.Fill(gtx, kit.Mix(c.Accent, c.Bg, 0.18), r, gtx.Dp(4))
-		case marked:
-			kit.Fill(gtx, kit.Mix(c.Accent, c.Bg, 0.08), r, gtx.Dp(4))
-		case click.Hovered():
-			kit.Fill(gtx, kit.Mix(c.Text, c.Bg, 0.06), r, gtx.Dp(4))
-		}
-		call.Add(gtx.Ops)
-		if marked {
-			kit.Outline(gtx, kit.Mix(c.Accent, c.Bg, 0.5), r, gtx.Dp(4), gtx.Dp(1))
-		}
-		if gtx.Focused(click) {
-			kit.Outline(gtx, c.Accent, r, gtx.Dp(4), gtx.Dp(1))
-		}
-		pointer.CursorPointer.Add(gtx.Ops)
-		return dims
-	})
+	gtx.Constraints.Min.X = gtx.Constraints.Max.X
+	m := op.Record(gtx.Ops)
+	dims := layout.Inset{Top: 3, Bottom: 3, Left: 6, Right: 6}.Layout(gtx, w)
+	call := m.Stop()
+	r := image.Rectangle{Max: dims.Size}
+	switch {
+	case active:
+		kit.Fill(gtx, kit.Mix(c.Accent, c.Bg, 0.18), r, gtx.Dp(4))
+	case marked:
+		kit.Fill(gtx, kit.Mix(c.Accent, c.Bg, 0.08), r, gtx.Dp(4))
+	case click.Hovered():
+		kit.Fill(gtx, kit.Mix(c.Text, c.Bg, 0.06), r, gtx.Dp(4))
+	}
+	call.Add(gtx.Ops)
+	if marked {
+		kit.Outline(gtx, kit.Mix(c.Accent, c.Bg, 0.5), r, gtx.Dp(4), gtx.Dp(1))
+	}
+	if gtx.Focused(click) {
+		kit.Outline(gtx, c.Accent, r, gtx.Dp(4), gtx.Dp(1))
+	}
+	pointer.CursorPointer.Add(gtx.Ops)
+	return dims
 }
 
 // editorOutline is Outline.svelte: what the buffer defines, to jump to.
@@ -351,7 +368,7 @@ func (u *ui) editorOutline(gtx C) D {
 	th, tr := u.th, u.tr
 	c := th.C
 	head := func(gtx C) D {
-		return e.outlineHead.Layout(gtx, func(gtx C) D {
+		return th.Folding(gtx, &e.outlineHead, e.outlineOpen, func(gtx C) D {
 			pointer.CursorPointer.Add(gtx.Ops)
 			glyph := "chevron-right"
 			if e.outlineOpen {
@@ -384,14 +401,9 @@ func (u *ui) editorOutline(gtx C) D {
 			case len(items) == 0:
 				return th.Label(12, c.Muted, tr.T("mibEditor.outlineNoMatch")).Layout(gtx)
 			}
-			return material.List(th.Material(), &e.outlineList).Layout(gtx, len(items), func(gtx C, i int) D {
-				it := items[i]
-				click := e.outlineRows[i]
-				if click == nil {
-					click = new(widget.Clickable)
-					e.outlineRows[i] = click
-				}
-				return u.railRow(gtx, click, false, func(gtx C) D {
+			return th.Rows(gtx, &e.outlineList, len(items), func(i int) event.Tag { return clickOf(e.outlineRows, i) }, func(gtx C, i int) D {
+				it, click := items[i], clickOf(e.outlineRows, i)
+				return u.railRow(gtx, click, func(gtx C) D {
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 						layout.Rigid(func(gtx C) D {
 							gtx.Constraints.Min.X = gtx.Dp(16)
@@ -462,7 +474,7 @@ func (u *ui) editorMain(gtx C) D {
 			dims := layout.UniformInset(1).Layout(gtx, func(gtx C) D {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(u.searchPanels),
-					layout.Flexed(1, func(gtx C) D { return e.surface.layout(gtx, th) }),
+					layout.Flexed(1, func(gtx C) D { return e.surface.layout(gtx, th, e.openName()) }),
 				)
 			})
 			kit.Outline(gtx, c.Border, r, gtx.Dp(4), gtx.Dp(1))
@@ -598,9 +610,9 @@ func (u *ui) symbolPicker(gtx C) D {
 						return th.Label(12, c.Muted, tr.T("mibEditor.symbolNone")).Layout(gtx)
 					}
 					gtx.Constraints.Max.Y = min(gtx.Constraints.Max.Y, gtx.Dp(220))
-					return material.List(th.Material(), &e.symbolList).Layout(gtx, len(found), func(gtx C, i int) D {
+					return th.Rows(gtx, &e.symbolList, len(found), func(i int) event.Tag { return clickOf(e.symbolRows, found[i].Name) }, func(gtx C, i int) D {
 						sy := found[i]
-						return u.railRow(gtx, clickOf(e.symbolRows, sy.Name), false, func(gtx C) D {
+						return u.railRow(gtx, clickOf(e.symbolRows, sy.Name), func(gtx C) D {
 							return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
 								layout.Rigid(th.Code(12, c.Text, sy.Name).Layout),
 								layout.Rigid(layout.Spacer{Width: 8}.Layout),
@@ -655,7 +667,7 @@ func (u *ui) editorStatus(gtx C) D {
 			layout.Rigid(layout.Spacer{Width: 14}.Layout),
 			layout.Rigid(th.Label(12, c.Muted, eol).Layout),
 			layout.Rigid(layout.Spacer{Width: 14}.Layout),
-			layout.Rigid(th.Select(&e.encoding, labels...).Wide(150).Layout),
+			layout.Rigid(th.Select(&e.encoding, labels...).Wide(150).Called(tr.T("mibEditor.encodingLabel")).Layout),
 			layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} }),
 			layout.Rigid(pill),
 		)
@@ -769,7 +781,7 @@ func (u *ui) problemTableView(gtx C) D {
 			if len(shown) == 0 {
 				return layout.Inset{Top: 8, Left: 8}.Layout(gtx, th.Label(12, c.Muted, tr.T("mibEditor.problemTable.none")).Layout)
 			}
-			return material.List(th.Material(), &t.list).Layout(gtx, len(shown), func(gtx C, i int) D {
+			return th.Rows(gtx, &t.list, len(shown), func(i int) event.Tag { return &t.jump[i] }, func(gtx C, i int) D {
 				return u.problemRow(gtx, i, shown[i])
 			})
 		}),
@@ -847,7 +859,7 @@ func (u *ui) problemRow(gtx C, i int, d mib.Diagnostic) D {
 	case "warning":
 		sevCol = c.Warn
 	}
-	return u.railRow(gtx, &t.jump[i], false, func(gtx C) D {
+	return u.railRow(gtx, &t.jump[i], func(gtx C) D {
 		return layout.Inset{Left: 2, Right: 2}.Layout(gtx, func(gtx C) D {
 			return u.problemCells(gtx, func(col string) layout.Widget {
 				switch col {
@@ -863,10 +875,10 @@ func (u *ui) problemRow(gtx C, i int, d mib.Diagnostic) D {
 				return func(gtx C) D {
 					var acts []layout.FlexChild
 					if fixable(d.Code) && d.Symbol != "" {
-						acts = append(acts, layout.Rigid(th.IconButton(&t.fix[i], "zap").Layout))
+						acts = append(acts, layout.Rigid(u.called("mibEditor.problemTable.fix", th.IconButton(&t.fix[i], "zap").Layout)))
 					}
 					if mib.Mutable(d.Code) && d.Severity != "error" {
-						acts = append(acts, layout.Rigid(th.IconButton(&t.mute[i], "eye-off").Layout))
+						acts = append(acts, layout.Rigid(u.th.Is(a11y.Said{Name: u.tr.T("mibEditor.problemTable.mute", "code", d.Code)}, th.IconButton(&t.mute[i], "eye-off").Layout)))
 					}
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx, acts...)
 				}
@@ -1082,11 +1094,12 @@ func (u *ui) problemsGrip(gtx C) D {
 		t.height = cur
 	}
 	size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(8))
-	area := clip.Rect{Max: size}.Push(gtx.Ops)
-	t.resize.Add(gtx.Ops)
-	event.Op(gtx.Ops, &t.resize)
-	pointer.CursorRowResize.Add(gtx.Ops)
-	area.Pop()
+	u.th.Grip(gtx, &t.resize, "move-vertical", float64(problemsMin), float64(u.clampProblems(gtx, 1<<20)), float64(cur), image.Rectangle{Max: size}, func() {
+		defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+		t.resize.Add(gtx.Ops)
+		event.Op(gtx.Ops, &t.resize)
+		pointer.CursorRowResize.Add(gtx.Ops)
+	})
 	// .grip: 36 by 3, the border's colour, the accent's while it is held,
 	// pointed at or focused.
 	col := c.Border

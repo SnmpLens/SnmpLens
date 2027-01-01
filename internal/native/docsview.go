@@ -239,7 +239,7 @@ func (u *ui) docsBar(gtx C, shape docsShape) D {
 			if d.find.Len() == 0 {
 				return D{}
 			}
-			return th.IconButton(&d.clear, "x").Layout(gtx)
+			return u.called("native.heard.clear", th.IconButton(&d.clear, "x").Layout)(gtx)
 		}),
 		layout.Rigid(layout.Spacer{Width: 12}.Layout),
 		layout.Rigid(func(gtx C) D {
@@ -554,7 +554,7 @@ func (u *ui) docsHeadView(gtx C, s *guide.Section) D {
 		size, top = 15, 20
 	}
 	title := layout.Widget(func(gtx C) D {
-		return th.Rich(size, c.Text, kit.Span{Text: s.Title, Bold: true}).Seeing(d.seen(d.lit)).Layout(gtx)
+		return th.Rich(size, c.Text, kit.Span{Text: s.Title, Bold: true}).Heading(s.Level).Seeing(d.seen(d.lit)).Layout(gtx)
 	})
 	return layout.Inset{Top: top, Bottom: 2}.Layout(gtx, func(gtx C) D {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,

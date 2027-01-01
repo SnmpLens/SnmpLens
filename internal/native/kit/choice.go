@@ -1,6 +1,7 @@
 package kit
 
 import (
+	"cmp"
 	"image"
 	"image/color"
 
@@ -13,6 +14,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/native/a11y"
 	"SnmpLens/internal/native/icon"
 )
 
@@ -65,6 +67,7 @@ func (c *Choice) Again() bool { return c.again }
 // SegmentedStyle is a row of options of which one is on, as the header's
 // v1 / v2c / v3 and the settings' theme switch.
 type SegmentedStyle struct {
+	name    string
 	th      *Theme
 	choice  *Choice
 	Options []string
@@ -87,12 +90,23 @@ func (th *Theme) Segmented(c *Choice, options ...string) SegmentedStyle {
 }
 
 func (s SegmentedStyle) WithIcons(names ...string) SegmentedStyle { s.Icons = names; return s }
-func (s SegmentedStyle) Filled(c color.NRGBA) SegmentedStyle      { s.Fill = c; return s }
+
+// Called names what is chosen among, for a screen reader.
+func (s SegmentedStyle) Called(name string) SegmentedStyle   { s.name = name; return s }
+func (s SegmentedStyle) Filled(c color.NRGBA) SegmentedStyle { s.Fill = c; return s }
 
 func (s SegmentedStyle) Stretched() SegmentedStyle        { s.Stretch = true; return s }
 func (s SegmentedStyle) Off(disabled bool) SegmentedStyle { s.Disabled = disabled; return s }
 
 func (s SegmentedStyle) Without(barred map[int]string) SegmentedStyle { s.Barred = barred; return s }
+
+// said is what option i of several is, whichever way they are drawn.
+func (c *Choice) said(gtx C, i, of int, role a11y.Role, name string) a11y.Said {
+	on := c.Selected == i
+	s := a11y.Said{Role: role, Key: c.click(i), Name: name, Place: a11y.Place{At: i + 1, Of: of}}
+	s.State = a11y.Selects | a11y.Selected.When(on) | active(gtx.Focused(c.click(i)))
+	return s
+}
 
 // off says that option i takes no input.
 func (s SegmentedStyle) off(i int) bool {
@@ -103,6 +117,11 @@ func (s SegmentedStyle) off(i int) bool {
 // Layout draws App.svelte's .version-switcher: a bordered group, a line
 // between two options, the chosen one filled.
 func (s SegmentedStyle) Layout(gtx C) D {
+	s.th.group(s.choice, 0, len(s.Options), 0)
+	return s.th.As(gtx, a11y.Said{Role: a11y.List, Key: s.choice, Name: s.name}, s.laid)
+}
+
+func (s SegmentedStyle) laid(gtx C) D {
 	if s.Disabled {
 		defer paint.PushOpacity(gtx.Ops, 0.5).Pop()
 	}
@@ -175,7 +194,7 @@ func (s SegmentedStyle) Layout(gtx C) D {
 	for i, o := range opts {
 		size := image.Pt(o.size.X, h)
 		st := op.Offset(image.Pt(x, line)).Push(gtx.Ops)
-		pressed(gtx, o.click, s.off(i), func(gtx C) D {
+		option := func(gtx C) D {
 			switch {
 			case o.on:
 				fill := c.Fill
@@ -199,7 +218,13 @@ func (s SegmentedStyle) Layout(gtx C) D {
 				pointer.CursorPointer.Add(gtx.Ops)
 			}
 			return D{Size: size}
-		})
+		}
+		s.th.saying(gtx, func() a11y.Said {
+			out := s.choice.said(gtx, i, len(opts), a11y.Option, s.Options[i])
+			out.State |= a11y.Off.When(s.off(i))
+			out.About = s.Barred[i]
+			return out
+		}, func(gtx C) D { return pressed(gtx, o.click, s.off(i), option) })
 		st.Pop()
 		x += o.size.X
 		if i < len(opts)-1 {
@@ -239,6 +264,7 @@ type Tab struct {
 // row the shortcut hints go first, then the tabs wrap onto a second row, as
 // the webview's flex-wrap does.
 type TabsStyle struct {
+	name   string
 	th     *Theme
 	choice *Choice
 	Tabs   []Tab
@@ -248,7 +274,14 @@ func (th *Theme) Tabs(c *Choice, tabs []Tab) TabsStyle {
 	return TabsStyle{th: th, choice: c, Tabs: tabs}
 }
 
+func (t TabsStyle) Called(name string) TabsStyle { t.name = name; return t }
+
 func (t TabsStyle) Layout(gtx C) D {
+	t.th.group(t.choice, 0, len(t.Tabs), 0)
+	return t.th.As(gtx, a11y.Said{Role: a11y.TabList, Key: t.choice, Name: t.name}, t.laid)
+}
+
+func (t TabsStyle) laid(gtx C) D {
 	c := t.th.C
 	// Each tab is measured, then placed: a flow, filling a row before the next.
 	type placed struct {
@@ -303,6 +336,14 @@ func (t TabsStyle) natural(gtx C, hints bool) int {
 }
 
 func (t TabsStyle) tab(gtx C, i int, tab Tab) D {
+	return t.th.saying(gtx, func() a11y.Said {
+		s := t.choice.said(gtx, i, len(t.Tabs), a11y.Tab, tab.Label)
+		s.About = tab.Badge
+		return s
+	}, func(gtx C) D { return t.one(gtx, i, tab) })
+}
+
+func (t TabsStyle) one(gtx C, i int, tab Tab) D {
 	c := t.th.C
 	click := t.choice.click(i)
 	return click.Layout(gtx, func(gtx C) D {
@@ -387,7 +428,11 @@ type CheckboxStyle struct {
 	Label string
 	// Disabled draws it faded, and it takes no input.
 	Disabled bool
+	name     string
 }
+
+// Called names a box whose label is drawn by whoever lays it out.
+func (cb CheckboxStyle) Called(name string) CheckboxStyle { cb.name = name; return cb }
 
 func (th *Theme) Checkbox(b *widget.Bool, label string) CheckboxStyle {
 	return CheckboxStyle{th: th, b: b, Label: label}
@@ -396,6 +441,13 @@ func (th *Theme) Checkbox(b *widget.Bool, label string) CheckboxStyle {
 func (cb CheckboxStyle) Off(disabled bool) CheckboxStyle { cb.Disabled = disabled; return cb }
 
 func (cb CheckboxStyle) Layout(gtx C) D {
+	return cb.th.saying(gtx, func() a11y.Said {
+		return a11y.Said{Role: a11y.Checkbox, Key: cb.b, Name: cmp.Or(cb.name, cb.Label),
+			State: a11y.Ticks | a11y.Ticked.When(cb.b.Value) | a11y.Off.When(cb.Disabled) | active(gtx.Focused(cb.b))}
+	}, cb.laid)
+}
+
+func (cb CheckboxStyle) laid(gtx C) D {
 	if cb.Disabled {
 		defer paint.PushOpacity(gtx.Ops, 0.5).Pop()
 	}

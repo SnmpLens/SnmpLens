@@ -336,7 +336,7 @@ func (u *ui) updateBody(gtx C) D {
 						chevron = "chevron-down"
 					}
 					return layout.Inset{Left: 12}.Layout(gtx, func(gtx C) D {
-						return b.toggle.Layout(gtx, func(gtx C) D {
+						return th.Folding(gtx, &b.toggle, b.notes, func(gtx C) D {
 							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 								layout.Rigid(th.Label(13, c.Accent, tr.T("update.releaseNotes")).Layout),
 								layout.Rigid(layout.Spacer{Width: 3}.Layout),

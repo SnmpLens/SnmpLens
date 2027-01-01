@@ -9,6 +9,8 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/widget"
+
+	"SnmpLens/internal/native/a11y"
 )
 
 // Toasts are the notifications the webview shows at the bottom right
@@ -76,17 +78,19 @@ func (ts ToastsStyle) Layout(gtx C) D {
 		g := gtx
 		g.Constraints = layout.Constraints{Max: image.Pt(min(gtx.Dp(420), win.X-2*margin), win.Y)}
 		m := op.Record(gtx.Ops)
-		dims := n.click.Layout(g, func(gtx C) D {
-			bg, fg := ts.colours(n.state)
-			m := op.Record(gtx.Ops)
-			dims := layout.Inset{Left: 18, Right: 18, Top: 10, Bottom: 10}.Layout(gtx, ts.th.Label(13, fg, n.text).Wrapped(4).Layout)
-			call := m.Stop()
-			r := image.Rectangle{Max: dims.Size}
-			Fill(gtx, Wash(RGB(0), 0.2), r.Add(image.Pt(0, gtx.Dp(2))), gtx.Dp(5))
-			Fill(gtx, bg, r, gtx.Dp(5))
-			call.Add(gtx.Ops)
-			pointer.CursorPointer.Add(gtx.Ops)
-			return dims
+		dims := ts.th.As(g, a11y.Said{Role: a11y.Alert, Key: n.click, Name: n.text}, func(gtx C) D {
+			return n.click.Layout(gtx, func(gtx C) D {
+				bg, fg := ts.colours(n.state)
+				m := op.Record(gtx.Ops)
+				dims := layout.Inset{Left: 18, Right: 18, Top: 10, Bottom: 10}.Layout(gtx, ts.th.Label(13, fg, n.text).Wrapped(4).Layout)
+				call := m.Stop()
+				r := image.Rectangle{Max: dims.Size}
+				Fill(gtx, Wash(RGB(0), 0.2), r.Add(image.Pt(0, gtx.Dp(2))), gtx.Dp(5))
+				Fill(gtx, bg, r, gtx.Dp(5))
+				call.Add(gtx.Ops)
+				pointer.CursorPointer.Add(gtx.Ops)
+				return dims
+			})
 		})
 		call := m.Stop()
 		y -= dims.Size.Y

@@ -788,7 +788,7 @@ func (u *ui) stateRows(e *valueForm, limited bool) []layout.Widget {
 					}
 					return layout.Inset{Left: 8, Right: 8}.Layout(gtx, th.Checkbox(s.wrong, u.tr.T("native.dash.stateWrong")).Layout)
 				}),
-				layout.Rigid(th.Select(s.colour, u.said(colourings)...).Wide(130).Layout),
+				layout.Rigid(th.Select(s.colour, u.said(colourings)...).Wide(130).Called(u.tr.T("native.dash.colours")).Layout),
 			)
 		}
 	}
@@ -831,16 +831,19 @@ func (u *ui) colourRows(gtx C, d drawing) D {
 			for c := 1; c <= preset.PaletteSize; c++ {
 				on := e.colours[i] == c || e.colours[i] == 0 && c == i+1
 				items = append(items, layout.Rigid(func(gtx C) D {
-					return clickOf(e.swatches, fmt.Sprint(i, "/", c)).Layout(gtx, func(gtx C) D {
-						side, in := gtx.Dp(24), gtx.Dp(4)
-						box := image.Rect(in, in, side-in, side-in)
-						kit.Fill(gtx, u.th.C.Series(c-1), box, gtx.Dp(3))
-						if on {
-							kit.Outline(gtx, u.th.C.Text, image.Rect(1, 1, side-1, side-1), gtx.Dp(5), gtx.Dp(2))
-						}
-						defer op.Offset(image.Point{}).Push(gtx.Ops).Pop()
-						pointer.CursorPointer.Add(gtx.Ops)
-						return D{Size: image.Pt(side, side)}
+					swatch := clickOf(e.swatches, fmt.Sprint(i, "/", c))
+					return u.th.Ticked(gtx, swatch, on, u.tr.T("native.heard.colour", "n", c), func(gtx C) D {
+						return swatch.Layout(gtx, func(gtx C) D {
+							side, in := gtx.Dp(24), gtx.Dp(4)
+							box := image.Rect(in, in, side-in, side-in)
+							kit.Fill(gtx, u.th.C.Series(c-1), box, gtx.Dp(3))
+							if on {
+								kit.Outline(gtx, u.th.C.Text, image.Rect(1, 1, side-1, side-1), gtx.Dp(5), gtx.Dp(2))
+							}
+							defer op.Offset(image.Point{}).Push(gtx.Ops).Pop()
+							pointer.CursorPointer.Add(gtx.Ops)
+							return D{Size: image.Pt(side, side)}
+						})
 					})
 				}))
 			}

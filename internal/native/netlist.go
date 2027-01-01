@@ -125,6 +125,7 @@ type netList struct {
 	// where each is.
 	at    int
 	typed string // what the field held when it was last drawn
+	moved bool   // the line lit was gone to, by an arrow or by what is typed
 	order []int
 	line  map[int]int
 }
@@ -132,6 +133,7 @@ type netList struct {
 func (u *ui) openNetList() {
 	l := &u.network.list
 	l.open, l.known, l.focus, l.from, l.at = true, true, true, u.network.view, u.network.view
+	l.typed, l.moved = "", false
 	l.find.SetText("")
 	l.list.Position = layout.Position{}
 	u.network.topo.bar.pop.Close()
@@ -187,10 +189,12 @@ func (u *ui) netListUpdate(gtx C) {
 			}
 			l.at = l.order[min(max(slices.Index(l.order, l.at)+step, 0), len(l.order)-1)]
 			l.list.ScrollTo(l.line[l.at])
+			l.moved = true
 		}
 	}
 	if submitted(gtx, &l.find) && slices.Contains(l.order, l.at) {
 		u.takeTool(l.at)
+		gtx.Execute(key.FocusCmd{Tag: &l.opener}) // the tool's name, which its page begins with
 		return
 	}
 	for view, click := range l.clicks {
@@ -368,7 +372,7 @@ func (u *ui) netOpener(words bool) kit.PanelButtonStyle {
 	if words {
 		name = u.say(t.name)
 	}
-	return u.th.PanelButton(&u.network.list.opener, t.icon, name).On(u.network.list.open)
+	return u.th.PanelButton(&u.network.list.opener, t.icon, name).On(u.network.list.open).Called(u.say(t.name))
 }
 
 const (
@@ -387,16 +391,14 @@ func (u *ui) netListView(gtx C) {
 	th, tr := u.th, u.tr
 	c := th.C
 	size := gtx.Constraints.Max
-	l.scrim.Layout(gtx, func(gtx C) D {
-		paint.FillShape(gtx.Ops, kit.Wash(kit.RGB(0), 0.4), clip.Rect{Max: size}.Op())
-		return D{Size: size}
-	})
+	th.Scrim(gtx, &l.scrim, kit.Wash(kit.RGB(0), 0.4))
 
 	text := strings.TrimSpace(l.find.Text())
 	kinds, typed := u.netFound(text)
 	if typed&(typedAddress|typedName) != 0 && l.typed != text {
 		l.at = netAll // what most want to know of an address: all of it
 	}
+	l.moved = l.moved || l.typed != text
 	l.typed = text
 	gap, pad := gtx.Dp(netColumnGap), gtx.Dp(netListPad)
 	room := max(size.X-2*pad-gtx.Dp(12), 1) // the last is the scroll bar's
@@ -482,8 +484,9 @@ func (u *ui) netCellView(gtx C, cell netCell) D {
 		return layout.Inset{Left: 8, Top: 14, Bottom: 6}.Layout(gtx, th.Label(12, th.C.Muted, u.say(*cell.head)).Bold().Layout)
 	}
 	t := cell.tool
-	entry := th.Entry(u.network.list.clicks[t.view], t.icon, u.say(t.name)).Saying(u.say(t.what)).
-		Here(t.view == u.network.view).Lit(t.view == u.network.list.at)
+	l := &u.network.list
+	entry := th.Entry(l.clicks[t.view], t.icon, u.say(t.name)).Saying(u.say(t.what)).
+		Here(t.view == u.network.view).Lit(t.view == l.at).From(&l.find, l.moved)
 	if said := u.netRunning(t.view); said != "" {
 		entry = entry.Ending(th.Label(12, th.C.Muted, said).Layout)
 	}

@@ -117,7 +117,7 @@ func (u *ui) routesToolbar(gtx C) D {
 	}
 	parts = append(parts,
 		field(200, th.Field(&p.table.Search, tr.T("native.sheet.filter")).WithIcon("search")),
-		th.Select(&p.origin, origins...).Wide(150).Layout,
+		th.Select(&p.origin, origins...).Wide(150).Called(tr.T("native.routes.origin")).Layout,
 		th.Button(&p.again, kit.Tertiary, tr.T("native.sheet.refresh")).WithIcon("refresh-cw").Smaller().Off(p.left > 0).Layout,
 		th.Button(&p.csv, kit.Tertiary, "CSV").WithIcon("download").Smaller().Layout,
 	)

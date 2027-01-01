@@ -23,6 +23,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"SnmpLens/internal/native/a11y"
 	"SnmpLens/internal/native/icon"
 )
 
@@ -84,6 +85,10 @@ type TableModel struct {
 	// a transposed table.
 	Across  func(row int) bool
 	Heading func(gtx C, row int) D
+	// Open, when set, says of a row across that pressing it opens or closes what
+	// follows it, and whether it is open: the arrows stop on it then, where Return
+	// presses it, and Left and Right close and open it.
+	Open func(row int) (open, folds bool)
 	// Titled, when set, has the columns' titles drawn under that row across, and not
 	// over the whole table: where only what follows it has columns.
 	Titled func(row int) bool
@@ -133,7 +138,11 @@ type Table struct {
 	// words as typed when it is not one, as the webview reads its filter.
 	Search widget.Editor
 
-	used  time.Time // by a key
+	used time.Time // by a key
+	th   *Theme    // of the last frame
+	// cell is the cell of the cursor's line that Left and Right went to, counted from 1,
+	// for a screen reader: 0 is the line whole.
+	cell  int
 	cols  []TableColumn
 	order []int
 	view  []int
@@ -141,6 +150,7 @@ type Table struct {
 	keyOf func(int) any
 	// across is the model's: which rows are drawn across.
 	across func(int) bool
+	open   func(int) (open, folds bool)
 
 	list    widget.List
 	rows    map[any]*tableRow
@@ -320,7 +330,7 @@ func (t *Table) Selection() []int {
 
 // Cursor is the row of the model the keys move from, -1 for none.
 func (t *Table) Cursor() int {
-	if p := t.place(t.cursor); p >= 0 {
+	if p := t.place(t.cursor); p >= 0 && !t.apart(p) {
 		return t.view[p]
 	}
 	return -1
@@ -372,6 +382,20 @@ func (t *Table) Release() {
 // apart says that what is shown at p is drawn across the table, and is no row to
 // choose.
 func (t *Table) apart(p int) bool { return t.across != nil && t.across(t.view[p]) }
+
+// folds says whether the row shown at p is one across that opens and closes, and how it is.
+func (t *Table) folds(p int) (open, folds bool) {
+	if t.open == nil || !t.apart(p) {
+		return false, false
+	}
+	return t.open(t.view[p])
+}
+
+// stops says whether the arrows stop on the row shown at p.
+func (t *Table) stops(p int) bool {
+	_, folds := t.folds(p)
+	return folds || !t.apart(p)
+}
 
 // ticks says whether the table has a column of boxes.
 func (t *Table) ticks() bool {
@@ -460,6 +484,9 @@ func (t *Table) Forget() {
 	t.made = viewOf{}
 }
 
+// GoTo puts the keys on the row of that key, and chooses nothing.
+func (t *Table) GoTo(key any) { t.cursor = key }
+
 // Focus gives the table the keys, as a press on a row does.
 func (t *Table) Focus(gtx C) { gtx.Execute(key.FocusCmd{Tag: t}) }
 
@@ -506,6 +533,11 @@ func (t *Table) pick(p int, mods key.Modifiers) {
 	}
 	k := t.keyOf(t.view[p])
 	switch {
+	case t.apart(p): // gone to, and chosen by nobody
+		if t.cursor = k; !t.ticked {
+			t.selected = map[any]bool{}
+		}
+		return
 	case mods.Contain(key.ModShift) && t.anchor != nil:
 		a := t.place(t.anchor)
 		if a < 0 {
@@ -701,6 +733,19 @@ func (t *Table) Update(gtx C) []TableEvent {
 			t.scrollX += int(e.Scroll.X)
 		}
 	}
+	// From what the lines are searched by to the lines, as in a list of suggestions.
+	for {
+		ev, ok := gtx.Event(key.Filter{Focus: &t.Search, Name: key.NameDownArrow})
+		if !ok {
+			break
+		}
+		if e, ok := ev.(key.Event); ok && e.State == key.Press && len(t.view) > 0 && t.keyOf != nil {
+			gtx.Execute(key.FocusCmd{Tag: t})
+			if t.place(t.cursor) < 0 {
+				t.move(key.NameHome, 0)
+			}
+		}
+	}
 	for {
 		ev, ok := gtx.Event(
 			key.FocusFilter{Target: t},
@@ -718,6 +763,7 @@ func (t *Table) Update(gtx C) []TableEvent {
 			key.Filter{Focus: t, Required: key.ModShortcut, Name: "A"},
 			key.Filter{Focus: t, Required: key.ModShortcut, Name: "C"},
 			key.Filter{Focus: t, Name: key.NameSpace},
+			menuKey(t),
 		)
 		if !ok {
 			break
@@ -729,7 +775,24 @@ func (t *Table) Update(gtx C) []TableEvent {
 		if !ok || e.State != key.Press || len(t.view) == 0 || t.keyOf == nil {
 			continue
 		}
+		if p := t.place(t.cursor); p >= 0 && t.apart(p) {
+			open, folds := t.folds(p)
+			switch e.Name {
+			case key.NameReturn, key.NameEnter, key.NameSpace, key.NameLeftArrow, key.NameRightArrow:
+				if folds && !(e.Name == key.NameLeftArrow && !open) && !(e.Name == key.NameRightArrow && open) {
+					out = append(out, TableEvent{Kind: TableClick, Row: t.view[p], Col: -1})
+				}
+				continue
+			case key.NameF10, key.NameDeleteForward:
+				continue
+			}
+		}
 		switch e.Name {
+		case key.NameF10:
+			if p := t.place(t.cursor); p >= 0 {
+				t.th.pressUnder(gtx, &t.row(t.cursor).click)
+				out = append(out, TableEvent{Kind: TableMenu, Row: t.view[p], Col: t.about()})
+			}
 		case key.NameReturn, key.NameEnter, key.NameDeleteForward, "C":
 			out = append(out, TableEvent{Kind: TableKey, Row: t.Cursor(), Col: -1, Name: e.Name})
 		case key.NameSpace:
@@ -743,6 +806,12 @@ func (t *Table) Update(gtx C) []TableEvent {
 				if !t.apart(p) {
 					t.selected[t.keyOf(r)] = true
 				}
+			}
+		case key.NameLeftArrow, key.NameRightArrow:
+			if t.Transposed || !t.th.Hears() {
+				t.move(e.Name, e.Modifiers)
+			} else {
+				t.sideways(e.Name)
 			}
 		default:
 			t.move(e.Name, e.Modifiers)
@@ -819,12 +888,50 @@ func (t *Table) move(name key.Name, mods key.Modifiers) {
 	}
 }
 
+// sideways goes from cell to cell of the cursor's line, and back to the line whole.
+func (t *Table) sideways(name key.Name) {
+	if t.place(t.cursor) < 0 {
+		t.move(key.NameHome, 0)
+		return
+	}
+	step := 1
+	if name == key.NameLeftArrow {
+		step = -1
+	}
+	// The boxes are stepped over: the line says whether it is ticked, and Space ticks it.
+	for to := t.cell + step; to >= 0 && to <= len(t.order); to += step {
+		if to == 0 || !t.column(t.order[to-1]).Tick {
+			t.cell = to
+			break
+		}
+	}
+	if t.cell == 0 || t.cell >= len(t.edges) {
+		return
+	}
+	// A cell that is read is on screen, for whoever looks over their shoulder.
+	from, to := t.edges[t.cell-1], t.edges[t.cell]
+	t.scrollX = max(min(t.scrollX, from), to-t.width)
+}
+
+// about is the column a menu opened from the keyboard is about.
+func (t *Table) about() int {
+	if t.cell > 0 && t.cell <= len(t.order) {
+		return t.order[t.cell-1]
+	}
+	for _, col := range t.order {
+		if !t.column(col).Tick {
+			return col
+		}
+	}
+	return 0
+}
+
 // beside is the row that may be chosen the nearest to p, first the way step goes; -1
 // when there is none.
 func (t *Table) beside(p, step int) int {
 	for _, way := range []int{step, -step} {
 		for q := p; q >= 0 && q < len(t.view); q += way {
-			if !t.apart(q) {
+			if t.stops(q) {
 				return q
 			}
 		}
@@ -1073,7 +1180,7 @@ func (th *Theme) Table(t *Table, m TableModel) TableStyle {
 			t.order[i] = i
 		}
 	}
-	t.cols, t.keyOf, t.across = m.Columns, m.Key, m.Across
+	t.cols, t.keyOf, t.across, t.open = m.Columns, m.Key, m.Across, m.Open
 	t.refresh(m)
 	return TableStyle{th: th, t: t, m: m}
 }
@@ -1101,6 +1208,19 @@ func (s TableStyle) SearchField(gtx C, placeholder string) D {
 
 // Layout draws the headers and the lines on screen.
 func (s TableStyle) Layout(gtx C) D {
+	t := s.t
+	t.th = s.th
+	heads := make([]event.Tag, 0, len(t.order))
+	for _, col := range t.order {
+		heads = append(heads, &t.header(col).click)
+	}
+	s.th.together(heads)
+	return s.th.saying(gtx, func() a11y.Said {
+		return a11y.Said{Role: a11y.Table, Key: s.t, Takes: s.t, State: active(gtx.Focused(s.t))}
+	}, s.laid)
+}
+
+func (s TableStyle) laid(gtx C) D {
 	t, c := s.t, s.th.C
 	s.th.Use(t.used)
 	if !t.read {
@@ -1262,6 +1382,11 @@ func (s TableStyle) text(gtx C, row, col int) D {
 }
 
 func (s TableStyle) content(gtx C, row, col int) D {
+	return s.th.saying(gtx, func() a11y.Said { return s.cellSaid(gtx, row, col) },
+		func(gtx C) D { return s.held(gtx, row, col) })
+}
+
+func (s TableStyle) held(gtx C, row, col int) D {
 	if s.m.Columns[col].Tick {
 		k := s.m.Key(row)
 		state := boxEmpty
@@ -1311,6 +1436,10 @@ func (s TableStyle) title(gtx C, col int) D {
 // column does not; dragged it moves; pressed with the secondary button it
 // asks for its menu.
 func (s TableStyle) header(gtx C, col int) D {
+	return s.th.saying(gtx, func() a11y.Said { return s.headerSaid(col) }, func(gtx C) D { return s.headed(gtx, col) })
+}
+
+func (s TableStyle) headed(gtx C, col int) D {
 	h := s.t.header(col)
 	if s.m.Columns[col].Tick {
 		return h.click.Layout(gtx, func(gtx C) D {
@@ -1451,9 +1580,10 @@ func (s TableStyle) headers(gtx C) D {
 func (s TableStyle) heading(gtx C, l laidRow) D {
 	t, c := s.t, s.th.C
 	st, row := t.row(l.key), t.view[l.i]
+	s.th.inner(&st.click)
 	t.laid = append(t.laid, l)
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
-	title := func(gtx C) D {
+	title := s.th.Is(s.headingSaid(gtx, l), func(gtx C) D {
 		return st.click.Layout(gtx, func(gtx C) D {
 			m := op.Record(gtx.Ops)
 			dims := s.m.Heading(gtx, row)
@@ -1461,14 +1591,14 @@ func (s TableStyle) heading(gtx C, l laidRow) D {
 			size := image.Pt(gtx.Constraints.Max.X, dims.Size.Y+gtx.Dp(1))
 			defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 			paint.FillShape(gtx.Ops, c.Cell, clip.Rect{Max: size}.Op())
-			if st.click.Hovered() {
+			if st.click.Hovered() || t.cursor == l.key && gtx.Focused(t) {
 				paint.FillShape(gtx.Ops, c.Hover(), clip.Rect{Max: size}.Op())
 			}
 			call.Add(gtx.Ops)
 			paint.FillShape(gtx.Ops, c.Border, clip.Rect{Min: image.Pt(0, dims.Size.Y), Max: size}.Op())
 			return D{Size: size}
 		})
-	}
+	})
 	if s.m.Titled == nil || !s.m.Titled(row) {
 		return title(gtx)
 	}
@@ -1478,8 +1608,13 @@ func (s TableStyle) heading(gtx C, l laidRow) D {
 // line is a line of the screen: a row of the model, or transposed, a column
 // of the model across every entry.
 func (s TableStyle) line(gtx C, l laidRow) D {
+	return s.th.saying(gtx, func() a11y.Said { return s.lineSaid(gtx, l) }, func(gtx C) D { return s.lined(gtx, l) })
+}
+
+func (s TableStyle) lined(gtx C, l laidRow) D {
 	t, c := s.t, s.th.C
 	st := t.row(l.key)
+	s.th.inner(&st.click)
 	t.laid = append(t.laid, l)
 	width := gtx.Constraints.Max.X
 	return st.click.Layout(gtx, func(gtx C) D {

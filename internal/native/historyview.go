@@ -4,11 +4,11 @@ import (
 	"image"
 	"strings"
 
+	"gioui.org/io/event"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
-	"gioui.org/widget/material"
 
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/icon"
@@ -190,7 +190,7 @@ func (u *ui) historyList(gtx C, shown []*histEntry) D {
 	p.list.Axis = layout.Vertical
 	r := image.Rectangle{Max: gtx.Constraints.Max}
 	kit.Fill(gtx, c.Card, r, gtx.Dp(4))
-	material.List(th.Material(), &p.list).Layout(gtx, len(page), func(gtx C, i int) D {
+	th.Rows(gtx, &p.list, len(page), func(i int) event.Tag { return &page[i].head }, func(gtx C, i int) D {
 		return u.entryView(gtx, page[i])
 	})
 	kit.Outline(gtx, c.Border, r, gtx.Dp(4), gtx.Dp(1))
@@ -238,7 +238,13 @@ func (u *ui) entryView(gtx C, e *histEntry) D {
 		}
 	}
 	header := func(gtx C) D {
-		return e.head.Layout(gtx, func(gtx C) D {
+		head := func(gtx C, w layout.Widget) D { return th.Folding(gtx, &e.head, e.open, w) }
+		if p.selectMode || p.diffMode {
+			head = func(gtx C, w layout.Widget) D {
+				return th.Ticked(gtx, &e.head, selected || picked != "", "", func(gtx C) D { return e.head.Layout(gtx, w) })
+			}
+		}
+		return head(gtx, func(gtx C) D {
 			m := op.Record(gtx.Ops)
 			dims := layout.Inset{Left: 12, Right: 8, Top: 8, Bottom: 8}.Layout(gtx, func(gtx C) D {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X

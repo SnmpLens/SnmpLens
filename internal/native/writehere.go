@@ -122,13 +122,15 @@ func (u *ui) writable(gtx C, c *resultCard, oid string, ask func(), value layout
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 		layout.Rigid(func(gtx C) D {
 			return layout.Inset{Right: 5}.Layout(gtx, func(gtx C) D {
-				return p.click.Layout(gtx, func(gtx C) D {
-					ink := u.th.C.Hue(kit.HueGreen)
-					if p.click.Hovered() {
-						ink = u.th.C.Accent
-					}
-					pointer.CursorPointer.Add(gtx.Ops)
-					return layout.UniformInset(2).Layout(gtx, func(gtx C) D { return icon.Layout(gtx, "pencil", 12, ink) })
+				return u.th.Pictured(gtx, "pencil", &p.click, func(gtx C) D {
+					return p.click.Layout(gtx, func(gtx C) D {
+						ink := u.th.C.Hue(kit.HueGreen)
+						if p.click.Hovered() {
+							ink = u.th.C.Accent
+						}
+						pointer.CursorPointer.Add(gtx.Ops)
+						return layout.UniformInset(2).Layout(gtx, func(gtx C) D { return icon.Layout(gtx, "pencil", 12, ink) })
+					})
 				})
 			})
 		}),

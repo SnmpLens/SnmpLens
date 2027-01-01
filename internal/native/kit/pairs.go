@@ -12,6 +12,8 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
+
+	"SnmpLens/internal/native/a11y"
 )
 
 // Pair is a name and what it is worth, on a line of its own.
@@ -239,8 +241,9 @@ func (s PairsStyle) Layout(gtx C) D {
 func (s PairsStyle) pair(gtx C, pair Pair, wide int, focused bool) int {
 	c := s.th.C
 	st := s.p.row(pair.Key)
+	s.th.inner(&st.click)
 	gtx.Constraints = layout.Constraints{Min: image.Pt(wide, 0), Max: image.Pt(wide, gtx.Constraints.Max.Y)}
-	dims := st.click.Layout(gtx, func(gtx C) D {
+	line := func(gtx C) D {
 		m := op.Record(gtx.Ops)
 		dims := layout.Inset{Left: 4, Right: 4, Top: 5, Bottom: 5}.Layout(gtx, func(gtx C) D {
 			return layout.Flex{Alignment: layout.Start}.Layout(gtx,
@@ -275,6 +278,10 @@ func (s PairsStyle) pair(gtx C, pair Pair, wide int, focused bool) int {
 		area.Pop()
 		pointer.CursorPointer.Add(gtx.Ops)
 		return dims
-	})
+	}
+	dims := s.th.saying(gtx, func() a11y.Said {
+		return a11y.Said{Role: a11y.Row, Key: &st.click, Takes: s.p,
+			State: a11y.Selects | a11y.Selected.When(s.p.chosen == pair.Key) | active(s.p.chosen == pair.Key && focused)}
+	}, func(gtx C) D { return st.click.Layout(gtx, line) })
 	return dims.Size.Y
 }

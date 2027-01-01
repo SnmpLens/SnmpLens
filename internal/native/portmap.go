@@ -250,6 +250,9 @@ func (u *ui) mapPorts() {
 	u.m.setNetProgress(func(n *netProgress) { n.ports = nil })
 	go func() {
 		m, err := u.app.MapPorts(sw, gateways, names)
+		if err != nil {
+			u.failed(err)
+		}
 		u.m.post(func() {
 			p.scanning = false
 			if err == nil {
@@ -257,9 +260,6 @@ func (u *ui) mapPorts() {
 				p.version++
 			}
 		})
-		if err != nil {
-			u.failed(err)
-		}
 	}()
 }
 

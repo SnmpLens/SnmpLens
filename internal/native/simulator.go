@@ -567,17 +567,17 @@ func (u *ui) updateSimulator(gtx C) {
 			ids, gen := d.export, d.gen
 			go func() {
 				path, err := src.SimulatorExportDevicesDialog(ids, with)
-				u.m.post(func() {
-					if d.gen == gen {
-						d.benchBusy = false
-					}
-				})
 				switch {
 				case err != nil:
 					u.m.tell(plainError(err), kit.StateBad)
 				case path != "":
 					u.m.tell(message{key: "simulator.export.done", args: []any{"path", path}}, kit.StateGood)
 				}
+				u.m.post(func() {
+					if d.gen == gen {
+						d.benchBusy = false
+					}
+				})
 			}()
 		}
 	}

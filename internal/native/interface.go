@@ -80,8 +80,8 @@ func (u *ui) restartInterface() {
 	u.settings.iface.busy = true
 	go func() {
 		if err := u.app.InterfaceRestart(); err != nil {
-			u.m.post(func() { u.settings.iface.busy = false })
 			u.m.tell(message{key: "settings.general.interfaceRestartFailed", args: []any{"error", err.Error()}}, kit.StateBad)
+			u.m.post(func() { u.settings.iface.busy = false })
 		}
 	}()
 }

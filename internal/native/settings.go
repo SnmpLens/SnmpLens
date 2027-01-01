@@ -561,13 +561,6 @@ func (u *ui) generalActions(gtx C, f frame) {
 		src := u.app
 		go func() {
 			info := src.FindUpdate(true)
-			u.m.post(func() {
-				b := &u.upd
-				b.look++
-				g.checking, b.looking = false, false
-				b.away, b.find = "", src.FindUpdate
-				b.checked(info)
-			})
 			switch {
 			case info.Error != "":
 				// A check that failed is said as one, never as up to date.
@@ -577,6 +570,13 @@ func (u *ui) generalActions(gtx C, f frame) {
 			default:
 				u.m.tell(message{key: "update.upToDate"}, kit.StateGood)
 			}
+			u.m.post(func() {
+				b := &u.upd
+				b.look++
+				g.checking, b.looking = false, false
+				b.away, b.find = "", src.FindUpdate
+				b.checked(info)
+			})
 		}()
 	}
 	if g.fromFile.Clicked(gtx) && f.started {
@@ -920,8 +920,8 @@ func (u *ui) resetSettings() {
 			u.speak(g.Locale)
 			u.network.bookAt, u.known.bookAt = time.Time{}, time.Time{}
 			u.network.book, u.known.book = nil, nil
+			u.m.tell(message{key: "native.reset.done"}, kit.StateGood) // in the language it is in now
 		})
 		u.m.refreshHead()
-		u.m.tell(message{key: "native.reset.done"}, kit.StateGood)
 	}()
 }

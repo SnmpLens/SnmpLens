@@ -280,14 +280,14 @@ func (u *ui) refolder(change func() error) {
 	go func() {
 		err := change()
 		folders, ferr := src.MibFolders()
+		if err = cmpErr(err, ferr); err != nil {
+			u.failed(err)
+		}
 		u.m.post(func() {
 			if f.gen == gen && ferr == nil {
 				f.folders = folders
 			}
 		})
-		if err = cmpErr(err, ferr); err != nil {
-			u.failed(err)
-		}
 	}()
 }
 

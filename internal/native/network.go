@@ -281,21 +281,21 @@ func (u *ui) startScan() {
 				}
 			})
 		})
+		if err != nil {
+			u.m.tell(message{key: "discovery.scanFailed", args: []any{"error", u.reason(err)}}, kit.StateBad)
+		} else {
+			found := 0
+			for _, r := range results {
+				if r.Reachable {
+					found++
+				}
+			}
+			u.m.tell(message{key: "discovery.scanComplete", args: []any{"count", found, "total", len(results)}}, kit.StateGood)
+		}
 		u.m.post(func() {
 			p.scanning, p.results, p.scanned = false, results, true
 			p.version++
 		})
-		if err != nil {
-			u.m.tell(message{key: "discovery.scanFailed", args: []any{"error", u.reason(err)}}, kit.StateBad)
-			return
-		}
-		found := 0
-		for _, r := range results {
-			if r.Reachable {
-				found++
-			}
-		}
-		u.m.tell(message{key: "discovery.scanComplete", args: []any{"count", found, "total", len(results)}}, kit.StateGood)
 	}()
 }
 

@@ -2526,7 +2526,7 @@
       "without": "Continuer sans eux",
       "stillMissing": "WebView2 est toujours introuvable sur cet ordinateur.",
       "readerInstall": "Un lecteur d'écran est actif : SnmpLens ouvre donc sa fenêtre classique, que les lecteurs d'écran peuvent lire. Elle a besoin de Microsoft Edge WebView2, absent de cet ordinateur ou trop ancien.\n\nAppuyez sur OK pour le télécharger chez Microsoft et l'installer. Sans accès à Internet, appuyez sur Annuler, puis installez-le avec l'« Evergreen Standalone Installer » de Microsoft, téléchargé sur un autre ordinateur.",
-      "readerFailed": "WebView2 n'a pas pu être installé. SnmpLens ouvre sa nouvelle fenêtre, que les lecteurs d'écran ne peuvent pas encore lire. Pour installer WebView2 vous-même : https://developer.microsoft.com/microsoft-edge/webview2/"
+      "readerFailed": "WebView2 n'a pas pu être installé. SnmpLens ouvre sa nouvelle fenêtre, que les lecteurs d'écran peuvent lire, sauf sa carte et ses graphiques. Pour installer WebView2 vous-même : https://developer.microsoft.com/microsoft-edge/webview2/"
     },
     "reset": {
       "confirm": "Remettre tous les paramètres à leur valeur par défaut ? Les cibles, leurs surcharges et les profils d’identifiants partent avec eux, et la clé qui scelle leurs identifiants est oubliée. L’historique de supervision, les événements et les MIB restent.",
@@ -7419,7 +7419,8 @@
       "last": "Derniers demandés",
       "favourites": "Vos favoris",
       "none": "Aucun objet nommé « {name} » dans les MIB chargées.",
-      "lookSources": "Le chercher dans les sources de MIB"
+      "lookSources": "Le chercher dans les sources de MIB",
+      "on": "{name}, {group}, {at} sur {count}"
     },
     "versions": {
       "title": "Versions SNMP autorisées",
@@ -7616,7 +7617,7 @@
     "title": "Cette fenêtre va disparaître",
     "body": "Vous utilisez l’interface classique. La prochaine mise à jour de SnmpLens la retire, et la nouvelle fenêtre s’ouvrira à sa place, avec les mêmes paramètres, cibles, historique et MIB.",
     "now": "Vous pouvez ouvrir la nouvelle fenêtre dès maintenant. Si quelque chose vous retient dans celle-ci, dites-le-nous, pour que ce soit corrigé avant.",
-    "reader": "SnmpLens a ouvert cette fenêtre parce qu’un lecteur d’écran est actif. Sous Linux, la nouvelle peut être lue aussi : ouvrez-la avec « snmplens ui ». Sous Windows et macOS, elle ne peut pas encore l’être. Si vous dépendez d’un lecteur d’écran, dites-le-nous, et n’installez pas la prochaine mise à jour avant que ses notes indiquent que la nouvelle fenêtre peut être lue sur votre système.",
+    "reader": "SnmpLens a ouvert cette fenêtre parce qu’un lecteur d’écran est actif. Sous Linux et Windows, la nouvelle peut être lue aussi : ouvrez-la avec « snmplens ui ». Sous macOS, elle ne peut pas encore l’être. Si vous dépendez d’un lecteur d’écran, dites-le-nous, et n’installez pas la prochaine mise à jour avant que ses notes indiquent que la nouvelle fenêtre peut être lue sur votre système.",
     "report": "Nous dire pourquoi",
     "stay": "Rester pour l’instant",
     "open": "Ouvrir la nouvelle fenêtre"

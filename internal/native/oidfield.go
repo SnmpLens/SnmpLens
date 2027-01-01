@@ -45,6 +45,30 @@ type oidField struct {
 	sources widget.Clickable
 	outside int
 	scroll  layout.List
+	offer   kit.Offer
+}
+
+// hintSaid is what the list is on, in a sentence, and "" while it is on nothing.
+func (u *ui) hintSaid() string {
+	h := &u.ops.hints
+	if !h.open {
+		return ""
+	}
+	if h.none != "" {
+		return u.tr.T("native.hints.none", "name", h.none)
+	}
+	at, all := h.hot, len(h.flat())
+	for _, g := range h.list {
+		if at >= 0 && at < len(g.hints) {
+			title := u.tr.T(g.title)
+			if h.at != nil {
+				title = u.tr.T(g.title, "name", h.at.Name)
+			}
+			return u.tr.T("native.hints.on", "name", g.hints[at].n.Name, "group", title, "at", h.hot+1, "count", all)
+		}
+		at -= len(g.hints)
+	}
+	return ""
 }
 
 func (h *oidField) flat() []oidHint {

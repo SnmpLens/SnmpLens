@@ -27,6 +27,9 @@ type Bridge interface {
 	Close()
 }
 
+// Attach, which each system has, is told the handle the system gave a window as soon as it
+// has one: where a reader asks the window itself, it is answered from then on.
+
 // numbers are those of the nodes of every window: a system knows one by its number alone.
 type numbers struct{ last atomic.Uint32 }
 

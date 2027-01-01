@@ -12,6 +12,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/native/a11y"
 	"SnmpLens/internal/native/kit"
 )
 
@@ -183,6 +184,7 @@ func sideLoop(w *gioapp.Window, u *ui, s sideLaid) error {
 			return e.Err
 		case gioapp.ViewEvent:
 			view = e
+			a11y.Attach(s.name, handleOf(e))
 		case gioapp.ConfigEvent:
 			platformDecorates, front = e.Config.Decorated, e.Config.Focused
 			deco.Maximized = e.Config.Mode == gioapp.Maximized

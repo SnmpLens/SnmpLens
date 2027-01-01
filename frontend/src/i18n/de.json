@@ -2526,7 +2526,7 @@
       "without": "Ohne sie fortfahren",
       "stillMissing": "WebView2 wurde auf diesem Computer noch immer nicht gefunden.",
       "readerInstall": "Ein Screenreader läuft, daher öffnet SnmpLens sein klassisches Fenster, das Screenreader lesen können. Es braucht Microsoft Edge WebView2, das auf diesem Computer fehlt oder zu alt ist.\n\nDrücken Sie OK, um es von Microsoft herunterzuladen und zu installieren. Ohne Internetzugang drücken Sie Abbrechen und installieren es mit dem „Evergreen Standalone Installer“ von Microsoft, den Sie auf einem anderen Computer herunterladen.",
-      "readerFailed": "WebView2 konnte nicht installiert werden. SnmpLens öffnet sein neues Fenster, das Screenreader noch nicht lesen können. So installieren Sie WebView2 selbst: https://developer.microsoft.com/microsoft-edge/webview2/"
+      "readerFailed": "WebView2 konnte nicht installiert werden. SnmpLens öffnet sein neues Fenster, das Screenreader lesen können, bis auf die Karte und die Diagramme. So installieren Sie WebView2 selbst: https://developer.microsoft.com/microsoft-edge/webview2/"
     },
     "reset": {
       "confirm": "Alle Einstellungen auf ihre Standardwerte zurücksetzen? Die Ziele, ihre Überschreibungen und die Anmeldeprofile werden mit entfernt, und der Schlüssel, mit dem ihre Anmeldedaten versiegelt sind, wird vergessen. Der Überwachungsverlauf, die Ereignisse und die MIBs bleiben erhalten.",
@@ -7419,7 +7419,8 @@
       "last": "Zuletzt abgefragt",
       "favourites": "Ihre Favoriten",
       "none": "Kein Objekt namens „{name}“ in den geladenen MIBs.",
-      "lookSources": "In den MIB-Quellen suchen"
+      "lookSources": "In den MIB-Quellen suchen",
+      "on": "{name}, {group}, {at} von {count}"
     },
     "versions": {
       "title": "Erlaubte SNMP-Versionen",
@@ -7616,7 +7617,7 @@
     "title": "Dieses Fenster wird entfernt",
     "body": "Sie verwenden die klassische Oberfläche. Das nächste Update von SnmpLens entfernt sie; an ihrer Stelle öffnet sich dann das neue Fenster mit denselben Einstellungen, Zielen, Verläufen und MIBs.",
     "now": "Sie können das neue Fenster schon jetzt öffnen. Wenn Sie etwas an diesem hält, sagen Sie es uns bitte, damit es vorher behoben wird.",
-    "reader": "SnmpLens hat dieses Fenster geöffnet, weil ein Screenreader läuft. Unter Linux kann auch das neue gelesen werden: Starten Sie es mit „snmplens ui“. Unter Windows und macOS geht das noch nicht. Wenn Sie auf einen Screenreader angewiesen sind, sagen Sie es uns bitte, und installieren Sie das nächste Update erst, wenn in dessen Hinweisen steht, dass das neue Fenster auf Ihrem System gelesen werden kann.",
+    "reader": "SnmpLens hat dieses Fenster geöffnet, weil ein Screenreader läuft. Unter Linux und Windows kann auch das neue gelesen werden: Starten Sie es mit „snmplens ui“. Unter macOS geht das noch nicht. Wenn Sie auf einen Screenreader angewiesen sind, sagen Sie es uns bitte, und installieren Sie das nächste Update erst, wenn in dessen Hinweisen steht, dass das neue Fenster auf Ihrem System gelesen werden kann.",
     "report": "Grund mitteilen",
     "stay": "Vorerst bleiben",
     "open": "Neues Fenster öffnen"

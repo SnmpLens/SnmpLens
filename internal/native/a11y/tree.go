@@ -21,8 +21,9 @@ type Node struct {
 	Typed       *Typed
 	Range       *Range
 	Place       Place
-	// Aside is a text that is read where one goes, and not with the dialog it is in.
-	Aside bool
+	// Aside is a text that is read where one goes, and not with the dialog it is in, and
+	// Long a dialog that has such texts: a page, and no question.
+	Aside, Long bool
 	// Box is where it is in the window, in pixels.
 	Box  image.Rectangle
 	Up   *Node
@@ -349,7 +350,7 @@ func asides(root *Node) {
 				controls++
 			}
 		})
-		if controls <= questionAtMost {
+		if d.Long = controls > questionAtMost; !d.Long {
 			d.each(func(n *Node) { n.Aside = false })
 		}
 	})
@@ -408,6 +409,11 @@ func label(in *Node, part string) {
 			f.Name = strings.TrimRight(best.Name, " :")
 		} else if f.Name, f.About = f.About, ""; f.Name == "" && f.Role.holds() {
 			f.Name = part // at least where it is
+		}
+	}
+	for _, f := range in.Kids {
+		if f.Typed != nil && f.Typed.Text != "" {
+			f.About = "" // the example, which is not written there any more
 		}
 	}
 }

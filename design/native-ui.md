@@ -421,7 +421,7 @@ Proposed on 2026-12-15, the prototype seen.
   the native window and to the issue form, and to whoever runs a screen reader it says where the other one is
   read (`InterfaceChoice.Leaving` and `Reader`). Both windows' settings and the native one's own dialogs say it too.
 - [ ] **7. The end.** Two things are to be answered before it. *A screen reader* reads the native window on Linux
-  alone (below). *An update from 1.11 or earlier* has its settings in the webview's localStorage, and only the classic window
+  and Windows, and not on macOS (below). *An update from 1.11 or earlier* has its settings in the webview's localStorage, and only the classic window
   reads them (`app.HandOverDue`): without it, the native window has to read the webview's own files, or to say, as it
   says where the classic one would not open (`instead.go`), that v1.21 is to be installed first. Wails, Node, Svelte, `wailsjs` and WebKitGTK removed; the tray (`fyne.io/systray`, already
   independent of Wails), single instance, file drops and dialogs, background mode and its close decision done in Go;
@@ -454,7 +454,9 @@ packages without WebKit.
   - [x] Names and roles in the components, the keyboard (one stop a list, F6, dialogs that keep it), and every frame of every
     test of the window listened to (2027-01-01).
   - [x] Linux, over AT-SPI, tried with Orca 50 in GNOME, in a Flatpak's sandbox too (2027-01-01).
-  - [ ] Windows, over UI Automation, to be tried with Narrator and NVDA.
+  - [x] Windows, over UI Automation, tried with NVDA 2026.3 on a machine of GitHub's (2027-01-01).
+  - [ ] Narrator and JAWS, which ask the same questions and were not tried. Narrator does not say that it runs: nothing
+    opens the classic window for it, and it has the native one.
   - [ ] macOS, over NSAccessibility, to be tried with VoiceOver.
   - [ ] The network map and the charts, as a list or a table: a picture has no lines to read.
   - [ ] What is further down a page than the window is tall, which is read as far as it is drawn.

@@ -37,7 +37,7 @@ type Start struct {
 	Chosen Window
 	// Carried says this build has the classic window at all.
 	Carried bool
-	// Reader says a screen reader runs, which reads the classic window alone.
+	// Reader says a screen reader runs, which reads all of the classic window.
 	Reader func() bool
 	// Ready says the computer has what the classic window is drawn by.
 	Ready func() bool
@@ -76,7 +76,7 @@ func Decide(s Start) Opening {
 	if wanted == WebView {
 		switch {
 		case s.Reader():
-			// Nothing reads the other window: this one is opened whatever is
+			// Not all of the other window is read: this one is opened whatever is
 			// known of it, and asks to install what it needs in a system
 			// dialog, which is read.
 			return Opening{Window: WebView, Reader: true}

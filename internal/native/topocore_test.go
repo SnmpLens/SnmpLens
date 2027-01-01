@@ -44,6 +44,22 @@ func (s *shell) chooseEntry(label string) {
 	s.t.Fatalf("no %q in the menu: %+v", label, m.items)
 }
 
+// A button of the page that has the keyboard is not pressed by the Return that chooses in the
+// menu.
+func TestTheMenuOfTheMapHasItsKeysFirst(t *testing.T) {
+	s, p := openLarge(t)
+	opener := &s.u.network.list.opener
+	if !s.shows(opener) {
+		t.Fatal("the button has not the keyboard")
+	}
+	s.u.openMapMenu(chosen{node: "d:10.2.1.10"})
+	s.frame()
+	s.chooseEntry("Only what it is linked to")
+	if p.only == nil || s.u.network.list.open {
+		t.Errorf("isolated %v, and the list of tools open %v", p.only != nil, s.u.network.list.open)
+	}
+}
+
 func menuLabels(m *mapMenu) (out []string) {
 	for _, it := range m.items {
 		if !it.Line {

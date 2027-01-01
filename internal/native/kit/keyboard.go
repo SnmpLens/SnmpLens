@@ -46,6 +46,14 @@ type keyboard struct {
 	// under it: a button that became another for as long as something runs.
 	was  []event.Tag
 	lost event.Tag
+	// part is the one it was in, and stood where it was put for whoever does not see that
+	// the page has become another.
+	part  int
+	stood event.Tag
+	// panel is the Popover drawn in this frame, and opened the one before, by opener: what
+	// Tab comes from and goes back to, and what has the keyboard again once it closes.
+	panel, opened, opener event.Tag
+	inPanel               bool
 	// reveal asks for what has it now to be scrolled to.
 	reveal bool
 }
@@ -69,7 +77,7 @@ type keyGroup struct {
 
 // begin is the start of a frame.
 func (k *keyboard) begin() {
-	k.drawn, k.covered, k.inner, k.groups = 0, 0, k.inner[:0], k.groups[:0]
+	k.drawn, k.covered, k.inner, k.groups, k.panel = 0, 0, k.inner[:0], k.groups[:0], nil
 }
 
 // inner says that what is pressed there has its keys from what it is in.
@@ -183,20 +191,49 @@ func (th *Theme) KeepKeyboard(gtx C) {
 	}
 	now := k.dialogs(gtx, th.dialogs, all, focusOf(gtx, all))
 	switch {
+	case now != nil && now == k.stood && k.lost != nil:
+		if len(th.dialogs) == 0 && slices.Contains(all, k.lost) {
+			now, k.stood = k.lost, nil
+			gtx.Execute(key.FocusCmd{Tag: now})
+		}
 	case now != nil:
-		k.lost = nil
+		k.lost, k.stood = nil, nil
 	case k.at != nil && !slices.Contains(all, k.at):
-		k.lost = k.at
+		if k.lost = k.at; k.inPanel && slices.Contains(all, k.opener) {
+			k.lost = k.opener
+		}
+		if th.used.hears {
+			gtx.Execute(op.InvalidateCmd{}) // what gives it to something in this frame is seen in the next
+		}
 	case k.at != nil: // taken from it by a press elsewhere
 		k.lost = nil
-	case k.lost != nil && th.used.hears && len(th.dialogs) == 0 && slices.Contains(all, k.lost):
-		// It is back. Somebody who sees the window sees where they were.
-		now = k.lost
-		gtx.Execute(key.FocusCmd{Tag: now})
+	case k.lost != nil && th.used.hears && len(th.dialogs) == 0:
+		// Somebody who sees the window sees where they were.
+		if slices.Contains(all, k.lost) {
+			now = k.lost // it is back
+		} else if k.turned(all) {
+			now = k.beside(gtx, all, false)
+			k.stood, k.reveal = now, now != nil
+		}
+		if now != nil {
+			gtx.Execute(key.FocusCmd{Tag: now})
+		}
 	}
 	top := event.Tag(nil)
 	if n := len(th.dialogs); n > 0 {
 		top = th.dialogs[n-1]
+	}
+	if k.panel != k.opened {
+		if k.opened = k.panel; k.panel != nil {
+			k.opener, k.inPanel = now, false
+		}
+	}
+	var panel []event.Tag
+	if k.panel != nil && top == nil {
+		panel, _ = k.order(gtx, k.panel)
+		if now != nil && now != k.at && !slices.Contains(panel, now) {
+			k.opener = now // another button of the bar, pressed: the panel is that one's
+		}
 	}
 	filters := []event.Filter{key.Filter{Name: key.NameTab, Optional: key.ModShift}, key.Filter{Name: key.NameF6, Optional: key.ModShift}}
 	for i := range k.groups { // a line that had to be scrolled to
@@ -235,8 +272,14 @@ func (th *Theme) KeepKeyboard(gtx C) {
 			if top != nil {
 				in, _ = k.order(gtx, top)
 			}
-			if to = k.next(gtx, in, now, back); now == nil && k.lost != nil {
+			switch to = k.next(gtx, in, now, back); {
+			case now == nil && k.lost != nil:
 				to = k.beside(gtx, in, back)
+			case len(panel) == 0 || k.opener == nil:
+			case now == k.opener && !back:
+				to = k.next(gtx, panel, nil, false)
+			case back && slices.Contains(panel, now) && !slices.Contains(panel, to):
+				to = k.opener
 			}
 		case e.Name == key.NameF6 && top == nil:
 			to = k.nextPart(gtx, all, now, back)
@@ -253,10 +296,49 @@ func (th *Theme) KeepKeyboard(gtx C) {
 			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
-	k.at = now
-	if now != nil {
-		k.was = all
+	if now != nil && (k.panel != nil || now != k.at) {
+		k.inPanel = slices.Contains(panel, now)
 	}
+	if now != nil {
+		if k.was = all; now != k.at {
+			k.part = k.partOf(gtx, now)
+		}
+	}
+	k.at = now
+}
+
+// turned says that the page has become another, and not only what had the keyboard: what
+// was beside it is gone too.
+func (k *keyboard) turned(all []event.Tag) bool {
+	at := slices.Index(k.was, k.lost)
+	return at > 0 && !slices.Contains(all, k.was[at-1]) || at >= 0 && at+1 < len(k.was) && !slices.Contains(all, k.was[at+1])
+}
+
+// within is what the keyboard goes through in a part of the window, up to whichever is drawn
+// next: a row lays out what has a size of its own first, so they are not in the order they
+// were said.
+func (k *keyboard) within(gtx C, part int) []event.Tag {
+	if part < 0 || part >= k.drawn {
+		return nil
+	}
+	from, _ := k.order(gtx, &k.parts[part])
+	in := slices.Clone(from)
+	for i := range k.drawn {
+		if after, _ := k.order(gtx, &k.parts[i]); len(after) < len(from) {
+			in = slices.DeleteFunc(in, func(t event.Tag) bool { return slices.Contains(after, t) })
+		}
+	}
+	return in
+}
+
+// partOf is the part of the window something is in, -1 for none.
+func (k *keyboard) partOf(gtx C, tag event.Tag) int {
+	for i := range k.drawn {
+		if slices.Contains(k.within(gtx, i), tag) {
+			return i
+		}
+	}
+	return -1
 }
 
 // beside is where Tab goes from what is no longer there, or is again.
@@ -264,14 +346,20 @@ func (k *keyboard) beside(gtx C, in []event.Tag, back bool) event.Tag {
 	if slices.Contains(in, k.lost) {
 		return k.next(gtx, in, k.lost, back)
 	}
-	step := 1
+	step, page := 1, k.within(gtx, k.part)
 	if back {
 		step = -1
 	}
 	for at := slices.Index(k.was, k.lost) + step; at > 0 && at < len(k.was); at += step {
-		if slices.Contains(in, k.was[at]) {
-			return k.next(gtx, in, in[(slices.Index(in, k.was[at])-step+len(in))%len(in)], back)
+		if t := k.was[at]; slices.Contains(in, t) {
+			if len(page) > 0 && !slices.Contains(page, t) {
+				break // in another part: this one has become another page
+			}
+			return k.next(gtx, in, in[(slices.Index(in, t)-step+len(in))%len(in)], back)
 		}
+	}
+	if len(page) > 0 && slices.Contains(in, page[0]) {
+		return k.next(gtx, page, nil, back)
 	}
 	return k.next(gtx, in, nil, back)
 }

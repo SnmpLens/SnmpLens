@@ -120,15 +120,16 @@ func (s DialogStyle) Layout(gtx C, body, actions layout.Widget) D {
 // dialogRound is the radius of a dialog's corners.
 const dialogRound = 8
 
-// title is the dialog's title, and what is drawn beside it.
+// title is the dialog's title, and what is drawn beside it. The dialog is called by it, and
+// it would be read twice.
 func (s DialogStyle) title() layout.FlexChild {
-	title := s.th.Label(20, s.th.C.Text, s.Title).Bold()
+	title := s.th.Is(a11y.Said{Role: a11y.Hidden}, s.th.Label(20, s.th.C.Text, s.Title).Bold().Layout)
 	if s.Head == nil {
-		return layout.Flexed(1, title.Layout)
+		return layout.Flexed(1, title)
 	}
 	return layout.Flexed(1, func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(title.Layout),
+			layout.Rigid(title),
 			layout.Rigid(layout.Spacer{Width: 12}.Layout),
 			layout.Flexed(1, s.Head),
 			layout.Rigid(layout.Spacer{Width: 12}.Layout),

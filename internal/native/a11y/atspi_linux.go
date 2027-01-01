@@ -13,7 +13,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -49,14 +48,8 @@ type linux struct {
 	windows map[string]*shown
 	parent  ref
 	id      int32
-	// next is what each window shows now and was not said yet, nil for one that is gone.
-	next map[string]*shown
-	wake chan struct{}
-}
-
-type shown struct {
-	page  *Page
-	front bool
+	// next is what the windows show now and was not said yet.
+	next *pending
 }
 
 // Connect joins the accessibility bus as name and gives it the windows; do is asked for
@@ -66,7 +59,7 @@ func Connect(name, version string, do func(Deed)) (Bridge, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &linux{do: do, windows: map[string]*shown{}, parent: ref{Path: nullPath}, next: map[string]*shown{}, wake: make(chan struct{}, 1)}
+	b := &linux{do: do, windows: map[string]*shown{}, parent: ref{Path: nullPath}, next: newPending()}
 	conn, err := dbus.Dial(at, dbus.WithHandler(served{b, name, version}))
 	if err != nil {
 		return nil, err
@@ -94,41 +87,17 @@ func Connect(name, version string, do func(Deed)) (Bridge, error) {
 
 // say says what changes, away from the windows: a bus that is held up holds none of them.
 func (b *linux) say() {
-	for {
-		select {
-		case <-b.conn.Context().Done():
-			return
-		case <-b.wake:
+	b.next.each(b.conn.Context().Done(), func(name string, w *shown) {
+		if w == nil {
+			b.leave(name)
+		} else {
+			b.tell(name, w.page, w.front)
 		}
-		b.mu.Lock()
-		next := b.next
-		b.next = map[string]*shown{}
-		b.mu.Unlock()
-		for name, w := range next {
-			if w == nil {
-				b.leave(name)
-			} else {
-				b.tell(name, w.page, w.front)
-			}
-		}
-	}
+	})
 }
 
-func (b *linux) later(window string, w *shown) {
-	b.mu.Lock()
-	if was := b.next[window]; was != nil && w != nil {
-		w.page.Told = append(was.page.Told, w.page.Told...)
-	}
-	b.next[window] = w
-	b.mu.Unlock()
-	select {
-	case b.wake <- struct{}{}:
-	default:
-	}
-}
-
-func (b *linux) Show(window string, p *Page, front bool) { b.later(window, &shown{p, front}) }
-func (b *linux) Gone(window string)                      { b.later(window, nil) }
+func (b *linux) Show(window string, p *Page, front bool) { b.next.put(window, &shown{p, front}) }
+func (b *linux) Gone(window string)                      { b.next.put(window, nil) }
 
 func busAddress() (string, error) {
 	// A Flatpak is given its way to it, and no session bus that says so.
@@ -784,38 +753,6 @@ func oldKind(k uint32) uint32 {
 	return 3
 }
 
-// pieceAt is the character, the word, the sentence or the line a place is in.
-func pieceAt(all []rune, at int, kind uint32) (from, to int) {
-	switch kind {
-	case 0:
-		return at, min(at+1, len(all))
-	case 1:
-		word := func(r rune) bool { return !unicode.IsSpace(r) }
-		from, to = at, at
-		for from > 0 && word(all[from-1]) && (at >= len(all) || word(all[min(at, len(all)-1)])) {
-			from--
-		}
-		for to < len(all) && word(all[to]) {
-			to++
-		}
-		for to < len(all) && !word(all[to]) && all[to] != '\n' {
-			to++ // a word goes to the start of the next one
-		}
-		return from, to
-	}
-	from, to = at, at
-	for from > 0 && all[from-1] != '\n' {
-		from--
-	}
-	for to < len(all) && all[to] != '\n' {
-		to++
-	}
-	if to < len(all) {
-		to++
-	}
-	return from, to
-}
-
 func (o object) properties() methods {
 	return methods{
 		"Get": {[]any{"", ""}, func(in []any) ([]any, error) {
@@ -882,6 +819,9 @@ func (o object) props(iface string) map[string]dbus.Variant {
 	}
 	return out
 }
+
+// Attach has nothing to do here: a reader finds the windows on the bus.
+func Attach(string, uintptr) {}
 
 // Watch says whether anybody wants to be told of the windows, now and whenever that
 // changes. A desktop says so of a screen reader it starts (ScreenReaderEnabled); one started

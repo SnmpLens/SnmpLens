@@ -140,6 +140,7 @@ func (s PopoverStyle) draw(gtx C, at image.Point, rows []layout.Widget) {
 	area := clip.Rect(r).Push(gtx.Ops)
 	event.Op(gtx.Ops, s.p)
 	area.Pop()
+	s.th.keyboard.panel = s.p
 	s.th.As(gtx, a11y.Said{Role: a11y.Group, Key: s.p}, func(gtx C) D {
 		call.Add(gtx.Ops)
 		return dims

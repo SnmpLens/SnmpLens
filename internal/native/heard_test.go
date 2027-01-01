@@ -21,6 +21,7 @@ import (
 // are drawn for nobody, as most windows are.
 type listener struct {
 	always bool // a reader runs, and the keys are also for it
+	never  bool // none runs
 	// was is what had the keyboard as the frame began, and unsaid what had it at the last
 	// one that was heard, and was not said.
 	was, unsaid event.Tag
@@ -36,7 +37,7 @@ type listener struct {
 func (l *listener) hears(th *kit.Theme, gtx layout.Context) {
 	l.frames++
 	l.was = l.keyboard(gtx)
-	th.Hear(l.always || l.frames%2 == 1)
+	th.Hear(l.always || !l.never && l.frames%2 == 1)
 }
 
 func (l *listener) heard(t *testing.T, th *kit.Theme, r *input.Router, gtx layout.Context, size image.Point) {

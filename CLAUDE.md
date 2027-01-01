@@ -270,7 +270,7 @@ and `webview.go` — the built interface and the GTK window's icon embedded, Wai
 tagged `nowebview`, CI's proof that nothing else needs Wails. While a screen reader runs, the classic window opens
 whatever the choice says, unless the command line names one (`internal/screenreader`: AT-SPI's
 `ScreenReaderEnabled` on Linux, `SPI_GETSCREENREADER` on Windows, NSWorkspace's VoiceOver on macOS): the native
-one is read on Linux alone so far (`.claude/rules/screen-readers.md`), and the webview by all of them.
+one is read on Linux and Windows so far (`.claude/rules/screen-readers.md`), and the webview by all of them.
 
 **The classic window is opened only where it would open** (`internal/windowpref/opening.go`, `Decide`, pure and tested;
 #377). On Windows it needs the WebView2 runtime, and Wails, not finding it, offers to download it and ends the process

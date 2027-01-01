@@ -7294,7 +7294,44 @@
         "known": "已是目标。",
         "twice": "另一行已使用此地址。"
       },
-      "stamp": "并非实际网络的拓扑图"
+      "stamp": "并非实际网络的拓扑图",
+      "beside": {
+        "open": "与网络比较",
+        "tip": "根据您的地图最近读取的内容，哪些已就位、哪些尚未就位",
+        "none": "您的地图尚未读取网络",
+        "title": "已与网络比较",
+        "hint": "根据您的地图最近从网络读取的内容。不会发送任何内容。",
+        "check": "待检查",
+        "toCome": "尚未就位",
+        "fine": "已就位的部分与规划一致。",
+        "noName": "未命名",
+        "there": "已就位",
+        "heard": "已就位：有邻居报告它，但没有地图查询它",
+        "silent": "它不再响应",
+        "missing": "在您的地图读取的内容中未找到",
+        "unread": "它是一个目标，但还没有地图读取过它",
+        "unnamed": "没有地址也没有名称，无法查找",
+        "elsewhere": "它在 {found} 响应，而规划中写的是 {written}",
+        "named": "它自称 {name}",
+        "kind": "它声明自己是：{kind}",
+        "cable": {
+          "there": "已就位",
+          "asDrawn": "已就位：{ports}",
+          "supposed": "已就位（根据交换机学习到的地址）",
+          "elsewhere": "{device} 的 {port} 通向 {other}",
+          "through": "经过 {device}，而它不在规划中",
+          "missing": "两台设备都没有报告对方",
+          "unknown": "无法判断：{devices} 未找到，或不报告其邻居",
+          "extra": "已就位，但不在规划中",
+          "otherPorts": "在 {ports}，而不是 {written}"
+        },
+        "thereCount": "{count} 台已就位",
+        "checkCount": "{count} 台待检查",
+        "cablesCount": "{total} 条线缆中 {count} 条与规划一致",
+        "unknownCount": "有 {count} 条线缆无法判断：其一端的设备未找到，或不报告其邻居。",
+        "mark": "将 {count} 条线缆标记为已就位",
+        "take": "在规划中采用这些端口"
+      }
     },
     "results": {
       "byInstance": "按实例",

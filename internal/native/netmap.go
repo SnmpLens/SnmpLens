@@ -596,6 +596,7 @@ func (p *topoPage) showMap(m *netMap) {
 	p.drag, p.stale, p.fresh, p.placedIn = nil, true, true, nil
 	p.toFit = m.Part != nil || m.Plan != nil // its drawing is as large as what shows it, however few they are
 	p.plan.letGo()
+	p.showBeside(false)
 	p.touch(0)
 }
 
@@ -1295,7 +1296,7 @@ const (
 
 func (p *topoPage) stateOf(n *topology.Node) mapState {
 	if d := p.shown().Plan.device(n.ID); d != nil {
-		return p.planState(d)
+		return p.planMark(d)
 	}
 	if !n.Managed {
 		return mapHeard

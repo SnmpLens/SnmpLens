@@ -121,15 +121,18 @@ type newDevice struct {
 }
 
 type plansIn struct {
-	Plan  string `json:"plan,omitempty" jsonschema:"read this one, by its name or ID: its devices and its cables"`
-	After string `json:"after,omitempty" jsonschema:"next of the previous page, to go on from it"`
-	Limit int    `json:"limit,omitempty" jsonschema:"devices in a page: 100 unless given, 500 at most"`
+	Plan    string `json:"plan,omitempty" jsonschema:"read this one, by its name or ID: its devices and its cables"`
+	Compare bool   `json:"compare,omitempty" jsonschema:"read the granted devices, and say of this plan what is in place and what is not as it was drawn: only what differs is listed"`
+	Fresh   bool   `json:"fresh,omitempty" jsonschema:"with compare, read them again instead of answering from what was read in the last minutes"`
+	After   string `json:"after,omitempty" jsonschema:"next of the previous page, to go on from it"`
+	Limit   int    `json:"limit,omitempty" jsonschema:"devices in a page: 100 unless given, 500 at most"`
 }
 
 type plansOut struct {
 	Plans   []plan          `json:"plans"`
 	Devices []plannedDevice `json:"devices,omitempty"`
 	Cables  []plannedCable  `json:"cables,omitempty" jsonschema:"those that leave the devices of this page"`
+	Built   *built          `json:"comparison,omitempty"`
 	page
 }
 
@@ -157,6 +160,7 @@ type plannedDevice struct {
 	Group   string `json:"group,omitempty"`
 	Site    string `json:"site,omitempty"`
 	place
+	foundDevice
 }
 
 type plannedCable struct {
@@ -168,6 +172,7 @@ type plannedCable struct {
 	Type  string `json:"cableType,omitempty"`
 	Label string `json:"cableId,omitempty"`
 	There bool   `json:"there,omitempty"`
+	foundCable
 }
 
 func addModels(s *mcp.Server, rs source) {
@@ -186,8 +191,8 @@ func addModels(s *mcp.Server, rs source) {
 		run:         tools.discoveries,
 	})
 	add(s, rs, tool[plansIn, plansOut]{
-		name: "plans", title: "Read the planned networks",
-		description: "The networks the person drew that are not there yet: which there are, or the devices and the cables of one. What exists is in topology. Asks no device.",
+		name: "plans", title: "Read the planned networks", device: true, // to compare one
+		description: "The networks the person drew that are not there yet: which there are, or the devices and the cables of one. With compare, what is in place of one and what is not as it was drawn: devices missing or not what was planned, cables in other ports, never plugged in or that nobody drew. What exists is in topology.",
 		asked:       func(in plansIn) (string, string) { return "", in.Plan },
 		run:         tools.plans,
 	})
@@ -365,7 +370,7 @@ func whenSaid(w scanplan.When) string {
 	return "every " + time.Weekday(w.Day%7).String() + " at " + at
 }
 
-func (t tools) plans(_ context.Context, in plansIn) (plansOut, error) {
+func (t tools) plans(ctx context.Context, in plansIn) (plansOut, error) {
 	out := plansOut{Plans: []plan{}}
 	all, err := t.r.Plans()
 	if err != nil {
@@ -399,13 +404,26 @@ func (t tools) plans(_ context.Context, in plansIn) (plansOut, error) {
 		return out, err
 	}
 	from = min(from, len(p.Devices))
-	leaves := map[string][]plannedCable{}
-	for _, c := range p.Cables {
-		leaves[c.A] = append(leaves[c.A], plannedCable{A: c.A, APort: c.APort, B: c.B, BPort: c.BPort, Media: c.Media, Type: c.CableType, Label: c.CableID, There: c.There})
+	var beside *besidePlan
+	if in.Compare {
+		if beside, err = t.besideOf(ctx, p, in.Fresh); err != nil {
+			return out, err
+		}
+		out.Built = beside.count(from == 0)
 	}
-	limit, size, more := clamp(in.Limit, plansDevices, plansMax), sizeOf(out), false
-	for i := range p.Devices[from:] {
-		d := &p.Devices[from+i]
+	leaves := map[string][]plannedCable{}
+	for i, c := range p.Cables {
+		line := plannedCable{A: c.A, APort: c.APort, B: c.B, BPort: c.BPort, Media: c.Media, Type: c.CableType, Label: c.CableID, There: c.There}
+		if beside != nil {
+			if line.foundCable = beside.cable(i); line.State == "" {
+				continue // as it was drawn
+			}
+		}
+		leaves[c.A] = append(leaves[c.A], line)
+	}
+	limit, size, next := clamp(in.Limit, plansDevices, plansMax), sizeOf(out), len(p.Devices)
+	for i := from; i < len(p.Devices); i++ {
+		d := &p.Devices[i]
 		line := plannedDevice{
 			ID: d.ID, Name: d.Name, Kind: d.Kind, There: d.There || d.Refers(), Target: d.Target, Address: d.Address, Subnet: d.Subnet, VLAN: d.VLAN,
 			Vendor: d.Vendor, Model: d.Model, Asset: d.Asset, Group: d.Group, Site: d.Place.Site, place: placeOf("", d.Place.OnMap()),
@@ -416,14 +434,19 @@ func (t tools) plans(_ context.Context, in plansIn) (plansOut, error) {
 				line.Address = d.Address
 			}
 		}
-		if size += sizeOf(line) + sizeOf(leaves[d.ID]); i > 0 && (i == limit || size > pageBytes) {
-			more = true
+		if beside != nil {
+			if line.foundDevice = beside.device(i); line.Found == "" && len(leaves[d.ID]) == 0 {
+				continue
+			}
+		}
+		if size += sizeOf(line) + sizeOf(leaves[d.ID]); len(out.Devices) > 0 && (len(out.Devices) == limit || size > pageBytes) {
+			next = i
 			break
 		}
 		out.Devices = append(out.Devices, line)
 		out.Cables = append(out.Cables, leaves[d.ID]...)
 	}
-	out.page = pageOf(more, nil, func() string { return strconv.Itoa(from + len(out.Devices)) })
+	out.page = pageOf(next < len(p.Devices), nil, func() string { return strconv.Itoa(next) })
 	return out, nil
 }
 

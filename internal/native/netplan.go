@@ -342,6 +342,7 @@ func (p *topoPage) redrawPlan(m *netMap) {
 	p.vlans, p.trees, p.treeSaid, p.routing, p.speak, p.shared, p.served, p.services = nil, nil, nil, nil, nil, nil, nil, nil
 	p.plugged.found, p.plugged.on = nil, nil
 	p.only, p.opened = nil, nil
+	p.compare(m.Plan)
 	p.planNets(m)
 	p.entire, p.drawings = &g, p.drawings+1
 	p.rank(&g)

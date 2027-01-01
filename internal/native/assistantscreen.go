@@ -608,7 +608,7 @@ func (u *ui) mapSaid(s *screenSaid, whole bool) {
 }
 
 // boardNamed is the list open beside the map.
-var boardNamed = map[mapBoard]string{boardWeak: "the weak points", boardLoad: "the hot spots", boardLayers: "what the layers found", boardProblems: "the problems"}
+var boardNamed = map[mapBoard]string{boardWeak: "the weak points", boardLoad: "the hot spots", boardLayers: "what the layers found", boardProblems: "the problems", boardBeside: "the plan beside what was read of the network"}
 
 // drawnSaid is how the map is drawn: a view of it, said as the tool that proposes one
 // names things.

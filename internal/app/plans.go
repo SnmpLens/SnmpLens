@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"SnmpLens/pkg/layers"
+	"SnmpLens/pkg/topology"
 )
 
 // What a plan is made of (design/planned-map.md): a map a person draws of a network that
@@ -164,6 +165,19 @@ type Plan struct {
 	Made     int64
 	Devices  []PlanDevice
 	Cables   []PlanCable
+}
+
+// Wanted is a plan as it is put beside the network. A device is looked for where its target is
+// asked, or at the address that was written.
+func (p *Plan) Wanted() topology.Wanted {
+	w := topology.Wanted{Devices: make([]topology.WantedDevice, len(p.Devices)), Cables: make([]topology.WantedCable, len(p.Cables))}
+	for i, d := range p.Devices {
+		w.Devices[i] = topology.WantedDevice{ID: d.ID, Address: cmp.Or(d.Target, d.Address), Name: d.Name, Kind: d.Kind}
+	}
+	for i, c := range p.Cables {
+		w.Cables[i] = topology.WantedCable{ID: c.ID, A: c.A, B: c.B, APort: c.APort, BPort: c.BPort, Radio: c.Media == PlanRadio}
+	}
+	return w
 }
 
 // readPlans reads the document, in the order they were begun.

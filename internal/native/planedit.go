@@ -61,6 +61,7 @@ type planPage struct {
 	tools      []planToolButton
 	undo, redo widget.Clickable
 	create     widget.Clickable
+	beside     planBeside
 	tips       map[string]*kit.Tip
 	// pressed is where the menu was asked for, on the canvas.
 	pressed f32.Point
@@ -743,6 +744,7 @@ func (u *ui) planUpdate(gtx C) {
 	if pl.create.Clicked(gtx) {
 		u.openCreate(nil)
 	}
+	u.besideUpdate(gtx)
 	if p.by.Update(gtx) {
 		p.showView(false, mapGatherings[p.by.Selected])
 	}

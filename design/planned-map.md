@@ -76,8 +76,27 @@ A picture, an SVG and a draw.io drawing are stamped "Plan · not a live map", wh
 file is read by somebody who has no window around it. The CSV of the devices has the columns a list is read by, then the state
 of each, and so begins another plan; that of the cables says the ports, the medium and which are in place.
 
+## Beside the network
+
+Once a plan is being put in place, what is asked is what is there and what is not as it was drawn (#469).
+`topology.Compare` answers, out of what the devices said (`Remembered`), for the window and for an agent alike.
+
+- **It sends nothing.** The window compares with what the maps last read, whichever map read it, and says so. An agent reads
+  the granted devices, as it does for the map, and nothing of the answer comes from another.
+- **A device is found by its address, then by its name** with the domain left off, and by a name two devices have it is not found.
+  One that only a neighbour names is in place. The kind it says is compared only where it can be: a switch, a router, a
+  firewall and an access point are not told apart by what they say of themselves.
+- **A cable is found by what the devices at its ends say.** Of two between the same devices, the one whose ports are right is
+  taken first. A port that was left empty says nothing against one, and "24" is any port 24.
+- **Nobody can tell is an answer.** A cable is missing only when both its devices say what they are plugged into; else it is
+  counted apart, or a plan half built would be a list of faults.
+- **The states of a map come back for it**, green, orange and red, since it is then said how things are; they go when the
+  comparison is closed, and a picture of a plan keeps the plan's own unless it is taken meanwhile.
+- **What is right is marked at once**, as one step that can be undone: in place, with the ports it was found in where none was
+  written. What is wrong waits for the person, who alone knows which of the two is right: a cable in other ports can be
+  given them on the plan, one at a time, and the rest is corrected by hand, there or on the site.
+
 ## Not now
 
-- Comparing a plan with the network once it is there.
 - Making simulated devices of a plan.
 - A plan of a part of a plan; a plan with several views.

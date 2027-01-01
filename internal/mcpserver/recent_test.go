@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -285,6 +286,76 @@ func TestThePlansOfANetwork(t *testing.T) {
 		}
 		if msg := b.call("plans", map[string]any{"plan": "Old floor"}, nil); !strings.Contains(msg, "no plan") {
 			t.Errorf("one that is not there: %q", msg)
+		}
+	}
+	t.Run("alone", func(t *testing.T) {
+		b := newBench(t)
+		check(t, b, func(key, value string) error {
+			return os.WriteFile(filepath.Join(b.dir, "state", key+".state"), []byte(value), 0o600)
+		})
+	})
+	t.Run("on a server", func(t *testing.T) {
+		b, s := newTeamBenchOf(t, accounts.Operator)
+		check(t, b, s.host.StateSave)
+	})
+}
+
+// A plan of what the bench is, but for a cable drawn in another port, a switch nobody has
+// plugged in and a target that was not granted.
+const builtDocument = `{"p2":{"name":"Built","view":{"spots":{}},"plan":{"made":1766912400000,"devices":[
+ {"id":"a","target":%q},
+ {"id":"b","name":"Access 3","kind":"switch","address":"10.9.0.3"},
+ {"id":"c","name":%q,"kind":"switch"},
+ {"id":"d","target":%q,"name":"Their server"},
+ {"id":"e"}],
+ "cables":[{"id":"k","a":"a","aPort":"Gi0/99","b":"c"},{"id":"l","a":"b","b":"a"}]}}}`
+
+func TestAPlanBesideTheNetwork(t *testing.T) {
+	check := func(t *testing.T, b *bench, save func(key, value string) error) {
+		var drawn topologyOut
+		b.must("topology", nil, &drawn)
+		near := ""
+		for _, l := range drawn.Links {
+			if l.From == "Core switch" && near == "" {
+				near = l.To
+			} else if l.To == "Core switch" && near == "" {
+				near = l.From
+			}
+		}
+		if near == "" {
+			t.Fatalf("the switch names no neighbour: %+v", drawn)
+		}
+		if err := save(app.PlansKey, fmt.Sprintf(builtDocument, b.catalyst.Target(), near, b.other.Target())); err != nil {
+			t.Fatal(err)
+		}
+		var out plansOut
+		eventually(t, "the plan is there", func() bool { return b.call("plans", map[string]any{"plan": "Built"}, &out) == "" })
+		if out.Built != nil || len(out.Devices) != 5 || out.Devices[1].Found != "" {
+			t.Fatalf("without being asked to compare: %+v", out)
+		}
+		out = plansOut{}
+		b.must("plans", map[string]any{"plan": "Built", "compare": true}, &out)
+		n := out.Built
+		if n == nil || n.Read == "" || n.There != 2 || n.Heard != 1 || n.Missing != 1 || n.Untold != 2 || n.AsDrawn != 0 || n.Otherwise != 1 || n.Unknown != 1 {
+			t.Fatalf("in numbers: %+v", n)
+		}
+		found := map[string]string{}
+		for _, d := range out.Devices {
+			if d.Found != "" {
+				found[d.ID] = d.Found
+			}
+		}
+		if want := map[string]string{"b": "notFound", "c": "onlyNamed", "d": "notGranted", "e": "nothingToFindItBy"}; !maps.Equal(found, want) {
+			t.Errorf("the devices: %v", found)
+		}
+		if len(out.Cables) != 2 || out.Cables[0].State != "otherPorts" || out.Cables[0].FoundAPort == "" || out.Cables[1].State != "unknown" || !slices.Equal(out.Cables[1].Mute, []string{"b"}) {
+			t.Errorf("the cables: %+v", out.Cables)
+		}
+		// A page is of what is listed, and goes on from there.
+		out = plansOut{}
+		b.must("plans", map[string]any{"plan": "Built", "compare": true, "limit": 1, "after": "1"}, &out)
+		if len(out.Devices) != 1 || out.Devices[0].ID != "b" || !out.More || out.Next != "2" {
+			t.Errorf("a page: %+v", out)
 		}
 	}
 	t.Run("alone", func(t *testing.T) {

@@ -236,7 +236,8 @@ evolve, where only totals and a rate over ten seconds are read.
   propose; the rest extends tools there were.
   - **Read**: `incidents`, `maintenances`, `alert_rules`, `models`, `discoveries`, `plans`, `simulator`. `events` says which incident one is
     in, `sessions` what is in alert now and the model a session follows, `clocks` how the watch of the time servers
-    stands and `problems` what it alerts about, `targets` which devices are simulated, `mib_describe` which other modules
+    stands and `problems` what it alerts about, `targets` which devices are simulated, `plans` (asked to `compare`) what of one is in place and what is not as it was
+    drawn, `mib_describe` which other modules
     define an object.
   - **An alert rule is read by its name and its conditions, never by where it sends**: the address of a webhook is a
     credential as often as not, and what a delivery ended in may name either. So it is made where the rules are kept, and a

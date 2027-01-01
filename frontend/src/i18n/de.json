@@ -7294,7 +7294,44 @@
         "known": "Bereits ein Ziel.",
         "twice": "Eine andere Zeile hat diese Adresse."
       },
-      "stamp": "keine Karte des echten Netzwerks"
+      "stamp": "keine Karte des echten Netzwerks",
+      "beside": {
+        "open": "Mit dem Netzwerk vergleichen",
+        "tip": "Was vorhanden ist und was nicht, nach dem, was Ihre Karten zuletzt gelesen haben",
+        "none": "Ihre Karten haben das Netzwerk noch nicht gelesen",
+        "title": "Mit dem Netzwerk verglichen",
+        "hint": "Nach dem, was Ihre Karten zuletzt vom Netzwerk gelesen haben. Es wird nichts gesendet.",
+        "check": "Zu prüfen",
+        "toCome": "Noch nicht vorhanden",
+        "fine": "Was vorhanden ist, entspricht dem Plan.",
+        "noName": "ohne Namen",
+        "there": "Vorhanden",
+        "heard": "Vorhanden: Ein Nachbar nennt es, und keine Karte fragt es ab",
+        "silent": "Es antwortet nicht mehr",
+        "missing": "In dem, was Ihre Karten gelesen haben, nicht gefunden",
+        "unread": "Es ist ein Ziel, und keine Karte hat es bisher gelesen",
+        "unnamed": "Ohne Adresse und Namen kann es nicht gesucht werden",
+        "elsewhere": "Es antwortet unter {found}, nicht unter {written}",
+        "named": "Es nennt sich {name}",
+        "kind": "Es gibt sich aus als: {kind}",
+        "cable": {
+          "there": "Vorhanden",
+          "asDrawn": "Vorhanden: {ports}",
+          "supposed": "Vorhanden, nach den von einem Switch gelernten Adressen",
+          "elsewhere": "{port} von {device} führt zu {other}",
+          "through": "Führt über {device}, das nicht im Plan ist",
+          "missing": "Keines der beiden Geräte nennt das andere",
+          "unknown": "Nicht feststellbar: {devices} wurde nicht gefunden oder nennt seine Nachbarn nicht",
+          "extra": "Vorhanden, aber nicht im Plan",
+          "otherPorts": "An {ports}, nicht an {written}"
+        },
+        "thereCount": "{count} vorhanden",
+        "checkCount": "{count} zu prüfen",
+        "cablesCount": "{count} von {total, plural, one {# Kabel} other {# Kabeln}} wie geplant",
+        "unknownCount": "{count, plural, one {Zu einem Kabel lässt} other {Zu # Kabeln lässt}} sich nichts sagen: Ein Gerät am Ende wurde nicht gefunden oder nennt seine Nachbarn nicht.",
+        "mark": "{count, plural, one {# Kabel als vorhanden markieren} other {# Kabel als vorhanden markieren}}",
+        "take": "Diese Ports in den Plan übernehmen"
+      }
     },
     "results": {
       "byInstance": "Nach Instanz",

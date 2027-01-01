@@ -7294,7 +7294,44 @@
         "known": "Ya es un destino.",
         "twice": "Otra línea tiene esta dirección."
       },
-      "stamp": "no es un mapa de la red real"
+      "stamp": "no es un mapa de la red real",
+      "beside": {
+        "open": "Comparar con la red",
+        "tip": "Lo que está instalado y lo que no, según lo que sus mapas leyeron por última vez",
+        "none": "Sus mapas aún no han leído la red",
+        "title": "Comparado con la red",
+        "hint": "Según lo último que sus mapas leyeron de la red. No se envía nada.",
+        "check": "Por comprobar",
+        "toCome": "Aún no instalado",
+        "fine": "Lo que está instalado es conforme al plano.",
+        "noName": "sin nombre",
+        "there": "Instalado",
+        "heard": "Instalado: un vecino lo anuncia y ningún mapa lo consulta",
+        "silent": "Ya no responde",
+        "missing": "No se encuentra en lo que leyeron sus mapas",
+        "unread": "Es un destino y ningún mapa lo ha leído todavía",
+        "unnamed": "Sin dirección ni nombre no se puede buscar",
+        "elsewhere": "Responde en {found}, no en {written}",
+        "named": "Se presenta como {name}",
+        "kind": "Dice ser: {kind}",
+        "cable": {
+          "there": "Instalado",
+          "asDrawn": "Instalado: {ports}",
+          "supposed": "Instalado, según las direcciones aprendidas por un switch",
+          "elsewhere": "{port} de {device} lleva a {other}",
+          "through": "Pasa por {device}, que no está en el plano",
+          "missing": "Ninguno de los dos equipos anuncia al otro",
+          "unknown": "No se puede saber: {devices} no se encuentra o no anuncia a sus vecinos",
+          "extra": "Instalado y ausente del plano",
+          "otherPorts": "En {ports}, no en {written}"
+        },
+        "thereCount": "{count, plural, one {# instalado} other {# instalados}}",
+        "checkCount": "{count} por comprobar",
+        "cablesCount": "{count} de {total, plural, one {# cable} other {# cables}} según lo previsto",
+        "unknownCount": "{count, plural, one {De un cable} other {De # cables}} no se puede decir nada: un equipo en su extremo no se encuentra o no anuncia a sus vecinos.",
+        "mark": "{count, plural, one {Marcar # cable como instalado} other {Marcar # cables como instalados}}",
+        "take": "Usar estos puertos en el plano"
+      }
     },
     "results": {
       "byInstance": "Por instancia",

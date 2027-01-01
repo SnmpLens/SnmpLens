@@ -7294,7 +7294,44 @@
         "known": "Already a target.",
         "twice": "Another line has this address."
       },
-      "stamp": "not a live map"
+      "stamp": "not a live map",
+      "beside": {
+        "open": "Compare with the network",
+        "tip": "What is in place and what is not, from what your maps last read",
+        "none": "Your maps have not read the network yet",
+        "title": "Compared with the network",
+        "hint": "From what your maps last read of the network. Nothing is sent.",
+        "check": "To check",
+        "toCome": "Not in place yet",
+        "fine": "What is in place is as it was drawn.",
+        "noName": "unnamed",
+        "there": "In place",
+        "heard": "In place: a neighbour names it, and no map asks it",
+        "silent": "It no longer answers",
+        "missing": "Not found in what your maps read",
+        "unread": "It is a target, and no map has read it yet",
+        "unnamed": "It has neither an address nor a name to be found by",
+        "elsewhere": "It answers at {found}, and {written} was written",
+        "named": "It calls itself {name}",
+        "kind": "It says it is: {kind}",
+        "cable": {
+          "there": "In place",
+          "asDrawn": "In place: {ports}",
+          "supposed": "In place, by the addresses a switch has learnt",
+          "elsewhere": "{port} of {device} leads to {other}",
+          "through": "It goes through {device}, which is not on the plan",
+          "missing": "Neither of the two devices names the other",
+          "unknown": "Nobody can tell: {devices} was not found, or does not name its neighbours",
+          "extra": "In place, and not on the plan",
+          "otherPorts": "In {ports}, and not {written}"
+        },
+        "thereCount": "{count} in place",
+        "checkCount": "{count} to check",
+        "cablesCount": "{count} of {total, plural, one {# cable} other {# cables}} as drawn",
+        "unknownCount": "{count, plural, one {Of one cable, nobody} other {Of # cables, nobody}} can tell: a device at its end was not found, or does not name its neighbours.",
+        "mark": "{count, plural, one {Mark # cable as in place} other {Mark # cables as in place}}",
+        "take": "Use these ports on the plan"
+      }
     },
     "results": {
       "byInstance": "By instance",

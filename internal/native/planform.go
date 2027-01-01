@@ -305,6 +305,9 @@ func (u *ui) planRows() []layout.Widget {
 	if p.net != "" {
 		return u.planGroupRows(p.net)
 	}
+	if p.board == boardBeside {
+		return u.besideRows()
+	}
 	return u.boardWeakRows()
 }
 
@@ -333,13 +336,19 @@ func (u *ui) planDeviceRows(d *planDevice) []layout.Widget {
 	if d.There && d.Target == "" {
 		word = tr.T("native.plan.state.there")
 	}
-	rows := []layout.Widget{u.planTitle(state, topoKindIcon(d.Kind), p.nameOf(p.byID[d.ID], &u.anon), word)}
+	rows := []layout.Widget{u.planTitle(p.planMark(d), topoKindIcon(d.Kind), p.nameOf(p.byID[d.ID], &u.anon), word)}
 	add := func(space unit.Dp, w layout.Widget) {
 		rows = append(rows, layout.Spacer{Height: space}.Layout, w)
 	}
 	flow := func(of ...func(C) D) layout.Widget { return func(gtx C) D { return kit.Flow(gtx, 8, of...) } }
 	button := func(click *widget.Clickable, kind kit.ButtonKind, label, glyph string) kit.ButtonStyle {
 		return th.Button(click, kind, label).WithIcon(glyph).Smaller()
+	}
+	if p.beside() != nil {
+		says, state := u.besideDevice(d)
+		for _, s := range says {
+			add(8, func(gtx C) D { return u.statedLines(gtx, state, s) })
+		}
 	}
 	if d.Refers() {
 		add(12, u.planTargetNow(d))
@@ -442,6 +451,13 @@ func (u *ui) planCableRows(cable *planCable) []layout.Widget {
 	rows := []layout.Widget{u.planTitle(state, "cable", tr.T("native.plan.tool.cable"), word)}
 	add := func(space unit.Dp, w layout.Widget) {
 		rows = append(rows, layout.Spacer{Height: space}.Layout, w)
+	}
+	if p.beside() != nil {
+		says, state := u.besideCable(cable)
+		add(8, func(gtx C) D { return u.statedLines(gtx, state, says) })
+		if p.beside().cableOf(cable.ID).State == topology.CableOtherPorts && !fixed {
+			add(8, th.Button(&p.plan.beside.take, kit.Secondary, tr.T("native.plan.beside.take")).WithIcon("check").Smaller().Layout)
+		}
 	}
 	end := func(id string, ed *widget.Editor) {
 		add(10, u.mapDeviceRow(id))

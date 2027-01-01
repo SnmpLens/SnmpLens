@@ -31,14 +31,14 @@ const maxOwed = 2000
 
 // takes says which of these events are about something an open incident follows, with those
 // that are still owed.
-func (eng *Engine) takes(list []events.Event) []storage.Joining {
+func (eng *Engine) takes(list []events.Event, by routing) []storage.Joining {
 	f := &eng.followed
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.subjects != nil && len(f.subjects)+len(f.owed) == 0 {
 		return nil // most of the time, and at the rate of a storm
 	}
-	all := append(f.owed, eng.subjectsOf(list)...)
+	all := append(f.owed, eng.subjectsOf(list, by)...)
 	f.owed = nil
 	if f.subjects == nil {
 		subjects, err := eng.storage.FollowedSubjects()
@@ -70,11 +70,11 @@ func (eng *Engine) followAgain() {
 // It is done where they are routed, off the goroutine of whoever produced them, and before their
 // alerts are written: an event routed again after a crash finds itself in its incident. An alert
 // never waits for it: what fails here is said, and tried again with the next events.
-func (eng *Engine) joinIncidents(list []events.Event) {
+func (eng *Engine) joinIncidents(list []events.Event, by routing) {
 	if eng.storage == nil {
 		return
 	}
-	some := eng.takes(list)
+	some := eng.takes(list, by)
 	if len(some) == 0 {
 		return
 	}
@@ -93,10 +93,10 @@ func (eng *Engine) joinIncidents(list []events.Event) {
 }
 
 // subjectsOf says what each event is about.
-func (eng *Engine) subjectsOf(list []events.Event) []storage.Joining {
+func (eng *Engine) subjectsOf(list []events.Event, by routing) []storage.Joining {
 	var pairs []notify.TrapPair
 	if slices.ContainsFunc(list, func(e events.Event) bool { return e.Category == events.CategoryTrap }) {
-		pairs = eng.trapPairs()
+		pairs = by.trapPairs()
 	}
 	out := make([]storage.Joining, len(list))
 	for i, e := range list {
@@ -113,8 +113,8 @@ func (eng *Engine) subjectsOf(list []events.Event) []storage.Joining {
 }
 
 // trapPairs are the traps that end one another, by any of the rules.
-func (eng *Engine) trapPairs() []notify.TrapPair {
-	routes, err := eng.storage.ListRoutes()
+func (by routing) trapPairs() []notify.TrapPair {
+	routes, err := by.rules()
 	if err != nil {
 		return nil
 	}
@@ -144,7 +144,7 @@ func (eng *Engine) chosen(ids []string) ([]storage.Joining, error) {
 	if len(list) == 0 {
 		return nil, incidents.ErrNoEvent
 	}
-	return eng.subjectsOf(list), nil
+	return eng.subjectsOf(list, eng.routing()), nil
 }
 
 // catchUp puts in the open incidents what they follow that came after an event and before
@@ -165,7 +165,7 @@ func (eng *Engine) catchUp(after int64, with []storage.Joining) {
 		logs.Warnf("incidents: could not look for the events that came meanwhile: %v", err)
 		return
 	}
-	eng.joinIncidents(since)
+	eng.joinIncidents(since, eng.routing())
 }
 
 // changedIncidents tells the windows, and has what is followed read again.

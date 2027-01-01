@@ -27,6 +27,7 @@ type Storage struct {
 
 	mu           sync.Mutex
 	batch        []DataPoint
+	flushing     sync.Mutex // held by whoever writes the batch, taken before mu
 	batchTicker  *time.Ticker
 	closeOnce    sync.Once
 	working      sync.WaitGroup

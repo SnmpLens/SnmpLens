@@ -1416,7 +1416,8 @@ shell's profile adds, which is where nvm's node and `~/.local/bin` are. A Flatpa
 - `pkg/storage/` — what a supervision keeps: the sessions and their readings, the journal, the notifications, the
   history. The readings are laid out for each database (`points.go`, `points_postgres.go`, partitions by the week). Data
   points are **batch-buffered**: `QueueDataPoints` appends to an in-memory batch flushed by a ticker goroutine, not
-  written per-call. Sessions keyed by generated UUID.
+  written per-call, and in SQLite a thousand readings a transaction (`flushPoints`), since whoever else writes, the trap
+  listener first, waits for the whole of the one under way. Sessions keyed by generated UUID.
 
 Multi-target operations run concurrently with goroutines; one `BulkResult` per target is collected and returned.
 
@@ -2542,7 +2543,9 @@ handler returns, so acknowledging a confirmed notification before it is durably 
 Routing was measured at 1.30 ms per event against 0.97 ms for the insert — essentially all of it a second
 write transaction — and now goes to `eventRouter` (`internal/engine/router.go`). Batching is not an optimisation on
 top: unbatched the router costs the same 1.0 ms per event and cannot keep up with a producer it just made
-twice as fast. At 50 events per transaction it costs 0.13 ms.
+twice as fast. At 50 events per transaction it costs 0.13 ms. The rules and the destinations are read once for a batch
+(`routing` in `journal.go`): read for each event, they were two thirds of what routing it took. What is changed while
+a batch is routed is the next one's.
 
 **`TrimEvents` runs on the caller's goroutine too**, every 256 inserts, and at the retention caps it was
 freezing the trap loop for 130-330 ms. Moving it to a background goroutine does NOT help and was measured

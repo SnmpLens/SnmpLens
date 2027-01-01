@@ -343,19 +343,39 @@ func (eng *Engine) deadLetterEvent(lost notify.GivenUp) events.Event {
 	return e
 }
 
+// routing is what a batch of events is routed by: the rules and the destinations, read from
+// the database when one of them first needs it and then the same for them all. Read for each
+// event, they were most of what routing it took; one changed meanwhile is the next batch's.
+type routing struct {
+	rules func() ([]notify.Route, error)
+	// destinations are by their IDs.
+	destinations func() (map[string]notify.SinkConfig, error)
+}
+
+func (eng *Engine) routing() routing {
+	return routing{sync.OnceValues(eng.storage.ListRoutes), sync.OnceValues(func() (map[string]notify.SinkConfig, error) {
+		sinks, err := eng.storage.ListSinks()
+		byID := map[string]notify.SinkConfig{}
+		for _, s := range sinks {
+			byID[s.ID] = s
+		}
+		return byID, err
+	})}
+}
+
 // routedGroupsFor decides where an event goes and renders it for each
 // destination, WITHOUT writing anything.
 //
 // Separated from the write so the same decision can be made on the producer's
 // goroutine or on the router's, and replayed at startup, from one piece of code.
-func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error) {
+func (eng *Engine) routedGroupsFor(e events.Event, by routing) ([]storage.RoutedGroup, error) {
 	// A read that FAILS is not the same as a configuration with nothing in it.
 	//
 	// Returning nil for both made a transient failure indistinguishable from
 	// "no rule matched", and the router then recorded the watermark past the
 	// event — so it was never delivered and never replayed, which is the one
 	// outcome the watermark exists to prevent.
-	routes, err := eng.storage.ListRoutes()
+	routes, err := by.rules()
 	if err != nil {
 		return nil, fmt.Errorf("could not read the routing rules: %w", err)
 	}
@@ -410,13 +430,9 @@ func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error
 
 	// Redaction is decided per sink, so group by the rendering it needs rather
 	// than rendering once for everyone.
-	sinks, err := eng.storage.ListSinks()
+	configBySink, err := by.destinations()
 	if err != nil {
 		return nil, fmt.Errorf("could not read the destinations: %w", err)
-	}
-	configBySink := map[string]notify.SinkConfig{}
-	for _, s := range sinks {
-		configBySink[s.ID] = s
 	}
 
 	// Render once per sink, then group the identical results. Sinks usually
@@ -524,8 +540,9 @@ func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error
 // what the whole application did before routing moved to a background worker,
 // so falling back to it can never be worse than not having one.
 func (eng *Engine) routeEvent(e events.Event) {
-	eng.joinIncidents([]events.Event{e})
-	groups, err := eng.routedGroupsFor(e)
+	by := eng.routing()
+	eng.joinIncidents([]events.Event{e}, by)
+	groups, err := eng.routedGroupsFor(e, by)
 	if err != nil {
 		logs.Warnf("notify: could not route event %s: %v", e.ID, err)
 		return

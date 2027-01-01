@@ -415,7 +415,7 @@ func (m *maintenances) left(r maintenance.Run) ([]events.Event, error) {
 		return nil, err
 	}
 	open := map[string]events.Event{}
-	for _, s := range m.eng.subjectsOf(list) {
+	for _, s := range m.eng.subjectsOf(list, m.eng.routing()) {
 		if _, its := r.Takes(s.Event); !its || momentOf(s.Event).Before(goingBack(m.around(s.Event, r.End), r.Start)) {
 			continue
 		}

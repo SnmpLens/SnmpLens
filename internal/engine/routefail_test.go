@@ -1,11 +1,15 @@
 package engine
 
 import (
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/notify"
+	"SnmpLens/pkg/storage"
 )
 
 // Failing to route is not the same as having nowhere to route to.
@@ -20,7 +24,7 @@ func TestRoutingFailureIsDistinguishableFromNoDestinations(t *testing.T) {
 	eng := newTestApp(t)
 
 	// No rules at all: legitimately nothing to do, and not an error.
-	groups, err := eng.routedGroupsFor(trapEvent(1))
+	groups, err := eng.routedGroupsFor(trapEvent(1), eng.routing())
 	if err != nil {
 		t.Errorf("an event with no rules reported an error: %v", err)
 	}
@@ -41,7 +45,7 @@ func TestRoutingFailureIsDistinguishableFromNoDestinations(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	groups, err = eng.routedGroupsFor(trapEvent(2))
+	groups, err = eng.routedGroupsFor(trapEvent(2), eng.routing())
 	if err != nil {
 		t.Fatalf("routing a matching event failed: %v", err)
 	}
@@ -51,7 +55,7 @@ func TestRoutingFailureIsDistinguishableFromNoDestinations(t *testing.T) {
 
 	// And a configuration that cannot be READ is an error, not silence.
 	eng.storage.Close()
-	if _, err := eng.routedGroupsFor(trapEvent(3)); err == nil {
+	if _, err := eng.routedGroupsFor(trapEvent(3), eng.routing()); err == nil {
 		t.Error("routing against an unreadable configuration reported success with " +
 			"no destinations; the event would be marked routed and never delivered")
 	}
@@ -127,7 +131,7 @@ func TestARoutingErrorNamesTheProblem(t *testing.T) {
 	eng := newTestApp(t)
 	eng.storage.Close()
 
-	_, err := eng.routedGroupsFor(trapEvent(1))
+	_, err := eng.routedGroupsFor(trapEvent(1), eng.routing())
 	if err == nil {
 		t.Fatal("no error")
 	}
@@ -138,3 +142,71 @@ func TestARoutingErrorNamesTheProblem(t *testing.T) {
 }
 
 var _ = events.Event{}
+
+// A batch is routed by one reading of the rules and one of the destinations, which its first
+// event asks for: here each reading of either gives something else. What is changed while a
+// batch is routed is the next one's.
+func TestABatchIsRoutedByOneReadingOfTheRules(t *testing.T) {
+	eng := newTestApp(t)
+	db, err := database.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if eng.storage, err = storage.Open(db); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { eng.storage.Close() })
+	for _, id := range []string{"a", "b"} {
+		if _, err := eng.storage.SaveSink(notify.SinkConfig{ID: id, Name: id, Kind: notify.SinkWebhook, Enabled: true,
+			Webhook: notify.WebhookConfig{URL: "https://hooks.example.com/x"}, Template: notify.MessageTemplate{Body: "{{sinkName}}"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rule, err := eng.storage.SaveRoute(notify.Route{Name: "all", Enabled: true, SinkIDs: []string{"a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{
+		`ALTER TABLE notify_sinks RENAME TO sinks`,
+		`CREATE VIEW notify_sinks AS SELECT id, name, kind, enabled, json_set(config, '$.name', hex(randomblob(8))) AS config FROM sinks`,
+		`ALTER TABLE notify_routes RENAME TO routes`,
+		`CREATE VIEW notify_routes AS SELECT id, name, enabled, priority, stop, match, pace, always,
+			CASE WHEN random() > 0 THEN '["a"]' ELSE '["b"]' END AS sink_ids FROM routes`,
+	} {
+		if _, err := db.Exec(sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	r := newEventRouter(eng)
+	var sent []storage.RoutedGroup
+	r.enqueue = func(groups []storage.RoutedGroup, _ int64) error { sent = groups; return nil }
+	route := func() {
+		t.Helper()
+		batch := make([]events.Event, routeBatchSize)
+		for i := range batch {
+			if batch[i], err = eng.storage.InsertEvent(trapEvent(i), ""); err != nil {
+				t.Fatal(err)
+			}
+			r.accept(batch[i])
+		}
+		r.flush(&batch)
+	}
+	route()
+	if len(sent) != routeBatchSize {
+		t.Fatalf("%d deliveries", len(sent))
+	}
+	first := sent[0]
+	for _, g := range sent {
+		if g.Body != first.Body || !slices.Equal(g.SinkIDs, first.SinkIDs) {
+			t.Fatalf("a batch is sent to %v as %s, and to %v as %s", first.SinkIDs, first.Body, g.SinkIDs, g.Body)
+		}
+	}
+	if _, err := db.Exec(`UPDATE routes SET enabled = 0 WHERE id = ?`, rule.ID); err != nil {
+		t.Fatal(err)
+	}
+	if route(); len(sent) != 0 {
+		t.Errorf("%d deliveries by a rule switched off before the batch", len(sent))
+	}
+}

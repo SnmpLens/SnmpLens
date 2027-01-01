@@ -348,3 +348,55 @@ func TestTheBufferIsCapped(t *testing.T) {
 		t.Error("the buffer was emptied entirely; the newest samples should be kept")
 	}
 }
+
+// A flush is written a part at a time, so that whoever else has something to write
+// waits for one part. What stops it costs nothing of what was written before, and
+// puts back the rest in order; what the database refuses for ever costs itself alone.
+func TestAFlushStopsAtThePartItCouldNotWrite(t *testing.T) {
+	st := inAFile(t)
+	sid := aSession(t, st)
+	points := make([]DataPoint, 4*flushPoints+10)
+	for i := range points {
+		points[i] = DataPoint{SessionID: sid, Target: "10.0.0.1", OID: "1.3", Timestamp: "2027-01-01T00:00:00Z", Value: f64(float64(i))}
+	}
+	const gone, stops = 3, 2*flushPoints + 7
+	points[gone].SessionID = "a session that was deleted"
+	points[stops].Target = "{"
+	// An error that is not a refusal, and comes with one reading alone.
+	if _, err := st.db.Exec(`CREATE TRIGGER stops BEFORE INSERT ON data_points WHEN NEW.target = '{' BEGIN SELECT json(NEW.target); END`); err != nil {
+		t.Fatal(err)
+	}
+	st.QueueDataPoints(points)
+	st.flushBatch()
+	kept, err := st.QueryDataPoints(sid, "", "", 0)
+	if err != nil || len(kept) != 2*flushPoints-1 {
+		t.Errorf("%d readings written before the one that stops: %v", len(kept), err)
+	}
+	if len(st.batch) != len(points)-2*flushPoints {
+		t.Errorf("%d readings wait", len(st.batch))
+	}
+
+	if _, err := st.db.Exec(`DROP TRIGGER stops`); err != nil {
+		t.Fatal(err)
+	}
+	st.QueueDataPoints([]DataPoint{{SessionID: sid, Target: "10.0.0.1", OID: "1.3", Timestamp: "2027-01-01T00:00:00Z", Value: f64(float64(len(points)))}})
+	st.flushBatch()
+	rows, err := st.db.Query(`SELECT value FROM data_points ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	next := 0
+	for ; rows.Next(); next++ {
+		if next == gone {
+			next++
+		}
+		var v float64
+		if err := rows.Scan(&v); err != nil || v != float64(next) {
+			t.Fatalf("reading %v is where %d is expected: %v", v, next, err)
+		}
+	}
+	if next != len(points)+1 || len(st.batch) != 0 {
+		t.Errorf("%d readings written, and %d wait", next, len(st.batch))
+	}
+}

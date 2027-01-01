@@ -94,6 +94,10 @@ type model struct {
 	// read again.
 	head    head
 	refresh chan struct{}
+	// windowed says whether there is a window for it to be read for, and readHead reads it,
+	// once the application has started (watchHead).
+	windowed func() bool
+	readHead func()
 	// progress is how far an update's download has got, and whether that
 	// was said since the window last read it.
 	progress     int
@@ -146,6 +150,7 @@ func newModel(invalidate func()) *model {
 		mibs:       -1,
 		head:       head{targets: -1, version: "v2c"},
 		refresh:    make(chan struct{}, 1),
+		windowed:   func() bool { return true },
 		desk:       newDesk(nil),
 		assist:     newAssistantPanel(),
 		teamOf:     func() app.TeamState { return app.TeamState{} },

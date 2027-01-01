@@ -54,7 +54,7 @@ func Run(opts app.Options, locales fs.FS) error {
 	}
 
 	m := newModel(ws.invalidate)
-	m.teamOf = life.Team
+	m.teamOf, m.windowed = life.Team, ws.open
 	m.desk.out = systemNotifier(opts.TrayPNG)
 	tr, err := i18n.Load(locales, i18n.Choose(life.Locale(), i18n.System()))
 	if err != nil {
@@ -151,6 +151,7 @@ func Run(opts app.Options, locales fs.FS) error {
 
 	go func() {
 		err := ws.run(life.StartHidden(), life.HideOnClose, open, func(w gioWindow) error {
+			m.freshHead()
 			return loop(w.(*gioapp.Window), u)
 		})
 		if err != nil {

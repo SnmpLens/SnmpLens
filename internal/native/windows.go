@@ -54,6 +54,13 @@ func (ws *windows) current() gioWindow {
 	return ws.w
 }
 
+// open says whether there is a window, this one or one beside it.
+func (ws *windows) open() bool {
+	ws.mu.Lock()
+	defer ws.mu.Unlock()
+	return ws.w != nil || len(ws.others) > 0
+}
+
 // beside is a window beside this one that opened, or is gone.
 func (ws *windows) beside(w gioWindow, there bool) {
 	ws.mu.Lock()

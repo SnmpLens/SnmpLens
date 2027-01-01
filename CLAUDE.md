@@ -372,7 +372,8 @@ finds comes back through `model.post` and `model.tell` (a notification), never b
 Background mode comes to it with the Service section (`windows.go`): Gio cannot hide a window, and Wayland has no
 such thing, so closing it in background mode ends the WINDOW and not the application — `Lifecycle.HideOnClose`
 decides, as it does for the webview's `OnBeforeClose` — and the tray's "Open SnmpLens", or a hidden start that finds
-no tray, opens a new one over the same state. A release newer than this copy is announced under the header as
+no tray, opens a new one over the same state. Meanwhile the header is not read, only what the desktop is told, and a
+window that opens reads it first (`freshHead`). A release newer than this copy is announced under the header as
 `UpdateBanner.svelte` announces it (`update.go`), looked for at start when the settings ask and from General's button,
 and installed from there; a copy a package manager owns is told what updates it instead (`managedNotice`, the
 managers' names held to `utils/updateManager.js`). Its notes are the release's Markdown read as far as notes are

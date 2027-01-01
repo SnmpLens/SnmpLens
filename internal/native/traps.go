@@ -76,7 +76,9 @@ type trapItem struct {
 	v1    map[string]any
 	quiet bool // its device is in maintenance
 	// raw is the payload as it came, which the exports write.
-	raw             json.RawMessage
+	raw json.RawMessage
+	// searched is what a search looks in, in lower case, made by the first.
+	searched        string
 	open            bool
 	row, copySource widget.Clickable
 	ask             widget.Clickable
@@ -369,19 +371,18 @@ func (p *trapsPage) filtered(now time.Time) []*trapItem {
 
 // matches is the search: the source, or any varbind's OID or value.
 func (t *trapItem) matches(lower string) bool {
-	if strings.Contains(strings.ToLower(t.source), lower) {
-		return true
-	}
-	for _, v := range t.vars {
-		if strings.Contains(strings.ToLower(v.OID), lower) {
-			return true
+	if t.searched == "" {
+		// Nothing of a notification changes once it is here, and each frame
+		// searches a thousand. A search is one line, so it finds nothing
+		// that runs from one of these to the next.
+		in := []string{t.source}
+		for _, v := range t.vars {
+			raw, _ := json.Marshal(v.Value)
+			in = append(in, v.OID, string(raw))
 		}
-		raw, _ := json.Marshal(v.Value)
-		if strings.Contains(strings.ToLower(string(raw)), lower) {
-			return true
-		}
+		t.searched = strings.ToLower(strings.Join(in, "\n"))
 	}
-	return false
+	return strings.Contains(t.searched, lower)
 }
 
 // reception is utils/credentialProfiles.js's trapReception: every SNMPv3

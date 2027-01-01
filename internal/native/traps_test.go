@@ -2,6 +2,7 @@ package native
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -265,5 +266,70 @@ func TestTheListenersFailureIsSaidAsItsCause(t *testing.T) {
 		if got := trapListenerMessage(c.detail); got.key != c.want {
 			t.Errorf("%v: %s", c.detail, got.key)
 		}
+	}
+}
+
+// A search reads what it always did of a notification, the source, each OID and each value as it
+// is exported, each by itself; and what there is to read is made once, not at every frame.
+func TestASearchOfTheTrapsIsMadeOnce(t *testing.T) {
+	s := newShell(t, 1280)
+	p := &s.u.traps
+	arrive := func(source string, vars ...snmp.Result) {
+		t.Helper()
+		n := len(p.list) + 1
+		s.u.m.onEvent("newTrap", trap(source, "2c", "Trap", ".1.3.6.1.6.3.1.1.5.3", vars...))
+		s.settle("the trap", func() bool { return len(p.list) == n })
+	}
+	arrive("fe80::AB", snmp.Result{Oid: ".1.3.6.1.2.1.31.1.1.1.18.7", Type: "OctetString", Value: "Étage 2\n\"Uplink\""})
+	arrive("10.0.0.7", snmp.Result{Oid: ".1.3.6.1.2.1.2.2.1.1.3", Type: "Integer", Value: 4242}, snmp.Result{Oid: ".1.3.6.1.2.1.2.2.1.7.3", Type: "Null"})
+	found := func(search string) (sources []string) {
+		p.search.SetText(search)
+		for _, it := range p.filtered(time.Now()) {
+			sources = append(sources, it.source)
+		}
+		return sources
+	}
+	both := []string{"10.0.0.7", "fe80::AB"}
+	for range 2 {
+		for _, c := range []struct {
+			search string
+			want   []string
+		}{
+			{"", both},
+			{"FE80::ab", both[1:]},
+			{"1.31.1.1.1.18.7", both[1:]},
+			{"étage 2", both[1:]},
+			{`\n\"uplink\""`, both[1:]}, // as JSON writes it
+			{"4242", both[:1]},
+			{"null", both[:1]},
+			{"1.3.6.1.6.3.1.1.5.3", both},
+			{"10.0.0.71.3.6", nil}, // its source, then an OID
+			{"10.0.0.7 1.3.6", nil},
+			{"2.2.1.1.34242", nil}, // an OID, then its value
+		} {
+			if got := found(c.search); !slices.Equal(got, c.want) {
+				t.Errorf("%q found %q, not %q", c.search, got, c.want)
+			}
+		}
+	}
+
+	// One that arrives while a search is typed is searched as the others.
+	p.search.SetText("uplink")
+	arrive("10.0.0.8", snmp.Result{Oid: ".1.3.6.1.2.1.31.1.1.1.18.9", Type: "OctetString", Value: "UPLINK to core"})
+	if got := found("uplink"); !slices.Equal(got, []string{"10.0.0.8", "fe80::AB"}) {
+		t.Errorf("once another has arrived, %q are found", got)
+	}
+
+	// As much is done for thirty values as for the few above.
+	p.search.SetText("nowhere")
+	few := testing.AllocsPerRun(10, func() { p.filtered(time.Now()) })
+	var vars []snmp.Result
+	for i := range 30 {
+		vars = append(vars, snmp.Result{Oid: fmt.Sprintf(".1.3.6.1.2.1.2.2.1.8.%d", i), Type: "Integer", Value: i})
+	}
+	arrive("10.0.0.9", vars...)
+	p.filtered(time.Now())
+	if many := testing.AllocsPerRun(10, func() { p.filtered(time.Now()) }); many != few {
+		t.Errorf("searched again, thirty values more take %v allocations instead of %v", many, few)
 	}
 }

@@ -233,3 +233,27 @@ func BenchmarkLocate(b *testing.B) {
 		}
 	}
 }
+
+// A part is the same whatever the order its links are read in, one device behind the
+// other for thousands of them included.
+func TestTheLinksOfALongChainMakeOnePart(t *testing.T) {
+	const n = 5000
+	var links []Link
+	for i := range n - 1 {
+		links = append(links, Link{A: fmt.Sprint(i), B: fmt.Sprint(i + 1)})
+	}
+	links = append(links, Link{A: "x", B: "y"})
+	back := slices.Clone(links)
+	slices.Reverse(back)
+	for name, list := range map[string][]Link{"in order": links, "backwards": back} {
+		p := joined(list)
+		for i := range n {
+			if p.root(fmt.Sprint(i)) != p.root("0") {
+				t.Fatalf("%s: %d is not with the first", name, i)
+			}
+		}
+		if p.root("x") != p.root("y") || p.root("x") == p.root("0") || p.root("nobody") != "nobody" {
+			t.Errorf("%s: %q, %q and %q", name, p.root("x"), p.root("0"), p.root("nobody"))
+		}
+	}
+}

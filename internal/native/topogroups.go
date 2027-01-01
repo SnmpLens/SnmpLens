@@ -198,14 +198,13 @@ func (b *block) arrange(g topology.Graph, linked map[string][]string, network bo
 		}
 	}
 	place := spots{taken: map[[2]int][]mapSpot{}}
-	if at := fans(sub); at != nil {
-		for id, q := range at {
-			b.at[inside[id]] = q
-			place.take(mapSpot{X: q.X, Y: q.Y})
-		}
-	} else if m := len(sub.Nodes); m > 0 {
+	at := fans(sub, len(sub.Nodes) > manyBlocks)
+	if m := len(sub.Nodes); at == nil && m > 0 {
 		side := math.Sqrt(mapRoom(m)) + 2*spotMargin
-		at := topoLayout(sub, side, side)
+		at = make(map[string]topoPoint, m)
+		for id, q := range topoLayout(sub, side, side) {
+			at[id] = topoPoint{q.X - side/2, q.Y - side/2}
+		}
 		// The forces leave two devices as close as their links pull them:
 		// apart enough to read both names, the whole is made wider.
 		near := math.Inf(1)
@@ -214,12 +213,20 @@ func (b *block) arrange(g topology.Graph, linked map[string][]string, network bo
 				near = min(near, math.Hypot(at[p.ID].X-at[q.ID].X, at[p.ID].Y-at[q.ID].Y))
 			}
 		}
-		k := min(max(spotRoom*0.95/max(near, 1), 1), 2.5)
-		for _, p := range sub.Nodes {
-			q := topoPoint{(at[p.ID].X - side/2) * k, (at[p.ID].Y - side/2) * k}
-			b.at[inside[p.ID]] = q
-			place.take(mapSpot{X: q.X, Y: q.Y})
+		if k := max(spotRoom*0.95/max(near, 1), 1); k <= 2.5 {
+			for id, q := range at {
+				at[id] = topoPoint{q.X * k, q.Y * k}
+			}
+		} else {
+			// Two with the same links, as the two switches a floor goes up to, were
+			// all but on each other.
+			at = fans(sub, true)
 		}
+	}
+	for _, n := range sub.Nodes {
+		q := at[n.ID]
+		b.at[inside[n.ID]] = q
+		place.take(mapSpot{X: q.X, Y: q.Y})
 	}
 	if len(rest) > 0 {
 		for _, p := range lattice(n + 6*len(sub.Nodes)) {
@@ -250,10 +257,10 @@ func (b *block) arrange(g topology.Graph, linked map[string][]string, network bo
 const fanned = 20
 
 // fans places many devices linked to each other: what hangs from one alone is
-// around it, and these are placed by the links between them. It has nothing to say
-// of a few, nor when hardly any hangs from another.
-func fans(g topology.Graph) map[string]topoPoint {
-	if len(g.Nodes) <= fanned {
+// around it, and these are placed by the links between them. Unless it is to do so
+// anyhow, it has nothing to say of a few, nor when hardly any hangs from another.
+func fans(g topology.Graph, anyhow bool) map[string]topoPoint {
+	if !anyhow && len(g.Nodes) <= fanned {
 		return nil
 	}
 	near := make(map[string]map[string]bool, len(g.Nodes))
@@ -273,7 +280,7 @@ func fans(g topology.Graph) map[string]topoPoint {
 			}
 		}
 	}
-	if 2*len(from) < len(g.Nodes) {
+	if !anyhow && 2*len(from) < len(g.Nodes) {
 		return nil
 	}
 	var blocks []*block
@@ -356,6 +363,10 @@ func lattice(n int) []topoPoint {
 	return out
 }
 
+// starRoom is how many times as wide as all its blocks side by side a map may be when
+// the forces between them begin.
+const starRoom = 6
+
 // placeBlocks places the blocks by the links between them, on a drawing aspect
 // times as wide as high: from a star, where no link crosses another that need
 // not, pulled together by their links and pushed apart where they would touch.
@@ -392,10 +403,12 @@ func placeBlocks(blocks []*block, ties []map[int]int, first []int, aspect, block
 	wide := math.Sqrt(aspect)
 	shapeBlocks(shapeStar, blocks, ties, first, aspect, 1, blockGap)
 	// About its middle, and no larger than the blocks in it need: the star has
-	// more room between its branches than they do.
+	// more room between its branches than they do, and where many are one behind the
+	// other, each twice as far as the one before, hundreds of times more.
 	minX, minY, maxX, maxY := bounds(blocks)
+	k := min(1, starRoom*math.Sqrt(area)/math.Hypot(maxX-minX, maxY-minY))
 	for _, b := range blocks {
-		b.x, b.y = b.x-(minX+maxX)/2, b.y-(minY+maxY)/2
+		b.x, b.y = (b.x-(minX+maxX)/2)*k, (b.y-(minY+maxY)/2)*k
 	}
 
 	steps := 400
@@ -403,10 +416,34 @@ func placeBlocks(blocks []*block, ties []map[int]int, first []int, aspect, block
 		steps = max(60, 400*100*100/(n*n))
 	}
 	move := make([]topoPoint, n)
+	var far *farField
+	var pulls []pull
+	if n > manyBlocks {
+		far, pulls = newFarField(blocks, blockGap), pullsOf(ties)
+	}
 	for step := range steps {
 		clear(move)
 		heat := spread * 0.25 * (1 - float64(step)/float64(steps))
+		if far != nil {
+			far.read()
+			for i := range n {
+				move[i] = far.push(i)
+			}
+			for _, l := range pulls {
+				a, b := blocks[l.a], blocks[l.b]
+				dx, dy := a.x-b.x, a.y-b.y
+				d := max(math.Hypot(dx, dy), 0.01)
+				if gap := d - a.r - b.r; gap > blockGap {
+					by := pullBetween(gap, blockGap, l.links) / d
+					move[l.a].X, move[l.a].Y = move[l.a].X-dx*by, move[l.a].Y-dy*by
+					move[l.b].X, move[l.b].Y = move[l.b].X+dx*by, move[l.b].Y+dy*by
+				}
+			}
+		}
 		for i := range n {
+			if far != nil {
+				break
+			}
 			for j := i + 1; j < n; j++ {
 				a, b := blocks[i], blocks[j]
 				dx, dy := a.x-b.x, a.y-b.y
@@ -415,14 +452,9 @@ func placeBlocks(blocks []*block, ties []map[int]int, first []int, aspect, block
 					dx, dy, d = float64(i-j), 0.5, math.Hypot(float64(i-j), 0.5)
 				}
 				gap := d - a.r - b.r
-				push := 0.0
-				if gap < blockGap {
-					push = (blockGap - gap) / 2
-				} else {
-					push = blockGap * blockGap / gap * 0.5
-				}
+				push := pushBetween(gap, blockGap)
 				if c := ties[i][j]; c > 0 && gap > blockGap {
-					push -= (gap - blockGap) * 0.12 * (1 + math.Log(float64(c)))
+					push -= pullBetween(gap, blockGap, c)
 				}
 				move[i].X += dx / d * push
 				move[i].Y += dy / d * push
@@ -475,16 +507,16 @@ func fits(blocks []*block, aspect, height float64) bool {
 
 // parted pushes apart the blocks that are over each other.
 func parted(blocks []*block, rounds int, blockGap float64) {
+	if len(blocks) > manyBlocks {
+		partedMany(blocks, rounds, blockGap)
+		return
+	}
 	for range rounds {
 		apart := true
 		for i, a := range blocks {
 			for _, b := range blocks[i+1:] {
-				dx, dy := a.x-b.x, a.y-b.y
-				d := max(math.Hypot(dx, dy), 0.01)
-				if over := a.r + b.r + blockGap - d; over > 0.5 {
+				if partTwo(a, b, blockGap) {
 					apart = false
-					a.x, a.y = a.x+dx/d*over/2, a.y+dy/d*over/2
-					b.x, b.y = b.x-dx/d*over/2, b.y-dy/d*over/2
 				}
 			}
 		}

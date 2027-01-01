@@ -267,8 +267,13 @@ func joined(links []Link) pieces {
 	return p
 }
 
+// root is the node a part is known by. The way to it is made shorter as it is gone
+// through: a thousand devices one behind the other were a way of a thousand steps.
 func (p pieces) root(id string) string {
 	for p[id] != "" {
+		if up := p[p[id]]; up != "" {
+			p[id] = up
+		}
 		id = p[id]
 	}
 	return id

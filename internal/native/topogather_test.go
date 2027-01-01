@@ -277,7 +277,7 @@ func TestALargeSiteIsLaidOutInFans(t *testing.T) {
 			add(fmt.Sprint(hub, "-", i), hub)
 		}
 	}
-	at := fans(g)
+	at := fans(g, false)
 	if len(at) != len(g.Nodes) {
 		t.Fatalf("%d of %d placed", len(at), len(g.Nodes))
 	}
@@ -302,7 +302,7 @@ func TestALargeSiteIsLaidOutInFans(t *testing.T) {
 			}
 		}
 	}
-	if fans(topology.Graph{Nodes: g.Nodes[:10], Links: g.Links[:9]}) != nil {
+	if fans(topology.Graph{Nodes: g.Nodes[:10], Links: g.Links[:9]}, false) != nil {
 		t.Error("a few are left to the forces between them")
 	}
 }

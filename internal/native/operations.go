@@ -456,6 +456,7 @@ func (u *ui) send(k int, op app.Operation) {
 				shown.picked = o.picked
 				shown.lookAcross(o.across)
 				shown.lookAs(was)
+				u.th.Tell(u.resultTold(shown))
 			}
 			if filled {
 				o.set.to(node, value)

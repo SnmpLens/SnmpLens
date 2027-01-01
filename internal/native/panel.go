@@ -122,7 +122,7 @@ func (u *ui) rail(gtx C) D {
 	paint.FillShape(gtx.Ops, u.th.C.Border, clip.Rect{Min: image.Pt(size.X-gtx.Dp(1), 0), Max: size}.Op())
 	layout.Inset{Top: 8}.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Min.X = size.X
-		return layout.N.Layout(gtx, u.th.IconButton(&u.panel.toggle, "book-marked").Layout)
+		return layout.N.Layout(gtx, u.called("app.panel.show", u.th.IconButton(&u.panel.toggle, "book-marked").Layout))
 	})
 	return D{Size: size}
 }
@@ -182,7 +182,7 @@ func (u *ui) mibPanel(gtx C, f frame, closable bool) D {
 					return u.th.Label(13, u.th.C.Muted, said).Wrapped(4).Layout(gtx)
 				}
 				gtx.Constraints.Min = gtx.Constraints.Max
-				return u.th.Tree(&t.tree, t.rows).Layout(gtx)
+				return u.th.Tree(&t.tree, t.rows).Called(u.tr.T("native.heard.tree")).Layout(gtx)
 			}),
 			layout.Rigid(u.nodeDetails),
 		)
@@ -191,15 +191,17 @@ func (u *ui) mibPanel(gtx C, f frame, closable bool) D {
 	return D{Size: size}
 }
 
+// treeRegion is the panel, as a part of the window with a name.
+func (u *ui) treeRegion(gtx C, f frame) D {
+	return u.th.Region(gtx, u.tr.T("native.heard.tree"), func(gtx C) D { return u.mibPanel(gtx, f, true) })
+}
+
 // drawer is the panel over the page on a narrow window, with a scrim that
 // closes it when clicked.
 func (u *ui) drawer(gtx C, f frame) {
 	size := gtx.Constraints.Max
-	u.panel.scrim.Layout(gtx, func(gtx C) D {
-		paint.FillShape(gtx.Ops, kit.Wash(kit.RGB(0), 0.45), clip.Rect{Max: size}.Op())
-		return D{Size: size}
-	})
+	u.th.Scrim(gtx, &u.panel.scrim, kit.Wash(kit.RGB(0), 0.45))
 	g := gtx
 	g.Constraints = layout.Constraints{Max: size}
-	u.mibPanel(g, f, true)
+	u.treeRegion(g, f)
 }

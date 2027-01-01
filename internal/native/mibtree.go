@@ -120,6 +120,7 @@ type mibTree struct {
 	favList      widget.List
 	favs         []favourite
 	favGo, favRm map[string]*widget.Clickable
+	toSearch     bool // "/" was pressed
 	favClear     widget.Clickable
 	clearing     bool
 	clearDlg     kit.Dialog
@@ -495,7 +496,7 @@ func (t *mibTree) isFavourite(oid string) bool {
 	return slices.ContainsFunc(t.favs, func(f favourite) bool { return f.OID == oid })
 }
 
-func clickOf(m map[string]*widget.Clickable, k string) *widget.Clickable {
+func clickOf[K comparable](m map[K]*widget.Clickable, k K) *widget.Clickable {
 	c := m[k]
 	if c == nil {
 		c = new(widget.Clickable)
@@ -668,6 +669,22 @@ func (u *ui) updateTree(gtx C) {
 		t.menu.Update(gtx, items)
 	}
 	u.treeMoreUpdate(gtx)
+	if t.toSearch { // asked for when the panel may not have been drawn
+		t.toSearch = false
+		gtx.Execute(key.FocusCmd{Tag: &t.search})
+	}
+	for {
+		ev, ok := gtx.Event(key.Filter{Focus: &t.search, Name: key.NameDownArrow})
+		if !ok {
+			break
+		}
+		if e, ok := ev.(key.Event); ok && e.State == key.Press && len(t.rows) > 0 {
+			t.tree.Focus(gtx)
+			if t.rowOf(t.sel) < 0 {
+				u.treeKey(gtx, key.NameDownArrow)
+			}
+		}
+	}
 	for {
 		ev, ok := t.search.Update(gtx)
 		if !ok {

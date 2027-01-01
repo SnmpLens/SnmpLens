@@ -510,7 +510,7 @@ func (u *ui) providerWhere(gtx C) D {
 		},
 		u.fld(tr.T("native.server.provider.label"), th.Field(&d.label, tr.T("native.server.provider.labelExample")).Off(off).Layout, tr.T("native.server.provider.labelHint")),
 		func(gtx C) D {
-			return kit.Flow(gtx, 10, th.Button(&d.more, kit.Tertiary, tr.T("native.server.provider.more")).WithIcon(glyph).Smaller().Layout)
+			return kit.Flow(gtx, 10, th.Button(&d.more, kit.Tertiary, tr.T("native.server.provider.more")).WithIcon(glyph).Folding(d.open).Smaller().Layout)
 		},
 	}
 	if d.open {

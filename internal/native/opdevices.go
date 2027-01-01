@@ -182,7 +182,7 @@ func (u *ui) deviceField(s *opShown) layout.Widget {
 	default:
 		said = u.tr.T("native.compare.devices", "count", len(at))
 	}
-	return u.th.Opener(&b.devices.open, b.shows(panelDevices), said).Tall().Wide(210).Layout
+	return u.th.Opener(&b.devices.open, b.shows(panelDevices), said).Tall().Wide(210).Called(u.tr.T("native.routes.device")).Layout
 }
 
 func (u *ui) deviceNamed(c *resultCard) string { return u.anon.shownAs(c.res.Target, c.label) }
@@ -263,7 +263,7 @@ func (u *ui) answerRow(gtx C, s *opShown, i int) D {
 			if !c.comparable() {
 				return D{Size: gtx.Constraints.Min}
 			}
-			return layout.Inset{Left: 10}.Layout(gtx, th.Checkbox(&l.tick, "").Layout)
+			return layout.Inset{Left: 10}.Layout(gtx, th.Checkbox(&l.tick, "").Called(u.deviceNamed(c)).Layout)
 		}),
 		layout.Flexed(1, func(gtx C) D {
 			return l.show.Layout(gtx, func(gtx C) D {

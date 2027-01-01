@@ -24,6 +24,7 @@ import (
 
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
+	"SnmpLens/internal/native/a11y"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/events"
@@ -479,7 +480,8 @@ func (u *ui) topoCanvas(gtx C) D {
 
 	r := image.Rectangle{Max: size}
 	radius := gtx.Dp(6)
-	func() {
+	canvas := a11y.Said{Role: a11y.Group, Key: p, Takes: p, Name: u.mapHeard(), State: a11y.Active.When(gtx.Focused(p))}
+	u.th.As(gtx, canvas, func(gtx C) D {
 		// Its round corners are drawn over it: a round clip would have every line
 		// and every device masked on its own.
 		defer clip.Rect(r).Push(gtx.Ops).Pop()
@@ -498,7 +500,8 @@ func (u *ui) topoCanvas(gtx C) D {
 		} else {
 			pointer.CursorGrab.Add(gtx.Ops)
 		}
-	}()
+		return D{Size: size}
+	})
 	kit.Corners(gtx, c.Bg, r, radius)
 	kit.Outline(gtx, c.Border, r, radius, gtx.Dp(1))
 	u.mapZoom(gtx, size)

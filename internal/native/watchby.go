@@ -196,6 +196,7 @@ func (u *ui) whatUpdate(gtx C) {
 			w.any = !w.any || w.open != r.family.of
 			w.open = r.family.of
 			w.table.Forget()
+			w.table.GoTo(r.key())
 			w.table.Sort = kit.TableSort{}
 		case ev.Col > 0 || r.part == nil:
 			u.openWatched(r.device.address, r.part)
@@ -443,6 +444,7 @@ func (u *ui) whatTable(gtx C) D {
 		},
 		Across:  func(row int) bool { return w.rows[row].family != nil },
 		Heading: func(gtx C, row int) D { return u.familyHeading(gtx, w.rows[row].family) },
+		Open:    func(row int) (bool, bool) { return w.any && w.open == w.rows[row].family.of, true },
 		Titled:  func(row int) bool { f := w.rows[row].family; return w.any && f != nil && f.of == w.open },
 		Cell: func(gtx C, row, col int) D {
 			r := w.rows[row]

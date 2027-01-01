@@ -73,7 +73,7 @@ func (u *ui) header(gtx C, f frame, class widthClass) D {
 	var lead []layout.FlexChild
 	if compact {
 		lead = append(lead,
-			layout.Rigid(u.th.IconButton(&u.hdr.drawer, "book-marked").Layout),
+			layout.Rigid(u.called("app.panel.show", u.th.IconButton(&u.hdr.drawer, "book-marked").Layout)),
 			layout.Rigid(layout.Spacer{Width: 6}.Layout))
 	}
 	lead = append(lead,
@@ -282,10 +282,10 @@ func (u *ui) statusCluster(gtx C, h head, compact bool) D {
 // which on a server is everybody's.
 func (u *ui) versionSwitch() layout.Widget {
 	if u.may(accounts.Admin) {
-		return u.versionChoice(&u.hdr.version, versions, u.off)
+		return u.called("app.status.snmpVersionTitle", u.versionChoice(&u.hdr.version, versions, u.off))
 	}
 	sw := u.th.Segmented(&u.hdr.version, versions...)
-	return u.held(&u.hdr.version, accounts.Admin, sw.Layout, sw.Off(true).Layout)
+	return u.called("app.status.snmpVersionTitle", u.held(&u.hdr.version, accounts.Admin, sw.Layout, sw.Off(true).Layout))
 }
 
 // statusItem is .status-item: an icon, a label, and what it says on a chip,

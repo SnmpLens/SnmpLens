@@ -230,7 +230,7 @@ try {
         <li>
           <strong data-ui="settings.general.interfaceTitle">Interface</strong> goes back to the classic window, and has the form to say why.
           <span data-next hidden>v1.21 is the last version with that window, and it says so each time it opens. While a screen reader
-          runs, SnmpLens opens it by itself: the new one cannot be read by one yet.</span>
+          runs, SnmpLens opens it by itself: see <a href="#screen-readers">screen readers</a>.</span>
         </li>
       </ul>
       <figure class="shot" style="margin:1.5rem 0">
@@ -383,11 +383,35 @@ try {
             <tr><td><kbd>F5</kbd></td><td>Reload MIBs from disk</td></tr>
             <tr><td><kbd>F8</kbd></td><td>Next problem on the network map, <kbd>Shift F8</kbd> for the previous one</td></tr>
             <tr><td><kbd>Esc</kbd></td><td>Close the open dialog</td></tr>
+            <tr data-next hidden><td><kbd>Tab</kbd></td><td>Go to the next button, field or list, <kbd>Shift Tab</kbd> to the previous one. A row of tabs, a choice, a table
+              or a list is one stop</td></tr>
+            <tr data-next hidden><td><kbd>Arrows</kbd></td><td>Go from one to the next inside it, <kbd>Home</kbd> and <kbd>End</kbd> to the first and the last</td></tr>
+            <tr data-next hidden><td><kbd>F6</kbd></td><td>Go to the next part of the window: the title bar, the MIB panel, the page, the Assistant</td></tr>
+            <tr data-next hidden><td><kbd>/</kbd></td><td>Go to the filter of the MIB tree, unless something is being typed</td></tr>
+            <tr data-next hidden><td><kbd>Shift F10</kbd></td><td>Open the menu of the line of a table, of a file or of a node of the MIB tree</td></tr>
           </tbody>
         </table>
       </div>
       <p class="muted small">On macOS these use the Control key, not Command — except find
         and replace in the MIB editor, which accepts either.</p>
+    </section>
+
+    <section id="screen-readers" data-find="accessibility blind orca nvda jaws narrator voiceover a11y" data-next hidden>
+      <h2>Screen readers</h2>
+      <p>
+        On Linux, Orca reads the SnmpLens window: its pages, its tables cell by cell, the MIB tree, the dialogs, and what an operation gave once it
+        ends. In a table, the up and down arrows go from line to line, and the left and right ones from cell to cell, each said with the
+        name of its column.
+      </p>
+      <p>
+        On Windows and macOS it is not read yet, and on every system the network map and the charts are not. So while a screen reader runs,
+        SnmpLens still opens its classic window, which is read by all of them. To open the new one on Linux, start
+        SnmpLens with <code>snmplens ui</code>.
+      </p>
+      <p>
+        If you rely on a screen reader, <a href="https://github.com/SnmpLens/SnmpLens/issues/new">tell us what it reads badly</a>: the classic window goes away, and not
+        before the new one can be read.
+      </p>
     </section>
 
     <hr />

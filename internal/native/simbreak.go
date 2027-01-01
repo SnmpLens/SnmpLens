@@ -472,7 +472,7 @@ func (u *ui) breakLineView(gtx C, m *simulator.ModelInfo, l *breakLine, list []b
 	value := func(gtx C) D {
 		if c.Level != nil {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, th.Slider(&l.level, levelRange(c.Level)).As(levelState(c.Level, l.value)).Layout),
+				layout.Flexed(1, th.Slider(&l.level, levelRange(c.Level)).Called(tr.T("common.value")).As(levelState(c.Level, l.value)).Layout),
 				layout.Rigid(layout.Spacer{Width: 8}.Layout),
 				layout.Rigid(u.fixed(56, th.Code(12, th.C.Text, u.levelSays(l.value, c.Level.Unit, c.Level.Step)).Layout)),
 			)
@@ -481,7 +481,7 @@ func (u *ui) breakLineView(gtx C, m *simulator.ModelInfo, l *breakLine, list []b
 		for i, s := range c.States {
 			states[i] = u.simText(m, s.Name, simulator.Spot{})
 		}
-		return th.Select(&l.state, states...).Layout(gtx)
+		return th.Select(&l.state, states...).Called(tr.T("native.traffic.state")).Layout(gtx)
 	}
 	when := func(gtx C) D {
 		var said []string
@@ -489,7 +489,7 @@ func (u *ui) breakLineView(gtx C, m *simulator.ModelInfo, l *breakLine, list []b
 			said = append(said, map[int]string{breakNow: tr.T("native.simbreak.now"), breakOver: tr.T("native.simbreak.over"), breakAfter: tr.T("native.simbreak.after")}[w])
 		}
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, th.Select(&l.when, said...).Layout),
+			layout.Flexed(1, th.Select(&l.when, said...).Called(tr.T("native.path.when")).Layout),
 			layout.Rigid(func(gtx C) D {
 				if l.at(c) == breakNow {
 					return D{}
@@ -499,8 +499,8 @@ func (u *ui) breakLineView(gtx C, m *simulator.ModelInfo, l *breakLine, list []b
 			}),
 		)
 	}
-	what := th.Select(&l.what, names...).Layout
-	drop := th.IconButton(&l.remove, "x").Layout
+	what := th.Select(&l.what, names...).Called(tr.T("native.heard.component")).Layout
+	drop := u.called("common.remove", th.IconButton(&l.remove, "x").Layout)
 	if gtx.Metric.PxToDp(gtx.Constraints.Max.X) < 560 {
 		return th.Card(gtx, 8, func(gtx C) D {
 			return u.column(gtx, 8, func(gtx C) D {
@@ -524,7 +524,7 @@ func (u *ui) withUnit(ed *widget.Editor, of string, wrong bool) layout.Widget {
 	th := u.th
 	return func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(th.Field(ed, "").Wide(unit.Dp(52)).Wrong(wrong).Layout),
+			layout.Rigid(th.Field(ed, "").Called(of).Wide(unit.Dp(52)).Wrong(wrong).Layout),
 			layout.Rigid(layout.Spacer{Width: 5}.Layout),
 			layout.Rigid(th.Label(13, th.C.Muted, of).Layout),
 		)
@@ -567,7 +567,7 @@ func (u *ui) breakFormActions(gtx C) D {
 		for i := range which {
 			which[i] = tr.T("native.simpage.nth", "n", spotNumber(f.spot(p.data.Controls, i+1)))
 		}
-		acts = append(acts, th.Select(&f.which, which...).Wide(80).Layout)
+		acts = append(acts, th.Select(&f.which, which...).Wide(80).Called(tr.T("native.heard.which")).Layout)
 	}
 	acts = append(acts,
 		th.Button(&f.try, kit.Secondary, tr.T("native.simbreak.try")).WithIcon("play").Off(wrong != "" || f.busy || !dev.Running).Layout,

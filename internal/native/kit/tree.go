@@ -3,6 +3,7 @@ package kit
 import (
 	"image"
 	"image/color"
+	"strings"
 	"time"
 
 	"gioui.org/io/event"
@@ -16,6 +17,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"SnmpLens/internal/native/a11y"
 	"SnmpLens/internal/native/icon"
 )
 
@@ -63,6 +65,9 @@ type Tree struct {
 	rows map[any]*treeRow
 	laid []any
 	used time.Time // by a key
+	// th and chosen are those of the last frame: what a key asks for is about them.
+	th     *Theme
+	chosen any
 }
 
 type treeRow struct {
@@ -130,14 +135,22 @@ func (t *Tree) Update(gtx C) []TreeEvent {
 			key.Filter{Focus: t, Name: key.NameEnter},
 			key.Filter{Focus: t, Name: key.NameHome},
 			key.Filter{Focus: t, Name: key.NameEnd},
-			key.Filter{Focus: t, Name: "/"},
+			key.Filter{Focus: t, Name: "/", Optional: key.ModShift}, // a French keyboard's
 			key.Filter{Focus: t, Name: "?", Optional: key.ModShift},
+			menuKey(t),
 		)
 		if !ok {
 			break
 		}
 		if e, ok := ev.(key.Event); ok && e.State == key.Press {
 			t.used = gtx.Now
+			if e.Name == key.NameF10 {
+				if t.chosen != nil {
+					t.th.pressUnder(gtx, &t.row(t.chosen).click)
+					out = append(out, TreeEvent{Key: t.chosen, Kind: TreeMenu})
+				}
+				continue
+			}
 			out = append(out, TreeEvent{Kind: TreeKey, Name: e.Name})
 		}
 	}
@@ -163,26 +176,41 @@ func (t *Tree) Show(i int) {
 
 // TreeStyle draws a Tree's rows.
 type TreeStyle struct {
-	th   *Theme
-	t    *Tree
-	Rows []TreeRow
+	called string
+	th     *Theme
+	t      *Tree
+	Rows   []TreeRow
 }
 
 func (th *Theme) Tree(t *Tree, rows []TreeRow) TreeStyle {
 	return TreeStyle{th: th, t: t, Rows: rows}
 }
 
+func (s TreeStyle) Called(name string) TreeStyle { s.called = name; return s }
+
 func (s TreeStyle) Layout(gtx C) D {
+	return s.th.saying(gtx, func() a11y.Said {
+		return a11y.Said{Role: a11y.Tree, Key: s.t, Takes: s.t, Name: s.called, State: active(gtx.Focused(s.t))}
+	}, s.laid)
+}
+
+func (s TreeStyle) laid(gtx C) D {
 	t := s.t
 	s.th.Use(t.used)
-	t.laid = t.laid[:0]
+	t.laid, t.th, t.chosen = t.laid[:0], s.th, nil
+	for _, r := range s.Rows {
+		if r.Selected {
+			t.chosen = r.Key
+			break
+		}
+	}
 	t.list.Axis = layout.Vertical
 	// The whole area is the tree's, so that it can take the focus.
 	area := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
 	event.Op(gtx.Ops, t)
 	area.Pop()
 	dims := material.List(s.th.mat, &t.list).Layout(gtx, len(s.Rows), func(gtx C, i int) D {
-		return s.row(gtx, s.Rows[i])
+		return s.row(gtx, i, s.Rows[i])
 	})
 	// What is kept of the rows scrolled past goes, now and then: a tree of
 	// tens of thousands of nodes is scrolled through.
@@ -196,9 +224,19 @@ func (s TreeStyle) Layout(gtx C) D {
 	return dims
 }
 
-func (s TreeStyle) row(gtx C, r TreeRow) D {
+func (s TreeStyle) row(gtx C, i int, r TreeRow) D {
+	return s.th.saying(gtx, func() a11y.Said {
+		about := strings.Join(strings.Fields(r.Hint+" "+strings.TrimSuffix(r.Path, ".")+" "+r.Snippet), " ")
+		return a11y.Said{Role: a11y.TreeItem, Key: s.t.row(r.Key), Takes: s.t, Name: r.Label, About: about,
+			State: a11y.Selects | a11y.Selected.When(r.Selected) | a11y.Opens.When(r.Branch) | a11y.Open.When(r.Branch && r.Open) | active(r.Selected && gtx.Focused(s.t)),
+			Place: a11y.Place{At: i + 1, Of: len(s.Rows), Level: r.Depth + 1}}
+	}, func(gtx C) D { return s.laidRow(gtx, r) })
+}
+
+func (s TreeStyle) laidRow(gtx C, r TreeRow) D {
 	c := s.th.C
 	st := s.t.row(r.Key)
+	s.th.inner(&st.click)
 	s.t.laid = append(s.t.laid, r.Key)
 	indent := gtx.Dp(TreeIndent) * r.Depth
 	return st.click.Layout(gtx, func(gtx C) D {

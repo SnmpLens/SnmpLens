@@ -338,7 +338,7 @@ func (u *ui) cablingView(gtx C) D {
 				layout.Rigid(wire),
 				layout.Rigid(layout.Spacer{Width: 8}.Layout),
 				layout.Flexed(1, end(r.b)),
-				layout.Rigid(th.IconButton(click, "x").Off(f.busy).Layout),
+				layout.Rigid(u.called("common.remove", th.IconButton(click, "x").Off(f.busy).Layout)),
 			)
 		})
 	}
@@ -366,9 +366,9 @@ func (u *ui) cablingView(gtx C) D {
 	picker := func(dev, port *kit.Select, other string, list []simulator.Port, chosen bool) func(C) D {
 		return func(gtx C) D {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(th.Select(dev, devices(other)...).Wide(200).Off(f.busy).Layout),
+				layout.Rigid(th.Select(dev, devices(other)...).Wide(200).Off(f.busy).Called(tr.T("native.routes.device")).Layout),
 				layout.Rigid(layout.Spacer{Height: 6}.Layout),
-				layout.Rigid(th.Select(port, ports(list)...).Wide(200).Off(f.busy || !chosen).Layout),
+				layout.Rigid(th.Select(port, ports(list)...).Wide(200).Off(f.busy || !chosen).Called(tr.T("portmap.col.port")).Layout),
 			)
 		}
 	}

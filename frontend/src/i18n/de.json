@@ -7587,13 +7587,36 @@
         "same": "Bereits angegeben"
       },
       "unread": "Nicht gelesene Spalten: {names}"
+    },
+    "heard": {
+      "bar": "Titelleiste",
+      "status": "Statusleiste",
+      "tree": "MIB-Baum",
+      "back": "Zurück",
+      "more": "Weitere Aktionen",
+      "clear": "Leeren",
+      "tickAll": "Alle Zeilen ankreuzen",
+      "minimize": "Minimieren",
+      "maximize": "Maximieren",
+      "restore": "Wiederherstellen",
+      "component": "Komponente",
+      "which": "Welche",
+      "operation": "SNMP-Operation",
+      "views": "Ansichten",
+      "pages": "Seiten",
+      "tick": "{name} auswählen",
+      "remove": "{name} entfernen",
+      "colour": "Farbe {n}",
+      "width": "Breite des Bereichs",
+      "height": "Höhe der Liste",
+      "cell": "Spalte {x}, Zeile {y}, {w} breit, {h} hoch"
     }
   },
   "classicLeaving": {
     "title": "Dieses Fenster wird entfernt",
     "body": "Sie verwenden die klassische Oberfläche. Das nächste Update von SnmpLens entfernt sie; an ihrer Stelle öffnet sich dann das neue Fenster mit denselben Einstellungen, Zielen, Verläufen und MIBs.",
     "now": "Sie können das neue Fenster schon jetzt öffnen. Wenn Sie etwas an diesem hält, sagen Sie es uns bitte, damit es vorher behoben wird.",
-    "reader": "SnmpLens hat dieses Fenster geöffnet, weil ein Screenreader läuft: Das neue kann von einem Screenreader noch nicht gelesen werden. Wenn Sie darauf angewiesen sind, sagen Sie es uns bitte, und installieren Sie das nächste Update erst, wenn in dessen Hinweisen steht, dass das neue Fenster gelesen werden kann.",
+    "reader": "SnmpLens hat dieses Fenster geöffnet, weil ein Screenreader läuft. Unter Linux kann auch das neue gelesen werden: Starten Sie es mit „snmplens ui“. Unter Windows und macOS geht das noch nicht. Wenn Sie auf einen Screenreader angewiesen sind, sagen Sie es uns bitte, und installieren Sie das nächste Update erst, wenn in dessen Hinweisen steht, dass das neue Fenster auf Ihrem System gelesen werden kann.",
     "report": "Grund mitteilen",
     "stay": "Vorerst bleiben",
     "open": "Neues Fenster öffnen"

@@ -90,6 +90,8 @@ func severityColour(c kit.Colours, sev string) (color.NRGBA, bool) {
 
 // eventRow is what a row of the list keeps between frames.
 type eventRow struct {
+	// line is what the keyboard goes to where there is nothing to tick.
+	line              kit.Stop
 	sel, payload, ack widget.Clickable
 	ask, try, take    widget.Clickable
 	askTip, tryTip    kit.Tip
@@ -145,7 +147,7 @@ type eventsPage struct {
 	maintenanceGone widget.Clickable
 	selected        map[string]bool
 	rowsState       map[string]*eventRow
-	list            widget.List
+	list            kit.Rows
 
 	// payload is the raw notification a row opened, in its dialog.
 	payload     *widget.Editor

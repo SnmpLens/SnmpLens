@@ -14,6 +14,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/native/a11y"
 	"SnmpLens/internal/native/icon"
 )
 
@@ -42,6 +43,8 @@ type RichStyle struct {
 	Colour color.NRGBA
 	// Lit says that a word is one of those looked for.
 	Lit func(word string) bool
+	// Level is a heading's, 0 for a text.
+	Level int
 }
 
 // Rich is a paragraph of spans in the interface's face.
@@ -123,7 +126,38 @@ const richCommand = 34
 // Seeing marks the words lit says are looked for; nil marks none.
 func (r RichStyle) Seeing(lit func(word string) bool) RichStyle { r.Lit = lit; return r }
 
+// Heading says that it is the title of what follows, under those of a smaller level.
+func (r RichStyle) Heading(level int) RichStyle { r.Level = level; return r }
+
 func (r RichStyle) Layout(gtx C) D {
+	return r.th.saying(gtx, func() a11y.Said {
+		var all strings.Builder
+		for _, s := range r.Spans {
+			all.WriteString(s.Text)
+		}
+		said := a11y.Said{Role: a11y.Text, Name: strings.Join(strings.Fields(all.String()), " ")}
+		if r.Level > 0 {
+			said.Role, said.Place.Level = a11y.Heading, r.Level
+		}
+		return said
+	}, r.laid)
+}
+
+// links are the texts of what can be pressed, when they are heard.
+func (r RichStyle) links() map[*widget.Clickable]string {
+	if !r.th.used.hears {
+		return nil
+	}
+	out := map[*widget.Clickable]string{}
+	for _, s := range r.Spans {
+		if s.Click != nil {
+			out[s.Click] = strings.TrimSpace(out[s.Click] + s.Text)
+		}
+	}
+	return out
+}
+
+func (r RichStyle) laid(gtx C) D {
 	width := gtx.Constraints.Max.X
 	gap := gtx.Sp(r.Size) * 3 / 10
 	pad := gtx.Dp(3)
@@ -188,6 +222,7 @@ func (r RichStyle) Layout(gtx C) D {
 	if len(line) > 0 {
 		lines = append(lines, line)
 	}
+	links := r.links()
 	y, lead := 0, gtx.Dp(3)
 	for i, l := range lines {
 		asc, desc := 0, 0
@@ -223,7 +258,19 @@ func (r RichStyle) Layout(gtx C) D {
 				g := gtx
 				g.Constraints = layout.Exact(image.Pt(p.w-from, p.h+2*lead))
 				o := op.Offset(image.Pt(from, -lead)).Push(gtx.Ops)
-				p.click.Layout(g, func(gtx C) D { return D{Size: gtx.Constraints.Min} })
+				link := func(gtx C) D {
+					return p.click.Layout(gtx, func(gtx C) D { return D{Size: gtx.Constraints.Min} })
+				}
+				if r.th.used.hears { // one link, however many words it has
+					s := a11y.Said{Role: a11y.Hidden}
+					if name := links[p.click]; name != "" {
+						s = a11y.Said{Role: a11y.Button, Key: p.click, Name: name, State: active(gtx.Focused(p.click))}
+						delete(links, p.click)
+					}
+					r.th.As(g, s, link)
+				} else {
+					link(g)
+				}
 				o.Pop()
 				area.Pop()
 			}

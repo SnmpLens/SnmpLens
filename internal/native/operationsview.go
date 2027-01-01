@@ -471,7 +471,7 @@ func (u *ui) findable(gtx C, c *resultCard, oid string, name layout.Widget) D {
 	}
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 		layout.Flexed(1, name),
-		layout.Rigid(u.th.IconButton(clickOf(c.finds, oid), "package").Smaller().Layout),
+		layout.Rigid(u.called("mibFinder.findIts", u.th.IconButton(clickOf(c.finds, oid), "package").Smaller().Layout)),
 	)
 }
 

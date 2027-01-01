@@ -551,7 +551,7 @@ func (u *ui) importReportParts(r *fetchReport, rep importReport) []func(C) D {
 			}
 			return u.rows(gtx, 4,
 				func(gtx C) D {
-					return r.ignoredBtn.Layout(gtx, func(gtx C) D {
+					return th.Folding(gtx, &r.ignoredBtn, r.showIgnored, func(gtx C) D {
 						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 							layout.Rigid(func(gtx C) D { return icon.Layout(gtx, glyph, 13, c.Muted) }),
 							layout.Rigid(layout.Spacer{Width: 4}.Layout),
@@ -591,7 +591,7 @@ func (u *ui) importRowView(gtx C, r *fetchReport, row importRow) D {
 		status = row.load.status
 	}
 	head := func(gtx C) D {
-		return clickOf(r.heads, row.module).Layout(gtx, func(gtx C) D {
+		return th.Folding(gtx, clickOf(r.heads, row.module), open, func(gtx C) D {
 			glyph := "chevron-right"
 			if open {
 				glyph = "chevron-down"
@@ -820,7 +820,7 @@ func (u *ui) diagnosis(gtx C, dv *diagnosisView, d *mib.LoadDiagnosis, fileName,
 			if dv.open {
 				glyph = "chevron-down"
 			}
-			return dv.raw.Layout(gtx, func(gtx C) D {
+			return th.Folding(gtx, &dv.raw, dv.open, func(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(func(gtx C) D { return icon.Layout(gtx, glyph, 12, c.Muted) }),
 					layout.Rigid(layout.Spacer{Width: 4}.Layout),

@@ -92,7 +92,7 @@ func (u *ui) sheetTabs(gtx C) D {
 			row[i].Label = count(tr.T("native.sheet.software"), devicesheet.Software, len(p.sheet.Software))
 		}
 	}
-	return u.th.Tabs(&p.tabs, row).Layout(gtx)
+	return u.th.Tabs(&p.tabs, row).Called(u.tr.T("native.heard.views")).Layout(gtx)
 }
 
 // sheetPage is the page shown, or that it is being read.
@@ -320,7 +320,7 @@ func (u *ui) factLines(gtx C, facts []fact) D {
 
 // followTick is the box that has a resource followed, and the room of one where
 // it cannot be.
-func (u *ui) followTick(gtx C, formula string) D {
+func (u *ui) followTick(gtx C, formula, name string) D {
 	p := &u.sheet
 	if _, enabled := p.isTarget(); !enabled {
 		return D{}
@@ -329,7 +329,7 @@ func (u *ui) followTick(gtx C, formula string) D {
 		if formula == "" {
 			return D{Size: image.Pt(gtx.Dp(18), gtx.Dp(18))}
 		}
-		return u.checkBox(gtx, clickOf(p.ticks, formula), p.ticked[formula])
+		return u.checkBox(gtx, clickOf(p.ticks, formula), p.ticked[formula], name)
 	})
 }
 
@@ -348,7 +348,7 @@ func (u *ui) resourceLine(gtx C, r resource) D {
 	}
 	return layout.Inset{Top: 4, Bottom: 4}.Layout(gtx, func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(func(gtx C) D { return u.followTick(gtx, r.formula) }),
+			layout.Rigid(func(gtx C) D { return u.followTick(gtx, r.formula, r.name) }),
 			layout.Rigid(func(gtx C) D {
 				w := min(gtx.Dp(230), gtx.Constraints.Max.X/3)
 				gtx.Constraints.Min.X, gtx.Constraints.Max.X = w, w

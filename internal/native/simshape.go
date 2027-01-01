@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"gioui.org/f32"
-	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/text"
@@ -444,10 +443,7 @@ func (u *ui) shapeCard(shape string, can bool) layout.Widget {
 	name := tr.T(shapeNameKey + shape)
 	return func(gtx C) D {
 		on := f.shape == shape
-		return click.Layout(gtx, func(gtx C) D {
-			semantic.Button.Add(gtx.Ops)
-			semantic.DescriptionOp(name).Add(gtx.Ops)
-			semantic.SelectedOp(on).Add(gtx.Ops)
+		return th.Among(gtx, &f.picks, click, "", on, func(gtx C) D {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			rec := op.Record(gtx.Ops)
 			ink, hush := c.Text, c.Muted

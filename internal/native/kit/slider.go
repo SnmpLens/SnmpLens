@@ -9,6 +9,8 @@ import (
 	"gioui.org/io/pointer"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+
+	"SnmpLens/internal/native/a11y"
 )
 
 // Slider is the state of a level set by drawing it along: pressed where it
@@ -21,6 +23,7 @@ type Slider struct {
 	pointer     bool
 	moved, done bool
 	hover       bool
+	put         *float64
 	// width is the way the knob goes and half its own half, at the last frame.
 	width, half int
 }
@@ -51,6 +54,10 @@ func (s *Slider) Update(gtx C, r Range, at float64) (moved, done bool) {
 		if v = r.round(v); v != s.Value {
 			s.Value, s.moved = v, true
 		}
+	}
+	if s.put != nil {
+		to(*s.put)
+		s.put, s.done = nil, true
 	}
 	for {
 		ev, ok := gtx.Event(
@@ -122,6 +129,9 @@ func (s *Slider) Update(gtx C, r Range, at float64) (moved, done bool) {
 	return s.moved, s.done
 }
 
+// Put moves it as the pointer would, for whoever moves it otherwise: heard at its next Update.
+func (s *Slider) Put(v float64) { s.put = &v }
+
 // under is the level at x of what the last frame drew.
 func (s *Slider) under(x float32, r Range) float64 {
 	if s.width <= 0 {
@@ -132,6 +142,7 @@ func (s *Slider) under(x float32, r Range) float64 {
 
 // SliderStyle is a slider drawn over the width it is given.
 type SliderStyle struct {
+	name  string
 	th    *Theme
 	s     *Slider
 	r     Range
@@ -145,6 +156,7 @@ func (th *Theme) Slider(s *Slider, r Range) SliderStyle { return SliderStyle{th:
 
 // As has it say how the level is: good or a value, too much, or worse.
 func (s SliderStyle) As(state State) SliderStyle       { s.State = state; return s }
+func (s SliderStyle) Called(name string) SliderStyle   { s.name = name; return s }
 func (s SliderStyle) Marked(at ...float64) SliderStyle { s.Marks = at; return s }
 func (s SliderStyle) Off(disabled bool) SliderStyle    { s.Disabled = disabled; return s }
 func (s SliderStyle) share(v float64) float64 {
@@ -152,6 +164,13 @@ func (s SliderStyle) share(v float64) float64 {
 }
 
 func (s SliderStyle) Layout(gtx C) D {
+	return s.th.saying(gtx, func() a11y.Said {
+		return a11y.Said{Role: a11y.Slider, Key: s.s, Takes: s.s, Name: s.name, State: active(gtx.Focused(s.s)) | a11y.Off.When(s.Disabled),
+			Range: &a11y.Range{Min: s.r.Min, Max: s.r.Max, Step: s.r.Step, At: s.s.Value}}
+	}, s.laid)
+}
+
+func (s SliderStyle) laid(gtx C) D {
 	if s.Disabled {
 		defer paint.PushOpacity(gtx.Ops, 0.5).Pop()
 	}

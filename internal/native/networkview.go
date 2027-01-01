@@ -25,46 +25,54 @@ func (u *ui) networkPageView(gtx C, f frame) D {
 	if p.view == netTopology && !u.aside.open {
 		head = layout.Rigid(func(C) D { return D{} }) // it is in the map's bar
 	}
-	d := layout.Inset{Top: 8, Left: 16, Right: 16, Bottom: 12}.Layout(gtx, func(gtx C) D {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			head,
-			layout.Flexed(1, func(gtx C) D {
-				switch p.view {
-				case netIPScan:
-					return u.ipScanView(gtx)
-				case netPorts:
-					return u.portsView(gtx)
-				case netTraffic:
-					return u.trafficView(gtx)
-				case netRoutes:
-					return u.routesView(gtx)
-				case netVPN:
-					return u.vpnView(gtx)
-				case netClocks:
-					return u.clocksView(gtx)
-				case netTopology:
-					if u.aside.open {
-						return u.awayView(gtx)
+	tool := func(gtx C) D {
+		return layout.Inset{Top: 8, Left: 16, Right: 16, Bottom: 12}.Layout(gtx, func(gtx C) D {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				head,
+				layout.Flexed(1, func(gtx C) D {
+					switch p.view {
+					case netIPScan:
+						return u.ipScanView(gtx)
+					case netPorts:
+						return u.portsView(gtx)
+					case netTraffic:
+						return u.trafficView(gtx)
+					case netRoutes:
+						return u.routesView(gtx)
+					case netVPN:
+						return u.vpnView(gtx)
+					case netClocks:
+						return u.clocksView(gtx)
+					case netTopology:
+						if u.aside.open {
+							return u.awayView(gtx)
+						}
+						return u.topoView(gtx)
+					case netPing:
+						return u.pingView(gtx)
+					case netTraceroute:
+						return u.traceView(gtx)
+					case netTime:
+						return u.timeView(gtx)
+					case netSubnet:
+						return u.subnetView(gtx)
+					case netWake:
+						return u.wakeView(gtx)
 					}
-					return u.topoView(gtx)
-				case netPing:
-					return u.pingView(gtx)
-				case netTraceroute:
-					return u.traceView(gtx)
-				case netTime:
-					return u.timeView(gtx)
-				case netSubnet:
-					return u.subnetView(gtx)
-				case netWake:
-					return u.wakeView(gtx)
-				}
-				if page := u.pageOf(p.view); page != nil {
-					return page.view(u, gtx)
-				}
-				return u.discoveryView(gtx)
-			}),
-		)
-	})
+					if page := u.pageOf(p.view); page != nil {
+						return page.view(u, gtx)
+					}
+					return u.discoveryView(gtx)
+				}),
+			)
+		})
+	}
+	d := D{}
+	if p.list.open {
+		d = u.th.Covered(gtx, tool)
+	} else {
+		d = tool(gtx)
+	}
 	if u.watchHere() {
 		u.watchView(gtx)
 	}

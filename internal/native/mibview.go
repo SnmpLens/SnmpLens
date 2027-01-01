@@ -172,12 +172,12 @@ func (u *ui) favourites(gtx C) D {
 										return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 											layout.Rigid(func(gtx C) D { return icon.Layout(gtx, kindIcon(fav.Type), 14, c.Muted) }),
 											layout.Rigid(layout.Spacer{Width: 6}.Layout),
-											layout.Flexed(1, u.th.Label(12, col, fav.Name).Layout),
+											layout.Flexed(1, u.th.Label(12, col, cmpOr(fav.Name, fav.OID)).Layout),
 										)
 									})
 								})
 							}),
-							layout.Rigid(u.th.IconButton(rm, "x").Layout),
+							layout.Rigid(u.called("common.remove", u.th.IconButton(rm, "x").Layout)),
 						)
 					})
 				}),
@@ -264,9 +264,9 @@ func (u *ui) nodeDetails(gtx C) D {
 	}
 	c := u.th.C
 	rows := u.detailRows(t.sel)
-	fold := "chevron-down"
+	fold, does := "chevron-down", "nodeDetails.collapse"
 	if t.details {
-		fold = "chevron-up"
+		fold, does = "chevron-up", "nodeDetails.expand"
 	}
 	// The tree keeps most of the panel: the details scroll in a quarter of
 	// it, never more than the webview's 400, and leave the tree ten rows
@@ -280,7 +280,7 @@ func (u *ui) nodeDetails(gtx C) D {
 						layout.Rigid(func(gtx C) D { return icon.Layout(gtx, "clipboard-list", 15, c.Text) }),
 						layout.Rigid(layout.Spacer{Width: 6}.Layout),
 						layout.Flexed(1, u.th.Label(13, c.Text, u.tr.T("nodeDetails.title")).Bold().Layout),
-						layout.Rigid(u.th.IconButton(&t.detailsBtn, fold).Layout),
+						layout.Rigid(u.th.IconButton(&t.detailsBtn, fold).Called(u.tr.T(does)).Folding(t.details).Layout),
 					)
 				}),
 				layout.Rigid(func(gtx C) D {

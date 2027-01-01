@@ -27,6 +27,9 @@ func (s *shell) typing(k int) *oidField {
 	}
 	o.tab.Selected = k
 	o.oid[k].SetText("")
+	// Gone to from elsewhere: the keyboard may be on it already.
+	s.gtx.Execute(key.FocusCmd{Tag: &s.u.hdr.settings})
+	s.frame()
 	s.gtx.Execute(key.FocusCmd{Tag: &o.oid[k]})
 	s.frame()
 	s.frame()

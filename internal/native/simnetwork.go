@@ -662,7 +662,7 @@ func (u *ui) networkCard(gtx C, n *simNetwork, job *simJob) D {
 					if total == 0 {
 						return D{}
 					}
-					return layout.Inset{Right: 8}.Layout(gtx, th.IconButton(&r.fold, fold).Layout)
+					return layout.Inset{Right: 8}.Layout(gtx, th.IconButton(&r.fold, fold).Called(n.name).Folding(fold == "chevron-down").Layout)
 				}),
 				layout.Rigid(func(gtx C) D { return icon.Layout(gtx, "network", 24, c.OID) }),
 				layout.Rigid(layout.Spacer{Width: 12}.Layout),
@@ -688,7 +688,7 @@ func (u *ui) networkCard(gtx C, n *simNetwork, job *simJob) D {
 				line := []func(C) D{th.Checkbox(&r.live, tr.T("native.simpilot.title")).Layout}
 				if r.live.Value {
 					names := []string{tr.T("native.simnet.mishaps.never"), tr.T("native.simnet.mishaps.tenMinutes"), tr.T("native.simnet.mishaps.hour"), tr.T("native.simnet.mishaps.sixHours"), tr.T("native.simnet.mishaps.day")}
-					line = append(line, th.Select(&r.mishaps, names...).Wide(300).Layout)
+					line = append(line, th.Select(&r.mishaps, names...).Wide(300).Called(tr.T("native.simpage.breakdowns")).Layout)
 				}
 				if n.broken > 0 {
 					line = append(line, th.Button(&r.broken, kit.Tertiary, tr.T("native.simnet.broken", "count", n.broken)).WithIcon("triangle-alert").Smaller().On(u.nets.broken[n.name]).Layout)

@@ -12,6 +12,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/native/a11y"
 	"SnmpLens/internal/native/icon"
 )
 
@@ -198,7 +199,10 @@ func (s MenuStyle) Layout(gtx C) D {
 	area := clip.Rect(r).Push(gtx.Ops)
 	event.Op(gtx.Ops, m)
 	area.Pop()
-	call.Add(gtx.Ops)
+	s.th.As(gtx, a11y.Said{Role: a11y.Menu, Key: m, State: active(m.hot < 0)}, func(gtx C) D {
+		call.Add(gtx.Ops)
+		return dims
+	})
 	return D{}
 }
 
@@ -212,7 +216,19 @@ func (s MenuStyle) entry(gtx C, i int, it MenuItem) D {
 			return D{Size: size}
 		})
 	}
+	return s.th.saying(gtx, func() a11y.Said {
+		out := a11y.Said{Role: a11y.MenuItem, Key: s.m.item(i), Name: it.Label, State: a11y.Off.When(it.Off) | active(s.m.hot == i)}
+		if it.Off {
+			out.About = it.Why
+		}
+		return out
+	}, func(gtx C) D { return s.line(gtx, i, it) })
+}
+
+func (s MenuStyle) line(gtx C, i int, it MenuItem) D {
+	c := s.th.C
 	click := s.m.item(i)
+	s.th.inner(click)
 	return click.Layout(gtx, func(gtx C) D {
 		fg := c.Text
 		if it.Off {

@@ -16,9 +16,11 @@ import (
 	"runtime"
 
 	"SnmpLens/internal/app"
+	"SnmpLens/internal/native/a11y"
 	"SnmpLens/internal/native/i18n"
 	"SnmpLens/internal/windowid"
 	"SnmpLens/internal/windowpref"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/updater"
 
 	gioapp "gioui.org/app"
@@ -69,13 +71,21 @@ func Run(opts app.Options, locales fs.FS) error {
 	if runtime.GOOS != "js" { // a page has one canvas
 		u.raise = func() { go ws.show() }
 		for _, s := range []sideLaid{
-			{&u.aside.sideWindow, image.Pt(1200, 820), u.asideFrame, u.attachMap, u.aside.mode},
-			{&u.docs.sideWindow, image.Pt(1040, 800), u.docsFrame, u.docs.end, func(bool) {}},
+			{&u.aside.sideWindow, "map", image.Pt(1200, 820), u.asideFrame, u.attachMap, u.aside.mode},
+			{&u.docs.sideWindow, "documentation", image.Pt(1040, 800), u.docsFrame, u.docs.end, func(bool) {}},
 		} {
 			s.begin = func(title string) { ws.openSide(u, title, s) }
 			s.raise = u.raise // never while a frame is laid out: the other window waits for it
 			s.wake = ws.invalidate
 		}
+	}
+
+	u.hearing.begin = func(do func(a11y.Deed)) (a11y.Bridge, error) { return a11y.Connect(title, updater.Version, do) }
+	u.hearing.draw = ws.invalidate
+	if stop, err := a11y.Watch(u.hearing.turn); err != nil {
+		logs.Debugf("asking whether a screen reader runs: %v", err)
+	} else {
+		defer stop()
 	}
 
 	release, err := life.Claim()
@@ -289,12 +299,13 @@ func loop(w *gioapp.Window, u *ui) error {
 	// of its own, Material blue. The window draws one instead whenever the
 	// platform does not, and it is the header (titleBar).
 	var deco widget.Decorations
-	platformDecorates := false
+	platformDecorates, front := false, false
 
 	var ops op.Ops
 	for {
 		switch e := w.Event().(type) {
 		case gioapp.DestroyEvent:
+			u.hearing.gone(mainWindow)
 			u.m.desk.setFocused(false)
 			u.frames.Lock()
 			u.editorClosing()
@@ -312,7 +323,8 @@ func loop(w *gioapp.Window, u *ui) error {
 			u.frames.Unlock()
 		case gioapp.ConfigEvent:
 			// A trap is said on the desktop while the window is not in front.
-			u.m.desk.setFocused(e.Config.Focused)
+			front = e.Config.Focused
+			u.m.desk.setFocused(front)
 			if e.Config.Focused && u.view != nil {
 				takeView(u.view)
 			}
@@ -331,9 +343,12 @@ func loop(w *gioapp.Window, u *ui) error {
 			if !platformDecorates {
 				u.deco = &deco
 			}
+			u.hearing.heeds(gtx, mainWindow, u.th)
 			u.layout(gtx)
+			said, told := u.th.Heard(), u.th.Told()
 			u.frames.Unlock()
 			e.Frame(gtx.Ops)
+			u.hearing.drew(mainWindow, title, gtx.Source, said, told, e.Size, front)
 		}
 	}
 }

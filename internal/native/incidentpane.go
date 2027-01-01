@@ -287,7 +287,7 @@ func (u *ui) incidentHead(gtx C) D {
 		layout.Flexed(1, func(gtx C) D {
 			if p.renaming {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Flexed(1, th.Field(&p.title, "").Layout),
+					layout.Flexed(1, th.Field(&p.title, "").Called(tr.T("native.incidents.titleField")).Layout),
 					layout.Rigid(th.IconButton(&p.keep, "check").Layout))
 			}
 			return u.rows(gtx, 3,

@@ -7587,13 +7587,36 @@
         "same": "Déjà indiqué"
       },
       "unread": "Colonnes non lues : {names}"
+    },
+    "heard": {
+      "bar": "Barre de titre",
+      "status": "Barre d'état",
+      "tree": "Arbre des MIB",
+      "back": "Retour",
+      "more": "Autres actions",
+      "clear": "Effacer",
+      "tickAll": "Cocher toutes les lignes",
+      "minimize": "Réduire",
+      "maximize": "Agrandir",
+      "restore": "Restaurer",
+      "component": "Composant",
+      "which": "Lequel",
+      "operation": "Opération SNMP",
+      "views": "Vues",
+      "pages": "Pages",
+      "tick": "Sélectionner {name}",
+      "remove": "Retirer {name}",
+      "colour": "Couleur {n}",
+      "width": "Largeur du panneau",
+      "height": "Hauteur de la liste",
+      "cell": "Colonne {x}, ligne {y}, largeur {w}, hauteur {h}"
     }
   },
   "classicLeaving": {
     "title": "Cette fenêtre va disparaître",
     "body": "Vous utilisez l’interface classique. La prochaine mise à jour de SnmpLens la retire, et la nouvelle fenêtre s’ouvrira à sa place, avec les mêmes paramètres, cibles, historique et MIB.",
     "now": "Vous pouvez ouvrir la nouvelle fenêtre dès maintenant. Si quelque chose vous retient dans celle-ci, dites-le-nous, pour que ce soit corrigé avant.",
-    "reader": "SnmpLens a ouvert cette fenêtre parce qu’un lecteur d’écran est actif : la nouvelle ne peut pas encore être lue par un lecteur d’écran. Si vous en dépendez, dites-le-nous, et n’installez pas la prochaine mise à jour avant que ses notes indiquent que la nouvelle fenêtre peut être lue.",
+    "reader": "SnmpLens a ouvert cette fenêtre parce qu’un lecteur d’écran est actif. Sous Linux, la nouvelle peut être lue aussi : ouvrez-la avec « snmplens ui ». Sous Windows et macOS, elle ne peut pas encore l’être. Si vous dépendez d’un lecteur d’écran, dites-le-nous, et n’installez pas la prochaine mise à jour avant que ses notes indiquent que la nouvelle fenêtre peut être lue sur votre système.",
     "report": "Nous dire pourquoi",
     "stay": "Rester pour l’instant",
     "open": "Ouvrir la nouvelle fenêtre"

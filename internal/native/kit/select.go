@@ -15,6 +15,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/native/a11y"
 	"SnmpLens/internal/native/icon"
 )
 
@@ -176,6 +177,9 @@ type SelectStyle struct {
 	// Barred are the options that cannot be chosen, by their place, with why: drawn
 	// faded, and passed over by the arrows. One may be the option chosen already.
 	Barred map[int]string
+	// Name is what is chosen with it, for a screen reader: the option alone does not say.
+	// One with its name written beside it has it from there.
+	Name string
 }
 
 // SelectAct is what a list offers to do beside its options: "New map". The page reads
@@ -189,11 +193,12 @@ func (th *Theme) Select(s *Select, options ...string) SelectStyle {
 	return SelectStyle{th: th, s: s, Options: options}
 }
 
-func (st SelectStyle) Wide(w unit.Dp) SelectStyle    { st.Width = w; return st }
-func (st SelectStyle) Off(disabled bool) SelectStyle { st.Disabled = disabled; return st }
-func (st SelectStyle) WithIcon(n string) SelectStyle { st.Icon = n; return st }
-func (st SelectStyle) Tall() SelectStyle             { st.InBar = true; return st }
-func (st SelectStyle) Half() SelectStyle             { st.Halved = true; return st }
+func (st SelectStyle) Called(name string) SelectStyle { st.Name = name; return st }
+func (st SelectStyle) Wide(w unit.Dp) SelectStyle     { st.Width = w; return st }
+func (st SelectStyle) Off(disabled bool) SelectStyle  { st.Disabled = disabled; return st }
+func (st SelectStyle) WithIcon(n string) SelectStyle  { st.Icon = n; return st }
+func (st SelectStyle) Tall() SelectStyle              { st.InBar = true; return st }
+func (st SelectStyle) Half() SelectStyle              { st.Halved = true; return st }
 
 // Under writes a heading before option i, and Ending ends the list with what it offers
 // to do.
@@ -242,6 +247,13 @@ func (st SelectStyle) Layout(gtx C) D {
 
 // field is the field: what is chosen, and the chevron that says there is more.
 func (st SelectStyle) field(gtx C, click *widget.Clickable, open bool, label string) D {
+	return st.th.saying(gtx, func() a11y.Said {
+		return a11y.Said{Role: a11y.Combo, Key: click, Name: st.Name, Value: label,
+			State: a11y.Opens | a11y.Open.When(open) | a11y.Off.When(st.Disabled) | active(gtx.Focused(click))}
+	}, func(gtx C) D { return st.drawn(gtx, click, open, label) })
+}
+
+func (st SelectStyle) drawn(gtx C, click *widget.Clickable, open bool, label string) D {
 	c := st.th.C
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	gtx.Constraints.Min.Y = 0
@@ -312,9 +324,10 @@ type OpenerStyle struct {
 	label string
 }
 
-func (o OpenerStyle) Wide(w unit.Dp) OpenerStyle    { o.st.Width = w; return o }
-func (o OpenerStyle) Tall() OpenerStyle             { o.st.InBar = true; return o }
-func (o OpenerStyle) WithIcon(n string) OpenerStyle { o.st.Icon = n; return o }
+func (o OpenerStyle) Wide(w unit.Dp) OpenerStyle     { o.st.Width = w; return o }
+func (o OpenerStyle) Called(name string) OpenerStyle { o.st.Name = name; return o }
+func (o OpenerStyle) Tall() OpenerStyle              { o.st.InBar = true; return o }
+func (o OpenerStyle) WithIcon(n string) OpenerStyle  { o.st.Icon = n; return o }
 
 func (o OpenerStyle) Layout(gtx C) D {
 	if o.st.Width > 0 {
@@ -408,7 +421,11 @@ func (st SelectStyle) list(gtx C, field image.Point) {
 			if i == s.Selected {
 				fg, mark = c.Accent, "check"
 			}
-			row := func(gtx C) D { return st.row(gtx, s.option(i), st.Options[i], "", fg, mark) }
+			row := func(gtx C) D {
+				return st.th.As(gtx, a11y.Said{Role: a11y.Option, Key: s.option(i), Name: st.Options[i],
+					State: a11y.Selects | a11y.Selected.When(i == s.Selected), Place: a11y.Place{At: i + 1, Of: len(st.Options)}},
+					func(gtx C) D { return st.row(gtx, s.option(i), st.Options[i], "", fg, mark) })
+			}
 			if why, no := st.Barred[i]; no {
 				row = func(gtx C) D { return st.barred(gtx, st.Options[i], why) }
 			}
@@ -445,5 +462,12 @@ func (st SelectStyle) list(gtx C, field image.Point) {
 	area := clip.Rect(r).Push(gtx.Ops)
 	event.Op(gtx.Ops, s)
 	area.Pop()
-	call.Add(gtx.Ops)
+	name := st.Name
+	if name == "" && s.Selected >= 0 && s.Selected < len(st.Options) {
+		name = st.Options[s.Selected]
+	}
+	st.th.As(gtx, a11y.Said{Role: a11y.List, Key: s, Name: name}, func(gtx C) D {
+		call.Add(gtx.Ops)
+		return dims
+	})
 }

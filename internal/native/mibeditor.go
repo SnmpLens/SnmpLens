@@ -114,7 +114,7 @@ type mibEditor struct {
 	onlyProblems                 bool
 	onlyClick, refresh, external widget.Clickable
 	fileRows                     map[string]*widget.Clickable
-	fileList                     widget.List
+	fileList                     kit.Rows
 
 	// src is the file as it was read, nil when none is open; buffer is the
 	// text on the surface, an what its latest analysis found.
@@ -146,7 +146,7 @@ type mibEditor struct {
 	symbolsOpen                                        bool
 	symbolFilter                                       widget.Editor
 	symbolRows                                         map[string]*widget.Clickable
-	symbolList                                         widget.List
+	symbolList                                         kit.Rows
 
 	// textMenu is the text's context menu (mibeditormenu.go).
 	textMenu textMenuState
@@ -155,7 +155,7 @@ type mibEditor struct {
 	outlineHead   widget.Clickable
 	outlineFilter widget.Editor
 	outlineRows   map[int]*widget.Clickable
-	outlineList   widget.List
+	outlineList   kit.Rows
 
 	table problemTable
 	// askFile asks the assistant about the file.
@@ -195,7 +195,7 @@ type problemTable struct {
 	fixAll   map[string]*widget.Clickable
 	unmute   map[string]*widget.Clickable
 	copy     widget.Clickable
-	list     widget.List
+	list     kit.Rows
 	jump     []widget.Clickable
 	fix      []widget.Clickable
 	mute     []widget.Clickable

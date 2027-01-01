@@ -11,8 +11,8 @@ import (
 
 // Orca, and what any desktop starts as a screen reader, sets ScreenReaderEnabled
 // on the accessibility bus's launcher, which answers on the session bus: the
-// property GTK 4 reads for the same question. A Flatpak may read it, as GTK 4
-// in one does.
+// property GTK 4 reads for the same question. A Flatpak may read it only if its
+// manifest says so (--talk-name=org.a11y.Bus).
 const (
 	busName      = "org.a11y.Bus"
 	objectPath   = "/org/a11y/bus"

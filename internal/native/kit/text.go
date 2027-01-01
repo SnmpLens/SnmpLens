@@ -13,6 +13,8 @@ import (
 	"gioui.org/text"
 	"gioui.org/unit"
 	"gioui.org/widget"
+
+	"SnmpLens/internal/native/a11y"
 )
 
 type (
@@ -65,6 +67,21 @@ func (l LabelStyle) Wrapped(lines int) LabelStyle {
 func (l LabelStyle) Aligned(a text.Alignment) LabelStyle { l.Align = a; return l }
 
 func (l LabelStyle) Layout(gtx C) D {
+	if l.th.used.hears && l.Text != "" {
+		return l.th.As(gtx, a11y.Said{Role: l.role(), Name: l.Text}, l.laid)
+	}
+	return l.laid(gtx)
+}
+
+// role is what a text is: a title from the size nothing but one is written in.
+func (l LabelStyle) role() a11y.Role {
+	if l.Size >= 18 || l.Size >= 16 && l.Weight >= font.Bold {
+		return a11y.Heading
+	}
+	return a11y.Text
+}
+
+func (l LabelStyle) laid(gtx C) D {
 	face := l.th.FaceFor(l.Face, l.Text)
 	if face == l.Face {
 		return l.in(gtx, face)

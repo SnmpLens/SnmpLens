@@ -269,8 +269,8 @@ build carries; `SnmpLens ui` and `SnmpLens webview` open one this once. `cli.Win
 and `webview.go` — the built interface and the GTK window's icon embedded, Wails linked — is left out of a build
 tagged `nowebview`, CI's proof that nothing else needs Wails. While a screen reader runs, the classic window opens
 whatever the choice says, unless the command line names one (`internal/screenreader`: AT-SPI's
-`ScreenReaderEnabled` on Linux, `SPI_GETSCREENREADER` on Windows, NSWorkspace's VoiceOver on macOS): nothing reads the
-native one, its welcome included, and the webview is read by all of them.
+`ScreenReaderEnabled` on Linux, `SPI_GETSCREENREADER` on Windows, NSWorkspace's VoiceOver on macOS): the native
+one is read on Linux alone so far (`.claude/rules/screen-readers.md`), and the webview by all of them.
 
 **The classic window is opened only where it would open** (`internal/windowpref/opening.go`, `Decide`, pure and tested;
 #377). On Windows it needs the WebView2 runtime, and Wails, not finding it, offers to download it and ends the process
@@ -348,7 +348,8 @@ since a font's own line may be half as tall again. A face is cut WITH the space:
 that word's face, and was a hole as wide as a character. So a text is drawn through `kit`'s labels and fields, never
 with a typeface of its own. **A control that is off is drawn without its Clickable** (`pressed`, in the kit): Gio's
 `Disabled` keeps events from what is READ with that context alone, and a page reads its buttons at each frame with its
-own, so what was merely laid out in a disabled one was faded and still pressed.
+own, so what was merely laid out in a disabled one was faded and still pressed. **What it says to a screen reader, and
+where the keyboard goes**: `.claude/rules/screen-readers.md`, for whoever adds a page or a component.
 The shell is the webview's (step 4b): its header as the title bar, its eight tabs and shortcuts, its MIB panel
 folding with the width (`panel.go`: docked from 1200 dp, a rail from 900, a drawer below) and resized from its edge
 within the webview's bounds, by the pointer or the arrows. What the header shows is

@@ -3,6 +3,7 @@ package native
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"SnmpLens/internal/app"
@@ -42,7 +43,8 @@ func TestTheDevicesAnAnswerNamesAreOpened(t *testing.T) {
 	s.allowed().withAgent()
 	id := p.graph.Nodes[0].ID
 	node := p.byID[id]
-	s.app.book = &app.TargetBook{List: []app.Target{{Address: "10.9.9.9", Label: "Old printer", Enabled: true}}}
+	// Beside those of the map, which goes by the targets each time it reads them again.
+	s.app.book = &app.TargetBook{List: append(slices.Clone(s.app.book.List), app.Target{Address: "10.9.9.9", Label: "Old printer", Enabled: true})}
 	s.app.device = func(context.Context, string, devicesheet.Section) (devicesheet.Sheet, error) {
 		return devicesheet.Sheet{}, errors.New("it did not answer")
 	}

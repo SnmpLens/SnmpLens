@@ -222,7 +222,7 @@ type historyPage struct {
 	sorts            [5]widget.Clickable
 	page             int
 	prev, next       widget.Clickable
-	list             widget.List
+	list             kit.Rows
 	selectMode       bool
 	diffMode         bool
 	selectBtn        widget.Clickable

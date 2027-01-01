@@ -7587,13 +7587,36 @@
         "same": "Ya indicado"
       },
       "unread": "Columnas no leídas: {names}"
+    },
+    "heard": {
+      "bar": "Barra de título",
+      "status": "Barra de estado",
+      "tree": "Árbol MIB",
+      "back": "Volver",
+      "more": "Más acciones",
+      "clear": "Borrar",
+      "tickAll": "Marcar todas las filas",
+      "minimize": "Minimizar",
+      "maximize": "Maximizar",
+      "restore": "Restaurar",
+      "component": "Componente",
+      "which": "Cuál",
+      "operation": "Operación SNMP",
+      "views": "Vistas",
+      "pages": "Páginas",
+      "tick": "Seleccionar {name}",
+      "remove": "Quitar {name}",
+      "colour": "Color {n}",
+      "width": "Ancho del panel",
+      "height": "Alto de la lista",
+      "cell": "Columna {x}, fila {y}, {w} de ancho, {h} de alto"
     }
   },
   "classicLeaving": {
     "title": "Esta ventana va a desaparecer",
     "body": "Está usando la interfaz clásica. La próxima actualización de SnmpLens la retira, y la ventana nueva se abrirá en su lugar, con los mismos ajustes, objetivos, historial y MIB.",
     "now": "Puede abrir la ventana nueva ahora mismo. Si algo le retiene en esta, díganoslo, para corregirlo antes.",
-    "reader": "SnmpLens ha abierto esta ventana porque hay un lector de pantalla en uso: la nueva todavía no se puede leer con un lector de pantalla. Si depende de uno, díganoslo, y no instale la próxima actualización hasta que sus notas indiquen que la ventana nueva se puede leer.",
+    "reader": "SnmpLens ha abierto esta ventana porque hay un lector de pantalla en uso. En Linux, la nueva también se puede leer: ábrala con «snmplens ui». En Windows y macOS todavía no. Si depende de un lector de pantalla, díganoslo, y no instale la próxima actualización hasta que sus notas indiquen que la ventana nueva se puede leer en su sistema.",
     "report": "Decirnos por qué",
     "stay": "Quedarme por ahora",
     "open": "Abrir la ventana nueva"

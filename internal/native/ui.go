@@ -116,6 +116,7 @@ func (n *names) label(w preset.Widget, oid string) string {
 }
 
 type ui struct {
+	hearing hearing
 	// frames is held while a frame is laid out: the map's own window lays out this
 	// same ui, from a goroutine of its own. Nothing is asked of a window under it, since
 	// the other may be waiting for it.
@@ -227,6 +228,7 @@ func newUI(m *model, n *names, version string, tr *i18n.Catalog, src windowSourc
 	u.tab.Selected = indexOf(tabOperations)
 	u.dress()
 	u.speaks(tr)
+	u.th.Glyph = u.glyphName
 	return u
 }
 

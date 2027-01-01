@@ -193,7 +193,11 @@ func (u *ui) inlineTop(gtx C, label string, drop unit.Dp, w layout.Widget) D {
 }
 
 // checkBox is .chk: a box ticked when on.
-func (u *ui) checkBox(gtx C, click *widget.Clickable, on bool) D {
+func (u *ui) checkBox(gtx C, click *widget.Clickable, on bool, name string) D {
+	return u.th.Ticked(gtx, click, on, name, func(gtx C) D { return u.checkBoxLaid(gtx, click, on) })
+}
+
+func (u *ui) checkBoxLaid(gtx C, click *widget.Clickable, on bool) D {
 	c := u.th.C
 	return click.Layout(gtx, func(gtx C) D {
 		sz := gtx.Dp(18)

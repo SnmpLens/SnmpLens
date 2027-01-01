@@ -19,6 +19,7 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/engine"
+	"SnmpLens/internal/native/a11y"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/preset"
@@ -470,7 +471,7 @@ func (u *ui) watchAddView(gtx C, a *watchAdd, f frame) {
 	way := func(i int, mark, title, hint string) layout.Widget {
 		on := a.object == (i == 1)
 		return func(gtx C) D {
-			return a.ways[i].Layout(gtx, func(gtx C) D {
+			return th.Among(gtx, &a.ways, &a.ways[i], "", on, func(gtx C) D {
 				pointer.CursorPointer.Add(gtx.Ops)
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
 				edge, bg := c.Border, c.Cell
@@ -695,7 +696,10 @@ func (u *ui) modelTable(gtx C, a *watchAdd, rows []*modelRow) D {
 						th.Label(13, ink, tr.T("native.watch.devices", "count", len(r.devices))).Layout,
 						th.Label(12, c.Muted, by).Layout,
 						th.Code(13, ink, values).Layout,
-					}, func(gtx C) D { return u.smallIcon(gtx, clickFor(a.opens, r.File), mark, c.Muted) })
+					}, func(gtx C) D {
+						open := a11y.Said{Role: a11y.Button, Name: presetName(u, *r.Info), State: a11y.Opens | a11y.Open.When(a.opened[r.File])}
+						return th.As(gtx, open, func(gtx C) D { return u.smallIconLaid(gtx, clickFor(a.opens, r.File), mark, c.Muted) })
+					})
 				})
 			}))
 			if a.opened[r.File] {

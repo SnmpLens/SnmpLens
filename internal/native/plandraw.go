@@ -246,7 +246,7 @@ func (u *ui) planStrip(gtx C, size image.Point) {
 		glyph, word := u.toolWord(b)
 		on := pl.tool == b.tool && pl.kind == b.kind
 		draw := func(gtx C) D {
-			return b.click.Layout(gtx, func(gtx C) D {
+			return th.Among(gtx, &pl.tools, &b.click, "", on, func(gtx C) D {
 				box := image.Pt(gtx.Dp(wide), gtx.Dp(34))
 				if words {
 					box.Y = gtx.Dp(50)
@@ -385,7 +385,7 @@ func (u *ui) mapPicker(wide unit.Dp) layout.Widget {
 	if p.planned() {
 		glyph = "pencil"
 	}
-	s := th.Select(&p.choice, names...).WithIcon(glyph).Tall().Wide(wide)
+	s := th.Select(&p.choice, names...).WithIcon(glyph).Tall().Wide(wide).Called(tr.T("native.watch.map"))
 	if n := p.readMapsCount(); n < len(names) {
 		s = s.Under(0, tr.T("native.plan.maps")).Under(n, tr.T("native.plan.plans"))
 	}

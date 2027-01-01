@@ -296,7 +296,7 @@ func (u *ui) simDeviceRow(gtx C, dev app.SimulatedDevice) D {
 		for _, n := range notes {
 			opts = append(opts, n.Name)
 		}
-		left = append(left, th.Select(&r.send, opts...).Wide(170).Off(busy).Layout)
+		left = append(left, th.Select(&r.send, opts...).Wide(170).Called(tr.T("simulator.traps.notification")).Off(busy).Layout)
 	}
 	left = append(left, th.Button(&r.target, kit.Tertiary, tr.T("simulator.addAsTarget")).WithIcon("target").Smaller().Layout)
 	left = append(left, th.Button(&r.page, kit.Tertiary, tr.T("native.simpage.open")).WithIcon("sliders-horizontal").Smaller().Layout)

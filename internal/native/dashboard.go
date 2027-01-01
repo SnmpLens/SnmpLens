@@ -390,7 +390,7 @@ func (u *ui) dashboardPage(gtx C, f frame) D {
 							from := p.list.Position.Offset - top
 							seen := image.Pt(from-view/2, from+view*3/2)
 							if p.draft != nil {
-								return u.draftBoard(gtx, ds, seen, image.Pt(from, from+view))
+								return u.saidBoard(gtx, ds, func(gtx C) D { return u.draftBoard(gtx, ds, seen, image.Pt(from, from+view)) })
 							}
 							return u.board(gtx, ds, seen)
 						}),
@@ -469,7 +469,7 @@ func (u *ui) boardBar(gtx C, f frame, ds []drawing) D {
 				for _, s := range periods {
 					choices = append(choices, u.periodText(time.Duration(s)*time.Second))
 				}
-				return layout.Inset{Top: 4, Left: 10, Right: 10}.Layout(gtx, th.Select(&p.period, choices...).Wide(190).Layout)
+				return layout.Inset{Top: 4, Left: 10, Right: 10}.Layout(gtx, th.Select(&p.period, choices...).Wide(190).Called(tr.T("native.dash.period")).Layout)
 			}),
 			layout.Rigid(func(gtx C) D {
 				return layout.Inset{Top: 11, Right: 6}.Layout(gtx, func(gtx C) D { return u.pill(gtx, state, col, kit.Mix(col, c.Card, 0.15)) })
@@ -498,7 +498,7 @@ func (u *ui) boardTab(gtx C, click *widget.Clickable, active bool, b board) D {
 		faint = u.th.C.OnTint(faint, tint)
 	}
 	return layout.Inset{Right: 6, Top: 6, Bottom: 2}.Layout(gtx, func(gtx C) D {
-		return click.Layout(gtx, func(gtx C) D {
+		return u.th.Among(gtx, &u.dash.tabs, click, "", active, func(gtx C) D {
 			m := op.Record(gtx.Ops)
 			dims := layout.Inset{Left: 10, Right: 10, Top: 5, Bottom: 5}.Layout(gtx, func(gtx C) D {
 				col := u.th.C.Muted

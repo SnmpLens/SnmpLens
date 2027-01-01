@@ -22,6 +22,7 @@ import (
 	"github.com/oligo/gvcode/textstyle/decoration"
 	"github.com/oligo/gvcode/textstyle/syntax"
 
+	"SnmpLens/internal/native/a11y"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/theme"
@@ -567,7 +568,7 @@ func (s *smiSurface) changedBy(ok bool) bool {
 	return ok
 }
 
-func (s *smiSurface) layout(gtx C, th *kit.Theme) D {
+func (s *smiSurface) layout(gtx C, th *kit.Theme, name string) D {
 	s.style(th)
 	if s.faced != s.version {
 		// The system's faces, for a file with comments in Chinese, and for no
@@ -581,7 +582,10 @@ func (s *smiSurface) layout(gtx C, th *kit.Theme) D {
 	}
 	area := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
 	s.trackHover(gtx, th)
-	dims := s.ed.Layout(gtx, th.Shaper)
+	dims := th.Written(gtx, s.ed, name, func() a11y.Typed {
+		start, end := s.ed.Selection()
+		return a11y.Typed{Text: s.ed.Text(), Caret: start, Start: min(start, end), End: max(start, end)}
+	}, func(gtx C) D { return s.ed.Layout(gtx, th.Shaper) })
 	area.Pop()
 	s.fresh = false
 	s.showHover(gtx, s.comp.symbols())

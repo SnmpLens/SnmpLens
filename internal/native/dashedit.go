@@ -24,6 +24,7 @@ import (
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/engine"
+	"SnmpLens/internal/native/a11y"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/preset"
@@ -757,8 +758,10 @@ func (u *ui) draftKeys(gtx C, f frame, d *boardDraft) {
 			d.duplicate(d.sel)
 		case e.Modifiers.Contain(key.ModShift):
 			d.placed(resized(cells, i, dx, dy))
+			u.th.Tell(u.cellSaid(d.step().cells()[i]))
 		case dx+dy != 0:
 			d.placed(nudged(cells, i, dx, dy))
+			u.th.Tell(u.cellSaid(d.step().cells()[i]))
 		}
 	}
 }
@@ -782,6 +785,37 @@ func neighbour(cells []cell, i, dx, dy int) int {
 		}
 	}
 	return best
+}
+
+// saidBoard is the board being arranged for a screen reader: a list of its cards, of which
+// the arrows choose one, and the one chosen with where it is.
+func (u *ui) saidBoard(gtx C, ds []drawing, board layout.Widget) D {
+	d := u.dash.draft
+	if !u.th.Hears() {
+		return board(gtx)
+	}
+	on := gtx.Focused(&d.drag)
+	said := a11y.Said{Role: a11y.List, Key: &d.drag, Takes: &d.drag, Name: u.tr.T("native.dash.arrange"), About: u.tr.T("native.dash.arrangeHint"),
+		State: a11y.Active.When(on && d.index(d.sel) < 0)}
+	return u.th.As(gtx, said, board)
+}
+
+func (u *ui) cellSaid(c cell) string {
+	return u.tr.T("native.heard.cell", "x", c.x+1, "y", c.y+1, "w", c.w, "h", c.h)
+}
+
+// saidCard is one of them.
+func (u *ui) saidCard(gtx C, d *boardDraft, w drawing, i int, size image.Point) {
+	if !u.th.Hears() {
+		return
+	}
+	cells := d.step().cells()
+	at, chosen := cells[i], d.sel != 0 && d.sel == d.step().ids[i]
+	said := a11y.Said{Role: a11y.Option, Key: w.card, Takes: &d.drag, Place: a11y.Place{At: i + 1, Of: len(cells)},
+		Name:  cmp.Or(strings.TrimSpace(w.w.Title), u.tr.T(presetKey("preset.widget.", w.w.Kind))),
+		About: u.cellSaid(at),
+		State: a11y.Selects | a11y.Selected.When(chosen) | a11y.Active.When(chosen && gtx.Focused(&d.drag))}
+	u.th.As(gtx, said, func(gtx C) D { return D{Size: size} })
 }
 
 // draftBoard draws the board being arranged: the cards as they are, which no
@@ -887,11 +921,15 @@ func (u *ui) draftBoard(gtx C, ds []drawing, seen, view image.Point) D {
 func (u *ui) draftCard(gtx C, d *boardDraft, w drawing, i int, r image.Rectangle) {
 	c := u.th.C
 	card := w.card
-	u.cardAt(gtx.Disabled(), w, r, func(C, int) int { return card.toolsW })
+	u.th.As(gtx, a11y.Said{Role: a11y.Hidden}, func(gtx C) D { // drawn, and answering nothing
+		u.cardAt(gtx.Disabled(), w, r, func(C, int) int { return card.toolsW })
+		return D{Size: r.Max}
+	})
 
 	defer op.Offset(r.Min).Push(gtx.Ops).Pop()
 	size := r.Size()
 	gtx.Constraints = layout.Exact(size)
+	u.saidCard(gtx, d, w, i, size)
 	over := clip.Rect{Max: size}.Push(gtx.Ops)
 	event.Op(gtx.Ops, &card.over)
 	pointer.CursorGrab.Add(gtx.Ops)
@@ -961,7 +999,7 @@ func (u *ui) draftBar(gtx C, f frame) D {
 			layout.Rigid(func(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(th.Field(&d.name, tr.T("native.dash.boardName")).Wide(240).Layout), gap(8),
-					layout.Rigid(th.Select(&d.cadence, choices...).Wide(150).Layout), gap(8),
+					layout.Rigid(th.Select(&d.cadence, choices...).Wide(150).Called(tr.T("monitor.intervalLabel")).Layout), gap(8),
 					layout.Rigid(th.Button(&d.add, kit.Secondary, tr.T("native.dash.addWidget")).WithIcon("plus").Layout), gap(8),
 					layout.Rigid(func(gtx C) D { return u.barIcon(gtx, &d.undo, "undo-2", tr.T("native.dash.undo"), d.at == 0) }), gap(2),
 					layout.Rigid(func(gtx C) D {

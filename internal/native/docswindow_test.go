@@ -30,6 +30,7 @@ type docsShell struct {
 	r      input.Router
 	g      C
 	raised int
+	hear   listener
 }
 
 func (w *docsShell) Perform(system.Action)   { w.raised++ }
@@ -72,8 +73,10 @@ func (w *docsShell) page() {
 	w.g.Reset()
 	w.g.Now = time.Now()
 	w.g.Constraints = layout.Exact(w.size)
+	w.hear.hears(w.u.docs.th, w.g)
 	w.u.docsFrame(w.g)
 	w.r.Frame(w.g.Ops)
+	w.hear.heard(w.t, w.u.docs.th, &w.r, w.g, w.size)
 	asked := w.u.docs.sideWindow.asked
 	w.u.docs.sideWindow.asked = nil
 	for _, f := range asked {

@@ -93,7 +93,7 @@ func (u *ui) attachedView(gtx C) D {
 	return layout.Inset{Top: 8}.Layout(gtx, func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Flexed(1, func(gtx C) D { return u.aboutLine(gtx, "clipboard-list", u.th.C.Accent, p.attached.label) }),
-			layout.Rigid(th.IconButton(&p.detach, "x").Smaller().Layout),
+			layout.Rigid(u.called("common.remove", th.IconButton(&p.detach, "x").Smaller().Layout)),
 		)
 	})
 }

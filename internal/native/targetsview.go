@@ -303,7 +303,9 @@ func (u *ui) removable(gtx C, click *widget.Clickable, label string) D {
 					return u.th.Label(12, c.Text, label).Layout(gtx)
 				}),
 				layout.Rigid(layout.Spacer{Width: 3}.Layout),
-				layout.Rigid(func(gtx C) D { return u.smallIcon(gtx, click, "x", c.Muted) }),
+				layout.Rigid(func(gtx C) D {
+					return u.th.Named(gtx, u.tr.T("native.heard.remove", "name", label), func(gtx C) D { return u.smallIcon(gtx, click, "x", c.Muted) })
+				}),
 			)
 		})
 	})
@@ -480,7 +482,7 @@ func (u *ui) scopeLine(s targetScope, name string, n int, mark func(C, bool) D) 
 		m := op.Record(gtx.Ops)
 		dims := layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Flexed(1, func(gtx C) D {
-				return click.Layout(gtx, func(gtx C) D {
+				return u.th.Among(gtx, &d.lines, click, "", on, func(gtx C) D {
 					fg := c.TextLight
 					if on {
 						fg = c.Text
@@ -643,7 +645,7 @@ func (u *ui) scopeSelect(gtx C) D {
 			}
 		}
 	}
-	return u.th.Select(&d.scopes, names...).Wide(320).Layout(gtx)
+	return u.th.Select(&d.scopes, names...).Wide(320).Called(u.tr.T("native.dash.only")).Layout(gtx)
 }
 
 // targetStatus is the line under the table: what is under way, what is chosen,

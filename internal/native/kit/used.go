@@ -10,6 +10,8 @@ type use struct {
 	// The field that has the keyboard, and where its caret was.
 	field      any
 	caret, len int
+	// hears says that a screen reader is told of the windows (heard.go).
+	hears bool
 }
 
 // Use says that somebody did something at that moment, in this window or its twin.

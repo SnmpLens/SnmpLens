@@ -89,6 +89,7 @@ func (u *ui) sideFrame(gtx C, a *sideWindow) func() {
 	root := u.th.Root(gtx)
 	return func() {
 		root.Pop()
+		u.th.KeepKeyboard(gtx)
 		u.th, a.drawing = main, false
 	}
 }
@@ -151,6 +152,8 @@ func (u *ui) sideBar(gtx C, what string, buttons ...layout.Widget) D {
 // sideLaid is a window beside, as its loop needs it.
 type sideLaid struct {
 	*sideWindow
+	// name is which it is, for the program.
+	name string
 	size image.Point // dp
 	// frame lays it out, gone is told that it is no more, and mode whether it fills the
 	// screen.
@@ -162,13 +165,14 @@ type sideLaid struct {
 // sideLoop draws a window beside until it is gone.
 func sideLoop(w *gioapp.Window, u *ui, s sideLaid) error {
 	var deco widget.Decorations
-	platformDecorates := false
+	platformDecorates, front := false, false
 	var ops op.Ops
 	var view gioapp.ViewEvent
 	for {
 		e := w.Event()
 		switch e := e.(type) {
 		case gioapp.DestroyEvent:
+			u.hearing.gone(s.name)
 			u.frames.Lock()
 			s.gone()
 			main := u.view
@@ -180,7 +184,7 @@ func sideLoop(w *gioapp.Window, u *ui, s sideLaid) error {
 		case gioapp.ViewEvent:
 			view = e
 		case gioapp.ConfigEvent:
-			platformDecorates = e.Config.Decorated
+			platformDecorates, front = e.Config.Decorated, e.Config.Focused
 			deco.Maximized = e.Config.Mode == gioapp.Maximized
 			if e.Config.Focused && view != nil {
 				takeView(view)
@@ -200,9 +204,12 @@ func sideLoop(w *gioapp.Window, u *ui, s sideLaid) error {
 			if !platformDecorates {
 				u.deco = &deco
 			}
+			u.hearing.heeds(gtx, s.name, s.th)
 			s.frame(gtx)
+			said, told, title := s.th.Heard(), s.th.Told(), s.title
 			u.frames.Unlock()
 			e.Frame(gtx.Ops)
+			u.hearing.drew(s.name, title, gtx.Source, said, told, e.Size, front)
 		}
 		u.frames.Lock()
 		asked := s.asked

@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"gioui.org/io/event"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -28,7 +29,7 @@ func (u *ui) mibTabPage(gtx C) D {
 	p := &u.lib
 	th, tr := u.th, u.tr
 	views := func(gtx C) D {
-		return th.Segmented(&p.views, tr.T("mibLibrary.viewLibrary"), tr.T("mibLibrary.viewEditor")).WithIcons("layers", "pencil").Layout(gtx)
+		return th.Segmented(&p.views, tr.T("mibLibrary.viewLibrary"), tr.T("mibLibrary.viewEditor")).WithIcons("layers", "pencil").Called(tr.T("native.heard.views")).Layout(gtx)
 	}
 	dims := layout.Inset{Top: 12, Left: 16, Right: 16, Bottom: 12}.Layout(gtx, func(gtx C) D {
 		if p.editor {
@@ -103,7 +104,7 @@ func (u *ui) libraryToolbar(gtx C) D {
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
 		layout.Rigid(th.Field(&p.vendor, tr.T("mibLibrary.vendorPlaceholder")).Wide(180).Layout),
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
-		layout.Rigid(th.Segmented(&p.scope, tr.T("mibLibrary.scope.library"), tr.T("mibLibrary.scope.sources")).WithIcons("", "package").Layout),
+		layout.Rigid(th.Segmented(&p.scope, tr.T("mibLibrary.scope.library"), tr.T("mibLibrary.scope.sources")).WithIcons("", "package").Called(tr.T("native.dash.only")).Layout),
 	}
 	if p.sourcesOn {
 		shown := p.shownSources(u.app.MibSources())
@@ -115,7 +116,7 @@ func (u *ui) libraryToolbar(gtx C) D {
 				p.sourceIDs = append(p.sourceIDs, s.ID)
 			}
 			children = append(children, layout.Rigid(layout.Spacer{Width: 8}.Layout),
-				layout.Rigid(th.Select(&p.source, names...).Wide(170).Layout))
+				layout.Rigid(th.Select(&p.source, names...).Wide(170).Called(tr.T("mibLibrary.scope.source")).Layout))
 		}
 	}
 	if busy {
@@ -334,7 +335,15 @@ func (u *ui) libraryList(gtx C) D {
 	if more {
 		n++
 	}
-	return material.List(th.Material(), &p.list).Layout(gtx, n, func(gtx C, i int) D {
+	return th.Rows(gtx, &p.list, n, func(i int) event.Tag {
+		switch {
+		case i < len(parts):
+			return nil
+		case i < len(parts)+len(rows):
+			return clickOf(p.pick, rows[i-len(parts)].Module)
+		}
+		return &p.more
+	}, func(gtx C, i int) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		switch {
 		case i < len(parts):
@@ -369,10 +378,10 @@ func (u *ui) libraryRow(gtx C, r app.MibLibraryRow) D {
 	m := op.Record(gtx.Ops)
 	dims := layout.Inset{Left: 10}.Layout(gtx, func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(func(gtx C) D { return u.tick(gtx, clickOf(p.tick, r.Module), ticked) }),
+			layout.Rigid(func(gtx C) D { return u.tick(gtx, clickOf(p.tick, r.Module), ticked, r.Module) }),
 			layout.Rigid(layout.Spacer{Width: 6}.Layout),
 			layout.Flexed(1, func(gtx C) D {
-				return pick.Layout(gtx, func(gtx C) D {
+				return u.th.Among(gtx, nil, pick, "", current, func(gtx C) D {
 					return layout.Inset{Top: 6, Bottom: 6, Right: 10}.Layout(gtx, func(gtx C) D {
 						return u.libraryRowMain(gtx, r)
 					})

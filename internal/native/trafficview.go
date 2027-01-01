@@ -273,7 +273,7 @@ func (u *ui) trafficTable(gtx C) D {
 			switch col {
 			case trafficTick:
 				k := portKey(r.Port)
-				return u.checkBox(gtx, clickOf(p.ticks, k), p.ticked[k])
+				return u.checkBox(gtx, clickOf(p.ticks, k), p.ticked[k], r.Name)
 			case trafficPort:
 				return th.Label(13, fg, r.Name).Bold().Layout(gtx)
 			case trafficState:

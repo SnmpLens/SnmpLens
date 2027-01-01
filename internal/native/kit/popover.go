@@ -12,6 +12,8 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
+
+	"SnmpLens/internal/native/a11y"
 )
 
 // Popover is the state of a panel opened under the button of a bar. What it holds
@@ -138,7 +140,10 @@ func (s PopoverStyle) draw(gtx C, at image.Point, rows []layout.Widget) {
 	area := clip.Rect(r).Push(gtx.Ops)
 	event.Op(gtx.Ops, s.p)
 	area.Pop()
-	call.Add(gtx.Ops)
+	s.th.As(gtx, a11y.Said{Role: a11y.Group, Key: s.p}, func(gtx C) D {
+		call.Add(gtx.Ops)
+		return dims
+	})
 }
 
 // PanelTitle is over a part of what a panel holds.

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -91,37 +92,48 @@ func TestEverySimulatedDeviceHasASheet(t *testing.T) {
 			t.Errorf("%s: no interface has an address", m.ID)
 		}
 
-		same := func(what, formula string, shown float64) {
-			if formula == "" {
-				t.Errorf("%s: nothing follows %s", m.ID, what)
-				return
+		// What is followed is read after what is shown, and the device goes on meanwhile: a
+		// point apart is the same figure, and more than that is asked again, both of them.
+		apart := func(h *devicesheet.Resources) (wrong []string) {
+			same := func(what, formula string, shown float64) {
+				f, err := calc.Parse(formula)
+				if err != nil {
+					wrong = append(wrong, fmt.Sprintf("%s: %q: %v", what, formula, err))
+					return
+				}
+				read := l.App.snmpClient.GetMany(ctx, []string{device}, f.OIDs(), "public", "v2c", 161, 5, 1, snmp.V3Params{})[0]
+				v, ok, err := f.Eval(func(oid string) (calc.Reading, bool) {
+					r := engine.ToReading(device, oid, read.Results[oid], read.Errors[oid], 0)
+					return calc.Reading{Value: r.Value, Err: r.Error}, true
+				})
+				if err != nil || !ok || math.Abs(v-shown) > 1.001 {
+					wrong = append(wrong, fmt.Sprintf("%s is %v %%, and followed %v (%v, %v)", what, shown, v, ok, err))
+				}
 			}
-			f, err := calc.Parse(formula)
+			if n := len(h.Processors); n > 0 {
+				sum := 0.0
+				for _, p := range h.Processors {
+					sum += p.Load
+				}
+				same("the processors", h.Formula, sum/float64(n))
+			}
+			for _, store := range append(h.Memory, h.Disks...) {
+				if use, ok := store.Use(); ok {
+					same(store.Name, store.Formula, use)
+				}
+			}
+			return wrong
+		}
+		wrong := apart(h)
+		for try := 0; try < 4 && len(wrong) > 0; try++ {
+			part, err := life.ReadDevice(ctx, device, "", devicesheet.Hardware)
 			if err != nil {
-				t.Errorf("%s: %s: %v", m.ID, what, err)
-				return
+				t.Fatalf("%s: %v", m.ID, err)
 			}
-			read := l.App.snmpClient.GetMany(ctx, []string{device}, f.OIDs(), "public", "v2c", 161, 5, 1, snmp.V3Params{})[0]
-			v, ok, err := f.Eval(func(oid string) (calc.Reading, bool) {
-				r := engine.ToReading(device, oid, read.Results[oid], read.Errors[oid], 0)
-				return calc.Reading{Value: r.Value, Err: r.Error}, true
-			})
-			// A point apart: the device goes on while it is read.
-			if err != nil || !ok || math.Abs(v-shown) > 1 {
-				t.Errorf("%s: %s is %v %%, and followed %v (%v, %v)", m.ID, what, shown, v, ok, err)
-			}
+			wrong = apart(part.Hardware)
 		}
-		if n := len(h.Processors); n > 0 {
-			sum := 0.0
-			for _, p := range h.Processors {
-				sum += p.Load
-			}
-			same("the processors", h.Formula, sum/float64(n))
-		}
-		for _, store := range append(h.Memory, h.Disks...) {
-			if use, ok := store.Use(); ok {
-				same(store.Name, store.Formula, use)
-			}
+		for _, w := range wrong {
+			t.Errorf("%s: %s", m.ID, w)
 		}
 		d.Stop()
 	}

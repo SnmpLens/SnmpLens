@@ -287,7 +287,7 @@ func (m *toolMore) button(u *ui) func(C) D {
 	if m.open {
 		glyph = "chevron-up"
 	}
-	return u.th.Button(&m.click, kit.Tertiary, u.tr.T("native.tool.more")).WithIcon(glyph).Layout
+	return u.th.Button(&m.click, kit.Tertiary, u.tr.T("native.tool.more")).WithIcon(glyph).Folding(m.open).Layout
 }
 
 // line is the fields themselves, nothing while they are folded.

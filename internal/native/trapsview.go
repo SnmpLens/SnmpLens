@@ -6,12 +6,12 @@ import (
 	"strings"
 	"time"
 
+	"gioui.org/io/event"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
 	"gioui.org/widget"
-	"gioui.org/widget/material"
 
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/icon"
@@ -47,7 +47,12 @@ func (u *ui) trapsPage(gtx C, f frame) D {
 		n = len(parts)
 	}
 	return layout.Inset{Top: 12, Left: 16, Right: 16}.Layout(gtx, func(gtx C) D {
-		return material.List(u.th.Material(), &p.rows).Layout(gtx, n, func(gtx C, i int) D {
+		return u.th.Rows(gtx, &p.rows, n, func(i int) event.Tag {
+			if i < len(parts) {
+				return nil
+			}
+			return &shown[i-len(parts)].row
+		}, func(gtx C, i int) D {
 			switch {
 			case i < head:
 				return layout.Inset{Bottom: 12}.Layout(gtx, parts[i])
@@ -273,11 +278,11 @@ func (u *ui) senderCard(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(2, th.Field(&v.oid, tr.T("common.oid")).Code().Layout),
 				layout.Rigid(layout.Spacer{Width: 6}.Layout),
-				layout.Rigid(th.Select(&v.typ, sendTypes...).Wide(140).Layout),
+				layout.Rigid(th.Select(&v.typ, sendTypes...).Wide(140).Called(tr.T("common.type")).Layout),
 				layout.Rigid(layout.Spacer{Width: 6}.Layout),
 				layout.Flexed(2, th.Field(&v.value, tr.T("common.value")).Code().Layout),
 				layout.Rigid(layout.Spacer{Width: 6}.Layout),
-				layout.Rigid(th.IconButton(&v.remove, "x").Layout),
+				layout.Rigid(u.called("common.remove", th.IconButton(&v.remove, "x").Layout)),
 			)
 		})
 	}
@@ -304,12 +309,12 @@ func (u *ui) trapFilters(gtx C, shown int) D {
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 		layout.Flexed(1, th.Field(&p.search, tr.T("traps.filterPlaceholder")).WithIcon("search").Layout),
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
-		layout.Rigid(th.Select(&p.version, tr.T("traps.allVersions"), "v1", "v2c", "v3").Wide(150).Layout),
+		layout.Rigid(th.Select(&p.version, tr.T("traps.allVersions"), "v1", "v2c", "v3").Wide(150).Called(tr.T("common.version")).Layout),
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
-		layout.Rigid(th.Select(&p.pdu, tr.T("traps.allTypes"), "Trap", "Inform").Wide(130).Layout),
+		layout.Rigid(th.Select(&p.pdu, tr.T("traps.allTypes"), "Trap", "Inform").Wide(130).Called(tr.T("common.type")).Layout),
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
 		layout.Rigid(th.Select(&p.span, tr.T("traps.allTime"), tr.T("traps.last5min"), tr.T("traps.last15min"),
-			tr.T("traps.last30min"), tr.T("traps.lastHour")).Wide(140).Layout),
+			tr.T("traps.last30min"), tr.T("traps.lastHour")).Wide(140).Called(tr.T("native.dash.period")).Layout),
 		layout.Rigid(layout.Spacer{Width: 12}.Layout),
 		layout.Rigid(th.Label(12, th.C.Muted, tr.T("traps.count", "filtered", shown, "total", len(p.list))).Layout),
 		layout.Rigid(func(gtx C) D {
@@ -387,7 +392,7 @@ func (u *ui) trapRow(gtx C, t *trapItem) D {
 				return wg(gtx)
 			})
 		}
-		return t.row.Layout(gtx, func(gtx C) D {
+		return th.Folding(gtx, &t.row, t.open, func(gtx C) D {
 			m := op.Record(gtx.Ops)
 			dims := layout.Inset{Left: 10, Right: 10, Top: 7, Bottom: 7}.Layout(gtx, func(gtx C) D {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
@@ -462,6 +467,10 @@ func (u *ui) pduBadge(gtx C, pdu string) D {
 
 // copyButton is .btn-copy-small.
 func (u *ui) copyButton(gtx C, click *widget.Clickable) D {
+	return u.th.Pictured(gtx, "copy", click, func(gtx C) D { return u.copyLaid(gtx, click) })
+}
+
+func (u *ui) copyLaid(gtx C, click *widget.Clickable) D {
 	return click.Layout(gtx, func(gtx C) D {
 		col := u.th.C.Muted
 		if click.Hovered() {

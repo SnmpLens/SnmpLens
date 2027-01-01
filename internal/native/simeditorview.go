@@ -321,7 +321,7 @@ func (u *ui) simTraps() []layout.Widget {
 			return u.rows(gtx, 4,
 				func(gtx C) D {
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(th.Select(&s.notification, opts...).Wide(200).Layout),
+						layout.Rigid(th.Select(&s.notification, opts...).Wide(200).Called(tr.T("simulator.traps.notification")).Layout),
 						layout.Rigid(layout.Spacer{Width: 8}.Layout),
 						layout.Rigid(th.Label(13, c.TextLight, tr.T("simulator.traps.every")).Layout),
 						layout.Rigid(layout.Spacer{Width: 8}.Layout),
@@ -372,7 +372,7 @@ func (u *ui) simData() []layout.Widget {
 					children := []layout.FlexChild{
 						layout.Flexed(2, th.Field(&o.oid, "1.3.6.1.2.1.1.1.0").Code().Layout),
 						layout.Rigid(layout.Spacer{Width: 8}.Layout),
-						layout.Rigid(th.Select(&o.typ, simOverrideTypes...).Wide(150).Layout),
+						layout.Rigid(th.Select(&o.typ, simOverrideTypes...).Wide(150).Called(tr.T("common.type")).Layout),
 						layout.Rigid(layout.Spacer{Width: 8}.Layout),
 						layout.Flexed(2, th.Field(&o.value, "").Code().Layout),
 					}

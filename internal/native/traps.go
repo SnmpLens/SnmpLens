@@ -232,7 +232,7 @@ type trapsPage struct {
 
 	search             widget.Editor
 	version, pdu, span kit.Select
-	rows               widget.List
+	rows               kit.Rows
 	// users are who the listener hears, read when the tab is opened and
 	// after the settings are saved; shown is whether it was open last frame.
 	users                                  []receptionUser

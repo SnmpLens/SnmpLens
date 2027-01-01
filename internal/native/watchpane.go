@@ -572,7 +572,7 @@ func (u *ui) watchLine(gtx C, d *watchedDevice, part *watchedPart) D {
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx C) D {
-			return l.click.Layout(gtx, func(gtx C) D {
+			return th.Folding(gtx, &l.click, l.open, func(gtx C) D {
 				pointer.CursorPointer.Add(gtx.Ops)
 				return row(gtx)
 			})

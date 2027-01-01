@@ -27,6 +27,7 @@ type asideShell struct {
 	raised  int
 	actions []system.Action
 	options int
+	hear    listener
 }
 
 func (w *asideShell) Perform(a system.Action)   { w.actions = append(w.actions, a) }
@@ -55,8 +56,10 @@ func (w *asideShell) asideFrame() {
 	w.g.Reset()
 	w.g.Now = time.Now()
 	w.g.Constraints = layout.Exact(w.size)
+	w.hear.hears(w.u.aside.th, w.g)
 	w.u.asideFrame(w.g)
 	w.r.Frame(w.g.Ops)
+	w.hear.heard(w.t, w.u.aside.th, &w.r, w.g, w.size)
 	for _, f := range w.u.aside.asked {
 		f(w)
 	}

@@ -6,12 +6,12 @@ import (
 	"time"
 	"unicode"
 
+	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/widget"
-	"gioui.org/widget/material"
 	"golang.org/x/text/unicode/norm"
 
 	"SnmpLens/internal/app"
@@ -33,7 +33,7 @@ type pickerForm struct {
 	confirmDelete                 string
 	busy, recordOpen              bool
 	rec                           recordForm
-	list                          widget.List
+	list                          kit.Rows
 }
 
 type recordForm struct {
@@ -383,7 +383,7 @@ func (u *ui) pickerView(gtx C) D {
 		gtx.Constraints.Max.Y = gtx.Dp(260)
 		gtx.Constraints.Min.Y = 0
 		m := op.Record(gtx.Ops)
-		dims := material.List(th.Material(), &p.list).Layout(gtx, len(shown), func(gtx C, i int) D {
+		dims := th.Rows(gtx, &p.list, len(shown), func(i int) event.Tag { return clickIn(p.options, shown[i].ID) }, func(gtx C, i int) D {
 			return u.modelOption(gtx, shown[i], clickIn(p.options, shown[i].ID), shown[i].ID == e.model)
 		})
 		call := m.Stop()
@@ -409,7 +409,7 @@ func (u *ui) modelOption(gtx C, m simulator.ModelInfo, click *widget.Clickable, 
 	if m.Vendor != "" {
 		sub = m.Vendor + " · " + sub
 	}
-	return click.Layout(gtx, func(gtx C) D {
+	return th.Among(gtx, nil, click, "", selected, func(gtx C) D {
 		m2 := op.Record(gtx.Ops)
 		dims := layout.Inset{Left: 10, Right: 10, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X

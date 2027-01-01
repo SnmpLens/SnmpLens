@@ -453,7 +453,7 @@ func (u *ui) directoryWhere(gtx C) D {
 				u.fld(tr.T("native.team.password"), th.Field(&d.password, held).Off(off).Layout, password))
 		},
 		func(gtx C) D {
-			return kit.Flow(gtx, 10, th.Button(&d.more, kit.Tertiary, tr.T("native.server.directory.more")).WithIcon(glyph).Smaller().Layout)
+			return kit.Flow(gtx, 10, th.Button(&d.more, kit.Tertiary, tr.T("native.server.directory.more")).WithIcon(glyph).Folding(d.open).Smaller().Layout)
 		},
 	}
 	if d.open {

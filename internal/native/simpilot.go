@@ -163,7 +163,7 @@ func (u *ui) simPilot(gtx C, dev app.SimulatedDevice) D {
 	}
 	tick := func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(th.Checkbox(&f.on, "").Layout),
+			layout.Rigid(th.Checkbox(&f.on, "").Called(tr.T("native.simpilot.title")).Layout),
 			layout.Rigid(layout.Spacer{Width: 9}.Layout),
 			layout.Rigid(func(gtx C) D {
 				col := c.TextLight

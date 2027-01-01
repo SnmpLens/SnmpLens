@@ -203,7 +203,7 @@ func (u *ui) createRow(r *planTargetRow) layout.Widget {
 	}
 	return func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(th.Checkbox(&r.on, "").Layout),
+			layout.Rigid(th.Checkbox(&r.on, "").Called(u.anon.shownHost(p.planName(d))).Layout),
 			layout.Rigid(layout.Spacer{Width: 8}.Layout),
 			layout.Rigid(func(gtx C) D { return icon.Layout(gtx, topoKindIcon(d.Kind), 16, c.Muted) }),
 			layout.Rigid(layout.Spacer{Width: 8}.Layout),

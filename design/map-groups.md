@@ -110,6 +110,21 @@ do not have the same colour, for as long as there are colours.
 The forces between forty devices of one site left most of them against the edges of the square they were given. What hangs
 from one device alone is now around it, in rings, and these fans are placed by the links between them (`fans`).
 
+## How hundreds of devices are laid out
+
+Gathered by nothing, each device is a block of its own, and every block was compared with every other at each step and at each
+round that parts them: 0.8 s for 500 devices, 3.5 s for 1,000 and 6.4 s for 2,000, the window held meanwhile (#472). Past
+`manyBlocks` the blocks far away push as one (`farField`, a drawing cut in four again and again) and only those beside each
+other are parted (`partedMany`): 0.1, 0.4 and 0.8 s, and the same drawing. Below it nothing changed.
+
+Two drawings were wrong and are not any more. In one network where each switch has two ways up, the forces left the two at the
+top all but on each other, and hundreds of devices in a heap: where making the whole wider would not part them, they are placed
+as the networks are. And where many are one behind the other, each twice as far as the one before,
+the drawing began hundreds of times larger than its devices need and stayed so (`starRoom`).
+
+Two other things went through the whole map from each of its devices, at every redraw: which one is the nearest to all the
+others (`farness`) and which devices are joined (`pieces` in `pkg/topology`).
+
 ## Not done
 
 - Two switches of one number of VLAN at two sites that nothing joins are two VLANs. They are one group here, as they are one

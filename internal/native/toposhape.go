@@ -37,34 +37,27 @@ func trees(blocks []*block, ties []map[int]int, first []int) []*branch {
 		}
 		slices.Sort(near[i])
 	}
-	far := make([]int, n)
-	walk := func(from int) []int {
-		for i := range far {
-			far[i] = -1
+	sums := farness(blocks, near)
+	reached := make([]bool, n)
+	var out []*branch
+	size := map[*branch]int{}
+	for i := range n {
+		if reached[i] {
+			continue
 		}
-		far[from] = 0
-		reached := []int{from}
-		for at := 0; at < len(reached); at++ {
-			for _, o := range near[reached[at]] {
-				if far[o] < 0 {
-					far[o] = far[reached[at]] + 1
-					reached = append(reached, o)
+		reached[i] = true
+		part := []int{i}
+		for at := 0; at < len(part); at++ {
+			for _, o := range near[part[at]] {
+				if !reached[o] {
+					reached[o] = true
+					part = append(part, o)
 				}
 			}
 		}
-		return reached
-	}
-	var out []*branch
-	size := map[*branch]int{}
-	done := make([]bool, n)
-	for i := range n {
-		if done[i] {
-			continue
-		}
-		part := walk(i)
 		root, least, last := i, math.MaxInt, 0
 		for _, c := range part {
-			if done[c] = true; first != nil && first[c] > last {
+			if first != nil && first[c] > last {
 				root, last = c, first[c]
 			}
 		}
@@ -72,20 +65,17 @@ func trees(blocks []*block, ties []map[int]int, first []int) []*branch {
 			if last > 0 {
 				break
 			}
-			sum := 0
-			for _, o := range walk(c) {
-				sum += far[o] * len(blocks[o].ids)
-			}
-			if sum < least || sum == least && len(near[c]) > len(near[root]) {
+			if sum := sums[c]; sum < least || sum == least && len(near[c]) > len(near[root]) {
 				root, least = c, sum
 			}
 		}
 		made := map[int]*branch{root: {i: root}}
-		for _, o := range walk(root) {
-			for _, k := range near[o] {
+		for next := []int{root}; len(next) > 0; next = next[1:] {
+			for _, k := range near[next[0]] {
 				if made[k] == nil {
 					made[k] = &branch{i: k}
-					made[o].kids = append(made[o].kids, made[k])
+					made[next[0]].kids = append(made[next[0]].kids, made[k])
+					next = append(next, k)
 				}
 			}
 		}
@@ -94,6 +84,78 @@ func trees(blocks []*block, ties []map[int]int, first []int) []*branch {
 	}
 	slices.SortStableFunc(out, func(a, b *branch) int { return size[b] - size[a] })
 	return out
+}
+
+// farness is how far each block is from all those it is joined to: the sum of the
+// links to go through to each of their devices. near is what each is linked to.
+//
+// What hangs from one link alone is taken off first, as many times as it takes: such a
+// block is one link farther than what it hangs from from everything but what hangs from
+// it. Only what is left, the switches with several ways between them, is gone
+// through from each.
+func farness(blocks []*block, near [][]int) []int {
+	n := len(blocks)
+	links, up := make([]int, n), make([]int, n)
+	// under is how many devices a block stands for, with what was taken off it, and
+	// below how far these are from it.
+	under, below := make([]int, n), make([]int, n)
+	var off []int
+	for i := range n {
+		links[i], up[i], under[i] = len(near[i]), -1, len(blocks[i].ids)
+		if links[i] == 1 {
+			off = append(off, i)
+		}
+	}
+	taken := off[:0:0]
+	for at := 0; at < len(off); at++ {
+		i := off[at]
+		if links[i] != 1 {
+			continue // the last of its part
+		}
+		for _, o := range near[i] {
+			if up[o] >= 0 {
+				continue
+			}
+			up[i] = o
+			under[o], below[o] = under[o]+under[i], below[o]+below[i]+under[i]
+			if links[o]--; links[o] == 1 {
+				off = append(off, o)
+			}
+			break
+		}
+		links[i] = 0
+		taken = append(taken, i)
+	}
+	sums, whole := make([]int, n), make([]int, n)
+	far := make([]int, n)
+	for i := range far {
+		far[i] = -1
+	}
+	for i := range n {
+		if up[i] >= 0 {
+			continue
+		}
+		far[i] = 0
+		reached := []int{i}
+		for at := 0; at < len(reached); at++ {
+			o := reached[at]
+			sums[i], whole[i] = sums[i]+far[o]*under[o]+below[o], whole[i]+under[o]
+			for _, k := range near[o] {
+				if up[k] < 0 && far[k] < 0 {
+					far[k] = far[o] + 1
+					reached = append(reached, k)
+				}
+			}
+		}
+		for _, o := range reached {
+			far[o] = -1
+		}
+	}
+	for _, i := range slices.Backward(taken) {
+		whole[i] = whole[up[i]]
+		sums[i] = sums[up[i]] + whole[i] - 2*under[i]
+	}
+	return sums
 }
 
 // shapeBlocks places the blocks in a shape, on a drawing w by h or one of its

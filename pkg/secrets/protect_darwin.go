@@ -3,11 +3,13 @@
 package secrets
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 // On macOS the data-encryption key lives in the login Keychain, reached through
@@ -47,8 +49,10 @@ func (p *keychainProtector) name() string { return "macos-keychain" }
 // read now, which must NOT be answered by minting a new one over it.
 const keychainItemNotFound = 44
 
-func (p *keychainProtector) loadKey() ([]byte, error) {
-	out, err := exec.Command(securityTool, "find-generic-password",
+func (p *keychainProtector) loadKey() ([]byte, error) { return p.find(context.Background()) }
+
+func (p *keychainProtector) find(ctx context.Context) ([]byte, error) {
+	out, err := exec.CommandContext(ctx, securityTool, "find-generic-password",
 		"-s", p.service, "-a", p.account, "-w").Output()
 	if err != nil {
 		var exit *exec.ExitError
@@ -60,6 +64,13 @@ func (p *keychainProtector) loadKey() ([]byte, error) {
 	return base64.StdEncoding.DecodeString(strings.TrimSpace(string(out)))
 }
 
+// How long a key is waited for to be saved: a locked keychain asks for its password, which a
+// person types. And how often it is looked for meanwhile.
+const (
+	saveFor   = 2 * time.Minute
+	lookEvery = 2 * time.Second
+)
+
 func (p *keychainProtector) saveKey(key []byte) error {
 	encoded := base64.StdEncoding.EncodeToString(key)
 	// No -U: an item that exists is another process's key, minted at the same
@@ -67,10 +78,18 @@ func (p *keychainProtector) saveKey(key []byte) error {
 	// nobody keeps. The add fails instead (errSecDuplicateItem) and resolveKey
 	// takes the key that was kept. The secret is passed with -w; `security` is
 	// exec'd directly, never through a shell, so it never reaches a history.
-	cmd := exec.Command(securityTool, "add-generic-password",
-		"-s", p.service, "-a", p.account, "-w", encoded)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("keychain store: %w (%s)", err, strings.TrimSpace(string(out)))
-	}
-	return nil
+	//
+	// Of several adds made at once, one may never return.
+	return saveUntilKept(saveFor, lookEvery, func(ctx context.Context) error {
+		cmd := exec.CommandContext(ctx, securityTool, "add-generic-password",
+			"-s", p.service, "-a", p.account, "-w", encoded)
+		cmd.WaitDelay = time.Second
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("keychain store: %w (%s)", err, strings.TrimSpace(string(out)))
+		}
+		return nil
+	}, func(ctx context.Context) bool {
+		_, err := p.find(ctx)
+		return err == nil
+	})
 }

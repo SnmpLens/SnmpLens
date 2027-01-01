@@ -16,6 +16,7 @@
 package secrets
 
 import (
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -27,6 +28,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/logs"
@@ -256,6 +258,30 @@ func resolveKey(p keyProtector) ([]byte, error) {
 		return key, nil
 	}
 	return nil, fmt.Errorf("secrets: read key: %w", err)
+}
+
+// saveUntilKept saves a key, and gives the save up once there is a key all the same: another
+// process's, minted at the same moment, or this one's, by a save that never said so. Given
+// up, it is an error, and resolveKey reads which key was kept.
+func saveUntilKept(limit, every time.Duration, save func(context.Context) error, kept func(context.Context) bool) error {
+	ctx, giveUp := context.WithTimeout(context.Background(), limit)
+	defer giveUp()
+	go func() {
+		look := time.NewTicker(every)
+		defer look.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-look.C:
+				if kept(ctx) {
+					giveUp()
+					return
+				}
+			}
+		}
+	}()
+	return save(ctx)
 }
 
 // isMissingKey reports whether the protector has no key yet, as opposed to

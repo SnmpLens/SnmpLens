@@ -192,16 +192,24 @@ func (bq *bracketsQuotes) GetClosingQuote(r rune) (rune, bool) {
 // the window it finds what it found before, from one read of the window.
 const bracketWindow = 4096
 
-// runeWindow reads the runes from lo to hi (exclusive) in one read.
-func (e *TextView) runeWindow(lo, hi int) []rune {
+// byteWindow reads the text from the rune lo to the rune hi (exclusive) in one read.
+func (e *TextView) byteWindow(lo, hi int) []byte {
 	if lo >= hi {
 		return nil
 	}
 	from, to := e.src.RuneOffset(lo), e.src.RuneOffset(hi)
 	buf := make([]byte, to-from)
 	n, _ := e.src.ReadAt(buf, int64(from))
+	return buf[:n]
+}
+
+// runeWindow is byteWindow's text, in runes.
+func (e *TextView) runeWindow(lo, hi int) []rune {
+	if lo >= hi {
+		return nil
+	}
 	out := make([]rune, 0, hi-lo)
-	for b := buf[:n]; len(b) > 0 && len(out) < hi-lo; {
+	for b := e.byteWindow(lo, hi); len(b) > 0 && len(out) < hi-lo; {
 		r, size := utf8.DecodeRune(b)
 		out = append(out, r)
 		b = b[size:]

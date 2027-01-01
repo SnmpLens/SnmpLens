@@ -30,5 +30,12 @@ glyphs it was there to mark. A line's decorations are now split once and painted
 before the text and the underlines, borders and squiggles after it. `TestADecorationsBackgroundIsUnderTheText`
 draws one off screen and fails when the text is gone; it is skipped where there is no GPU to draw with.
 
+**What is highlighted by itself is looked for on the screen** (`highlighter.go`, `textview/word.go`, `Visible` in
+`textview/text.go`). The word under the caret and the text selected are highlighted wherever else they are written, and
+at each move of the caret or of the selection the whole text was read for them, a rune at a time as above, then
+decorated where nobody saw it. Only the lines on the screen are, in one read, and again when they are others: scrolled,
+edited. `TestWhatIsOnTheScreenIsHighlighted` holds what is seen to what the whole text has, on `mibs/IP-MIB`. A text set
+in the place of another had the last one's word highlighted at the same offsets: `SetText` has none left.
+
 Its tests are a module of their own, so the repository's `go test ./...` does not reach them:
 `cd third_party/gvcode && go test ./...`, which `ci.yml` runs beside the rest.

@@ -382,6 +382,8 @@ func (e *Editor) SetText(s string) {
 	e.resetIME()
 	clear(e.autoInsertions)
 	e.lastInput = nil
+	// SnmpLens's patch: another text has none of the last one's highlights.
+	e.wordHighlighter.Clear()
 
 	indent, _, size := GuessIndentation(s)
 	e.text.SoftTab = indent == Spaces

@@ -3,6 +3,7 @@ package textview
 import (
 	"image"
 	"math"
+	"sort"
 	"unicode/utf8"
 
 	"gioui.org/f32"
@@ -100,6 +101,8 @@ type TextView struct {
 
 	// The layout is valid or not. Invalid layout requires a re-layout.
 	valid bool
+	// changes counts what made it invalid, an edit of the text among them.
+	changes int
 	// caret position in the view.
 	caret   caretPos
 	regions []Region
@@ -343,6 +346,28 @@ func (e *TextView) Viewport() image.Rectangle {
 	}
 }
 
+// Visible is the text on the screen: the runes of its lines, From the first To the one after the
+// last, and after how many changes. SnmpLens's patch: what is highlighted by itself, the word
+// under the caret and the text selected, was looked for in the whole text at each move of the
+// caret, and decorated where nobody sees it.
+type Visible struct{ From, To, changes int }
+
+// Visible returns the lines that PaintText paints.
+func (e *TextView) Visible() Visible {
+	lines, view := e.TextLayout().Lines, e.Viewport()
+	first := sort.Search(len(lines), func(i int) bool {
+		return lines[i].Descent.Ceil()+lines[i].YOff >= view.Min.Y
+	})
+	end := sort.Search(len(lines), func(i int) bool {
+		return lines[i].YOff-lines[i].Ascent.Floor() > view.Max.Y
+	})
+	v := Visible{changes: e.changes}
+	if first < end {
+		v.From, v.To = lines[first].RuneOff, lines[end-1].RuneOff+lines[end-1].Runes
+	}
+	return v
+}
+
 // Params returns the current text parameters.
 func (e *TextView) Params() text.Parameters {
 	return e.params
@@ -426,6 +451,7 @@ func (e *TextView) QueryPos(pos image.Point) (line, col int, runeOff int) {
 // invalidate mark the layout as invalid.
 func (e *TextView) invalidate() {
 	e.valid = false
+	e.changes++
 }
 
 // Set the text of the buffer. It returns the number of runes inserted.

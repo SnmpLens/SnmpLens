@@ -5,6 +5,7 @@ import (
 
 	"github.com/oligo/gvcode/color"
 	"github.com/oligo/gvcode/textstyle/decoration"
+	"github.com/oligo/gvcode/textview"
 )
 
 const (
@@ -13,7 +14,7 @@ const (
 )
 
 // wordHighlighter finds the word at the current caret position and highlights
-// all occurrences of that word in the document. If there's a text selection, no
+// all occurrences of that word on the screen. If there's a text selection, no
 // highlighting is performed.
 //
 // The highlightColor parameter sets the background color for the word occurrences.
@@ -22,31 +23,31 @@ type wordHighlighter struct {
 	editor       *Editor
 	lastCaretPos int
 	active       bool
+	// word is the one highlighted, if any, and visible where it was looked for.
+	word    []rune
+	visible textview.Visible
 }
 
 func (wh *wordHighlighter) HighlightAtCaret(highlightColor color.Color) error {
 	// Clear previous word highlights
-	wh.editor.ClearDecorations(wordHighlightSource)
+	word := wh.word
+	wh.Clear()
 
-	// No highlighting if there's a selection
-	if wh.editor.SelectionLen() > 0 {
-		return nil
-	}
+	if wh.caretMoved() {
+		// No highlighting if there's a selection
+		if wh.editor.SelectionLen() > 0 {
+			return nil
+		}
 
-	caretStart, _ := wh.editor.Selection()
-
-	defer func() {
+		caretStart, _ := wh.editor.Selection()
 		wh.lastCaretPos = caretStart
 		wh.active = false
-	}()
-
-	start, end := wh.editor.text.WordBoundariesAt(caretStart, false)
-	if start >= end {
-		// Caret is on a separator or empty document
-		return nil
+		// None when the caret is on a separator or the document empty.
+		word = []rune(wh.editor.text.ReadTextBetween(wh.editor.text.WordBoundariesAt(caretStart, false)))
 	}
 
-	occurrences := wh.editor.text.FindAllWordOccurrences(start, end, false)
+	wh.word, wh.visible = word, wh.editor.text.Visible()
+	occurrences := wh.editor.text.FindWordOccurrences(word, wh.visible.From, wh.visible.To, false)
 	if len(occurrences) == 0 {
 		return nil
 	}
@@ -73,13 +74,19 @@ func (wh *wordHighlighter) HighlightAtCaret(highlightColor color.Color) error {
 	return wh.editor.AddDecorations(decos...)
 }
 
+// IsDirty reports whether there is another word to highlight, or something else on the screen.
 func (wh *wordHighlighter) IsDirty() bool {
+	return wh.caretMoved() || len(wh.word) > 0 && wh.visible != wh.editor.text.Visible()
+}
+
+func (wh *wordHighlighter) caretMoved() bool {
 	caretStart, _ := wh.editor.Selection()
 	return caretStart != wh.lastCaretPos && wh.active
 }
 
 // Clear removes all word highlight decorations.
 func (wh *wordHighlighter) Clear() {
+	wh.word = nil
 	wh.editor.ClearDecorations(wordHighlightSource)
 }
 
@@ -87,12 +94,12 @@ func (wh *wordHighlighter) Clear() {
 func (wh *wordHighlighter) MarkActive(active bool) {
 	wh.active = active
 	if !active {
-		wh.editor.ClearDecorations(wordHighlightSource)
+		wh.Clear()
 	}
 }
 
 // selectionHighlighter finds the currently selected text and highlights
-// all occurrences of that text in the document. If there's no text selection,
+// all occurrences of that text on the screen. If there's no text selection,
 // no highlighting is performed.
 //
 // The highlightColor parameter sets the background color for the text occurrences.
@@ -102,6 +109,8 @@ type selectionHighlighter struct {
 	lastSelection   string
 	lastSelectionID int // track selection changes by comparing start/end positions
 	dirty           bool
+	// visible is where it was looked for.
+	visible textview.Visible
 }
 
 func (sh *selectionHighlighter) HighlightSelection(highlightColor color.Color) error {
@@ -123,7 +132,8 @@ func (sh *selectionHighlighter) HighlightSelection(highlightColor color.Color) e
 		return nil
 	}
 
-	occurrences := sh.editor.text.FindAllTextOccurrences(start, end)
+	sh.visible = sh.editor.text.Visible()
+	occurrences := sh.editor.text.FindTextOccurrences(start, end, sh.visible.From, sh.visible.To)
 	if len(occurrences) == 0 {
 		return nil
 	}
@@ -169,7 +179,7 @@ func (sh *selectionHighlighter) IsDirty() bool {
 	if selectionID != sh.lastSelectionID {
 		return true
 	}
-	return sh.dirty
+	return sh.dirty || start != end && sh.visible != sh.editor.text.Visible()
 }
 
 // Clear removes all selection highlight decorations.

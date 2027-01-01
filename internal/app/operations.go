@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"SnmpLens/pkg/logs"
+	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/snmp"
 )
 
@@ -49,9 +50,13 @@ type Operation struct {
 	// MaxRepetitions is how many values a GETBULK asks for, and each request of a
 	// walk: 0 has one ask for as many as the target's settings say.
 	MaxRepetitions int
-	// Value and ValueType are a SET's: the value as typed, and the type it is
-	// sent as — the MIB's syntax, read by snmp.buildPDU as the webview's is.
+	// Value and ValueType are a SET's: the value as typed, and the type it goes
+	// as when no loaded MIB describes the object (meant). Reading settles a value
+	// that is a text or octets as well, and Octets are those a device was read of,
+	// which go as they are in the place of Value.
 	Value, ValueType string
+	Reading          mib.Reading
+	Octets           []byte
 	// Quiet leaves the operation out of the history: a table read again
 	// every few seconds would fill it.
 	Quiet bool
@@ -196,6 +201,7 @@ func (a *App) runOperation(op Operation, run *OpRun) (Ran, error) {
 	}
 	oids := SplitOIDs(op.OID)
 	after := map[string]string{}
+	var set snmp.SetVar
 	send := map[string]func(snmp.SnmpRequest, *snmp.Watch) []*snmp.BulkResult{
 		OpGet: func(r snmp.SnmpRequest, w *snmp.Watch) []*snmp.BulkResult {
 			if len(oids) > 1 {
@@ -211,7 +217,7 @@ func (a *App) runOperation(op Operation, run *OpRun) (Ran, error) {
 			return a.snmpClient.GetBulkWatched(snmp.GetBulkRequest{SnmpRequest: r, NonRepeaters: op.NonRepeaters, MaxRepetitions: op.MaxRepetitions}, w)
 		},
 		OpSet: func(r snmp.SnmpRequest, w *snmp.Watch) []*snmp.BulkResult {
-			return a.snmpClient.SetWatched(snmp.SetRequest{SnmpRequest: r, Value: op.Value, ValueType: op.ValueType}, w)
+			return a.snmpClient.SetWatched(snmp.SetRequest{SnmpRequest: r, Value: set.Value, ValueType: set.Type, Octets: set.Octets}, w)
 		},
 	}[op.Kind]
 	if send == nil {
@@ -230,6 +236,12 @@ func (a *App) runOperation(op Operation, run *OpRun) (Ran, error) {
 		return ran, ErrNoTargets
 	case op.Kind == OpGetBulk && version == "v1":
 		return ran, ErrBulkInV1
+	}
+	if op.Kind == OpSet {
+		var no error
+		if set, no = a.meant(snmp.SetVar{Oid: op.OID, Value: op.Value, Type: op.ValueType, Octets: op.Octets}, op.Reading); no != nil {
+			return ran, no
+		}
 	}
 	if op.Resume != nil {
 		ran.Targets = op.Resume.Targets
@@ -384,19 +396,19 @@ func (a *App) writeRow(target string, vars []snmp.SetVar) (*snmp.BulkResult, err
 	if strings.TrimSpace(target) == "" {
 		return nil, ErrNoTargets
 	}
+	vars, err := a.allMeant(vars)
+	if err != nil {
+		return nil, err
+	}
 	d := a.loadSettings()
 	id := targetIdentity(d, target)
 	if _, own := overrideOf(d, target)["timeout"]; !own {
 		id.Timeout = cmp.Or(opTimeouts(d).Set, id.Timeout)
 	}
-	id, err := a.open(id)
-	if err != nil {
+	if id, err = a.open(id); err != nil {
 		return nil, err
 	}
-	results := a.SnmpSetMultiple(snmp.SetMultiRequest{SnmpRequest: snmp.SnmpRequest{
-		Targets: []string{target}, Community: id.Community, Version: id.SnmpVersion, V3: id.v3(),
-		Port: id.Port, Timeout: id.Timeout, Retries: id.Retries,
-	}, Vars: vars})
+	results := a.snmpClient.SetMultiple([]string{target}, vars, id.Community, id.SnmpVersion, id.Port, id.Timeout, id.Retries, id.v3())
 	if len(results) == 0 || results[0] == nil {
 		return nil, fmt.Errorf("%s did not answer", target)
 	}

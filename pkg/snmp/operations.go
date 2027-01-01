@@ -102,7 +102,7 @@ func (c *Client) GetBulkWatched(req GetBulkRequest, w *Watch) []*BulkResult {
 
 // Set writes one object of each target.
 func (c *Client) Set(targets []string, oid, community, value, valueType, version string, port, timeoutSec, retries int, v3 V3Params) []*BulkResult {
-	return c.SetWatched(SetRequest{SnmpRequest{targets, oid, community, version, port, timeoutSec, retries, v3, 0}, value, valueType}, nil)
+	return c.SetWatched(SetRequest{SnmpRequest{targets, oid, community, version, port, timeoutSec, retries, v3, 0}, value, valueType, nil}, nil)
 }
 
 func (c *Client) SetWatched(req SetRequest, w *Watch) []*BulkResult {
@@ -110,7 +110,7 @@ func (c *Client) SetWatched(req SetRequest, w *Watch) []*BulkResult {
 		// One mapping of SMI syntax to ASN.1 tag, shared with SetMultiple: two of
 		// them drift, and a wrong tag comes back as wrongType with nothing saying
 		// which mapping produced it.
-		pdu, err := buildPDU(req.OID, req.Value, req.ValueType)
+		pdu, err := buildPDU(SetVar{req.OID, req.Value, req.ValueType, req.Octets})
 		if err != nil {
 			return nil, err
 		}

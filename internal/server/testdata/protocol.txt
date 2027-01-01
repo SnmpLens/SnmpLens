@@ -1664,6 +1664,7 @@ field snmp.DiscoveryResult.vendor string
 field snmp.Scanned.current int
 field snmp.Scanned.ip string
 field snmp.Scanned.total int
+field snmp.SetVar.Octets is not sent
 field snmp.SetVar.oid string
 field snmp.SetVar.type string
 field snmp.SetVar.value string
@@ -1959,6 +1960,7 @@ field team.DeviceRow.i string
 field team.DeviceValues.errors {string}
 field team.DeviceValues.results {snmp.Wire}
 field team.DeviceValues.tookMs int
+field team.DeviceWrite.octets [bytes]
 field team.DeviceWrite.vars [snmp.SetVar]
 field team.DirectoryGroups.list [directory.Group]
 field team.DirectoryGroups.more bool

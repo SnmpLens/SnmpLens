@@ -394,7 +394,12 @@ func (a *App) SnmpGet(req snmp.SnmpRequest) []*snmp.BulkResult {
 
 // SnmpSet performs a concurrent SNMP SET operation.
 func (a *App) SnmpSet(req snmp.SetRequest) []*snmp.BulkResult {
-	return a.snmpClient.Set(req.Targets, req.OID, req.Community, req.Value, req.ValueType, req.Version, req.Port, req.Timeout, req.Retries, req.V3)
+	v, err := a.meant(snmp.SetVar{Oid: req.OID, Value: req.Value, Type: req.ValueType}, "")
+	if err != nil {
+		return notWritten(req.Targets, err)
+	}
+	req.Value, req.ValueType, req.Octets = v.Value, v.Type, v.Octets
+	return a.snmpClient.SetWatched(req, nil)
 }
 
 // SnmpGetNext performs a concurrent SNMP GETNEXT operation.
@@ -435,7 +440,11 @@ func (a *App) SnmpDiscover(req snmp.DiscoverRequest) []snmp.DiscoveryResult {
 // one at a time asks the agent to accept a row that is incomplete at every
 // step, and leaves half of one behind when it refuses.
 func (a *App) SnmpSetMultiple(req snmp.SetMultiRequest) []*snmp.BulkResult {
-	return a.snmpClient.SetMultiple(req.Targets, req.Vars, req.Community, req.Version, req.Port, req.Timeout, req.Retries, req.V3)
+	vars, err := a.allMeant(req.Vars)
+	if err != nil {
+		return notWritten(req.Targets, err)
+	}
+	return a.snmpClient.SetMultiple(req.Targets, vars, req.Community, req.Version, req.Port, req.Timeout, req.Retries, req.V3)
 }
 
 // MibDiagnose explains why a MIB file does or does not load.

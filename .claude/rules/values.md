@@ -1,9 +1,10 @@
 ---
 paths:
-  - "pkg/mib/{writing,units}.go"
+  - "pkg/mib/{writing,units,typed}.go"
   - "pkg/textual/**"
-  - "pkg/snmp/{client,pdu,kept,wire}.go"
-  - "internal/native/{format,operations,opcompare,historydiff,history,traps}.go"
+  - "pkg/snmp/{client,pdu,kept,wire,setmulti}.go"
+  - "internal/app/{meant,agentset}.go"
+  - "internal/native/{format,operations,opset,opsetas,opcompare,historydiff,history,traps}.go"
   - "internal/mcpserver/tools.go"
 ---
 
@@ -34,4 +35,12 @@ window that asked read. A history from before has no such field: `Octets` refuse
 what a person types as one, and a session holds the number the device sent. An agent is told the same by `units`
 (`Writing.Counted`, `0.1 dBm`), and a row it reads keeps the number (`value.figure`), since it counts with it.
 
-The classic window has none of this, and shows a value as it did.
+**What is typed is read by the same rule backwards** (`pkg/mib/typed.go`, #491), and every road that writes goes through it
+(`App.meant`: the SET form, a cell, a row, the agent's card, both windows), before anything is sent. What an object shows can be
+typed back, the declared size is checked, and what cannot be read is refused (`TypedError`, worded by `notTyped`), never sent as
+its letters. The type is the object's (`WireType`); one a person gave counts only for an object no loaded MIB describes. A text
+that may be octets as well, of an object its MIB says nothing of, is not guessed: `TwoWays`, which the SET form alone asks about.
+What a GET filled goes back as the octets read, `SetVar.Octets`. Those have no JSON, a string losing them: a server is given them
+beside (`DeviceWrite.Octets`), and one from before, which would write the letters, is refused them (`team.TakesOctets`).
+
+The classic window shows a value as it did.

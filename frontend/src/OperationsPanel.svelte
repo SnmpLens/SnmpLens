@@ -449,7 +449,8 @@
       // Auto-fill SET if enabled and node is writable
       if (autoFillSetEnabled && selectedNode && isCurrentNodeWritable && bulkResults.length > 0) {
         const firstResult = bulkResults[0];
-        if (firstResult && !firstResult.error && firstResult.result?.value !== undefined) {
+        // One that says its octets beside it ("A0", for the octet) would be written as letters.
+        if (firstResult && !firstResult.error && firstResult.result?.value !== undefined && !firstResult.result.octets) {
           const rawValue = firstResult.result.value;
           
           // For enum values, we need to use the string numeric value to match SELECT options

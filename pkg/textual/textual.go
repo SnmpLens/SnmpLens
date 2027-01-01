@@ -1,8 +1,12 @@
-// Package textual reads what SNMPv2-TC says octets may be: a text, and a date.
+// Package textual reads and writes what SNMPv2-TC says octets may be: a text, and a date.
 package textual
 
 import (
+	"encoding/binary"
 	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -48,6 +52,9 @@ func Text(b []byte) (string, bool) {
 	}
 	return string(out), true
 }
+
+// Hex is b in hexadecimal, as octets that are no text are shown.
+func Hex(b []byte) string { return strings.ReplaceAll(fmt.Sprintf("% X", b), " ", ":") }
 
 // Date is a DateAndTime: eight octets, or eleven with the time zone. What it
 // does not hold is refused: agents say that they do not know by zeros.
@@ -110,4 +117,31 @@ func (d Date) String() string {
 		s += fmt.Sprintf(" +%02d:%02d", east/60, east%60)
 	}
 	return s
+}
+
+// dateRE is a date as String writes it, and as SNMPv2-TC does: 1992-5-26,13:30:15.0,-4:0.
+var dateRE = regexp.MustCompile(`^(\d{1,4})-(\d{1,2})-(\d{1,2})[ T,] *(\d{1,2}):(\d{1,2}):(\d{1,2})(?:\.(\d))?(?:[ ,]? *(UTC|Z|[+-]\d{1,2}:\d{1,2}))?$`)
+
+// ParseDate is the octets of a date a person wrote, and false when it is none.
+func ParseDate(s string) ([]byte, bool) {
+	m := dateRE.FindStringSubmatch(strings.TrimSpace(s))
+	if m == nil {
+		return nil, false
+	}
+	n := func(s string) byte {
+		v, _ := strconv.ParseUint(s, 10, 8) // two digits at most, or none
+		return byte(v)
+	}
+	year, _ := strconv.ParseUint(m[1], 10, 16)
+	b := append(binary.BigEndian.AppendUint16(nil, uint16(year)), n(m[2]), n(m[3]), n(m[4]), n(m[5]), n(m[6]), n(m[7]))
+	switch zone := m[8]; zone {
+	case "":
+	case "UTC", "Z":
+		b = append(b, '+', 0, 0)
+	default:
+		h, min, _ := strings.Cut(zone[1:], ":")
+		b = append(b, zone[0], n(h), n(min))
+	}
+	_, ok := ReadDate(b)
+	return b, ok
 }

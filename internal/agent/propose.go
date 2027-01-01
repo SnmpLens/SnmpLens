@@ -53,7 +53,7 @@ type PresetProposal struct {
 // SetChange is one object to write.
 type SetChange struct {
 	Object string `json:"object" jsonschema:"the object with its instance, by name or numeric OID: ifAdminStatus.3, sysContact.0"`
-	Value  string `json:"value" jsonschema:"the value: an enumeration's by its name or number, a number, a text"`
+	Value  string `json:"value" jsonschema:"the value: an enumeration's by its name or number, a number, a text, and what is sent as octets as it reads: 00:1A:2B:3C:4D:5E, 2027-01-31 09:05:00, 10.0.0.1"`
 }
 
 // SetProposal is values to write to one device.

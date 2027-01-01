@@ -7683,6 +7683,23 @@
       "ports": "Puertos que caen con ellos",
       "portsOf": "{name}: {count, plural, one {# puerto} other {# puertos}}",
       "listed": "{what}: {names}"
+    },
+    "set": {
+      "asText": "Texto",
+      "asHex": "Hexadecimal",
+      "read": "Los octetos leídos: {octets} ({count})",
+      "readEmpty": "Vacío, como se leyó",
+      "octets": "Se escribe en {count, plural, one {# octeto} other {# octetos}}: {octets}",
+      "letters": "Se escribe como este texto, letra por letra",
+      "no": {
+        "size": "{name} admite {allowed} octetos, y esto son {count}.",
+        "date": "{name} es una fecha: escríbala como 2027-01-31 09:05:00, seguida de su zona horaria si la hay (+01:00 o UTC).",
+        "address": "{name} es una dirección, y «{value}» no es una que admita.",
+        "bits": "{name} admite uno o varios de estos nombres, o «{none}»: {allowed}.",
+        "hint": "«{value}» no está escrito como la MIB indica para {name} ({allowed}).",
+        "octets": "{name} admite octetos en hexadecimal, como 00:1A:2B, y «{value}» no lo es.",
+        "twoWays": "«{value}» puede ser un texto u octetos en hexadecimal, y la MIB no dice qué admite {name}. El formulario SET de la pestaña Operaciones lo pregunta."
+      }
     }
   },
   "classicLeaving": {

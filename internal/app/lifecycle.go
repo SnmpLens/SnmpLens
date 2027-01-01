@@ -418,3 +418,9 @@ func (l *Lifecycle) RecordSimulatedDevice(target, name, description, vendor, cat
 func (l *Lifecycle) WriteRow(target string, vars []snmp.SetVar) (*snmp.BulkResult, error) {
 	return l.a.writeRow(target, vars)
 }
+
+// CheckRow says why the values of a row cannot be written, before anything is.
+func (l *Lifecycle) CheckRow(vars []snmp.SetVar) error {
+	_, err := l.a.allMeant(vars)
+	return err
+}

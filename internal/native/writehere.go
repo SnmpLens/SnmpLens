@@ -275,7 +275,7 @@ func (u *ui) write() {
 	if p.busy || !other || !u.team.now.MayWrite() {
 		return
 	}
-	if err := snmp.CheckSetValue(p.oid, value, p.info.WireType); err != nil {
+	if err := snmp.CheckSetValue(snmp.SetVar{Oid: p.oid, Value: value, Type: p.info.WireType}); err != nil {
 		w.err = err.Error()
 		return
 	}

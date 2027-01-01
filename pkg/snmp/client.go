@@ -485,11 +485,7 @@ func formatOctetString(b []byte) string {
 	if textual.Printable(b) {
 		return string(b)
 	}
-	parts := make([]string, len(b))
-	for i, c := range b {
-		parts[i] = fmt.Sprintf("%02X", c)
-	}
-	return strings.Join(parts, ":")
+	return textual.Hex(b)
 }
 
 // redacted is what a credential looks like in the debug log.

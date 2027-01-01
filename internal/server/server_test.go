@@ -685,6 +685,49 @@ func TestTwoWindowsOfAServer(t *testing.T) {
 	}
 }
 
+// What is typed in a window is written by the server as what it means: the server has no MIB,
+// so the window says which octets, those that are no text among them.
+func TestAServerWritesWhatAWindowMeans(t *testing.T) {
+	// Not in parallel: the loaded MIBs are the process's, and each window that opens loads its own.
+	dev := simtest.Start(t, simulator.Device{Community: "public", WriteCommunity: "private"})
+	r := serve(t, map[string]accounts.Rights{"alice": {Role: operator, Writes: true}})
+	r.targets("private", dev.Target())
+	alice := r.window("alice", nil)
+	alice.LoadMibs()
+	const contact, date, card = "1.3.6.1.2.1.1.4.0", "1.3.6.1.2.1.25.1.2.0", "1.3.6.1.2.1.4.22.1.2.3.10.0.0.254"
+	for _, c := range []struct{ oid, typed, want string }{
+		{date, "2027-01-01 09:05:03 +01:00", "\x07\xeb\x01\x01\x09\x05\x03\x00+\x01\x00"}, // hrSystemDate
+		{card, "00:11:22:33:44:55", "\x00\x11\x22\x33\x44\x55"},                           // ipNetToMediaPhysAddress
+		{card, "00:11:22:33:44:f5", "\x00\x11\x22\x33\x44\xf5"},
+		{contact, "AB:CD", "AB:CD"},
+	} {
+		ran, err := alice.RunOperation(app.Operation{Kind: app.OpSet, OID: c.oid, Value: c.typed, ValueType: "string"}, nil)
+		if err != nil || len(ran.Results) != 1 || ran.Results[0].Error != "" {
+			t.Errorf("%s: %+v, %v", c.typed, ran.Results, err)
+			continue
+		}
+		read, err := alice.RunOperation(app.Operation{Kind: app.OpGet, OID: c.oid}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := read.Results[0].Result.Octets(); string(got) != c.want {
+			t.Errorf("%s is written % x, not % x", c.typed, got, c.want)
+		}
+	}
+	// Several at once, one of them no text.
+	res, err := alice.WriteRow(dev.Target(), []snmp.SetVar{{Oid: contact, Value: "ops"}, {Oid: card, Value: "80-11-22-33-44-55"}})
+	if err != nil || res.Error != "" {
+		t.Fatalf("%+v, %v", res, err)
+	}
+	read, err := alice.RunOperation(app.Operation{Kind: app.OpGet, OID: card}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := read.Results[0].Result.Octets(); string(got) != "\x80\x11\x22\x33\x44\x55" {
+		t.Errorf("in a row: % x", got)
+	}
+}
+
 // One account may be used from several computers, beside others, and all of them change
 // things at the same moment: what each did is kept, what several did to one thing is what
 // the last of them made of it, and all show the same. One that leaves signs nobody else out.

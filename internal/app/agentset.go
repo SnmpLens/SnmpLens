@@ -11,6 +11,7 @@ import (
 	"SnmpLens/internal/agent"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/snmp"
+	"SnmpLens/pkg/textual"
 )
 
 // A value the assistant proposes to write. Its process says whether it could
@@ -27,9 +28,10 @@ const maxSet = 10
 // PlannedSet is one object that would be written.
 type PlannedSet struct {
 	Name, OID string
-	// Value and Type are what is sent; Shown is the value as it reads, an
-	// enumeration's by its name.
+	// Value and Type are what is sent, Octets in the place of Value when they are
+	// not its letters; Shown is the value as it reads, an enumeration's by its name.
 	Value, Type, Shown string
+	Octets             string
 	// Current is what the device answers now, Absent that it has no such
 	// instance yet.
 	Current string
@@ -103,6 +105,9 @@ func (l *Lifecycle) SendSet(plan SetPlan) error {
 	vars := make([]snmp.SetVar, len(plan.Changes))
 	for i, c := range plan.Changes {
 		vars[i] = snmp.SetVar{Oid: c.OID, Value: c.Value, Type: c.Type}
+		if c.Octets != "" {
+			vars[i].Octets = []byte(c.Octets)
+		}
 	}
 	start := time.Now()
 	res, err := a.writeRow(dev.Address, vars)
@@ -157,10 +162,20 @@ func planSet(mibs *mib.Service, dev AgentDevice, changes []agent.SetChange, get 
 		if s.Type == "" {
 			return plan, fmt.Errorf("the loaded MIBs do not say what type %s is sent as", o.Name)
 		}
-		if err := snmp.CheckSetValue(s.OID, s.Value, s.Type); err != nil {
+		sent, err := o.Typed(s.Value, "")
+		if err != nil {
+			return plan, err
+		}
+		if err := snmp.CheckSetValue(snmp.SetVar{Oid: s.OID, Value: sent.Value, Type: sent.Type, Octets: sent.Octets}); err != nil {
 			return plan, fmt.Errorf("%s: %w", s.Name, err)
 		}
-		s.Shown = enumShown(o, s.Value)
+		if s.Value, s.Octets = sent.Value, string(sent.Octets); s.Octets == "" {
+			s.Shown = enumShown(o, s.Value)
+		} else if said, ok := mibs.ResolveOid(s.OID).Octets(sent.Octets, "none"); ok {
+			s.Shown = said
+		} else {
+			s.Shown = textual.Hex(sent.Octets)
+		}
 		oids[i], infos[i] = s.OID, o
 		for _, other := range plan.Changes {
 			if other.OID == s.OID {
@@ -202,9 +217,10 @@ func cmpError(s string) string {
 }
 
 // enumNumber is an enumeration's value by its number, given either by it or
-// by its name; any other object's value as it is.
+// by its name; any other object's value as it is, that of a BITS included, whose
+// names are places.
 func enumNumber(o mib.ObjectInfo, value string) (string, error) {
-	if len(o.EnumValues) == 0 {
+	if len(o.EnumValues) == 0 || o.Writing.Bits {
 		return value, nil
 	}
 	value = strings.TrimSpace(value)

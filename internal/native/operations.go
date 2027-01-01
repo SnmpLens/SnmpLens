@@ -35,6 +35,7 @@ type operationSource interface {
 	MibDecodeIndexes(tableOid string, instances []string) []mib.DecodedIndex
 	MibEncodeIndex(tableOid string, values []string) (string, error)
 	WriteRow(target string, vars []snmp.SetVar) (*snmp.BulkResult, error)
+	CheckRow(vars []snmp.SetVar) error
 }
 
 // The operations, in OperationTabs.svelte's order.
@@ -312,8 +313,15 @@ func (u *ui) follow(n *mib.Node) {
 	}
 	// The SET goes as the MIB's syntax, and starts on the enumeration's
 	// first value, as the webview's selection block sets them.
-	o.set.typ = cmpOr(n.Syntax, "string")
-	o.set.to(n, firstEnumValue(n))
+	o.set.typ, o.set.of = cmpOr(n.Syntax, "string"), n
+	if len(n.EnumValues) > 0 {
+		if object, err := u.app.DescribeObject(n.Oid); err == nil && object.Writing.Bits {
+			bare := *n
+			bare.EnumValues = nil
+			o.set.of = &bare
+		}
+	}
+	o.set.to(o.set.of, firstEnumValue(o.set.of))
 	if o.autoGet.Value && !back && !o.busy && !o.several() && (n.MibType == "Scalar" || n.MibType == "Column") {
 		u.runOperation(opGet, "")
 	}
@@ -412,7 +420,8 @@ func (u *ui) operation(k int) app.Operation {
 	case opWalk:
 		op.MaxRepetitions = valueOf(&o.walkRep)
 	case opSet:
-		op.Value, op.ValueType = o.set.value.Text(), o.set.typ
+		v := u.written()
+		op.Value, op.ValueType, op.Reading, op.Octets = v.text, o.set.typ, v.reading, v.octets
 	}
 	return op
 }
@@ -450,9 +459,10 @@ func (u *ui) send(k int, op app.Operation) {
 		msg, state := u.opMessage(k, ran, err)
 		gone := len(op.Targets) > 0 && errors.Is(err, app.ErrNoTargets)
 		value, filled := "", false
+		var octets []byte
 		if fill && err == nil {
 			var said string
-			if value, said, filled = autoFilled(node, ran.Results); filled {
+			if value, said, octets, filled = autoFilled(node, ran.Results, src.ResolveOid, locale); filled {
 				msg = message{key: "operations.getAutoFilled", args: []any{"value", said}}
 			}
 		}
@@ -473,8 +483,11 @@ func (u *ui) send(k int, op app.Operation) {
 				shown.lookAs(was)
 				u.th.Tell(u.resultTold(shown))
 			}
-			if filled {
-				o.set.to(node, value)
+			if filled && o.node == node {
+				o.set.to(o.set.of, value)
+				if octets != nil {
+					u.wasRead(octets)
+				}
 			}
 		})
 		u.loadRecent()

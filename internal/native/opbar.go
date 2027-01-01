@@ -417,6 +417,9 @@ func (u *ui) askNotes(f frame) []layout.Widget {
 		if !u.maySet(o.node) {
 			return []layout.Widget{warn(u.say(u.setRefusal()))}
 		}
+		if note := u.setNote(); note != nil {
+			return []layout.Widget{u.setLine, note}
+		}
 		return []layout.Widget{u.setLine}
 	case opGetBulk:
 		if f.head.version == "v1" {

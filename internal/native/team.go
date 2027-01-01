@@ -26,6 +26,7 @@ import (
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/incidents"
 	"SnmpLens/pkg/maintenance"
+	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/snmp"
 )
 
@@ -359,6 +360,9 @@ func (u *ui) reason(err error) string {
 			}
 			return w
 		}
+	}
+	if no := (*mib.TypedError)(nil); errors.As(err, &no) {
+		return u.notTyped(no)
 	}
 	if v := snmp.DisabledVersion(err.Error()); v != "" {
 		return u.spoken.Load().T("native.versions.refused", "version", "SNMP"+v)

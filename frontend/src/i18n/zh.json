@@ -7683,6 +7683,23 @@
       "ports": "随之断开的端口",
       "portsOf": "{name}：{count, plural, other {# 个端口}}",
       "listed": "{what}：{names}"
+    },
+    "set": {
+      "asText": "文本",
+      "asHex": "十六进制",
+      "read": "读取到的字节：{octets}（{count}）",
+      "readEmpty": "空，与读取时相同",
+      "octets": "写入 {count} 字节：{octets}",
+      "letters": "按此文本逐字写入",
+      "no": {
+        "size": "{name} 需要 {allowed} 字节，而此值为 {count} 字节。",
+        "date": "{name} 是日期：请写作 2027-01-31 09:05:00，如有时区请写在后面（+01:00 或 UTC）。",
+        "address": "{name} 是地址，而“{value}”不是它可接受的地址。",
+        "bits": "{name} 可取以下一个或多个名称，或“{none}”：{allowed}。",
+        "hint": "“{value}”的写法与 MIB 对 {name} 的规定不符（{allowed}）。",
+        "octets": "{name} 需要十六进制字节，例如 00:1A:2B，而“{value}”不是。",
+        "twoWays": "“{value}”可能是文本，也可能是十六进制字节，MIB 未说明 {name} 接受哪一种。“操作”选项卡中的 SET 表单会询问。"
+      }
     }
   },
   "classicLeaving": {

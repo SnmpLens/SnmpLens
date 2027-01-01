@@ -35,6 +35,10 @@ func writingOf(o *gm.Object) Writing {
 	w := Writing{Hint: o.EffectiveDisplayHint(), Units: o.Units(), Bits: len(o.EffectiveEnums()) == 0 && len(o.EffectiveBits()) > 0}
 	if t := o.Type(); t != nil {
 		w.Address = w.Hint == "" && t.Name() == "InetAddress"
+		if w.Hint == "" && t.Name() == "PortList" {
+			// Eight ports an octet, as only its DESCRIPTION says: one of them is no letter.
+			w.Hint = "1x:"
+		}
 	}
 	w.Percent = w.Units == "" && len(o.EffectiveEnums()) == 0 && percentage(o.Name(), o.Description(), o.EffectiveRanges())
 	return w

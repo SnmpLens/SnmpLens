@@ -7683,6 +7683,23 @@
       "ports": "Ports that go down with them",
       "portsOf": "{name}: {count, plural, one {# port} other {# ports}}",
       "listed": "{what}: {names}"
+    },
+    "set": {
+      "asText": "Text",
+      "asHex": "Hexadecimal",
+      "read": "The octets that were read: {octets} ({count})",
+      "readEmpty": "Empty, as it was read",
+      "octets": "Written as {count, plural, one {# octet} other {# octets}}: {octets}",
+      "letters": "Written as this text, letter by letter",
+      "no": {
+        "size": "{name} takes {allowed} octets, and this is {count}.",
+        "date": "{name} is a date: write it as 2027-01-31 09:05:00, with its time zone after it if there is one (+01:00 or UTC).",
+        "address": "{name} is an address, and “{value}” is none it can take.",
+        "bits": "{name} takes one or more of these names, or “{none}”: {allowed}.",
+        "hint": "“{value}” is not written as the MIB says {name} is ({allowed}).",
+        "octets": "{name} takes octets in hexadecimal, such as 00:1A:2B, and “{value}” is not.",
+        "twoWays": "“{value}” may be a text or octets in hexadecimal, and the MIB does not say which {name} takes. The SET form of the Operations tab asks."
+      }
     }
   },
   "classicLeaving": {

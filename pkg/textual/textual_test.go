@@ -70,3 +70,17 @@ func FuzzOctets(f *testing.F) {
 		}
 	})
 }
+
+func TestADateIsReadBack(t *testing.T) {
+	for _, b := range [][]byte{{0x07, 0xe6, 12, 31, 23, 59, 60, 5}, {0x07, 0xeb, 1, 1, 9, 5, 3, 0, '+', 1, 0}, {0x07, 0xeb, 1, 1, 9, 5, 3, 7, '-', 3, 30}, {0x07, 0xeb, 1, 1, 9, 5, 3, 0, '+', 0, 0}} {
+		d, _ := ReadDate(b)
+		if got, ok := ParseDate(d.String()); !ok || string(got) != string(b) {
+			t.Errorf("%s is read back % x %v, not % x", d, got, ok, b)
+		}
+	}
+	for _, s := range []string{"", "2027-01-01", "2027-01-01 09:05", "2027-13-01 09:05:03", "2027-01-01 09:05:03 +25:00", "2027-01-01 09:05:03 CET", "01/02/2027 09:05:03", "2027-01-01 09:05:03.25"} {
+		if b, ok := ParseDate(s); ok {
+			t.Errorf("%q is read % x", s, b)
+		}
+	}
+}

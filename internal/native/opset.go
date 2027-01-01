@@ -25,10 +25,25 @@ type setForm struct {
 	value widget.Editor
 	enum  kit.Select
 	flag  kit.Choice
-	// typ is the type the value is sent as: the MIB's syntax.
+	// typ is the MIB's syntax, and the type the value is sent as when no loaded MIB
+	// describes the object.
 	typ string
-	// asking is the SET waiting for its confirmation, nil when none is.
+	// of is the node the value is for, without the names of a BITS: several go at
+	// once, which a list does not offer.
+	of *mib.Node
+	// object is what the MIBs say of the OID about (setObject).
+	object mib.ObjectInfo
+	about  string
+	loads  int
+	// read is what a GET filled the value with, and octets those it was read of. as is
+	// what a value that may be either is: a text, or octets in hexadecimal.
+	read   string
+	octets []byte
+	as     kit.Choice
+	// asking is the SET waiting for its confirmation, nil when none is, and askingSaid
+	// what its value goes as.
 	asking         *app.Operation
+	askingSaid     string
 	askingTargets  []string
 	dlg            kit.Dialog
 	dontAsk        widget.Bool
@@ -111,6 +126,7 @@ func numeric(syntax string) bool {
 // it does not name.
 func (f *setForm) to(n *mib.Node, v string) {
 	f.value.SetText(v)
+	f.forgotten()
 	f.flag.Selected = 0
 	if _, on, ok := flagOf(n); ok && v == strconv.FormatInt(on.value, 10) {
 		f.flag.Selected = 1
@@ -119,22 +135,30 @@ func (f *setForm) to(n *mib.Node, v string) {
 }
 
 // autoFilled is what a GET's first answer fills the SET with: the number of
-// an enumeration, said with its name, or the value as it came.
-func autoFilled(n *mib.Node, results []*snmp.BulkResult) (value, said string, ok bool) {
+// an enumeration, said with its name, octets as their MIB writes them, with them, or
+// the value as it came.
+func autoFilled(n *mib.Node, results []*snmp.BulkResult, resolve func(string) mib.OidInfo, locale string) (value, said string, octets []byte, ok bool) {
 	if len(results) == 0 || results[0] == nil || results[0].Error != "" || results[0].Result == nil || results[0].Result.Value == nil {
-		return "", "", false
+		return "", "", nil, false
 	}
 	raw := results[0].Result.Value
 	if _, many := varbindsOf(results[0].Result); many {
-		return "", "", false
+		return "", "", nil, false
+	}
+	if b, is := results[0].Result.Octets(); is {
+		v, written := resolve(results[0].Result.Oid).Octets(b, separatorOf(locale).none)
+		if !written {
+			v = rawText(raw)
+		}
+		return v, v, b, true
 	}
 	if len(n.EnumValues) == 0 {
 		v := rawText(raw)
-		return v, v, true
+		return v, v, nil, true
 	}
 	num, isNum := numberOf(raw)
 	if !isNum {
-		return "NaN", "NaN", true
+		return "NaN", "NaN", nil, true
 	}
 	value = strconv.FormatFloat(num, 'f', -1, 64)
 	said = value
@@ -144,7 +168,7 @@ func autoFilled(n *mib.Node, results []*snmp.BulkResult) (value, said string, ok
 			break
 		}
 	}
-	return value, said, true
+	return value, said, nil, true
 }
 
 // askSet is the SET button: refused for an object that cannot be written or
@@ -175,12 +199,17 @@ func (u *ui) askSet() {
 		u.m.tell(message{key: "operations.enterTarget"}, kit.StateBad)
 		return
 	}
+	v := u.written()
+	if v.err != nil {
+		u.failed(v.err)
+		return
+	}
 	op := u.operation(opSet)
 	if u.app.GeneralSettings().SkipSetConfirm {
 		u.send(opSet, op)
 		return
 	}
-	o.set.asking, o.set.askingTargets = &op, targets
+	o.set.asking, o.set.askingSaid, o.set.askingTargets = &op, v.said(u), targets
 	o.set.dontAsk.Value = false
 }
 
@@ -230,13 +259,19 @@ func (u *ui) confirmDialog(gtx C) {
 	if n := u.ops.node; n != nil && n.Name != "" {
 		oid += " (" + n.Name + ")"
 	}
+	value := th.Code(13, th.C.Text, op.Value).Wrapped(6).Layout
+	if f.askingSaid != "" {
+		value = func(gtx C) D {
+			return u.rows(gtx, 3, th.Code(13, th.C.Text, op.Value).Wrapped(6).Layout, th.Label(12, th.C.Muted, f.askingSaid).Wrapped(4).Layout)
+		}
+	}
 	th.Dialog(&f.dlg, tr.T("operations.setConfirm.title")).WithIcon("triangle-alert").Wide(520).Fitted().Layout(gtx,
 		func(gtx C) D {
 			return layout.UniformInset(20).Layout(gtx, func(gtx C) D {
 				return u.rows(gtx, 10,
 					th.Label(14, th.C.Text, tr.T("operations.setConfirm.message")).Wrapped(4).Layout,
 					u.field(tr.T("common.oid"), th.Code(13, th.C.Text, oid).Wrapped(4).Layout, nil),
-					u.field(tr.T("common.value"), th.Code(13, th.C.Text, op.Value).Wrapped(6).Layout, nil),
+					u.field(tr.T("common.value"), value, nil),
 					u.field(tr.T("common.type"), th.Label(13, th.C.Text, op.ValueType).Layout, nil),
 					u.field(tr.T("operations.setConfirm.targets"), th.Code(13, th.C.Text, strings.Join(mapStrings(f.askingTargets, u.anon.shownAddr), ", ")).Wrapped(6).Layout, nil),
 					th.Checkbox(&f.dontAsk, tr.T("operations.setConfirm.dontAskAgain")).Layout,
@@ -257,14 +292,15 @@ func (u *ui) confirmDialog(gtx C) {
 func (u *ui) setUpdate(gtx C) {
 	o := &u.ops
 	f := &o.set
-	if e := enumsOf(o.node); len(e) > 0 && f.enum.Update(gtx, len(e)) {
+	if e := enumsOf(f.of); len(e) > 0 && f.enum.Update(gtx, len(e)) {
 		if i := f.enum.Selected; i >= 0 && i < len(e) {
 			f.value.SetText(strconv.FormatInt(e[i].value, 10))
 		}
 	}
-	if off, on, ok := flagOf(o.node); ok && f.flag.Update(gtx) {
+	if off, on, ok := flagOf(f.of); ok && f.flag.Update(gtx) {
 		f.value.SetText(strconv.FormatInt([2]enumOption{off, on}[f.flag.Selected].value, 10))
 	}
+	f.as.Update(gtx)
 	for {
 		ev, ok := f.value.Update(gtx)
 		if !ok {
@@ -280,10 +316,10 @@ func (u *ui) setUpdate(gtx C) {
 func (u *ui) setLine(gtx C) D {
 	o := &u.ops
 	th, tr := u.th, u.tr
-	n := o.node
+	n := o.set.of
 	value := func(gtx C) D {
 		o.set.value.Filter = ""
-		if n != nil && numeric(n.Syntax) {
+		if n != nil && numeric(cmpOr(u.setObject().WireType, n.Syntax)) {
 			o.set.value.Filter = "-0123456789"
 		}
 		return th.Field(&o.set.value, "").Code().Tall().Layout(gtx)

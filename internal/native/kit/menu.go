@@ -77,10 +77,18 @@ func (m *Menu) item(i int) *widget.Clickable {
 	return m.items[i]
 }
 
-// Update reads what was chosen, and the keys while the menu is open. Layout
-// reads them too; a page whose focused widget asks for the arrows earlier in
-// the frame calls Update before it, or the arrows go to that widget.
-func (m *Menu) Update(gtx C, items []MenuItem) {
+// menuFirst has the menu on screen read its keys before anything of the window does: a key
+// goes to the first that asks for it, and what has the keyboard would be given the arrows,
+// or be pressed by the Return that chooses in the menu.
+func (th *Theme) menuFirst(gtx C) {
+	if m := th.menu; m != nil && m.open {
+		m.update(gtx, th.menuItems)
+	}
+	th.menu, th.menuItems = nil, nil
+}
+
+// update reads what was chosen, and the keys while the menu is open.
+func (m *Menu) update(gtx C, items []MenuItem) {
 	choose := func(i int) {
 		if i >= 0 && i < len(items) && !items[i].Off && !items[i].Line {
 			m.chosen, m.open = i+1, false
@@ -160,10 +168,11 @@ func (th *Theme) Menu(m *Menu, items []MenuItem) MenuStyle {
 // it whatever room there is on the side it opened towards.
 func (s MenuStyle) Layout(gtx C) D {
 	m := s.m
-	m.Update(gtx, s.Items)
+	m.update(gtx, s.Items)
 	if !m.open {
 		return D{}
 	}
+	s.th.menu, s.th.menuItems = m, s.Items
 	c := s.th.C
 	win := gtx.Constraints.Max
 	far := 1 << 20

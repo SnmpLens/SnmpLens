@@ -214,9 +214,6 @@ func (u *ui) maintenanceListUpdate(gtx C) {
 	if l == nil {
 		return
 	}
-	if l.menu.IsOpen() {
-		l.menu.Update(gtx, u.maintenanceItems())
-	}
 	if i, ok := l.menu.Chosen(); ok && i < len(l.items) && l.items[i].do != nil {
 		l.items[i].do()
 		return

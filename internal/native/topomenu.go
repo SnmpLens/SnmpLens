@@ -77,14 +77,6 @@ func (u *ui) mapMenuOverlay(gtx C) {
 	u.th.Menu(&m.Menu, m.items).Layout(gtx)
 }
 
-// keys has an open menu read its keys, before the buttons of the page: the one that has the
-// keyboard would be pressed by the Return that chooses in the menu.
-func (m *mapMenu) keys(gtx C) {
-	if m.IsOpen() {
-		m.Update(gtx, m.items)
-	}
-}
-
 // mapMenuUpdate does what was chosen in the menu.
 func (u *ui) mapMenuUpdate(gtx C) {
 	m := &u.network.topo.menu

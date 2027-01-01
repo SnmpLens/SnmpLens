@@ -20,13 +20,6 @@ import (
 // operationsUpdate reads what was done on the page since the last frame.
 func (u *ui) operationsUpdate(gtx C, f frame) {
 	o := &u.ops
-	// Open, a row's menu reads the arrows and Enter before the table does.
-	if o.menu.IsOpen() {
-		o.menu.Update(gtx, u.opMenuItems())
-	}
-	if o.cellMenu.IsOpen() {
-		o.cellMenu.Update(gtx, u.cellItems())
-	}
 	u.pencilsUpdate(gtx)
 	u.queriesUpdate(gtx)
 	u.recentUpdate(gtx)

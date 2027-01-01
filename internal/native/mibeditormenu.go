@@ -44,15 +44,6 @@ func (u *ui) textTarget(at int) (word string, here *mib.OutlineItem, in, oid str
 	return word, here, in, oid, node
 }
 
-// updateTextMenu reads the menu's keys before the file list and the surface
-// do: Return would open the file under the list's row, or break the line
-// under the caret.
-func (u *ui) updateTextMenu(gtx C) {
-	if t := &u.editor.textMenu; t.menu.IsOpen() {
-		t.menu.Update(gtx, u.textMenuItems(t.entries))
-	}
-}
-
 // askedOfText opens the menu, or goes to a definition, as the surface's keys
 // and its right-click asked.
 func (u *ui) askedOfText() {

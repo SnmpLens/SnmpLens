@@ -661,13 +661,6 @@ func (u *ui) saveFavourites() {
 // updateTree reads what was done in the panel since the last frame.
 func (u *ui) updateTree(gtx C) {
 	t := &u.mib
-	// Open, the context menu reads the arrows and Enter before the tree,
-	// which has the focus, is given them: a key goes to the first handler
-	// of the frame that asks for it.
-	if t.menu.IsOpen() && t.menuFor != nil {
-		items, _ := u.menuItems(t.menuFor)
-		t.menu.Update(gtx, items)
-	}
 	u.treeMoreUpdate(gtx)
 	if t.toSearch { // asked for when the panel may not have been drawn
 		t.toSearch = false

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -61,6 +62,9 @@ type fileActions struct {
 	menu      kit.Menu
 	menuItems []fileEntry
 	menuNames []string
+	// drawn are the files whose row was drawn in the last frame, in the
+	// order shown: there is nothing to read from the thousands of others.
+	drawn []string
 	// rowTags take a right-click on a row; listTag one on the list itself.
 	rowTags map[string]*fileRowTag
 	listTag int
@@ -171,10 +175,18 @@ func (u *ui) refreshSwitches() {
 // click opens a file and selects it alone, Ctrl or Cmd adds it to the
 // selection or takes it out, Shift selects the range; F2 renames, Delete
 // deletes, Shift+F10 opens the menu.
-func (u *ui) updateFileRows(gtx C, shown []string) {
+func (u *ui) updateFileRows(gtx C) {
 	e := &u.editor
 	fa := &e.fa
-	for _, name := range shown {
+	shown := func() []string {
+		verdicts, _ := e.verdicts()
+		var names []string
+		for _, f := range shownFiles(e.files, e.filter.Text(), e.onlyProblems, verdicts) {
+			names = append(names, f.Name)
+		}
+		return names
+	}
+	for _, name := range fa.drawn {
 		c := clickOf(e.fileRows, name)
 		for {
 			click, ok := c.Update(gtx)
@@ -185,18 +197,14 @@ func (u *ui) updateFileRows(gtx C, shown []string) {
 			// F2 and Delete are about it.
 			gtx.Execute(key.FocusCmd{Tag: c})
 			toggle, rng := click.Modifiers.Contain(key.ModShortcut), click.Modifiers.Contain(key.ModShift)
-			fa.selected, fa.anchor = selectFiles(fa.selected, fa.anchor, name, shown, toggle, rng)
+			fa.selected, fa.anchor = selectFiles(fa.selected, fa.anchor, name, shown(), toggle, rng)
 			if !toggle && !rng && (e.src == nil || e.openName() != name) {
 				e.keepListFocus = true
 				u.editorOpen(name)
 			}
 		}
 		for {
-			ev, ok := gtx.Event(
-				key.Filter{Focus: c, Name: key.NameF2},
-				key.Filter{Focus: c, Name: key.NameDeleteForward},
-				key.Filter{Focus: c, Name: key.NameF10, Required: key.ModShift},
-			)
+			ev, ok := fa.rowKey(gtx, c)
 			if !ok {
 				break
 			}
@@ -208,7 +216,7 @@ func (u *ui) updateFileRows(gtx C, shown []string) {
 					u.fileAction("delete", fa.namesFor(name))
 				default:
 					u.openFileMenu(fa.namesFor(name))
-					if at, ok := fa.rowAt(name, shown, e.fileList.Position, gtx.Dp(24)); ok {
+					if at, ok := fa.rowAt(name, shown(), e.fileList.Position, gtx.Dp(24)); ok {
 						fa.menu.OpenAt(at)
 					}
 				}
@@ -216,9 +224,9 @@ func (u *ui) updateFileRows(gtx C, shown []string) {
 		}
 	}
 	rowMenu := false
-	for _, name := range shown {
+	for _, name := range fa.drawn {
 		for {
-			ev, ok := gtx.Event(pointer.Filter{Target: fa.rowTag(name), Kinds: pointer.Press})
+			ev, ok := fa.rowPress(gtx, name)
 			if !ok {
 				break
 			}
@@ -245,10 +253,20 @@ func (u *ui) updateFileRows(gtx C, shown []string) {
 			fa.menu.Open(u.th)
 		}
 	}
-	// A file renamed or deleted leaves the selection with the list.
-	fa.selected = slices.DeleteFunc(fa.selected, func(n string) bool {
-		return !slices.ContainsFunc(e.files, func(f mib.FileInfo) bool { return f.Name == n })
-	})
+}
+
+// rowKey and rowPress are the next key pressed on a file's row, and the next
+// press of the pointer there.
+func (fa *fileActions) rowKey(gtx C, c *widget.Clickable) (event.Event, bool) {
+	return gtx.Event(
+		key.Filter{Focus: c, Name: key.NameF2},
+		key.Filter{Focus: c, Name: key.NameDeleteForward},
+		key.Filter{Focus: c, Name: key.NameF10, Required: key.ModShift},
+	)
+}
+
+func (fa *fileActions) rowPress(gtx C, name string) (event.Event, bool) {
+	return gtx.Event(pointer.Filter{Target: fa.rowTag(name), Kinds: pointer.Press})
 }
 
 // namesFor is FileList's: a menu on a selected file is about the selection,
@@ -275,7 +293,8 @@ func (fa *fileActions) rowAt(name string, shown []string, pos layout.Position, i
 func (u *ui) openFileMenu(names []string) {
 	e := &u.editor
 	fa := &e.fa
-	items := u.fileEntries(fileMenu(names, e.files, fa.isEnabled, e.verdicts()))
+	verdicts, _ := e.verdicts()
+	items := u.fileEntries(fileMenu(names, e.files, fa.isEnabled, verdicts))
 	if len(items) == 0 {
 		return
 	}

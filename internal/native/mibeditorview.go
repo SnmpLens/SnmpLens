@@ -40,12 +40,7 @@ func (u *ui) updateMibEditor(gtx C) {
 	if e.onlyClick.Clicked(gtx) {
 		e.onlyProblems = !e.onlyProblems
 	}
-	shown := shownFiles(e.files, e.filter.Text(), e.onlyProblems, e.verdicts())
-	names := make([]string, len(shown))
-	for i, f := range shown {
-		names[i] = f.Name
-	}
-	u.updateFileRows(gtx, names)
+	u.updateFileRows(gtx)
 	if r := e.fa.toCopy; r != nil {
 		e.fa.toCopy = nil
 		u.copyAs(gtx, r[0], r[1])
@@ -68,10 +63,9 @@ func (u *ui) updateMibEditor(gtx C) {
 			}
 		}
 	}
-	items := filterOutline(e.an.Outline, e.outlineFilter.Text())
-	for i, c := range e.outlineRows {
-		if c.Clicked(gtx) && i < len(items) {
-			u.editorJump(items[i].Line, items[i].Column)
+	for _, r := range e.outlineDrawn {
+		if clickOf(e.outlineRows, r.row).Clicked(gtx) {
+			u.editorJump(r.what.Line, r.what.Column)
 		}
 	}
 
@@ -158,7 +152,7 @@ func (u *ui) editorPage(gtx C, views layout.Widget) D {
 func (u *ui) editorRail(gtx C) D {
 	e := &u.editor
 	th, tr := u.th, u.tr
-	verdicts := e.verdicts()
+	verdicts, counts := e.verdicts()
 	children := []layout.FlexChild{
 		layout.Rigid(func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -173,7 +167,7 @@ func (u *ui) editorRail(gtx C) D {
 			return th.Button(&e.external, kit.Secondary, tr.T("mibEditor.openExternal")).WithIcon("folder-open").Smaller().Layout(gtx)
 		}),
 		layout.Rigid(layout.Spacer{Height: 8}.Layout),
-		layout.Rigid(func(gtx C) D { return u.onlyProblemsToggle(gtx, verdicts) }),
+		layout.Rigid(func(gtx C) D { return u.onlyProblemsToggle(gtx, counts) }),
 		layout.Flexed(1, func(gtx C) D { return u.editorFiles(gtx, verdicts) }),
 	}
 	if e.src != nil {
@@ -189,11 +183,10 @@ func (u *ui) editorRail(gtx C) D {
 
 // onlyProblemsToggle is FileList's: shown once a file has something to look
 // at, with how many at each level.
-func (u *ui) onlyProblemsToggle(gtx C, verdicts map[string]fileVerdict) D {
+func (u *ui) onlyProblemsToggle(gtx C, counts map[string]int) D {
 	e := &u.editor
 	th, tr := u.th, u.tr
 	c := th.C
-	counts := countFileVerdicts(verdicts)
 	if counts["failed"]+counts["error"]+counts["warning"] == 0 && !e.onlyProblems {
 		return D{}
 	}
@@ -246,6 +239,7 @@ func (u *ui) editorFiles(gtx C, verdicts map[string]fileVerdict) D {
 	th, tr := u.th, u.tr
 	c := th.C
 	shown := shownFiles(e.files, e.filter.Text(), e.onlyProblems, verdicts)
+	e.fa.drawn = e.fa.drawn[:0]
 	if len(shown) == 0 {
 		word := tr.T("mibEditor.noFiles")
 		if e.onlyProblems {
@@ -260,6 +254,11 @@ func (u *ui) editorFiles(gtx C, verdicts map[string]fileVerdict) D {
 	return fileRowArea(gtx, &e.fa.listTag, func(gtx C) D {
 		th.Rows(gtx, &e.fileList, len(shown), func(i int) event.Tag { return clickOf(e.fileRows, shown[i].Name) }, func(gtx C, i int) D {
 			f := shown[i]
+			e.fa.drawn = append(e.fa.drawn, f.Name)
+			// Asked for from this frame on, where the row may be new: what
+			// is done to it before the next one waits for updateFileRows.
+			e.fa.rowKey(gtx, clickOf(e.fileRows, f.Name))
+			e.fa.rowPress(gtx, f.Name)
 			return fileRowArea(gtx, e.fa.rowTag(f.Name), func(gtx C) D { return u.fileRow(gtx, f, f.Name == open, verdicts[f.Name]) })
 		})
 		return D{Size: gtx.Constraints.Max}
@@ -381,6 +380,7 @@ func (u *ui) editorOutline(gtx C) D {
 		return head(gtx)
 	}
 	items := filterOutline(e.an.Outline, e.outlineFilter.Text())
+	e.outlineDrawn = e.outlineDrawn[:0]
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(head),
 		layout.Rigid(layout.Spacer{Height: 4}.Layout),
@@ -395,6 +395,7 @@ func (u *ui) editorOutline(gtx C) D {
 			}
 			return th.Rows(gtx, &e.outlineList, len(items), func(i int) event.Tag { return clickOf(e.outlineRows, i) }, func(gtx C, i int) D {
 				it, click := items[i], clickOf(e.outlineRows, i)
+				e.outlineDrawn = append(e.outlineDrawn, drawnRow[mib.OutlineItem]{i, it})
 				return u.railRow(gtx, click, func(gtx C) D {
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 						layout.Rigid(func(gtx C) D {
@@ -588,7 +589,7 @@ func (u *ui) symbolPicker(gtx C) D {
 	th, tr := u.th, u.tr
 	c := th.C
 	q := e.symbolFilter.Text()
-	found := matchingSymbols(e.catalogue, q)
+	found := e.foundSymbols()
 	return layout.Inset{Top: 6}.Layout(gtx, func(gtx C) D {
 		return th.Card(gtx, 8, func(gtx C) D {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -670,7 +671,6 @@ func (u *ui) editorStatus(gtx C) D {
 func (u *ui) updateProblemTable(gtx C) {
 	e := &u.editor
 	t := &e.table
-	listed := e.listed()
 	for _, col := range problemColumns {
 		if clickOf(t.heads, col).Clicked(gtx) {
 			if t.sortKey == col {
@@ -685,9 +685,9 @@ func (u *ui) updateProblemTable(gtx C) {
 			t.hidden[sev] = !t.hidden[sev]
 		}
 	}
-	for _, f := range fixAllCodes(listed) {
-		if clickOf(t.fixAll, f.code).Clicked(gtx) {
-			u.editorQuickFix(f.code, nil)
+	for _, code := range fixableRules {
+		if clicked(gtx, t.fixAll, code) {
+			u.editorQuickFix(code, nil)
 		}
 	}
 	for _, code := range e.muted {
@@ -695,21 +695,21 @@ func (u *ui) updateProblemTable(gtx C) {
 			u.unmuteRule(code)
 		}
 	}
-	shown := e.shownProblems()
-	if t.copy.Clicked(gtx) && len(shown) > 0 {
-		label := u.tr.T("mibEditor.problemTable.copiedLabel", "count", len(shown))
-		u.copyAs(gtx, problemsText(e.src.Name, label, shown, u.severityWord), label)
+	if t.copy.Clicked(gtx) {
+		if shown := e.shownProblems(); len(shown) > 0 {
+			label := u.tr.T("mibEditor.problemTable.copiedLabel", "count", len(shown))
+			u.copyAs(gtx, problemsText(e.src.Name, label, shown, u.severityWord), label)
+		}
 	}
-	for i := range min(len(shown), len(t.jump)) {
-		d := shown[i]
-		if t.jump[i].Clicked(gtx) {
-			u.editorJump(d.Line, d.Column)
+	for _, r := range t.drawn {
+		if t.jump[r.row].Clicked(gtx) {
+			u.editorJump(r.what.Line, r.what.Column)
 		}
-		if t.fix[i].Clicked(gtx) {
-			u.editorQuickFix(d.Code, []string{d.Symbol})
+		if t.fix[r.row].Clicked(gtx) {
+			u.editorQuickFix(r.what.Code, []string{r.what.Symbol})
 		}
-		if t.mute[i].Clicked(gtx) {
-			u.muteRule(d.Code)
+		if t.mute[r.row].Clicked(gtx) {
+			u.muteRule(r.what.Code)
 		}
 	}
 }
@@ -733,6 +733,7 @@ func (u *ui) problemTableView(gtx C) D {
 	listed := e.listed()
 	counts := countBySeverity(listed)
 	shown := e.shownProblems()
+	t.drawn = t.drawn[:0]
 	for len(t.jump) < len(shown) {
 		t.jump, t.fix, t.mute = append(t.jump, widget.Clickable{}), append(t.fix, widget.Clickable{}), append(t.mute, widget.Clickable{})
 	}
@@ -774,6 +775,7 @@ func (u *ui) problemTableView(gtx C) D {
 				return layout.Inset{Top: 8, Left: 8}.Layout(gtx, th.Label(12, c.Muted, tr.T("mibEditor.problemTable.none")).Layout)
 			}
 			return th.Rows(gtx, &t.list, len(shown), func(i int) event.Tag { return &t.jump[i] }, func(gtx C, i int) D {
+				t.drawn = append(t.drawn, drawnRow[mib.Diagnostic]{i, shown[i]})
 				return u.problemRow(gtx, i, shown[i])
 			})
 		}),

@@ -320,7 +320,7 @@ func (m *model) tell(msg message, state kit.State) {
 // goroutine finds reaches the state the window draws from. A goroutine that
 // both says and changes something tells first: a frame takes what was told,
 // and whoever waits for the change — a test, the next frame — must find the
-// message already there.
+// message already there: TestWhatIsFoundIsSaidBeforeItChangesAnything.
 func (m *model) post(f func()) {
 	m.mu.Lock()
 	m.posted = append(m.posted, f)

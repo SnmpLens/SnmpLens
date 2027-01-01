@@ -239,8 +239,8 @@ func (u *ui) useVersion(r *fetchReport, module string, v setAsideVersion) {
 				diagnostics, was := u.mib.diagnostics, *r.report
 				go func() {
 					next := chooseVersion(was, module, v, results[0], diagnostics, src.MibFileStatuses())
-					u.m.post(func() { r.report, r.choosing = &next, "" })
 					u.m.tell(message{key: "mibImport.versionUsed", args: []any{"module", module}}, kit.StateGood)
+					u.m.post(func() { r.report, r.choosing = &next, "" })
 				}()
 			})
 		})

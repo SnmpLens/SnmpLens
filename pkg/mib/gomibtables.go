@@ -4,6 +4,7 @@ package mib
 // and EncodeIndex, with the rules of RFC 2578 7.7 in table.go.
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -200,6 +201,21 @@ type gomibIndexType struct {
 	base  gm.BaseType
 	fixed int
 	enums []gm.NamedValue
+	// name is the type's own: what an InetAddress is, its base does not say.
+	name string
+}
+
+// enumShown is a value of its enumeration as it is shown, "unknown" for one it
+// does not list, as gosmi's Enum.Name answered.
+func (t gomibIndexType) enumShown(v int64) string {
+	label := "unknown"
+	for _, e := range t.enums {
+		if e.Value == v {
+			label = e.Label
+			break
+		}
+	}
+	return fmt.Sprintf("%s(%d)", label, v)
 }
 
 // gomibIndexTypeOf is the type of one object of an INDEX clause.
@@ -213,7 +229,7 @@ func gomibIndexTypeOf(m *gm.Mib, e gm.IndexEntry) gomibIndexType {
 			return gomibIndexType{fixed: -1}
 		}
 		return gomibIndexType{known: true, base: o.Type().EffectiveBase(),
-			fixed: gomibExactSize(o.EffectiveSizes()), enums: o.EffectiveEnums()}
+			fixed: gomibExactSize(o.EffectiveSizes()), enums: o.EffectiveEnums(), name: o.Type().Name()}
 	}
 	if t := m.Type(e.TypeName); t != nil {
 		return gomibIndexType{known: true, base: t.EffectiveBase(),
@@ -249,6 +265,7 @@ func gomibExactSize(sizes []gm.Range) int {
 func gomibIndex(m *gm.Mib, row *gm.Object) []indexObject {
 	entries := row.EffectiveIndexes()
 	out := make([]indexObject, len(entries))
+	typeAt := -1
 	for i, e := range entries {
 		t := gomibIndexTypeOf(m, e)
 		name := e.TypeName
@@ -257,17 +274,45 @@ func gomibIndex(m *gm.Mib, row *gm.Object) []indexObject {
 		}
 		implied := e.Implied && i == len(entries)-1
 		out[i] = indexObject{
-			name: name,
-			decode: func(subs []uint32) (IndexValue, int, error) {
+			name:   name,
+			typeAt: -1,
+			decode: func(subs []uint32, _ inetKind) (IndexValue, int, error) {
 				return gomibDecodeOne(t, subs, implied)
 			},
-			encode: func(value string) ([]uint32, error) {
+			encode: func(value string, _ inetKind) ([]uint32, error) {
 				return gomibEncodeOne(t, value, implied)
 			},
+		}
+		switch t.name {
+		case "InetAddressType":
+			typeAt = i
+		case "InetAddress":
+			// The type is that of the addresses after it, until another: a group
+			// and its source have one (1 369 addresses of netdisco-mibs are right
+			// after theirs, 131 further on, and 82 have none).
+			out[i].typeAt = typeAt
+			out[i].decode = func(subs []uint32, kind inetKind) (IndexValue, int, error) {
+				if len(subs) == 0 {
+					return IndexValue{}, 0, errNoSubs
+				}
+				return readOctets(subs, implied, t.fixed, kind.shown)
+			}
+			out[i].encode = func(value string, kind inetKind) ([]uint32, error) {
+				octets, err := kind.octets(value)
+				if err != nil {
+					return nil, err
+				}
+				return withLength(octets, implied, t.fixed)
+			}
 		}
 	}
 	return out
 }
+
+var (
+	errNoSubs  = errors.New("ran out of sub-identifiers")
+	errNoValue = errors.New("no value given")
+)
 
 // gomibIsInteger reports whether an index of this base is one sub-identifier.
 func gomibIsInteger(b gm.BaseType) bool {
@@ -284,31 +329,22 @@ func gomibIsInteger(b gm.BaseType) bool {
 // convention rather than recognising it by name.
 func gomibDecodeOne(t gomibIndexType, subs []uint32, implied bool) (IndexValue, int, error) {
 	if len(subs) == 0 {
-		return IndexValue{}, 0, fmt.Errorf("ran out of sub-identifiers")
+		return IndexValue{}, 0, errNoSubs
 	}
 	switch {
 	case !t.known || gomibIsInteger(t.base):
 		if t.known && t.base == gm.BaseInteger32 && len(t.enums) > 0 {
 			v := int64(subs[0])
-			// "unknown" for a value the enumeration does not list, as gosmi's
-			// Enum.Name answered.
-			label := "unknown"
-			for _, e := range t.enums {
-				if e.Value == v {
-					label = e.Label
-					break
-				}
-			}
-			return IndexValue{Display: fmt.Sprintf("%s(%d)", label, v), Sort: float64(v), Numeric: true}, 1, nil
+			return IndexValue{Display: t.enumShown(v), Sort: float64(v), Numeric: true}, 1, nil
 		}
 		v := uint64(subs[0])
 		return IndexValue{Display: strconv.FormatUint(v, 10), Sort: float64(v), Numeric: true}, 1, nil
 	case t.base == gm.BaseObjectIdentifier:
 		return readOID(subs, implied)
 	case t.base == gm.BaseIPAddress:
-		return readOctets(subs, implied, 4, true)
+		return readOctets(subs, implied, 4, func(b []byte) (string, error) { return displayOctets(true, b), nil })
 	case t.base == gm.BaseOctetString, t.base == gm.BaseBits, t.base == gm.BaseOpaque:
-		return readOctets(subs, implied, t.fixed, false)
+		return readOctets(subs, implied, t.fixed, func(b []byte) (string, error) { return displayOctets(false, b), nil })
 	}
 	return IndexValue{}, 0, fmt.Errorf("cannot index on %s", t.base)
 }
@@ -316,19 +352,26 @@ func gomibDecodeOne(t gomibIndexType, subs []uint32, implied bool) (IndexValue, 
 // gomibEncodeOne is encodeOne for a type gomib described.
 func gomibEncodeOne(t gomibIndexType, value string, implied bool) ([]uint32, error) {
 	if value == "" {
-		return nil, fmt.Errorf("no value given")
+		return nil, errNoValue
 	}
 	switch {
 	case !t.known || gomibIsInteger(t.base):
-		// A label is what the UI shows, so it has to be accepted back.
+		// Its label, its number, or the two as they are shown.
 		for _, e := range t.enums {
 			if e.Label == value {
 				return []uint32{uint32(e.Value)}, nil
 			}
 		}
-		v, err := strconv.ParseUint(value, 10, 32)
+		number := value
+		if label, n, both := strings.Cut(value, "("); both && label != "" && len(t.enums) > 0 {
+			number = strings.TrimSuffix(n, ")")
+		}
+		v, err := strconv.ParseUint(number, 10, 32)
 		if err != nil {
 			return nil, fmt.Errorf("%q is not a number", value)
+		}
+		if shown := t.enumShown(int64(v)); number != value && value != shown {
+			return nil, fmt.Errorf("%q is not a value: %d is %s", value, v, shown)
 		}
 		return []uint32{uint32(v)}, nil
 	case t.base == gm.BaseObjectIdentifier:

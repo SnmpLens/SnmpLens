@@ -2354,8 +2354,10 @@ before 9.
 always wrote a length prefix for an OCTET STRING unless IMPLIED, and a fixed-SIZE index carries no length at all — an
 `IpAddress` index encoded its way was five sub-identifiers and addressed a row that does not exist — and gomib's
 `DecodeSuffix` converts a length read off the wire to `int` unchecked and stops in silence. The engine says what each
-index object is (`indexObject`); the rules are SnmpLens's. A round-trip
-test over ifTable, ipAddrTable, ipNetToMediaTable and tcpConnTable holds the two halves together.
+index object is (`indexObject`); the rules are SnmpLens's. An InetAddress is what the InetAddressType before it in
+the INDEX says (RFC 4001 4.1, `inetindex.go`), one type often serving several addresses, and a pair that disagrees is
+an error both ways: `ipv4` and `192.168.1.1` typed for ipAddressTable used to name the row of eleven letters. What is
+shown of every part is taken back, and a round trip over every table of the bundled MIBs holds the two halves together.
 
 Row creation writes every column **and** RowStatus in ONE `SnmpSetMultiple`: RFC 3416 makes a SET atomic across
 its varbinds, so one-at-a-time asks the agent to accept a row that is incomplete at every step and leaves half of

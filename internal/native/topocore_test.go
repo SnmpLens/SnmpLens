@@ -242,7 +242,7 @@ func TestWhatIsLostWithADevice(t *testing.T) {
 	s.wants("cuts off 92 devices", "11 of them switches or routers")
 	s.push(p.weakRows["d:10.2.1.1"])
 	s.frame()
-	if p.falls != "d:10.2.1.1" || len(p.cut) != 30 {
+	if !slices.Equal(p.falls, []string{"d:10.2.1.1"}) || len(p.cut) != 30 {
 		t.Errorf("%q falls, %d with it", p.falls, len(p.cut))
 	}
 	s.wants("If core-2 stops, 30 devices are cut off")
@@ -250,7 +250,7 @@ func TestWhatIsLostWithADevice(t *testing.T) {
 		t.Error("in the file, what stays does not stand back")
 	}
 	s.press(key.NameEscape, 0)
-	if p.falls != "" || p.board != boardWeak {
+	if p.falls != nil || p.board != boardWeak {
 		t.Errorf("%q still falls, the list %v", p.falls, p.board)
 	}
 }

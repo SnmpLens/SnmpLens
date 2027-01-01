@@ -127,6 +127,9 @@ var Part = database.Part{Name: "monitoring", Steps: []database.Step{
 			PRIMARY KEY (maintenance, starts_at)
 		);
 		CREATE INDEX idx_mr_starts ON maintenance_runs(starts_at, maintenance);`},
+	{Name: "what is beside a maintenance", SQL: `
+		ALTER TABLE maintenances ADD COLUMN near <json> NOT NULL DEFAULT '[]';
+		ALTER TABLE maintenance_runs ADD COLUMN near <json> NOT NULL DEFAULT '[]';`},
 }}
 
 // fillSQLite gives a database from before there were steps the columns its tables lack, and

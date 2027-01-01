@@ -22,6 +22,10 @@ process found is handed to the window. The types and their bounds are `internal/
 comes to. A new kind of proposal is a tool in `internal/mcpserver/offers.go`, whose output embeds `offered`, and a deed. A
 failure leaves the card there to press; one that cannot be done says why with nothing to press, and the agent is told.
 
+**An agent is told of the granted devices and how many others there are**, in what stops with a device too
+(`AgentReader.Outage`, `ofGranted`): its answer is the window's, less their names. What is asked of devices only because nobody
+ever read the map is a fallback of a question, never of a proposal, which would wait for it.
+
 **An agent connected from outside proposes when `Access.Proposes` says so.** The same tools are added to its session and taken
 away as that changes (`outside.follow`), its process hands each to the window by `WindowAnswers.Offer`, and `TakeOffers` gives
 it to the panel. That runs on the channel's goroutine: it decides whether it can be shown, posts, and calls nothing of the

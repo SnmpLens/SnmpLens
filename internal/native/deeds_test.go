@@ -196,6 +196,20 @@ func TestAProposedMaintenanceIsPlannedWhenAccepted(t *testing.T) {
 		t.Error("it does not lead to the maintenance")
 	}
 
+	// What it cuts off: what is in it with it, what is not and is said, and what is not known.
+	plan := s.app.maintained
+	plan.Window.Devices = append(slices.Clone(devices), maintenance.Device{Address: "10.0.0.3", Name: "Floor", Why: maintenance.Cut})
+	plan.Stops = &app.Outage{Mapped: true, Stopped: []app.OutageDevice{{Name: "Core"}},
+		Cut: []app.OutageDevice{{Addresses: []string{"10.0.0.3"}, Name: "Floor"}, {Addresses: []string{"10.0.0.4"}, Name: "Printer"}}}
+	s.app.maintained = plan
+	in.CutOff = true
+	s.offeredCard(p, agent.ToolProposeMaintain, in)
+	s.draws("Cut off with them: Floor", "only “no longer answers” is withheld", "1 other device will be out of reach: Printer")
+	plan.Stops, plan.Window.Devices = &app.Outage{}, devices
+	s.app.maintained, in.CutOff = plan, false
+	s.offeredCard(p, agent.ToolProposeMaintain, in)
+	s.draws("the network was never read")
+
 	// One that comes again, one that is ended, and one that is to last longer.
 	from := time.Date(now.Year(), now.Month(), now.Day()+7+(int(time.Friday)-int(now.Weekday())+7)%7, 23, 0, 0, 0, time.Local)
 	s.app.maintained = app.MaintenancePlan{Window: maintenance.Window{Reason: "Backup", Devices: devices[:1], Start: from, End: from.Add(3 * time.Hour), Again: maintenance.Weekly, Days: []int{5}}}

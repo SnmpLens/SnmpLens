@@ -3681,7 +3681,9 @@
         "otherEnd": "El otro extremo es el mismo cable: supervisarlo también contaría dos veces el mismo tráfico.",
         "noPort": "El dispositivo ya no indica este puerto."
       },
-      "cutHere": "{count, plural, =0 {ninguno en este mapa} one {# en este mapa} other {# en este mapa}}"
+      "cutHere": "{count, plural, =0 {ninguno en este mapa} one {# en este mapa} other {# en este mapa}}",
+      "falls": "Si se detienen {device} y {more, plural, one {# más} other {# más}}, {count, plural, one {# dispositivo queda aislado} other {# dispositivos quedan aislados}}",
+      "fallNothings": "Si se detienen {device} y {more, plural, one {# más} other {# más}}, ningún otro dispositivo queda aislado."
     },
     "simnet": {
       "title": "Redes",
@@ -7611,6 +7613,39 @@
       "width": "Ancho del panel",
       "height": "Alto de la lista",
       "cell": "Columna {x}, fila {y}, {w} de ancho, {h} de alto"
+    },
+    "outage": {
+      "none": "No se aísla nada más: los demás dispositivos conservan un camino hacia el resto.",
+      "cut": "{count, plural, one {# dispositivo más quedará inaccesible} other {# dispositivos más quedarán inaccesibles}}",
+      "add": "{count, plural, one {Añadirlo} other {Añadir estos #}}",
+      "which": "¿Cuáles?",
+      "fold": "Ocultar la lista",
+      "onMap": "Ver en el mapa",
+      "unknown": "{count, plural, one {# dispositivo no está en ningún mapa: no se sabe qué depende de él.} other {# dispositivos no están en ningún mapa: no se sabe qué depende de ellos.}}",
+      "singly": "{count, plural, =0 {Detenidos uno tras otro, no aislarían nada.} one {Detenidos uno tras otro, solo aislarían uno.} other {Detenidos uno tras otro, solo aislarían #.}}",
+      "alerts": "{count, plural, one {Uno de ellos está supervisado: sus alertas se enviarán, pues no está en este mantenimiento.} other {# de ellos están supervisados: sus alertas se enviarán, pues no están en este mantenimiento.}}",
+      "with": "Aislados con ellos",
+      "withHint": "De estos solo se retiene «ya no responde»: un fallo propio se sigue enviando.",
+      "noneKnown": "Según los enlaces conocidos, nada más queda aislado.",
+      "alone": "No se conoce ningún enlace de {names}: tampoco lo que depende de ello.",
+      "apart": "{count, plural, one {Ningún enlace conocido los une a # otro dispositivo: no se sabe si depende de ellos.} other {Ningún enlace conocido los une a otros # dispositivos: no se sabe si dependen de ellos.}}",
+      "unmapped": "No se sabe qué se detiene con ellos: la red nunca se ha leído. Lo hace el mapa, en Red › Topología.",
+      "earlier": "Este servidor es de una versión anterior: no indica qué se detiene con estos dispositivos.",
+      "failed": "No se pudo calcular qué se detiene con ellos: {why}",
+      "old": "La red se leyó por última vez el {time}: no incluye lo que ha cambiado desde entonces.",
+      "noTarget": "{count, plural, one {No es uno de sus objetivos: no hay nada que añadir.} other {Ninguno es uno de sus objetivos: no hay nada que añadir.}}",
+      "notSeen": "{count, plural, one {# de ellos no está en ningún grupo que vea su cuenta y no se puede añadir aquí.} other {# de ellos no están en ningún grupo que vea su cuenta y no se pueden añadir aquí.}}",
+      "same": "{count, plural, one {Otro objetivo es uno de estos dispositivos, en otra dirección: {names}} other {Otros # objetivos son estos dispositivos, en otras direcciones: {names}}}",
+      "near": "Lo que {name} dice de sus puertos que llevan a ellos también se retiene.",
+      "nearTwo": "Lo que {name} y {other} dicen de sus puertos que llevan a ellos también se retiene.",
+      "nearMany": "Lo que {count} vecinos dicen de sus puertos que llevan a ellos también se retiene.",
+      "back": "Volver al mantenimiento",
+      "noMap": "{count, plural, one {Este dispositivo no está en ningún mapa.} other {Estos dispositivos no están en ningún mapa.}}",
+      "cutUntil": "Aislado por un mantenimiento hasta {time}",
+      "onMapCut": "aislado",
+      "ports": "Puertos que caen con ellos",
+      "portsOf": "{name}: {count, plural, one {# puerto} other {# puertos}}",
+      "listed": "{what}: {names}"
     }
   },
   "classicLeaving": {

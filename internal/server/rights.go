@@ -143,6 +143,8 @@ var rights = map[string]right{
 	"TeamDocuments":             {least: reader, agent: true},
 	"TeamReadings":              {least: reader, agent: true},
 	"TeamMap":                   {least: reader, agent: true},
+	"TeamLayers":                {least: reader, agent: true},
+	"TeamOutage":                {least: reader, agent: true},
 	"TeamAddresses":             {least: reader, agent: true},
 	"TeamFiles":                 {least: reader},
 	"TeamFileContents":          {least: reader, heavy: true}, // by the sums TeamFiles gives

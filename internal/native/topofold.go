@@ -198,7 +198,7 @@ func (p *topoPage) countOf(ids []string) (count [mapStates]int) {
 	for _, id := range ids {
 		if n := p.byID[id]; n != nil {
 			state := p.stateOf(n)
-			if p.falls == id || p.cut[id] {
+			if p.down(id) {
 				state = mapSilent
 			}
 			count[state]++

@@ -3681,7 +3681,9 @@
         "otherEnd": "L’autre bout est le même câble : le suivre aussi compterait deux fois le même trafic.",
         "noPort": "L’appareil ne donne plus ce port."
       },
-      "cutHere": "{count, plural, =0 {aucun sur cette carte} one {# sur cette carte} other {# sur cette carte}}"
+      "cutHere": "{count, plural, =0 {aucun sur cette carte} one {# sur cette carte} other {# sur cette carte}}",
+      "falls": "Si {device} et {more, plural, one {# autre} other {# autres}} tombent, {count, plural, one {# équipement est coupé} other {# équipements sont coupés}}",
+      "fallNothings": "Si {device} et {more, plural, one {# autre} other {# autres}} tombent, aucun autre équipement n’est coupé."
     },
     "simnet": {
       "title": "Réseaux",
@@ -7611,6 +7613,39 @@
       "width": "Largeur du panneau",
       "height": "Hauteur de la liste",
       "cell": "Colonne {x}, ligne {y}, largeur {w}, hauteur {h}"
+    },
+    "outage": {
+      "none": "Rien d'autre n'est coupé : tous les autres appareils gardent un chemin vers le reste.",
+      "cut": "{count, plural, one {# autre appareil sera injoignable} other {# autres appareils seront injoignables}}",
+      "add": "{count, plural, one {L'ajouter} other {Ajouter ces #}}",
+      "which": "Lesquels ?",
+      "fold": "Replier la liste",
+      "onMap": "Voir sur la carte",
+      "unknown": "{count, plural, one {# appareil n'est sur aucune carte : on ne sait pas ce qui en dépend.} other {# appareils ne sont sur aucune carte : on ne sait pas ce qui en dépend.}}",
+      "singly": "{count, plural, =0 {Arrêtés l'un après l'autre, ils ne couperaient rien.} one {Arrêtés l'un après l'autre, ils n'en couperaient qu'un.} other {Arrêtés l'un après l'autre, ils n'en couperaient que #.}}",
+      "alerts": "{count, plural, one {L'un d'eux est surveillé : ses alertes partiront, car il n'est pas dans cette maintenance.} other {# d'entre eux sont surveillés : leurs alertes partiront, car ils ne sont pas dans cette maintenance.}}",
+      "with": "Coupés avec eux",
+      "withHint": "De ceux-là, seul « ne répond plus » est retenu : une panne qui leur est propre part toujours.",
+      "noneKnown": "D'après les liens connus, rien d'autre n'est coupé.",
+      "alone": "Aucun lien de {names} n'est connu : ce qui en dépend ne l'est pas non plus.",
+      "apart": "{count, plural, one {Aucun lien connu ne leur relie # autre appareil : on ne sait pas s'il en dépend.} other {Aucun lien connu ne leur relie # autres appareils : on ne sait pas s'ils en dépendent.}}",
+      "unmapped": "On ne sait pas ce qui s'arrête avec eux : le réseau n'a jamais été lu. C'est la carte qui le lit, dans Réseau › Topologie.",
+      "earlier": "Ce serveur est d'une version antérieure : il ne dit pas ce qui s'arrête avec ces appareils.",
+      "failed": "Ce qui s'arrête avec eux n'a pas pu être calculé : {why}",
+      "old": "Le réseau a été lu le {time} : ce qui a changé depuis n'y est pas.",
+      "noTarget": "{count, plural, one {Il n'est pas dans vos cibles : il n'y a rien à ajouter.} other {Aucun n'est dans vos cibles : il n'y a rien à ajouter.}}",
+      "notSeen": "{count, plural, one {# d'entre eux n'est dans aucun groupe que votre compte voit : il ne peut pas être ajouté ici.} other {# d'entre eux ne sont dans aucun groupe que votre compte voit : ils ne peuvent pas être ajoutés ici.}}",
+      "same": "{count, plural, one {Une autre cible est l'un de ces appareils, à une autre adresse : {names}} other {# autres cibles sont ces appareils, à d'autres adresses : {names}}}",
+      "near": "Ce que {name} dit de ses ports qui mènent à eux est retenu aussi.",
+      "nearTwo": "Ce que {name} et {other} disent de leurs ports qui mènent à eux est retenu aussi.",
+      "nearMany": "Ce que {count} voisins disent de leurs ports qui mènent à eux est retenu aussi.",
+      "back": "Revenir à la maintenance",
+      "noMap": "{count, plural, one {Cet appareil n'est sur aucune carte.} other {Ces appareils ne sont sur aucune carte.}}",
+      "cutUntil": "Coupé par une maintenance jusqu'à {time}",
+      "onMapCut": "coupé",
+      "ports": "Ports qui tombent avec eux",
+      "portsOf": "{name} : {count, plural, one {# port} other {# ports}}",
+      "listed": "{what} : {names}"
     }
   },
   "classicLeaving": {

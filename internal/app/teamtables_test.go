@@ -202,7 +202,7 @@ func TestWhatTheDevicesSaidLastIsKept(t *testing.T) {
 	d, again := documentsOf(t)
 	at := time.Date(2026, 12, 26, 10, 0, 0, 0, time.UTC)
 	said := func(name string, at time.Time) MapSeen {
-		return MapSeen{topology.Sighting{Address: name, Name: "sw-" + name}, at}
+		return MapSeen{Sighting: topology.Sighting{Address: name, Name: "sw-" + name}, At: at}
 	}
 	if err := d.keepSeen(map[string]MapSeen{"a": said("a", at), "b": said("b", at), "c": said("c", at)}, nil); err == nil {
 		t.Error("kept before the tables are there")

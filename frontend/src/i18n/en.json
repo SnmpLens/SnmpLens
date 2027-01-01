@@ -3681,7 +3681,9 @@
         "otherEnd": "The other end is the same cable: watching it as well would count the same traffic twice.",
         "noPort": "The device no longer gives this port."
       },
-      "cutHere": "{count, plural, =0 {none of them on this map} one {# of them on this map} other {# of them on this map}}"
+      "cutHere": "{count, plural, =0 {none of them on this map} one {# of them on this map} other {# of them on this map}}",
+      "falls": "If {device} and {more, plural, one {# other stop} other {# others stop}}, {count, plural, one {# device is cut off} other {# devices are cut off}}",
+      "fallNothings": "If {device} and {more, plural, one {# other stop} other {# others stop}}, no other device is cut off."
     },
     "simnet": {
       "title": "Networks",
@@ -7611,6 +7613,39 @@
       "width": "Width of the panel",
       "height": "Height of the list",
       "cell": "Column {x}, row {y}, {w} wide, {h} high"
+    },
+    "outage": {
+      "none": "Nothing else is cut off: every other device keeps a way to the rest.",
+      "cut": "{count, plural, one {# other device will be out of reach} other {# other devices will be out of reach}}",
+      "add": "{count, plural, one {Add it} other {Add these #}}",
+      "which": "Which ones?",
+      "fold": "Hide the list",
+      "onMap": "See on the map",
+      "unknown": "{count, plural, one {# device is on no map: what depends on it is not known.} other {# devices are on no map: what depends on them is not known.}}",
+      "singly": "{count, plural, =0 {Stopped one after the other, they would cut nothing off.} one {Stopped one after the other, they would cut off only one.} other {Stopped one after the other, they would cut off only #.}}",
+      "alerts": "{count, plural, one {One of them is watched: its alerts will be sent, since it is not in this maintenance.} other {# of them are watched: their alerts will be sent, since they are not in this maintenance.}}",
+      "with": "Cut off with them",
+      "withHint": "Of these, only “no longer answers” is withheld: a fault of their own is still sent.",
+      "noneKnown": "By the links that are known, nothing else is cut off.",
+      "alone": "No link of {names} is known: what depends on it is not known either.",
+      "apart": "{count, plural, one {No known link joins # other device to them: whether it depends on them is not known.} other {No known link joins # other devices to them: whether they depend on them is not known.}}",
+      "unmapped": "What stops with them is not known: the network was never read. The map reads it, in Network › Topology.",
+      "earlier": "This server is of an earlier version: it does not say what stops with these devices.",
+      "failed": "What stops with them could not be worked out: {why}",
+      "old": "The network was last read on {time}: what changed since is not in it.",
+      "noTarget": "{count, plural, one {It is not one of your targets: there is nothing to add.} other {None of them is one of your targets: there is nothing to add.}}",
+      "notSeen": "{count, plural, one {# of them is in no group your account sees, and cannot be added here.} other {# of them are in no group your account sees, and cannot be added here.}}",
+      "same": "{count, plural, one {Another target is one of these devices, at another address: {names}} other {# other targets are these devices, at other addresses: {names}}}",
+      "near": "What {name} says of its ports that lead to them is withheld too.",
+      "nearTwo": "What {name} and {other} say of their ports that lead to them is withheld too.",
+      "nearMany": "What {count} neighbours say of their ports that lead to them is withheld too.",
+      "back": "Back to the maintenance",
+      "noMap": "{count, plural, one {This device is on no map.} other {These devices are on no map.}}",
+      "cutUntil": "Cut off by a maintenance until {time}",
+      "onMapCut": "cut off",
+      "ports": "Ports that go down with them",
+      "portsOf": "{name}: {count, plural, one {# port} other {# ports}}",
+      "listed": "{what}: {names}"
     }
   },
   "classicLeaving": {

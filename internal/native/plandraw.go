@@ -140,7 +140,7 @@ func (u *ui) planPorts(gtx C, unit float32, chosen []int, taken []image.Rectangl
 // planBand says over the sheet that it is a plan.
 func (u *ui) planBand(gtx C, size image.Point) {
 	p := &u.network.topo
-	if p.falls != "" {
+	if len(p.falls) > 0 {
 		return // which is said there
 	}
 	th, tr := u.th, u.tr

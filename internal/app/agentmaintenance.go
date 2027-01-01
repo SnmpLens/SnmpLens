@@ -52,15 +52,23 @@ func (r *AgentReader) Maintenances(ctx context.Context, device string, f mainten
 	})
 }
 
+// InMaintenance is the maintenance a device is in, and whether it is no more than cut off by
+// those that are worked on.
+type InMaintenance struct {
+	maintenance.Run
+	Cut bool
+}
+
 // Maintained are the granted targets that are in maintenance now, each with the one that ends
-// last.
-func (r *AgentReader) Maintained(ctx context.Context) (map[string]maintenance.Run, error) {
+// last of those it is worked on in, if it is in any.
+func (r *AgentReader) Maintained(ctx context.Context) (map[string]InMaintenance, error) {
 	page, err := r.Maintenances(ctx, "", maintenance.Filter{Limit: 1})
-	out := map[string]maintenance.Run{}
+	out := map[string]InMaintenance{}
 	for _, run := range page.Now {
 		for _, d := range run.Devices {
-			if had, ok := out[d.Address]; !ok || run.End.After(had.End) {
-				out[d.Address] = run
+			cut := d.Why == maintenance.Cut
+			if had, ok := out[d.Address]; !ok || had.Cut && !cut || had.Cut == cut && run.End.After(had.End) {
+				out[d.Address] = InMaintenance{run, cut}
 			}
 		}
 	}
@@ -75,6 +83,8 @@ type MaintenancePlan struct {
 	// says so.
 	Window maintenance.Window
 	Now    bool
+	// Stops is what its devices cut off, nil when that could not be asked.
+	Stops *Outage
 	// Of is the one in progress it is about otherwise, which is to end Until, or now when
 	// that is zero.
 	Of    maintenance.Run
@@ -96,7 +106,7 @@ func plannedAt(s string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("%q is no time: write it as 2027-01-15T23:00", s)
 }
 
-func planMaintenance(p agent.MaintenanceProposal, now time.Time, device func(string) (AgentDevice, error), running func(int64) (maintenance.Run, error)) (out MaintenancePlan, err error) {
+func planMaintenance(p agent.MaintenanceProposal, now time.Time, device func(string) (AgentDevice, error), running func(int64) (maintenance.Run, error), stops func([]string) (Outage, error)) (out MaintenancePlan, err error) {
 	if err := p.Check(); err != nil {
 		return out, err
 	}
@@ -152,7 +162,22 @@ func planMaintenance(p agent.MaintenanceProposal, now time.Time, device func(str
 		w.Devices = append(w.Devices, maintenance.Device{Address: d.Address, Name: d.Label})
 	}
 	out.Now = p.From == ""
-	out.Window, err = w.Check()
+	if out.Window, err = w.Check(); err != nil {
+		return out, err
+	}
+	o, err := stops(maintenance.Worked(w.Devices))
+	if err == nil {
+		out.Stops = &o
+	}
+	switch {
+	case !p.CutOff:
+		return out, nil // it is planned as well without knowing
+	case err != nil:
+		return out, err
+	case !o.Mapped:
+		return out, errCutUnknown
+	}
+	out.Window, err = withCut(out.Window, o).Check()
 	return out, err
 }
 
@@ -176,6 +201,14 @@ func (r *AgentReader) CheckMaintenance(ctx context.Context, p agent.MaintenanceP
 			return maintenance.Run{}, err
 		}
 		return runningIn(page, number)
+	}, func(stopped []string) (Outage, error) {
+		all, err := r.Devices()
+		if err != nil {
+			return Outage{}, err
+		}
+		ctx, cancel := context.WithTimeout(ctx, outageWait)
+		defer cancel()
+		return r.outage(ctx, all, stopped)
 	})
 }
 
@@ -191,6 +224,10 @@ func (l *Lifecycle) PlanMaintenance(p agent.MaintenanceProposal) (MaintenancePla
 			return maintenance.Run{}, err
 		}
 		return runningIn(page, number)
+	}, func(stopped []string) (Outage, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), outageWait)
+		defer cancel()
+		return l.Outage(ctx, stopped)
 	})
 }
 

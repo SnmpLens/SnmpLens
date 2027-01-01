@@ -192,7 +192,7 @@ func (q asksOnce) looks(ctx context.Context, r snmp.SnmpRequest) (looked, error)
 		q.mu.Lock()
 		if was := q.last[address]; was.At.Before(at) {
 			// Where it was plugged in is of another reading.
-			now := MapSeen{l.Sighting, at}
+			now := MapSeen{l.Sighting, at, was.Said}
 			now.IP, now.Behind, now.Stations = was.IP, was.Behind, was.Stations
 			q.last[address], q.unwritten[address] = now, true
 		}

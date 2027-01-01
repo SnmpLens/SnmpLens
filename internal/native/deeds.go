@@ -254,7 +254,11 @@ func (d *maintainDeed) rows(u *ui) []layout.Widget {
 	if d.in.Number > 0 {
 		devices, others = d.plan.Of.Devices, d.plan.Of.Others
 	}
-	rows := []layout.Widget{th.Label(12, c.Text, u.maintainedAll(devices, others, maintainedShown)).Wrapped(8).Layout}
+	named := devices
+	if d.in.Number == 0 {
+		named, _ = workedAndCut(devices) // the others are named apart, with what it changes for them
+	}
+	rows := []layout.Widget{th.Label(12, c.Text, u.maintainedAll(named, others, maintainedShown)).Wrapped(8).Layout}
 	said := ""
 	switch w := d.plan.Window; {
 	case len(devices) == 0: // it is still worked out, or cannot be
@@ -271,7 +275,11 @@ func (d *maintainDeed) rows(u *ui) []layout.Widget {
 	default:
 		said = tr.T("native.maint.endsAt", "why", u.maintenanceReason(d.plan.Of.Reason), "time", u.clockTime(d.plan.Of.End, now))
 	}
-	return append(rows, th.Label(12, c.TextLight, said).Wrapped(8).Layout)
+	rows = append(rows, th.Label(12, c.TextLight, said).Wrapped(8).Layout)
+	if d.in.Number == 0 {
+		rows = append(rows, u.outageOffered(devices, d.plan.Stops)...)
+	}
+	return rows
 }
 
 func (d *maintainDeed) button(u *ui) (string, string) {

@@ -782,8 +782,10 @@ func (u *ui) topoDraw(gtx C) {
 		way[p.drawnAs(id)] = true
 	}
 	falling := map[string]bool{}
-	if p.falls != "" {
-		falling[p.drawnAs(p.falls)] = true
+	if len(p.falls) > 0 {
+		for _, id := range p.falls {
+			falling[p.drawnAs(id)] = true
+		}
 		for id := range p.cut {
 			falling[p.drawnAs(id)] = true
 		}
@@ -798,7 +800,7 @@ func (u *ui) topoDraw(gtx C) {
 			if !is[id] {
 				return back
 			}
-		case p.falls != "":
+		case len(p.falls) > 0:
 			if !falling[id] {
 				return back
 			}
@@ -838,7 +840,7 @@ func (u *ui) topoDraw(gtx C) {
 	var names []image.Rectangle // of the switches and the routers
 	device := func(n *topology.Node, q topoPoint, k float64, state mapState) {
 		o := at(q)
-		if p.falls == n.ID || p.cut[n.ID] {
+		if p.down(n.ID) {
 			state = mapSilent // as it would be
 		}
 		if room := 80 * unit; o.X < -room || o.Y < -room || o.X > seen.X+room || o.Y > seen.Y+room {
@@ -1110,7 +1112,7 @@ func (p *topoPage) tiny(unit float32) bool { return unit < 0.45*p.dp }
 func (p *topoPage) areasNow(now time.Time) []mapArea {
 	areas := p.areas(now)
 	for i := range areas {
-		if a := &areas[i]; p.falls != "" && a.fold == nil && !slices.ContainsFunc(a.group.nodes, func(id string) bool { return id == p.falls || p.cut[id] }) {
+		if a := &areas[i]; len(p.falls) > 0 && a.fold == nil && !slices.ContainsFunc(a.group.nodes, p.down) {
 			a.there *= 0.35
 		}
 	}
@@ -1753,7 +1755,7 @@ func (u *ui) svgPaged(c kit.Colours, page svgPage) string {
 	}
 	// What stays when a device stops stands back, as on the canvas.
 	faintly := func(ids ...string) string {
-		if p.falls == "" || slices.ContainsFunc(ids, func(id string) bool { return id == p.falls || p.cut[id] }) {
+		if len(p.falls) == 0 || slices.ContainsFunc(ids, p.down) {
 			return ""
 		}
 		return ` opacity="0.3"`
@@ -1880,7 +1882,7 @@ func (u *ui) svgPaged(c kit.Colours, page svgPage) string {
 			continue
 		}
 		state := p.stateOf(n)
-		if p.falls == n.ID || p.cut[n.ID] {
+		if p.down(n.ID) {
 			state = mapSilent
 		}
 		ring, inside := ringColours(state, c)

@@ -3681,7 +3681,9 @@
         "otherEnd": "Das andere Ende ist dasselbe Kabel: Es ebenfalls zu überwachen würde denselben Verkehr doppelt zählen.",
         "noPort": "Das Gerät meldet diesen Port nicht mehr."
       },
-      "cutHere": "{count, plural, =0 {keines davon auf dieser Karte} one {# davon auf dieser Karte} other {# davon auf dieser Karte}}"
+      "cutHere": "{count, plural, =0 {keines davon auf dieser Karte} one {# davon auf dieser Karte} other {# davon auf dieser Karte}}",
+      "falls": "Fallen {device} und {more, plural, one {# weiteres} other {# weitere}} aus, {count, plural, one {ist # Gerät abgeschnitten} other {sind # Geräte abgeschnitten}}",
+      "fallNothings": "Fallen {device} und {more, plural, one {# weiteres} other {# weitere}} aus, wird kein anderes Gerät abgeschnitten."
     },
     "simnet": {
       "title": "Netze",
@@ -7611,6 +7613,39 @@
       "width": "Breite des Bereichs",
       "height": "Höhe der Liste",
       "cell": "Spalte {x}, Zeile {y}, {w} breit, {h} hoch"
+    },
+    "outage": {
+      "none": "Sonst wird nichts abgeschnitten: Jedes andere Gerät behält einen Weg zum Rest.",
+      "cut": "{count, plural, one {# weiteres Gerät wird nicht erreichbar sein} other {# weitere Geräte werden nicht erreichbar sein}}",
+      "add": "{count, plural, one {Hinzufügen} other {Diese # hinzufügen}}",
+      "which": "Welche?",
+      "fold": "Liste ausblenden",
+      "onMap": "Auf der Karte zeigen",
+      "unknown": "{count, plural, one {# Gerät ist auf keiner Karte: Was davon abhängt, ist nicht bekannt.} other {# Geräte sind auf keiner Karte: Was davon abhängt, ist nicht bekannt.}}",
+      "singly": "{count, plural, =0 {Nacheinander abgeschaltet würden sie nichts abschneiden.} one {Nacheinander abgeschaltet würden sie nur eines abschneiden.} other {Nacheinander abgeschaltet würden sie nur # abschneiden.}}",
+      "alerts": "{count, plural, one {Eines davon wird überwacht: Seine Alarme werden gesendet, da es nicht zu dieser Wartung gehört.} other {# davon werden überwacht: Ihre Alarme werden gesendet, da sie nicht zu dieser Wartung gehören.}}",
+      "with": "Mit ihnen abgeschnitten",
+      "withHint": "Bei diesen wird nur „antwortet nicht mehr“ zurückgehalten: Eine eigene Störung wird weiterhin gemeldet.",
+      "noneKnown": "Nach den bekannten Verbindungen wird nichts anderes abgeschnitten.",
+      "alone": "Von {names} ist keine Verbindung bekannt: Was davon abhängt, ist es auch nicht.",
+      "apart": "{count, plural, one {Keine bekannte Verbindung führt von ihnen zu # anderen Gerät: Ob es davon abhängt, ist nicht bekannt.} other {Keine bekannte Verbindung führt von ihnen zu # anderen Geräten: Ob sie davon abhängen, ist nicht bekannt.}}",
+      "unmapped": "Was mit ihnen ausfällt, ist nicht bekannt: Das Netzwerk wurde nie gelesen. Das tut die Karte unter Netzwerk › Topologie.",
+      "earlier": "Dieser Server hat eine ältere Version: Er sagt nicht, was mit diesen Geräten ausfällt.",
+      "failed": "Was mit ihnen ausfällt, konnte nicht ermittelt werden: {why}",
+      "old": "Das Netzwerk wurde zuletzt am {time} gelesen: Spätere Änderungen fehlen.",
+      "noTarget": "{count, plural, one {Es ist keines Ihrer Ziele: Es gibt nichts hinzuzufügen.} other {Keines davon ist eines Ihrer Ziele: Es gibt nichts hinzuzufügen.}}",
+      "notSeen": "{count, plural, one {# davon ist in keiner Gruppe, die Ihr Konto sieht, und kann hier nicht hinzugefügt werden.} other {# davon sind in keiner Gruppe, die Ihr Konto sieht, und können hier nicht hinzugefügt werden.}}",
+      "same": "{count, plural, one {Ein weiteres Ziel ist eines dieser Geräte unter einer anderen Adresse: {names}} other {# weitere Ziele sind diese Geräte unter anderen Adressen: {names}}}",
+      "near": "Was {name} über seine Ports zu ihnen meldet, wird ebenfalls zurückgehalten.",
+      "nearTwo": "Was {name} und {other} über ihre Ports zu ihnen melden, wird ebenfalls zurückgehalten.",
+      "nearMany": "Was {count} Nachbarn über ihre Ports zu ihnen melden, wird ebenfalls zurückgehalten.",
+      "back": "Zurück zur Wartung",
+      "noMap": "{count, plural, one {Dieses Gerät ist auf keiner Karte.} other {Diese Geräte sind auf keiner Karte.}}",
+      "cutUntil": "Durch eine Wartung abgeschnitten bis {time}",
+      "onMapCut": "abgeschnitten",
+      "ports": "Ports, die mit ihnen ausfallen",
+      "portsOf": "{name}: {count, plural, one {# Port} other {# Ports}}",
+      "listed": "{what}: {names}"
     }
   },
   "classicLeaving": {

@@ -83,7 +83,7 @@ func TestWhatTheMapGoesToIsShown(t *testing.T) {
 	if p.marks.pointed != (chosen{}) || p.marks.gone.node != core {
 		t.Fatalf("pointed at %+v, gone to %+v", p.marks.pointed, p.marks.gone)
 	}
-	p.fell("")
+	p.fell()
 	since := p.marks.since
 	at := func(after time.Duration) (float64, float64) {
 		return p.marks.beacon(since.Add(after)), p.standsBack(since.Add(after))("d:10.3.1.1")

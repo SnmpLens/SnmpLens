@@ -1,10 +1,14 @@
 package app
 
 import (
+	"cmp"
 	"context"
+	"errors"
+	"slices"
 	"sync"
 	"time"
 
+	"SnmpLens/internal/team"
 	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/snmp"
@@ -29,6 +33,21 @@ type LayerReading struct {
 	At time.Time
 	layers.Said
 	Wrong string
+}
+
+// Hears has what was just said for the layers take the place of what was said before, and
+// keep of it what a device forgets: a tunnel or a neighbour that is down is in no table.
+func (s *MapSeen) Hears(r LayerReading) {
+	if r.VPN != nil {
+		r.VPN.Since(s.VPN, r.At)
+	}
+	if r.Routing != nil {
+		r.Routing.Remember(s.Routing, r.At)
+	}
+	if r.Services != nil {
+		r.Services.Against(s.Services)
+	}
+	s.Take(r.Said)
 }
 
 const (
@@ -115,16 +134,26 @@ func said[T any](err error, w portmap.Walk, read func(portmap.Walk) *T) *T {
 // how many were read. One that did not answer is no error of the others', and what
 // it said before that is kept.
 func (l *Lifecycle) ReadLayers(ctx context.Context, round LayerRound, progress func(done, of int)) (map[string]LayerReading, error) {
-	if progress == nil {
-		progress = func(int, int) {}
-	}
-	identity := identitiesOf(l.a.loadSettings())
 	out := make(map[string]LayerReading, len(round.Ask))
 	var mu sync.Mutex
+	err := l.a.place().readLayers(ctx, round, func(device string, r LayerReading) {
+		mu.Lock()
+		defer mu.Unlock()
+		if out[device] = r; progress != nil {
+			progress(len(out), len(round.Ask))
+		}
+	})
+	return out, err
+}
+
+// readLayers asks them from here. said is told of each as it is read, on several goroutines.
+func (a *App) readLayers(ctx context.Context, round LayerRound, said func(device string, r LayerReading)) error {
+	identity := identitiesOf(a.loadSettings())
+	l := &Lifecycle{a: a}
 	var wg sync.WaitGroup
 	turn := make(chan struct{}, layerParallel)
 	for device, ask := range round.Ask {
-		req, unasked := l.a.snmpRequest(identity(device), []string{device})
+		req, unasked := a.snmpRequest(identity(device), []string{device})
 		wg.Go(func() {
 			turn <- struct{}{}
 			defer func() { <-turn }()
@@ -146,12 +175,91 @@ func (l *Lifecycle) ReadLayers(ctx context.Context, round LayerRound, progress f
 					break
 				}
 			}
-			mu.Lock()
-			defer mu.Unlock()
-			out[device] = r
-			progress(len(out), len(round.Ask))
+			said(device, r)
 		})
 	}
 	wg.Wait()
-	return out, ctx.Err()
+	return ctx.Err()
+}
+
+// --- In a team ---
+
+// joining are the layers that join what no cable does: a server reads those itself, and
+// remembers what each device last said (outage.go). A window reads the others through it.
+var joining = []string{layers.VPN, layers.Routes}
+
+// TeamLayers reads the joining layers of some devices, each told as it is read.
+func (x *Answerer) TeamLayers(ctx context.Context, round LayerRound, part func(map[string]LayerReading)) error {
+	t, m := x.t, &x.t.rounds
+	d, err := t.a.readSettings()
+	if err != nil {
+		return err
+	}
+	follow, listed, ask := x.mayFollow(), x.seesOf(d), map[string][]string{}
+	for device, of := range round.Ask {
+		if !listed[device] && !(follow && t.followed(device)) {
+			part(map[string]LayerReading{device: {At: time.Now(), Wrong: team.NotListed.Error()}})
+			continue
+		}
+		ask[device] = only(of, func(layer string) bool { return slices.Contains(joining, layer) })
+	}
+	return t.a.readLayers(ctx, LayerRound{Ask: ask}, func(device string, r LayerReading) {
+		m.mu.Lock()
+		if was, ok := m.last[device]; ok && (r.VPN != nil || r.Routing != nil) {
+			was.Hears(r)
+			m.last[device], m.unwritten[device] = was, true
+		}
+		m.mu.Unlock()
+		part(map[string]LayerReading{device: r})
+	})
+}
+
+// readLayers has the server read those that join, and the others read here through it.
+func (t *teamWindow) readLayers(ctx context.Context, round LayerRound, said func(string, LayerReading)) error {
+	if !t.keeps(sharesOutage) {
+		return t.a.readLayers(ctx, round, said)
+	}
+	theirs, ours := LayerRound{Ask: map[string][]string{}}, LayerRound{Ask: map[string][]string{}}
+	for device, ask := range round.Ask {
+		for _, layer := range ask {
+			of := ours
+			if slices.Contains(joining, layer) {
+				of = theirs
+			}
+			of.Ask[device] = append(of.Ask[device], layer)
+		}
+	}
+	// One that is asked both ways is told once, when it has answered to both.
+	var mu sync.Mutex
+	first := map[string]LayerReading{}
+	both := func(device string, r LayerReading) {
+		if len(theirs.Ask[device]) > 0 && len(ours.Ask[device]) > 0 {
+			mu.Lock()
+			other, there := first[device]
+			if first[device] = r; !there {
+				mu.Unlock()
+				return
+			}
+			mu.Unlock()
+			if r.Take(other.Said); other.VPN != nil {
+				r.At = other.At // what its tunnels counted is compared with the time before
+			}
+			r.Wrong = cmp.Or(r.Wrong, other.Wrong)
+		}
+		said(device, r)
+	}
+	var failed error
+	var wg sync.WaitGroup
+	if len(theirs.Ask) > 0 {
+		wg.Go(func() {
+			failed = t.Call(ctx, parted(func(some map[string]LayerReading) {
+				for device, r := range some {
+					both(device, r)
+				}
+			}), "TeamLayers", []any{theirs})
+		})
+	}
+	err := t.a.readLayers(ctx, ours, both)
+	wg.Wait()
+	return errors.Join(err, failed)
 }

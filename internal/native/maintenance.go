@@ -1,7 +1,9 @@
 package native
 
 import (
+	"context"
 	"image"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"gioui.org/widget"
 
 	"SnmpLens/internal/accounts"
+	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/internal/team"
@@ -29,6 +32,7 @@ type maintenanceSource interface {
 	EndMaintenance(number int64) error
 	ExtendMaintenance(number int64, until time.Time) error
 	DeleteMaintenance(number int64) error
+	Outage(ctx context.Context, addresses []string) (app.Outage, error)
 }
 
 const maintenanceIcon = "wrench"
@@ -46,16 +50,24 @@ type maintenancePage struct {
 	limit          int // how many of those that are over are read
 	rev            int
 	// until says until when each device is in one, by its address.
-	until map[string]time.Time
+	until map[string]inMaintenance
 
 	toAll, banner, extend, end widget.Clickable
 	bannerTip                  kit.Tip
 	marks                      map[string]*kit.Tip
 
-	all    *maintenanceList
-	form   *maintenanceForm
+	all  *maintenanceList
+	form *maintenanceForm
+	// waits is the form put aside while the map shows what stops with its devices.
+	waits  *maintenanceForm
 	longer *maintenanceLonger
 	remove *maintenanceRemoval
+}
+
+// inMaintenance is until when a device is in one, and whether it is no more than cut off.
+type inMaintenance struct {
+	until time.Time
+	cut   bool
 }
 
 // maintenanceRemoval asks before one is deleted.
@@ -74,7 +86,7 @@ func (p *maintenancePage) again() { p.stale, p.asked = true, time.Time{} }
 func (u *ui) maintenanceFollow(gtx C) {
 	p := &u.maint
 	if of := u.team.now.Address; p.marks == nil || p.of != of {
-		*p = maintenancePage{of: of, stale: true, limit: maintenancesRead, until: map[string]time.Time{}, marks: map[string]*kit.Tip{}}
+		*p = maintenancePage{of: of, stale: true, limit: maintenancesRead, until: map[string]inMaintenance{}, marks: map[string]*kit.Tip{}}
 	}
 	if !p.stale || p.asking || p.earlier || u.away() {
 		return
@@ -129,11 +141,13 @@ func (u *ui) maintenanceFollow(gtx C) {
 func (p *maintenancePage) take(page maintenance.Page) {
 	p.page, p.known = page, true
 	p.rev++
-	p.until = map[string]time.Time{}
+	p.until = map[string]inMaintenance{}
 	for _, r := range page.Now {
 		for _, d := range r.Devices {
-			if r.End.After(p.until[d.Address]) {
-				p.until[d.Address] = r.End
+			// One that is worked on is said to be so, whatever else cuts it off.
+			in, cut := p.until[d.Address], d.Why == maintenance.Cut
+			if in.until.IsZero() || in.cut && !cut || in.cut == cut && r.End.After(in.until) {
+				p.until[d.Address] = inMaintenance{r.End, cut}
 			}
 		}
 	}
@@ -180,6 +194,8 @@ func (u *ui) maintained(d maintenance.Device) string {
 // maintainedAll names the first devices of one, and says how many others there are.
 func (u *ui) maintainedAll(list []maintenance.Device, others, most int) string {
 	names := make([]string, 0, most)
+	// Those that are worked on before those that are cut off.
+	list = slices.SortedStableFunc(slices.Values(list), func(a, b maintenance.Device) int { return strings.Compare(a.Why, b.Why) })
 	for _, d := range list[:min(most, len(list))] {
 		names = append(names, u.maintained(d))
 	}
@@ -288,9 +304,13 @@ func (u *ui) wrenchTag(gtx C, word string) D {
 // pointer. where is the list it is in: each has its own.
 func (u *ui) maintenanceMark(gtx C, where, address string) D {
 	p := &u.maint
-	until, in := p.until[address]
-	if !in {
+	in, is := p.until[address]
+	if !is {
 		return D{}
+	}
+	said := "native.maint.inUntil"
+	if in.cut {
+		said = "native.outage.cutUntil"
 	}
 	key := where + " " + address
 	if p.marks[key] == nil {
@@ -298,7 +318,7 @@ func (u *ui) maintenanceMark(gtx C, where, address string) D {
 	}
 	gtx.Constraints.Min = image.Point{}
 	return layout.Inset{Left: 7}.Layout(gtx, func(gtx C) D {
-		return u.th.Tip(p.marks[key], u.tr.T("native.maint.inUntil", "time", u.clockTime(until, gtx.Now))).Layout(gtx,
+		return u.th.Tip(p.marks[key], u.tr.T(said, "time", u.clockTime(in.until, gtx.Now))).Layout(gtx,
 			func(gtx C) D { return u.wrenchTag(gtx, "") })
 	})
 }
@@ -413,6 +433,7 @@ func (u *ui) maintenanceOverlay(gtx C) {
 	if l := p.all; l != nil && l.menu.IsOpen() {
 		th.Menu(&l.menu, u.maintenanceItems()).Layout(gtx)
 	}
+	u.maintenanceBack()
 	if p.form != nil {
 		u.maintenanceFormUpdate(gtx)
 	}

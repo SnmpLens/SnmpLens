@@ -236,7 +236,7 @@ func (u *ui) layersUpdate(gtx C) {
 			l.folded[y.id] = !l.folded[y.id]
 		}
 	}
-	if m.layer(layers.Served) && p.own == nil && !u.away() {
+	if p.own == nil && !u.away() {
 		p.own = []netip.Addr{}
 		src := u.app
 		go func() {
@@ -390,21 +390,12 @@ func (p *topoPage) layersRead(got map[string]app.LayerReading) {
 				l.first = true
 			}
 			l.counts[device] = r
-			if k != nil {
-				r.VPN.Since(k.VPN, r.At)
-			}
-		}
-		if k != nil && r.Routing != nil {
-			r.Routing.Remember(k.Routing, r.At)
-		}
-		if k != nil && r.Services != nil {
-			r.Services.Against(k.Services)
 		}
 		if k != nil {
 			now := *k
-			now.Take(r.Said)
+			now.Hears(r)
 			p.seen[device] = &now
-			p.seenDirty = true
+			p.seenDirty, p.remembered = true, nil
 		}
 	}
 	p.stale, p.flow.stale = true, true

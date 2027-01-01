@@ -45,6 +45,10 @@ type place interface {
 	// readMap is a round of a map, which reaches devices nobody listed with the
 	// default identifiers.
 	readMap(ctx context.Context, round MapRound, progress func(TopologyProgress)) (MapReading, error)
+	// readLayers asks the devices of a map for its layers.
+	readLayers(ctx context.Context, round LayerRound, said func(device string, r LayerReading)) error
+	// outage is what stops with some devices.
+	outage(ctx context.Context, addresses []string) (Outage, error)
 	// readings are the newest of some sessions, session by session.
 	readings(ctx context.Context, most int, of []string, each func(team.SessionCurves)) error
 	// addresses are the ones the devices know it by.
@@ -131,6 +135,10 @@ func (here) names(ctx context.Context, ips []string, each func(ip string, names 
 
 func (h here) readMap(ctx context.Context, round MapRound, progress func(TopologyProgress)) (MapReading, error) {
 	return h.a.readMap(ctx, round, progress)
+}
+
+func (h here) readLayers(ctx context.Context, round LayerRound, said func(string, LayerReading)) error {
+	return h.a.readLayers(ctx, round, said)
 }
 
 func (h here) readings(ctx context.Context, most int, of []string, each func(team.SessionCurves)) error {

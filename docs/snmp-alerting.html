@@ -311,7 +311,7 @@ try {
       </p>
     </section>
 
-    <section id="maintenances" data-for="events/maintenances" data-toc="Maintenances" data-next hidden data-find="planned work window downtime silence mute suppress alerts snooze pause notifications during an intervention blackout schedule recurring">
+    <section id="maintenances" data-for="events/maintenances" data-toc="Maintenances" data-next hidden data-find="planned work window downtime silence mute suppress alerts snooze pause notifications during an intervention blackout schedule recurring impact of stopping a switch what depends on a device dependencies downstream parent">
       <h2>Maintenances</h2>
       <p>
         Before you work on a device, put it in <strong>maintenance</strong>: none of its alerts is sent until you are done, and
@@ -322,6 +322,35 @@ try {
         <strong data-ui="native.maint.put">Put in maintenance</strong>, for one device or for all those ticked. Say why, and for how
         long. <strong data-ui="native.maint.later">Later</strong> plans one for another time, once or again and again: every day,
         some days of the week, a day of the month or the last one.
+      </p>
+      <h3 id="maintenance-cut">What it cuts off</h3>
+      <p>
+        Stop a switch, and whatever hangs from it no longer answers. As you choose the devices, SnmpLens says which others will be
+        out of reach, and <strong data-ui="native.outage.onMap">See on the map</strong> shows them. Add them in one press: they are
+        then in the maintenance as <strong data-ui="native.outage.with">Cut off with them</strong>, and the two are not treated
+        alike.
+      </p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th></th><th>What is not sent</th></tr></thead>
+          <tbody>
+            <tr><td>A device you work on</td><td>Everything</td></tr>
+            <tr><td>One that is cut off</td><td>That it does not answer, and that it answers again. A disk that fills up or a fan that
+              fails is still sent</td></tr>
+            <tr><td>A neighbour that stays</td><td>What it says of the ports that lead to those devices. You have nothing to add for
+              this, and everything else it says is sent</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        This comes from the links the <a href="network-discovery.html#network-map">network map</a> has read: cables, tunnels and
+        routing sessions, as each device last described them. So it is right for a device that is already down, and it is seen from
+        where SnmpLens is: in a small site, the rest of the network is what gets cut off.
+      </p>
+      <p>
+        <strong>What is not known is said.</strong> If the network was never read, or no link of a device is known, the form tells
+        you so instead of saying that nothing depends on it, and the maintenance is planned all the same. Open the map once, in
+        <strong data-go="network/topology" data-ui="app.tabs.network network.topology">Network → Topology</strong>, for it to be read.
       </p>
       <h3 id="maintenance-during">While it lasts</h3>
       <ul>
@@ -365,6 +394,14 @@ try {
         <li>
           A trap is known by the address it comes from: the device's own, and those the network map knows of it. One from another
           address is sent as usual.
+        </li>
+        <li>
+          What it cuts off is settled when you keep it. If a device is plugged in there afterwards, open the maintenance: the form
+          says that one more is cut off.
+        </li>
+        <li>
+          What a switch takes with it by other ways than its links, such as the names a DNS server gives, is not counted. A device
+          it powers sends that it has started once it is back, and that is sent.
         </li>
         <li>
           Changing one that comes again is for the next times. One in progress is ended or extended.

@@ -18,15 +18,14 @@ const KindMaintenance = "maintenance.over"
 // sent some alerts that are not over: which, on what, and of which work. list are theirs, by
 // the address each device is a target by, and masked says that they are sent no address.
 func MaintenanceOver(r maintenance.Run, list map[string][]events.Event, masked, syslog bool) events.Event {
-	name := func(d maintenance.Device) string {
-		address := d.Address
+	named := func(address, called string) string {
 		if masked {
 			address = redactAddress(address)
 		}
-		if d.Name == "" || d.Name == d.Address || masked {
+		if called == "" || called == address || masked {
 			return address
 		}
-		return d.Name + " (" + address + ")"
+		return called + " (" + address + ")"
 	}
 	e := events.Event{ID: fmt.Sprintf("maintenance-%d-%d", r.Window, r.Start.Unix()), Ts: r.End.UTC().Format(time.RFC3339),
 		Category: events.CategorySystem, Kind: KindMaintenance, State: events.StateOneshot}
@@ -40,24 +39,17 @@ func MaintenanceOver(r maintenance.Run, list map[string][]events.Event, masked, 
 	var first string
 	count, on, worst, shown := 0, 0, events.Severity(0), 0
 	var well []string
-	for _, d := range r.Devices {
-		theirs := list[d.Address]
-		if len(theirs) == 0 {
-			if !slices.ContainsFunc(r.Left, func(e events.Event) bool { return d.Sends(e) }) {
-				well = append(well, name(d))
-			}
-			continue
-		}
+	say := func(name string, theirs []events.Event) {
 		on++
-		b.WriteString(name(d) + "\n")
+		b.WriteString(name + "\n")
 		for _, one := range theirs {
 			if masked {
 				one = RedactEvent(one)
 			}
 			if count++; count == 1 {
-				first = "Maintenance over, still in alert: " + name(d) + ": " + digestText(one)
+				first = "Maintenance over, still in alert: " + name + ": " + digestText(one)
 				if one.Kind == events.KindReachabilityDown {
-					first = "Maintenance over: " + name(d) + " still does not answer"
+					first = "Maintenance over: " + name + " still does not answer"
 				}
 			}
 			if worst = max(worst, events.ParseSeverity(one.Severity)); shown < limit {
@@ -65,6 +57,19 @@ func MaintenanceOver(r maintenance.Run, list map[string][]events.Event, masked, 
 				at, _ := time.Parse(time.RFC3339, one.Ts)
 				fmt.Fprintf(&b, "  %s  %s  %s\n", at.Local().Format("15:04:05"), strings.ToUpper(one.Severity), digestText(one))
 			}
+		}
+	}
+	for _, d := range r.Devices {
+		if theirs := list[d.Address]; len(theirs) > 0 {
+			say(named(d.Address, d.Name), theirs)
+		} else if !slices.ContainsFunc(r.Left, d.Sends) {
+			well = append(well, named(d.Address, d.Name))
+		}
+	}
+	for _, n := range r.Near {
+		// Nothing is said of one all of whose ports are up again: nobody worked on it.
+		if theirs := list[n.Address]; len(theirs) > 0 {
+			say(named(n.Address, n.Name), theirs)
 		}
 	}
 	if count > shown {

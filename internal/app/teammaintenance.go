@@ -2,8 +2,8 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
+	"net/netip"
 	"slices"
 	"time"
 
@@ -45,20 +45,27 @@ func cutTo(page *maintenance.Page, sees func(address string) bool) {
 		devices = slices.DeleteFunc(devices, func(d maintenance.Device) bool { return !sees(d.Address) })
 		return devices, all - len(devices)
 	}
+	beside := func(near []maintenance.Near) []maintenance.Near {
+		return slices.DeleteFunc(near, func(n maintenance.Near) bool { return !sees(n.Address) })
+	}
 	for i := range page.Windows {
 		w, others := &page.Windows[i], 0
 		w.Devices, others = theirs(w.Devices)
+		w.Near = beside(w.Near)
 		w.Others += others
 	}
 	for _, runs := range [][]maintenance.Run{page.Now, page.Past} {
 		for i := range runs {
 			r, others := &runs[i], 0
-			if r.Devices, others = theirs(r.Devices); others == 0 {
+			near := len(r.Near)
+			r.Near = beside(r.Near)
+			if r.Devices, others = theirs(r.Devices); others == 0 && len(r.Near) == near {
 				continue
 			}
 			r.Others += others
 			r.Left = slices.DeleteFunc(r.Left, func(e events.Event) bool {
-				return !slices.ContainsFunc(r.Devices, func(d maintenance.Device) bool { return d.Sends(e) })
+				_, its := r.Takes(e)
+				return !its
 			})
 			r.More = 0 // nobody knows of whose devices those are
 		}
@@ -98,6 +105,7 @@ func (x *Answerer) MaintenanceSave(w maintenance.Window, _ string) (maintenance.
 		}
 	}
 	var none []string
+	var err error
 	book, s := x.t.a.targetBook(), x.scope()
 	for _, d := range w.Devices {
 		if s != nil && !s.targets[d.Address] {
@@ -111,8 +119,11 @@ func (x *Answerer) MaintenanceSave(w maintenance.Window, _ string) (maintenance.
 	if len(none) > 0 && !x.wasIn(w.Number, none) {
 		return w, team.NotListed
 	}
-	w.Devices = x.t.a.maintained(book, w.Devices, x.t.rounds.answersOn)
-	return x.Host.MaintenanceSave(w, x.who().Name)
+	w = x.t.a.maintained(book, w, x.t.rounds.remembered(), here{x.t.a}.addresses())
+	if w, err = x.Host.MaintenanceSave(w, x.who().Name); s != nil {
+		w.Near = slices.DeleteFunc(w.Near, func(n maintenance.Near) bool { return !s.targets[n.Address] })
+	}
+	return w, err
 }
 
 // wasIn says that these addresses are in a window already.
@@ -159,38 +170,42 @@ func (t *TeamServer) MaintenanceName(number int64) string {
 	return fmt.Sprintf("#%d", number)
 }
 
-// answersOn are the addresses the map knows a device to answer on.
-func (m *mapRounds) answersOn(address string) []string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.last[address].Addresses
-}
-
 // --- What both do ---
 
-// maintained gives the devices of a window what the supervision has to know of each, which
-// has no list of targets: its name, and the addresses its notifications come from.
-func (a *App) maintained(book *TargetBook, list []maintenance.Device, answersOn func(address string) []string) []maintenance.Device {
+// maintained has a window say what the supervision has to know and cannot, having neither the
+// list of targets nor the network: what each device is called, the addresses its notifications
+// come from, and the ports of others that go down with those that are worked on.
+func (a *App) maintained(book *TargetBook, w maintenance.Window, n *remembered, from []netip.Addr) maintenance.Window {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	// An address of another target's says nothing of this one.
-	others := map[string]bool{}
+	// An address of a target says nothing of another one.
+	targets := map[string]string{}
 	for _, t := range book.List {
-		if ip := literalHost(t.Address); ip != "" && !slices.ContainsFunc(list, func(d maintenance.Device) bool { return d.Address == t.Address }) {
-			others[ip] = true
+		if ip := literalHost(t.Address); ip != "" {
+			targets[ip] = t.Address
 		}
 	}
-	out := slices.Clone(list)
-	for i := range out {
-		d := &out[i]
+	senders := func(address string) []string {
+		list := append(slices.Clone(a.names.of(ctx, address)), n.said[address].Addresses...)
+		slices.Sort(list)
+		return only(slices.Compact(list), func(ip string) bool { return targets[ip] == "" || targets[ip] == address })
+	}
+	w.Devices = slices.Clone(w.Devices)
+	for i := range w.Devices {
+		d := &w.Devices[i]
 		if at := book.index(d.Address); at >= 0 {
 			d.Name = book.List[at].Label
 		}
-		senders := append(slices.Clone(a.names.of(ctx, d.Address)), answersOn(d.Address)...)
-		slices.Sort(senders)
-		d.Senders = only(slices.Compact(senders), func(ip string) bool { return !others[ip] })
+		d.Senders = senders(d.Address)
 	}
-	return out
+	worked := maintenance.Worked(w.Devices)
+	w.Near = slices.DeleteFunc(n.near(n.Outage(worked, from).Ports, book), func(o maintenance.Near) bool {
+		return slices.Contains(worked, o.Address) // nothing at all is said of those
+	})
+	for i := range w.Near {
+		w.Near[i].Senders = senders(w.Near[i].Address)
+	}
+	return w
 }
 
 // --- The window's ---
@@ -203,11 +218,7 @@ func (l *Lifecycle) Maintenances(f maintenance.Filter) (maintenance.Page, error)
 // SaveMaintenance plans one, or changes one that is planned.
 func (l *Lifecycle) SaveMaintenance(w maintenance.Window) (maintenance.Window, error) {
 	if l.a.team == nil { // else the server knows them better
-		seen := map[string]MapSeen{}
-		if raw, _, err := l.a.documents().get(mapSeenKey); err == nil && raw != "" {
-			_ = json.Unmarshal([]byte(raw), &seen) // a map that cannot be read knows none
-		}
-		w.Devices = l.a.maintained(l.a.targetBook(), w.Devices, func(address string) []string { return seen[address].Addresses })
+		w = l.a.maintained(l.a.targetBook(), w, l.a.remembered(), here{l.a}.addresses())
 	}
 	return l.a.host.MaintenanceSave(w, "") // by whom is the server's to say
 }

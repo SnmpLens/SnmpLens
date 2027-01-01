@@ -3,7 +3,6 @@ package mcpserver
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -45,6 +44,7 @@ type maintained struct {
 	Number   int64    `json:"number"`
 	Reason   string   `json:"reason"`
 	Targets  []string `json:"targets"`
+	CutOff   []string `json:"cutOff,omitempty" jsonschema:"those that are in it because the others cut them off: only that they do not answer is withheld"`
 	Others   int      `json:"moreTargets,omitempty" jsonschema:"how many more devices it has, or that were not granted"`
 	From     string   `json:"from"`
 	Until    string   `json:"until"`
@@ -127,20 +127,9 @@ func (t tools) maintenances(ctx context.Context, in maintenancesIn) (maintenance
 	return out, nil
 }
 
-func maintainedOf(devices []maintenance.Device, others int) ([]string, int) {
-	names := []string{}
-	for i, d := range devices {
-		if i == maintainedShown {
-			return names, others + len(devices) - i
-		}
-		names = append(names, d.Address)
-	}
-	return names, others
-}
-
 func runOf(mibs *mib.Service, r maintenance.Run) maintained {
 	out := maintained{Number: r.Window, Reason: cut(r.Reason, maintenance.MaxReason), From: stamp(r.Start), Until: stamp(r.End), NotSent: r.Held, Changed: r.Moved(), More: r.More}
-	out.Targets, out.Others = maintainedOf(r.Devices, r.Others)
+	out.Targets, out.CutOff, out.Others = maintainedOf(r.Devices, r.Others)
 	for _, e := range r.Left {
 		ev := eventOf(mibs, app.AgentEvent{Event: e})
 		out.Standing = append(out.Standing, strings.TrimSpace(ev.Time+" "+ev.Object+" "+cut(oneLine(e.Summary), nameLength)))
@@ -150,7 +139,7 @@ func runOf(mibs *mib.Service, r maintenance.Run) maintained {
 
 func plannedOf(w maintenance.Listed) maintained {
 	out := maintained{Number: w.Number, Reason: cut(w.Reason, maintenance.MaxReason), From: stamp(w.Start), Until: stamp(w.End), Repeats: w.Again, Off: w.Off}
-	out.Targets, out.Others = maintainedOf(w.Devices, w.Others)
+	out.Targets, out.CutOff, out.Others = maintainedOf(w.Devices, w.Others)
 	if w.Again != maintenance.Once {
 		out.Zone, out.Next = w.Zone, stamp(w.Next.From)
 	}
@@ -163,18 +152,15 @@ func plannedOf(w maintenance.Listed) maintained {
 	return out
 }
 
-// untilOf is what is said of a device that is in maintenance now, beside what is wrong with it.
-func untilOf(r maintenance.Run) string {
-	return "until " + stamp(r.End) + ": " + cut(r.Reason, nameLength)
-}
-
 // --- Proposing one ---
 
 type maintenanceOffer struct {
 	Number  int64    `json:"number,omitempty"`
 	Reason  string   `json:"reason"`
 	Targets []string `json:"targets"`
+	CutOff  []string `json:"cutOff,omitempty" jsonschema:"those added with withCutOff"`
 	Others  int      `json:"moreTargets,omitempty"`
+	Stops   *stops   `json:"ifStopped,omitempty" jsonschema:"what its devices cut off. What is not inMaintenance has its alerts sent: propose it again with withCutOff, or say so"`
 	From    string   `json:"from,omitempty" jsonschema:"on the clocks of the person's computer; as soon as they agree when absent"`
 	Until   string   `json:"until,omitempty" jsonschema:"as soon as they agree when absent"`
 	Next    string   `json:"next,omitempty" jsonschema:"the first time, for one that repeats"`
@@ -198,12 +184,19 @@ func maintenanceOfferOf(p app.MaintenancePlan) maintenanceOffer {
 	}
 	if r := p.Of; r.Window != 0 {
 		out := maintenanceOffer{Number: r.Window, Reason: cut(r.Reason, maintenance.MaxReason), From: there(r.Start), Until: there(p.Until)}
-		out.Targets, out.Others = maintainedOf(r.Devices, r.Others)
+		out.Targets, out.CutOff, out.Others = maintainedOf(r.Devices, r.Others)
 		return out
 	}
 	w := p.Window
 	out := maintenanceOffer{Reason: w.Reason, Until: there(w.End)}
-	out.Targets, out.Others = maintainedOf(slices.Clone(w.Devices), 0)
+	out.Targets, out.CutOff, out.Others = maintainedOf(w.Devices, 0)
+	if p.Stops != nil {
+		in := map[string]bool{}
+		for _, d := range w.Devices {
+			in[d.Address] = true
+		}
+		out.Stops = stopsOf(*p.Stops, in)
+	}
 	if !p.Now {
 		out.From = there(w.Start)
 	}

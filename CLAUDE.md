@@ -1878,11 +1878,11 @@ linear light, as Gio multiplied it.
 
 **What is on the map and what is drawn of it are two graphs** (`sift` in `topocore.go`): `p.all`, and `p.graph`, which
 leaves out what the infrastructure view folds into a switch (`foldOf`) and what an isolation hides (`topofocus.go`).
-Whatever asks about the network reads the first — paths, weak points, counts, the legend — and whatever draws or points
+Whatever asks about the network reads the first — paths, counts, the legend — and whatever draws or points
 the second, `drawnAs` giving the device that stands for one not drawn. The infrastructure has places of its own
 (`netMap.Others`, exchanged by `showView`), or arranging it would undo the whole map; an isolation has none, and writes no
-place. What stops with a device (`cutsOf`) is what no longer reaches the largest part left, by the links known and not
-lost. The right button both moves the map and opens its menu (`topomenu.go`), told apart when it is let go of. The menu
+place. What stops with a device, and the weak points, are asked of neither but of the whole network as every device last
+described it (`p.network`, `design/outage.md`), which a maintenance and the agent are told of too. The right button both moves the map and opens its menu (`topomenu.go`), told apart when it is let go of. The menu
 is drawn by the shell and not by the page: a `kit.Menu` places itself in the window, where the pointer pressed. What is
 chosen, gone to or under the pointer in a list is lit by one file (`topomark.go`).
 

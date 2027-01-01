@@ -244,7 +244,7 @@ func (u *ui) groupMenu(key string) {
 func (u *ui) backgroundMenu() {
 	p := &u.network.topo
 	m, tr := &p.menu, u.tr
-	if p.only != nil || p.falls != "" {
+	if p.partly() {
 		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
 		m.rule()
 	}

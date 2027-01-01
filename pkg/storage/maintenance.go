@@ -26,8 +26,8 @@ type KeptWindow struct {
 const keptRuns = 5000
 
 const (
-	windowColumns = `number, reason, devices, starts_at, ends_at, again, days, last_day, zone, off, made_by, made_at, rev, seen_at`
-	runColumns    = `maintenance, starts_at, ends_at, planned_at, is_over, reason, devices, made_by, moved_by, held, remained, more`
+	windowColumns = `number, reason, devices, starts_at, ends_at, again, days, last_day, zone, off, made_by, made_at, rev, seen_at, near`
+	runColumns    = `maintenance, starts_at, ends_at, planned_at, is_over, reason, devices, made_by, moved_by, held, remained, more, near`
 )
 
 // whens reads the times of a row.
@@ -44,8 +44,8 @@ func whens(of map[*time.Time]string) error {
 
 func scanWindow(row rowScanner) (KeptWindow, error) {
 	var w KeptWindow
-	var devices, starts, ends, days, made, seen string
-	if err := row.Scan(&w.Number, &w.Reason, &devices, &starts, &ends, &w.Again, &days, &w.Last, &w.Zone, &w.Off, &w.By, &made, &w.Rev, &seen); err != nil {
+	var devices, starts, ends, days, made, seen, near string
+	if err := row.Scan(&w.Number, &w.Reason, &devices, &starts, &ends, &w.Again, &days, &w.Last, &w.Zone, &w.Off, &w.By, &made, &w.Rev, &seen, &near); err != nil {
 		return w, err
 	}
 	for d := range strings.SplitSeq(days, ",") {
@@ -53,7 +53,7 @@ func scanWindow(row rowScanner) (KeptWindow, error) {
 			w.Days = append(w.Days, n)
 		}
 	}
-	if err := json.Unmarshal([]byte(devices), &w.Devices); err != nil {
+	if err := errors.Join(json.Unmarshal([]byte(devices), &w.Devices), json.Unmarshal([]byte(near), &w.Near)); err != nil {
 		return w, err
 	}
 	return w, whens(map[*time.Time]string{&w.Start: starts, &w.End: ends, &w.MadeAt: made, &w.Seen: seen})
@@ -61,17 +61,25 @@ func scanWindow(row rowScanner) (KeptWindow, error) {
 
 func scanRun(row rowScanner) (maintenance.Run, error) {
 	var r maintenance.Run
-	var starts, ends, planned, devices, left string
-	if err := row.Scan(&r.Window, &starts, &ends, &planned, &r.Over, &r.Reason, &devices, &r.By, &r.MovedBy, &r.Held, &left, &r.More); err != nil {
+	var starts, ends, planned, devices, left, near string
+	if err := row.Scan(&r.Window, &starts, &ends, &planned, &r.Over, &r.Reason, &devices, &r.By, &r.MovedBy, &r.Held, &left, &r.More, &near); err != nil {
 		return r, err
 	}
-	if err := json.Unmarshal([]byte(devices), &r.Devices); err != nil {
-		return r, err
-	}
-	if err := json.Unmarshal([]byte(left), &r.Left); err != nil {
+	if err := errors.Join(json.Unmarshal([]byte(devices), &r.Devices), json.Unmarshal([]byte(left), &r.Left), json.Unmarshal([]byte(near), &r.Near)); err != nil {
 		return r, err
 	}
 	return r, whens(map[*time.Time]string{&r.Start: starts, &r.End: ends, &r.Planned: planned})
+}
+
+// who writes the devices a window or a run is about, and those that are beside them.
+func who(list []maintenance.Device, beside []maintenance.Near) (devices, near string, err error) {
+	if beside == nil {
+		beside = []maintenance.Near{}
+	}
+	if devices, err = document(list); err == nil {
+		near, err = document(beside)
+	}
+	return devices, near, err
 }
 
 func daysOf(w maintenance.Window) string {
@@ -167,7 +175,7 @@ func (s *Storage) PastRuns(f maintenance.Filter) (list []maintenance.Run, more b
 // SaveMaintenance keeps a window: a new one, which is given its number, or one that is kept
 // as it is told to have been. Its times that begin after seen are to come.
 func (s *Storage) SaveMaintenance(w maintenance.Window, seen time.Time) (maintenance.Window, error) {
-	devices, err := document(w.Devices)
+	devices, near, err := who(w.Devices, w.Near)
 	if err != nil {
 		return w, err
 	}
@@ -181,13 +189,13 @@ func (s *Storage) SaveMaintenance(w maintenance.Window, seen time.Time) (mainten
 				return maintenance.ErrTooMany
 			}
 			w.Rev, w.MadeAt = 1, time.Now().UTC().Truncate(time.Second)
-			return tx.QueryRow(`INSERT INTO maintenances (reason, devices, starts_at, ends_at, again, days, last_day, zone, off, made_by, made_at, rev, seen_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING number`,
-				w.Reason, devices, stamp(w.Start), stamp(w.End), w.Again, daysOf(w), w.Last, w.Zone, w.Off, w.By, stamp(w.MadeAt), w.Rev, stamp(seen)).Scan(&w.Number)
+			return tx.QueryRow(`INSERT INTO maintenances (reason, devices, starts_at, ends_at, again, days, last_day, zone, off, made_by, made_at, rev, seen_at, near)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING number`,
+				w.Reason, devices, stamp(w.Start), stamp(w.End), w.Again, daysOf(w), w.Last, w.Zone, w.Off, w.By, stamp(w.MadeAt), w.Rev, stamp(seen), near).Scan(&w.Number)
 		}
 		res, err := tx.Exec(`UPDATE maintenances SET reason = ?, devices = ?, starts_at = ?, ends_at = ?, again = ?, days = ?, last_day = ?, zone = ?, off = ?,
-			seen_at = ?, rev = rev + 1 WHERE number = ? AND rev = ?`,
-			w.Reason, devices, stamp(w.Start), stamp(w.End), w.Again, daysOf(w), w.Last, w.Zone, w.Off, stamp(seen), w.Number, w.Rev)
+			seen_at = ?, near = ?, rev = rev + 1 WHERE number = ? AND rev = ?`,
+			w.Reason, devices, stamp(w.Start), stamp(w.End), w.Again, daysOf(w), w.Last, w.Zone, w.Off, stamp(seen), near, w.Number, w.Rev)
 		if err != nil {
 			return err
 		}
@@ -211,13 +219,13 @@ func (s *Storage) SaveMaintenance(w maintenance.Window, seen time.Time) (mainten
 func (s *Storage) BeginRuns(number int64, runs []maintenance.Run, seen time.Time) error {
 	return s.db.In(func(tx *database.Tx) error {
 		for _, r := range runs {
-			devices, err := document(r.Devices)
+			devices, near, err := who(r.Devices, r.Near)
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(`INSERT INTO maintenance_runs (maintenance, starts_at, ends_at, planned_at, reason, devices, made_by, remained)
-				VALUES (?, ?, ?, ?, ?, ?, ?, '[]') ON CONFLICT DO NOTHING`,
-				number, stamp(r.Start), stamp(r.End), stamp(r.Planned), r.Reason, devices, r.By); err != nil {
+			if _, err := tx.Exec(`INSERT INTO maintenance_runs (maintenance, starts_at, ends_at, planned_at, reason, devices, made_by, remained, near)
+				VALUES (?, ?, ?, ?, ?, ?, ?, '[]', ?) ON CONFLICT DO NOTHING`,
+				number, stamp(r.Start), stamp(r.End), stamp(r.Planned), r.Reason, devices, r.By, near); err != nil {
 				return err
 			}
 		}
@@ -229,12 +237,12 @@ func (s *Storage) BeginRuns(number int64, runs []maintenance.Run, seen time.Time
 // ChangeRun writes when a time that is not over is to end and by whom that was moved, what
 // it is for and its devices. ErrNotNow when it is over, or when there is none.
 func (s *Storage) ChangeRun(r maintenance.Run) error {
-	devices, err := document(r.Devices)
+	devices, near, err := who(r.Devices, r.Near)
 	if err != nil {
 		return err
 	}
-	res, err := s.db.Exec(`UPDATE maintenance_runs SET ends_at = ?, moved_by = ?, reason = ?, devices = ? WHERE maintenance = ? AND starts_at = ? AND NOT is_over`,
-		stamp(r.End), r.MovedBy, r.Reason, devices, r.Window, stamp(r.Start))
+	res, err := s.db.Exec(`UPDATE maintenance_runs SET ends_at = ?, moved_by = ?, reason = ?, devices = ?, near = ? WHERE maintenance = ? AND starts_at = ? AND NOT is_over`,
+		stamp(r.End), r.MovedBy, r.Reason, devices, near, r.Window, stamp(r.Start))
 	if err != nil {
 		return err
 	}

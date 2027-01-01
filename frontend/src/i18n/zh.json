@@ -3681,7 +3681,9 @@
         "otherEnd": "另一端是同一根电缆：同时监控会将同样的流量计算两次。",
         "noPort": "设备不再提供该端口。"
       },
-      "cutHere": "{count, plural, =0 {都不在此地图上} other {其中 # 台在此地图上}}"
+      "cutHere": "{count, plural, =0 {都不在此地图上} other {其中 # 台在此地图上}}",
+      "falls": "如果 {device} 和另外 {more} 台停止，{count, plural, other {# 台设备断开}}",
+      "fallNothings": "如果 {device} 和另外 {more} 台停止，没有其他设备断开。"
     },
     "simnet": {
       "title": "网络",
@@ -7611,6 +7613,39 @@
       "width": "面板宽度",
       "height": "列表高度",
       "cell": "第 {x} 列，第 {y} 行，宽 {w}，高 {h}"
+    },
+    "outage": {
+      "none": "不会切断其他任何设备：其余设备都仍有通路。",
+      "cut": "另有 {count} 台设备将无法访问",
+      "add": "添加这 {count} 台",
+      "which": "哪些？",
+      "fold": "收起列表",
+      "onMap": "在地图上查看",
+      "unknown": "{count} 台设备不在任何地图上：不知道哪些设备依赖它们。",
+      "singly": "{count, plural, =0 {依次停用则不会切断任何设备。} other {依次停用则只会切断 {count} 台。}}",
+      "alerts": "其中 {count} 台受监控：它们不在此维护中，告警仍会发送。",
+      "with": "随之断开的设备",
+      "withHint": "对这些设备只保留“不再响应”的告警：它们自身的故障仍会发送。",
+      "noneKnown": "根据已知链路，没有其他设备断开。",
+      "alone": "{names} 没有已知链路：也不知道有哪些设备依赖它。",
+      "apart": "{count, plural, other {另有 # 台设备与它们之间没有已知链路：不知道是否依赖它们。}}",
+      "unmapped": "不知道哪些设备会随之停止：从未读取过网络。可在“网络 › 拓扑”的地图中读取。",
+      "earlier": "此服务器版本较旧：无法说明哪些设备会随之停止。",
+      "failed": "无法计算哪些设备会随之停止：{why}",
+      "old": "网络上次读取于 {time}：不包含此后的变化。",
+      "noTarget": "{count, plural, other {它们都不在您的目标中：无需添加。}}",
+      "notSeen": "{count, plural, other {其中 # 台不在您的帐户可见的组中，无法在此添加。}}",
+      "same": "{count, plural, other {另有 # 个目标就是这些设备的其他地址：{names}}}",
+      "near": "{name} 关于通往它们的端口的告警也会保留不发。",
+      "nearTwo": "{name} 和 {other} 关于通往它们的端口的告警也会保留不发。",
+      "nearMany": "{count} 台相邻设备关于通往它们的端口的告警也会保留不发。",
+      "back": "返回维护",
+      "noMap": "{count, plural, other {这些设备不在任何地图上。}}",
+      "cutUntil": "因维护断开，直到 {time}",
+      "onMapCut": "断开",
+      "ports": "随之断开的端口",
+      "portsOf": "{name}：{count, plural, other {# 个端口}}",
+      "listed": "{what}：{names}"
     }
   },
   "classicLeaving": {

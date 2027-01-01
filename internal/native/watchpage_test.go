@@ -198,6 +198,26 @@ func TestADeviceOpensBesideTheList(t *testing.T) {
 	}
 }
 
+// Close puts the panel away in the frame that reads it, wide or narrow, and so does a second
+// press on the device in the list: what was under way is not drawn.
+func TestThePanelOfADeviceIsClosed(t *testing.T) {
+	for _, width := range []int{1400, 700} {
+		s := newShell(t, width)
+		n := office(t, s, 2)
+		n.show()
+		p := &s.u.watching
+		sw := at(p, s, "sw-par-01")
+		s.u.openWatched(sw, nil)
+		s.frame()
+		s.push(&p.pane.close)
+		if p.pane != nil {
+			t.Fatalf("at %d, Close leaves the panel", width)
+		}
+		s.frame()
+		s.wants("sw-par-01", "sw-lyo-01")
+	}
+}
+
 // A device is watched no more once it was said, and all that is read of it goes.
 func TestADeviceIsWatchedNoMore(t *testing.T) {
 	s := newShell(t, 1400)

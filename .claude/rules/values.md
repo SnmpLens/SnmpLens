@@ -1,10 +1,11 @@
 ---
 paths:
-  - "pkg/mib/{writing,units,typed}.go"
+  - "pkg/mib/{writing,units,typed,numbers,ports,form}.go"
   - "pkg/textual/**"
   - "pkg/snmp/{client,pdu,kept,wire,setmulti}.go"
   - "internal/app/{meant,agentset}.go"
-  - "internal/native/{format,operations,opset,opsetas,opcompare,historydiff,history,traps}.go"
+  - "internal/native/{format,operations,opset,opsetas,opcompare,historydiff,history,traps,valuefield,valuehelp,writehere,optable}.go"
+  - "internal/native/kit/cells.go"
   - "internal/mcpserver/tools.go"
 ---
 
@@ -42,5 +43,23 @@ its letters. The type is the object's (`WireType`); one a person gave counts onl
 that may be octets as well, of an object its MIB says nothing of, is not guessed: `TwoWays`, which the SET form alone asks about.
 What a GET filled goes back as the octets read, `SetVar.Octets`. Those have no JSON, a string losing them: a server is given them
 beside (`DeviceWrite.Octets`), and one from before, which would write the letters, is refused them (`team.TakesOctets`).
+
+**One field writes a value, wherever one is written** (`valueField`, `valuefield.go`: the SET form, the panel beside a value
+read, a new row): what it takes at its end, what it goes as under it, and a panel for what is easier pressed than typed
+(`valuehelp.go`: a date, a set of ports, BITS, TimeTicks). Something new for a kind of value goes there, never in one of the
+three. What an object takes is `ObjectInfo.Form()`.
+
+- **The field is the value.** A panel writes the text a person could have typed and reads it back from there: it keeps nothing of
+  its own but the month or the ports it shows.
+- **What is begun is no mistake** (`Begun`): half an address says how much is there, and is red once it was sent (`tried`). What
+  is wrong has the button off, and Enter says why.
+- **A figure is typed in its unit in this window alone** (`Writing.Scaled`, `Raw`): `23.5` dBmV, sent as 235, which is said.
+  Everywhere else, the agent, the classic window, a kept query, a server, it is the whole number the object counts, so what
+  leaves the field is always that one (`setValue.text`). TimeTicks typed as digits are hundredths of a second, as they always
+  were.
+- **A set of ports is one only when its MIB numbers them as RFC 4363 does**, the first octet for ports 1 to 8, the highest bit the
+  lowest port (`portList`): some vendors number theirs the other way round, and a port list drawn wrong shuts the wrong port.
+  It is sent as long as the device's own, which is read when the panel opens.
+- **The range is the MIB's and a device may take less**: what is refused here is what the MIB refuses, and nothing more.
 
 The classic window shows a value as it did.

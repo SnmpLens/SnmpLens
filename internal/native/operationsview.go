@@ -150,7 +150,8 @@ func (u *ui) canRun(f frame) bool {
 	}
 	switch k {
 	case opSet:
-		return u.maySet(o.node)
+		v := u.written()
+		return u.maySet(o.node) && (v.err == nil || v.typed == "")
 	case opGetBulk:
 		return f.head.version != "v1" && o.bulkFields()
 	case opWalk:

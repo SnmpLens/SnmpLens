@@ -233,49 +233,37 @@ func TestWhatMayNotBeWrittenHasNoPencil(t *testing.T) {
 	}
 }
 
-// What can be typed is a number, a name or a text: octets shown in hexadecimal would be
-// written as the letters they are shown with.
-func TestOctetsAreNotTyped(t *testing.T) {
-	for _, c := range []struct {
-		wire, syntax string
-		want         bool
-	}{
-		{"Integer", "INTEGER", true}, {"Gauge32", "Gauge32", true}, {"IpAddress", "IpAddress", true}, {"ObjectIdentifier", "OBJECT IDENTIFIER", true},
-		{"OctetString", "DisplayString", true}, {"OctetString", "OCTET STRING", true},
-		{"OctetString", "PhysAddress", false}, {"OctetString", "MacAddress", false}, {"OctetString", "BITS", false}, {"OctetString", "PortList", false},
-		{"Opaque", "Opaque", false}, {"", "", false},
-	} {
-		if got := typable(mib.ObjectInfo{WireType: c.wire, Syntax: c.syntax}); got != c.want {
-			t.Errorf("%s %s: %v", c.wire, c.syntax, got)
-		}
-	}
-}
-
-// Whether a text's own value can be is told by the octets it came as, and still is once it
-// was read again: one octet that is no letter is shown as two.
-func TestAValueOfOctetsHasNoPencil(t *testing.T) {
+// What was octets is written where it is read as well, from what they are and not from the
+// letters they are shown with.
+func TestOctetsAreWrittenWhereTheyAreRead(t *testing.T) {
 	s := newShell(t, 1400)
 	name := "." + nameOfOne
-	as := func(octets string) {
+	as := func(r *snmp.Result) {
 		t.Helper()
-		ops := &s.app.fakeOps
-		ops.reply = func(app.Operation) (app.Ran, bool) {
-			r := snmp.ResultOf(gosnmp.SnmpPDU{Name: name, Type: gosnmp.OctetString, Value: []byte(octets)})
-			return app.Ran{Targets: []string{"10.0.0.1"}, Results: []*snmp.BulkResult{{Target: "10.0.0.1", Result: r}}}, true
+		s.app.fakeOps.reply = func(op app.Operation) (app.Ran, bool) {
+			return app.Ran{Targets: []string{"127.0.0.1"}, Total: 1, Results: []*snmp.BulkResult{{Target: "127.0.0.1", Result: r}}}, true
 		}
+		s.send(opGet, name)
+		s.frame()
 	}
-	as("80")
-	sh := s.send(opGet, name)
-	if c := sh.cards[0]; c.walked[0].raw != "80" || !s.u.mayWriteAt(c, name) {
-		t.Fatalf("the text %q cannot be written", c.walked[0].raw)
+	octets := func(b string) *snmp.Result {
+		return snmp.ResultOf(gosnmp.SnmpPDU{Name: name, Type: gosnmp.OctetString, Value: []byte(b)})
 	}
-	as("\x80")
-	sh.refresh.once = true
-	s.u.refresh(sh)
-	s.settle("the octet is offered to be typed", func() bool {
-		c := sh.cards[0]
-		return c.walked[0].raw == "80" && !s.u.mayWriteAt(c, name)
-	})
+	as(octets("80"))
+	if w := pencilOf(s, nameOfOne); w.value.Text() != "80" || w.value.as.Selected != 0 {
+		t.Errorf("two letters begin as %q, in hexadecimal %d", w.value.Text(), w.value.as.Selected)
+	}
+	as(octets("\x80"))
+	w := pencilOf(s, nameOfOne)
+	if v, _, other := s.u.askedHere(); w.value.Text() != "80" || string(v.octets) != "\x80" || other {
+		t.Errorf("an octet begins as %q, which goes as %+v, another %v", w.value.Text(), v, other)
+	}
+	s.typeIn(&w.value.Editor, "81")
+	s.push(&w.send)
+	s.settle("the SET", func() bool { return len(setsOf(s)) == 1 })
+	if got := setsOf(s)[0]; got.Value != "81" || got.Reading != mib.AsHex {
+		t.Errorf("sent %+v", got)
+	}
 }
 
 // A refusal is said in words, with the protocol's own at the end; a silence is not one.

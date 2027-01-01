@@ -365,7 +365,7 @@ try {
         Gauge32, a TimeTicks and a Counter32 are not INTEGERs on the wire, and one wrong tag
         makes an agent refuse the request.
       </p>
-      <p data-next hidden id="set-octets" data-find="mac address date time inetaddress portlist bits octets hexadecimal hex binary write type unsigned32">
+      <p data-next hidden id="set-octets" data-find="mac address date time inetaddress portlist bits octets hexadecimal hex binary write type unsigned32 range">
         What you type is written as what it means for the object. A MAC address may be typed
         <code>00:1A:2B:3C:4D:5E</code>, <code>00-1A-2B-3C-4D-5E</code> or <code>001A.2B3C.4D5E</code>,
         a date <code>2027-01-31 09:05:00 +01:00</code>, an address <code>192.168.1.1</code>, and flags by
@@ -379,6 +379,26 @@ try {
         as the very octets that were read, until you change it. In the classic window, such a value
         is refused.
       </p>
+      <p data-next hidden id="set-help" data-find="calendar date picker port list switch ports bits flags checkbox timeticks duration range units vendor mac address help">
+        The field says what it takes as you type: the range of a number with its unit, how many
+        octets of an address are there, the maker of a card. A figure is typed as it is shown,
+        <code>23.5</code> dBmV and not <code>235</code>, and the form says the number that is sent. What
+        the MIB does not allow is said at once, and <em data-ui="native.operations.run">Execute</em> is off
+        until it is right.
+      </p>
+      <ul data-next hidden>
+        <li><em data-ui="native.set.help.date">Choose the date in a calendar</em>, at the end of the field of a date,
+          has the days, the time, the time zone and <em data-ui="native.maint.now">Now</em>.</li>
+        <li><em data-ui="native.set.help.ports">Choose the ports</em> draws the front of the switch, where each
+          port is pressed. The device is read first, so that you start from what it has, and the ports you
+          change are outlined. You may type <code>ports 1-11, 24</code> as well.</li>
+        <li><em data-ui="native.set.help.bits">Choose among its names</em> has a box for each flag.</li>
+        <li><em data-ui="native.set.help.span">Set it in days, hours and minutes</em> is for a length of time.</li>
+      </ul>
+      <p data-next hidden>
+        The same field is in the panel that changes a value where you read it, and in the form of a
+        new row.
+      </p>
       <h3 id="write-in-place" data-find="change edit modify value in a table writable cell pencil ifAdminStatus ifAlias shut down port set from a walk">Changing a value where you read it</h3>
       <p>
         In the native window, a green pencil stands before every value that can be written. Press
@@ -390,8 +410,8 @@ try {
       </p>
       <p>
         When the device refuses, the panel says why and keeps what you typed. The usual reason is
-        a community, or an SNMPv3 user, that may only read. A value that is not text, such as a MAC
-        address or a list of ports, has no pencil.
+        a community, or an SNMPv3 user, that may only read.
+        <span data-old>A value that is not text, such as a MAC address or a list of ports, has no pencil.</span>
       </p>
       <figure class="shot" style="margin:1.5rem 0">
         <img class="shot-light" src="assets/img/native-write-light-1200.webp"

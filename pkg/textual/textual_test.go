@@ -1,6 +1,7 @@
 package textual
 
 import (
+	"math"
 	"testing"
 	"time"
 )
@@ -81,6 +82,28 @@ func TestADateIsReadBack(t *testing.T) {
 	for _, s := range []string{"", "2027-01-01", "2027-01-01 09:05", "2027-13-01 09:05:03", "2027-01-01 09:05:03 +25:00", "2027-01-01 09:05:03 CET", "01/02/2027 09:05:03", "2027-01-01 09:05:03.25"} {
 		if b, ok := ParseDate(s); ok {
 			t.Errorf("%q is read % x", s, b)
+		}
+	}
+}
+
+// A length of time is read as it is written, and in the ways people write one.
+func TestASpanIsReadBack(t *testing.T) {
+	for text, want := range map[string]uint32{
+		"00:05:30": 33000, "0:5:3": 30300, "1d 02:30:00": 9540000, "1 day, 2:30:00": 9540000, "100:00:00": 36000000, "00:00:01.25": 125, "00:00:01,5": 150,
+		"5m 30s": 33000, "1D 2H": 9360000, "90s": 9000, "1.5s": 150, "2h30m": 900000, "5 min": 30000,
+	} {
+		if got, ok := ParseSpan(text); !ok || got != want {
+			t.Errorf("%q is %d, %v", text, got, ok)
+		}
+	}
+	for _, text := range []string{"", "33000", "5:30", "00:60:00", "00:00:60", "-1s", "500d 00:00:00", "30s 5m", "tomorrow", "1d 2"} {
+		if got, ok := ParseSpan(text); ok {
+			t.Errorf("%q is %d", text, got)
+		}
+	}
+	for _, ticks := range []uint32{0, 1, 99, 100, 33000, 8640000, 9540025, math.MaxUint32} {
+		if got, ok := ParseSpan(SpanText(ticks)); !ok || got != ticks {
+			t.Errorf("%d is written %q, which is %d", ticks, SpanText(ticks), got)
 		}
 	}
 }

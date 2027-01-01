@@ -185,7 +185,7 @@ func (c *resultCard) take(n *resultCard) {
 			}
 		}
 	}
-	c.res, c.label, c.walk, c.walked, c.octets = n.res, n.label, n.walk, n.walked, n.octets
+	c.res, c.label, c.walk, c.walked = n.res, n.label, n.walk, n.walked
 	c.pivots, c.rows, c.alone = n.pivots, n.rows, n.alone
 	c.name, c.value, c.short = n.name, n.value, n.short
 	c.longName, c.longOID = n.longName, n.longOID

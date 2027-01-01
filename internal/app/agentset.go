@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -171,7 +172,7 @@ func planSet(mibs *mib.Service, dev AgentDevice, changes []agent.SetChange, get 
 		}
 		if s.Value, s.Octets = sent.Value, string(sent.Octets); s.Octets == "" {
 			s.Shown = enumShown(o, s.Value)
-		} else if said, ok := mibs.ResolveOid(s.OID).Octets(sent.Octets, "none"); ok {
+		} else if said, ok := octetsShown(mibs, o, s.OID, sent.Octets); ok {
 			s.Shown = said
 		} else {
 			s.Shown = textual.Hex(sent.Octets)
@@ -189,7 +190,7 @@ func planSet(mibs *mib.Service, dev AgentDevice, changes []agent.SetChange, get 
 		return plan, err
 	}
 	for i := range plan.Changes {
-		c := &plan.Changes[i]
+		c, o := &plan.Changes[i], infos[i]
 		v, ok := res.Results[c.OID]
 		if !ok {
 			return plan, fmt.Errorf("%s could not be read first: %s", c.Name, cmpError(res.Errors[c.OID]))
@@ -199,14 +200,29 @@ func planSet(mibs *mib.Service, dev AgentDevice, changes []agent.SetChange, get 
 			c.Absent = true
 			continue
 		}
-		c.Current = enumShown(infos[i], fmt.Sprint(v.Value))
-		if b, ok := v.Octets(); ok {
-			if s, ok := mibs.ResolveOid(c.OID).Octets(b, "none"); ok {
-				c.Current = s
-			}
+		c.Current = enumShown(o, fmt.Sprint(v.Value))
+		b, octets := v.Octets()
+		if !octets {
+			continue
+		}
+		if s, ok := octetsShown(mibs, o, c.OID, b); ok {
+			c.Current = s
+		}
+		if ports, ok := mib.ParsePorts(changes[i].Value); ok && o.Writing.Ports {
+			// As long as what is there: a device may refuse a set that is shorter than its own.
+			c.Octets = string(mib.PortOctets(ports, len(b)))
 		}
 	}
 	return plan, nil
+}
+
+// octetsShown writes octets as their MIB says to, and a set of ports by their numbers, which say
+// more than its octets.
+func octetsShown(mibs *mib.Service, o mib.ObjectInfo, oid string, b []byte) (string, bool) {
+	if o.Writing.Ports {
+		return "ports " + cmp.Or(mib.PortsText(mib.PortsIn(b)), "none"), true
+	}
+	return mibs.ResolveOid(oid).Octets(b, "none")
 }
 
 func cmpError(s string) string {
@@ -239,6 +255,9 @@ func enumNumber(o mib.ObjectInfo, value string) (string, error) {
 }
 
 func enumShown(o mib.ObjectInfo, value string) string {
+	if ticks, err := strconv.ParseUint(value, 10, 32); err == nil && o.WireType == "TimeTicks" {
+		return textual.SpanText(uint32(ticks)) + " (" + value + ")"
+	}
 	for name, v := range o.EnumValues {
 		if strconv.FormatInt(v, 10) == value {
 			return name + "(" + value + ")"

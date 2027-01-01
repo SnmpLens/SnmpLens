@@ -105,21 +105,6 @@ func (r *Result) keep(octets []byte) {
 // shownInHex is octets as formatOctetString writes them.
 var shownInHex = regexp.MustCompile(`^[0-9A-F]{2}(:[0-9A-F]{2})+$`)
 
-// Typable says that what is shown of it, typed back, is what it was sent as: a text of one
-// line, and not octets shown in hexadecimal, which would be written as the letters.
-func (r *Result) Typable() bool {
-	shown, text := r.Value.(string)
-	switch {
-	case !text:
-		return true
-	case strings.ContainsAny(shown, "\r\n\t"):
-		return false
-	case r.octets == nil: // the octets were not kept, so by what it looks like
-		return !shownInHex.MatchString(shown)
-	}
-	return shown == string(r.octets)
-}
-
 // BulkResult wraps the result of an SNMP operation for a single target.
 type BulkResult struct {
 	Target         string  `json:"target"`

@@ -103,6 +103,16 @@ var fakeObjects = []mib.ObjectInfo{
 	{Name: "exPlain", Oid: "1.3.6.1.4.1.99999.5", Kind: "Scalar", Syntax: "OCTET STRING", WireType: "OctetString", Access: "read-write"},
 	{Name: "exCaps", Oid: "1.3.6.1.4.1.99999.6", Kind: "Scalar", Syntax: "BITS", WireType: "OctetString", Access: "read-write",
 		EnumValues: map[string]int64{"bridge": 2, "router": 4}, Writing: mib.Writing{Bits: true}},
+	{Name: "exVlan", Oid: "1.3.6.1.4.1.99999.7", Kind: "Scalar", Syntax: "VlanIndex", WireType: "Integer", Access: "read-write", Ranges: []mib.Range{{Min: 1, Max: 4094}}},
+	{Name: "exPower", Oid: "1.3.6.1.4.1.99999.8", Kind: "Scalar", Syntax: "TenthdBmV", WireType: "Integer", Access: "read-write",
+		Ranges: []mib.Range{{Min: -600, Max: 600}}, Writing: mib.Writing{Hint: "d-1", Units: "dBmV"}},
+	{Name: "exDate", Oid: "1.3.6.1.4.1.99999.9", Kind: "Scalar", Syntax: "DateAndTime", WireType: "OctetString", Access: "read-write",
+		Sizes: []mib.Size{{Min: 8, Max: 8}, {Min: 11, Max: 11}}, Writing: mib.Writing{Hint: "2d-1d-1d,1d:1d:1d.1d,1a1d:1d"}},
+	{Name: "exPorts", Oid: "1.3.6.1.4.1.99999.10", Kind: "Scalar", Syntax: "PortList", WireType: "OctetString", Access: "read-write", Writing: mib.Writing{Hint: "1x:", Ports: true}},
+	{Name: "exSpan", Oid: "1.3.6.1.4.1.99999.11", Kind: "Scalar", Syntax: "TimeTicks", WireType: "TimeTicks", Access: "read-write"},
+	{Name: "exAddr", Oid: "1.3.6.1.4.1.99999.12", Kind: "Scalar", Syntax: "IpAddress", WireType: "IpAddress", Access: "read-write"},
+	{Name: "exText", Oid: "1.3.6.1.4.1.99999.13", Kind: "Scalar", Syntax: "DisplayString", WireType: "OctetString", Access: "read-write",
+		Sizes: []mib.Size{{Min: 2, Max: 32}}, Writing: mib.Writing{Hint: "255a"}},
 }
 
 // DescribeObject knows those, by name and by OID.

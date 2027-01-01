@@ -232,8 +232,6 @@ type resultCard struct {
 	ctable kit.Table
 	inst   instanceView
 	raws   rawView
-	// octets has the OIDs whose value is shown and cannot be typed back.
-	octets map[string]bool
 }
 
 // walkRow is a varbind as the walk's table shows it.
@@ -437,6 +435,7 @@ func (u *ui) send(k int, op app.Operation) {
 	}
 	o.busy, o.shown = true, nil
 	o.bar.pop.Close()
+	o.set.value.help.close()
 	o.hints.shut()
 	live := &liveOp{run: app.NewOpRun(), kind: k, oid: op.OID, resumes: op.Resume != nil, stops: map[string]*liveStop{}}
 	o.live = live
@@ -463,6 +462,9 @@ func (u *ui) send(k int, op app.Operation) {
 		if fill && err == nil {
 			var said string
 			if value, said, octets, filled = autoFilled(node, ran.Results, src.ResolveOid, locale); filled {
+				if object, err := src.DescribeObject(op.OID); err == nil && octets == nil && said == value {
+					said = strings.TrimSpace(rawShown(object, value, locale) + " " + object.Writing.Measure().Unit)
+				}
 				msg = message{key: "operations.getAutoFilled", args: []any{"value", said}}
 			}
 		}
@@ -485,9 +487,7 @@ func (u *ui) send(k int, op app.Operation) {
 			}
 			if filled && o.node == node {
 				o.set.to(o.set.of, value)
-				if octets != nil {
-					u.wasRead(octets)
-				}
+				u.fill(&o.set.value, u.setObject(), op.OID, value, octets)
 			}
 		})
 		u.loadRecent()
@@ -655,12 +655,9 @@ func (c *resultCard) named(info map[string]mib.OidInfo, locale string) bool {
 	case r.Error != "" || r.Result == nil:
 	case ok:
 		// Made anew: a goroutine may be reading the ones there were.
-		c.walked, c.longName, c.longOID, c.octets = make([]walkRow, 0, len(vbs)), 0, 0, map[string]bool{}
+		c.walked, c.longName, c.longOID = make([]walkRow, 0, len(vbs)), 0, 0
 		for _, vb := range vbs {
 			w := walkRowOf(vb, info, locale)
-			if !vb.Typable() {
-				c.octets[strings.TrimPrefix(vb.Oid, ".")] = true
-			}
 			c.walked = append(c.walked, w)
 			c.longName = max(c.longName, utf8.RuneCountInString(w.name))
 			c.longOID = max(c.longOID, utf8.RuneCountInString(w.oid))
@@ -669,9 +666,24 @@ func (c *resultCard) named(info map[string]mib.OidInfo, locale string) bool {
 	default:
 		w := walkRowOf(r.Result, info, locale)
 		c.name, c.short, c.value = w.name, w.short, w.full()
-		c.walked, c.octets = []walkRow{w}, map[string]bool{strings.TrimPrefix(r.Result.Oid, "."): !r.Result.Typable()}
+		c.walked = []walkRow{w}
 	}
 	return false
+}
+
+// octetsAt are those of the value at that OID, nil when it is none or they are not known.
+func (c *resultCard) octetsAt(oid string) []byte {
+	vbs, several := varbindsOf(c.res.Result)
+	if !several {
+		vbs = []*snmp.Result{c.res.Result}
+	}
+	for _, vb := range vbs {
+		if vb != nil && strings.TrimPrefix(vb.Oid, ".") == oid {
+			b, _ := vb.Octets()
+			return b
+		}
+	}
+	return nil
 }
 
 // walkRowOf is a varbind as the results write it.

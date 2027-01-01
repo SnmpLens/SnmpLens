@@ -377,6 +377,12 @@ func testTheMIBsAnswerWithoutADevice(t *testing.T, b *bench) {
 	if o.OID != "1.3.6.1.2.1.2.2.1.8" || o.Values["up"] != 1 || len(o.Index) != 1 || o.Index[0] != "ifIndex" {
 		t.Errorf("ifOperStatus: %+v", o)
 	}
+	for name, allowed := range map[string]string{"sysContact": "0..255 octets", "ifMtu": "", "ipForwarding": ""} {
+		var o object
+		if b.must("mib_describe", map[string]any{"object": name}, &o); o.Allowed != allowed {
+			t.Errorf("%s may be %q", name, o.Allowed)
+		}
+	}
 	var s searchOut
 	b.must("mib_search", map[string]any{"text": "operational state interface"}, &s)
 	if s.Total == 0 {

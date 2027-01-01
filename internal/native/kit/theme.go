@@ -255,7 +255,10 @@ type Theme struct {
 	// needs to open where there is room.
 	window image.Point
 	// dialogs are those drawn in this frame.
-	dialogs   []*Dialog
+	dialogs []*Dialog
+	// menu is the one drawn last, and menuItems what was in it.
+	menu      *Menu
+	menuItems []MenuItem
 	pressAt   image.Point
 	pointerAt image.Point
 	root      int
@@ -284,6 +287,7 @@ func (th *Theme) Root(gtx C) clip.Stack {
 	th.revealFocus(gtx)
 	th.dialogs, th.heard = th.dialogs[:0], nil
 	th.keyboard.begin()
+	th.menuFirst(gtx)
 	th.window = gtx.Constraints.Max
 	for {
 		ev, ok := gtx.Event(pointer.Filter{Target: &th.root, Kinds: pointer.Press | pointer.Move | pointer.Enter | pointer.Drag})

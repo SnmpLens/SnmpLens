@@ -435,7 +435,6 @@ func (p *topoPage) devicesOf(m *netMap) []string {
 
 func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 	p := &u.network.topo
-	p.menu.keys(gtx)
 	p.ensure()
 	if p.farName == nil {
 		p.farName = u.nameFar

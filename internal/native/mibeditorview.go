@@ -40,14 +40,6 @@ func (u *ui) updateMibEditor(gtx C) {
 	if e.onlyClick.Clicked(gtx) {
 		e.onlyProblems = !e.onlyProblems
 	}
-	// An open menu reads the arrows and Return before the row that has the
-	// keyboard: Return would open the file under it.
-	if e.fa.menu.IsOpen() {
-		e.fa.menu.Update(gtx, u.fileMenuItems(e.fa.menuItems))
-	}
-	// The text's menu reads them before the list as well, which keeps the
-	// keyboard after a right-click in the text, and before the text itself.
-	u.updateTextMenu(gtx)
 	shown := shownFiles(e.files, e.filter.Text(), e.onlyProblems, e.verdicts())
 	names := make([]string, len(shown))
 	for i, f := range shown {

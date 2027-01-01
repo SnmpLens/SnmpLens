@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"gioui.org/io/key"
+	"gioui.org/layout"
+	"gioui.org/widget"
 )
 
 var menuItems = []MenuItem{
@@ -68,6 +70,43 @@ func TestAMenuFollowsTheArrows(t *testing.T) {
 	h.frame(draw)
 	if m.IsOpen() {
 		t.Error("Escape left it open")
+	}
+}
+
+// Whatever has the keyboard under it, and is read earlier in the frame, the keys are the menu's.
+func TestAMenuHasItsKeysFirst(t *testing.T) {
+	h := newHarness(800)
+	var m Menu
+	var under widget.Clickable
+	pressed := 0
+	draw := func(gtx C) D {
+		defer h.th.Root(gtx).Pop()
+		for under.Clicked(gtx) {
+			pressed++
+		}
+		under.Layout(gtx, func(C) D { return layout.Dimensions{Size: image.Pt(50, 20)} })
+		return h.th.Menu(&m, menuItems).Layout(gtx)
+	}
+	h.frame(draw)
+	h.gtx.Execute(key.FocusCmd{Tag: &under})
+	h.frame(draw)
+	send := func(names ...key.Name) {
+		for _, k := range names {
+			h.r.Queue(key.Event{Name: k, State: key.Press}, key.Event{Name: k, State: key.Release})
+			h.frame(draw)
+		}
+	}
+	if send(key.NameReturn); pressed != 1 {
+		t.Fatalf("with no menu the button was pressed %d times", pressed)
+	}
+	m.OpenAt(image.Pt(100, 100))
+	h.frame(draw)
+	send(key.NameDownArrow, key.NameDownArrow, key.NameReturn)
+	if i, ok := m.Chosen(); !ok || i != 3 || pressed != 1 {
+		t.Errorf("chose %d %v, and the button under it was pressed %d times", i, ok, pressed)
+	}
+	if send(key.NameReturn); pressed != 2 {
+		t.Error("closed, the menu has the keys still")
 	}
 }
 

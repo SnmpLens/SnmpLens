@@ -10,6 +10,7 @@ import (
 	"gioui.org/f32"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+	"gioui.org/widget"
 
 	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/topology"
@@ -44,19 +45,22 @@ func (s *shell) chooseEntry(label string) {
 	s.t.Fatalf("no %q in the menu: %+v", label, m.items)
 }
 
-// A button of the page that has the keyboard is not pressed by the Return that chooses in the
-// menu.
+// A button that has the keyboard, of the page or of the bar above it, is not pressed by the
+// Return that chooses in the menu.
 func TestTheMenuOfTheMapHasItsKeysFirst(t *testing.T) {
 	s, p := openLarge(t)
-	opener := &s.u.network.list.opener
-	if !s.shows(opener) {
-		t.Fatal("the button has not the keyboard")
-	}
-	s.u.openMapMenu(chosen{node: "d:10.2.1.10"})
-	s.frame()
-	s.chooseEntry("Only what it is linked to")
-	if p.only == nil || s.u.network.list.open {
-		t.Errorf("isolated %v, and the list of tools open %v", p.only != nil, s.u.network.list.open)
+	for name, b := range map[string]*widget.Clickable{"the page's": &s.u.network.list.opener, "the bar's": &s.u.hdr.targets} {
+		p.only = nil
+		s.frame()
+		if !s.shows(b) {
+			t.Fatalf("%s button has not the keyboard", name)
+		}
+		s.u.openMapMenu(chosen{node: "d:10.2.1.10"})
+		s.frame()
+		s.chooseEntry("Only what it is linked to")
+		if p.only == nil || s.u.network.list.open || s.u.targets.open {
+			t.Errorf("%s button: isolated %v, the list of tools open %v, the targets open %v", name, p.only != nil, s.u.network.list.open, s.u.targets.open)
+		}
 	}
 }
 

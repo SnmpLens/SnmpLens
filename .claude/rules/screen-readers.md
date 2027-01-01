@@ -48,7 +48,8 @@ dialog, all of it is read out at each of them. A small dialog, a question, is re
 - The keyboard keeps its place when what had it goes, Execute becoming Stop; when the page became another with it, it goes on
   in that page, and whoever listens is taken there at once. A panel that drops under a button (`Popover`) is next after it, and
   gives it the keyboard back.
-- A menu reads its keys before the buttons of its page (`mapMenu.keys`), or Return presses the one that has the keyboard.
+- An open menu reads its keys before anything of the window (`Theme.menuFirst`, from `Root`), or Return presses the button that
+  has the keyboard: a page has nothing to do for it.
 - What only a pointer does needs a key: Shift+F10 opens the menu of a table's line or a tree's node (`menuKey`), and an edge that
   is dragged is a slider the arrows move (`Theme.Grip`).
 - A key for what has just been given the keyboard is heard from the frame after: Gio matches a key with what the last frame

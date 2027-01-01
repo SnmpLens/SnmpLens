@@ -120,6 +120,22 @@ func TestAWalkIsFollowedStoppedAndGoneOnWith(t *testing.T) {
 	}
 }
 
+// A request nobody answered is tried as often as the settings say, and the next
+// one begins again: it is never the third attempt of two.
+func TestTheAttemptIsTheRequestsOwn(t *testing.T) {
+	run := NewOpRun()
+	w := run.Ask([]snmp.SnmpRequest{{Targets: []string{"a"}, Retries: 1}}, 0, nil)
+	var attempts []int
+	for range 4 {
+		w.Sent("a")
+		_, ts, _ := run.Progress()
+		attempts = append(attempts, ts[0].Attempt)
+	}
+	if want := []int{1, 2, 1, 2}; !slices.Equal(attempts, want) {
+		t.Errorf("attempts %v, want %v", attempts, want)
+	}
+}
+
 // Each operation waits as long as its own timeout says, a target's own coming
 // first, and a walk ends when its time is up with what it read.
 func TestAnOperationHasATimeoutOfItsOwn(t *testing.T) {

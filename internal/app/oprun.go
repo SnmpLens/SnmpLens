@@ -109,7 +109,7 @@ func (r *OpRun) Ask(reqs []snmp.SnmpRequest, limit time.Duration, before *Ran) *
 	defer r.mu.Unlock()
 	for _, q := range reqs {
 		for _, target := range q.Targets {
-			t := &opTarget{OpTarget: OpTarget{Target: target, Attempts: q.Retries + 1, Began: time.Now()}}
+			t := &opTarget{OpTarget: OpTarget{Target: target, Attempts: max(q.Retries, 0) + 1, Began: time.Now()}}
 			if before != nil {
 				for _, b := range before.Results {
 					if b != nil && b.Target == target {
@@ -136,7 +136,9 @@ func (r *OpRun) Ask(reqs []snmp.SnmpRequest, limit time.Duration, before *Ran) *
 			}
 			return r.ctx
 		},
-		Sent:     func(target string) { r.change(target, func(t *opTarget) { t.Requests++; t.Attempt++ }) },
+		Sent: func(target string) {
+			r.change(target, func(t *opTarget) { t.Requests++; t.Attempt = t.Attempt%t.Attempts + 1 })
+		},
 		Answered: func(target string) { r.change(target, func(t *opTarget) { t.Attempt = 0 }) },
 		Read: func(target string, o *snmp.Result) {
 			r.change(target, func(t *opTarget) {

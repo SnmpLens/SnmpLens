@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"slices"
 	"strings"
 
@@ -106,6 +107,35 @@ func explain(err error) error {
 // machine's port in them.
 var errNothingListens = errors.New("nothing answers SNMP at this address: the host is reached and its port is closed (connection refused)")
 
+// refusesAll says that the device turned away whoever was asking, and not what was
+// asked for. gosnmp's are the Reports that answer a user without authentication;
+// with it they are errV3Refused.
+func refusesAll(err error) bool {
+	for _, refusal := range []error{errNothingListens, errV3Refused, gosnmp.ErrUnknownUsername,
+		gosnmp.ErrUnknownSecurityLevel, gosnmp.ErrWrongDigest, gosnmp.ErrDecryption} {
+		if errors.Is(err, refusal) {
+			return true
+		}
+	}
+	return false
+}
+
+// silent says that nothing came back: gosnmp waited as often as it was told to, or
+// the network said that nothing gets there ("no route to host", which is how a
+// device switched off on the same network ends).
+func silent(err error) bool {
+	var op *net.OpError
+	return errors.Is(err, gosnmp.ErrMaxRetriesExceeded) || errors.As(err, &op)
+}
+
+// notAsked begins what is said of an OID a device was not asked for, having failed
+// as a whole just before; what it failed with follows.
+const notAsked = "not asked, the device having just failed: "
+
+// DeviceError is the device's own error in what is said of an OID: of one that was
+// not asked, what the device failed with before it.
+func DeviceError(why string) string { return strings.TrimPrefix(why, notAsked) }
+
 // getFunc is one GET on the wire: gosnmp's, or a test's stand-in for an agent.
 type getFunc func(oids []string) (*gosnmp.SnmpPacket, error)
 
@@ -131,10 +161,23 @@ type getFunc func(oids []string) (*gosnmp.SnmpPacket, error)
 // control refused the identifiers, not an object — and so is any status whose
 // index names no varbind of the request: every OID of the chunk takes it.
 //
+// A device that failed as a whole is not asked for the chunks left, each of which
+// would be waited for as long as the first: 180 OIDs of a silent device took 12 s
+// at one second and one retry. One that refuses whoever asks has said so. One that
+// left a chunk unanswered may have lost that datagram, or not have been able to
+// answer that much, so it is asked once more, for its uptime: if that comes back,
+// the other chunks are asked for as if nothing had happened, and if it does not,
+// they are left, each OID saying so (notAsked). Its uptime and none of the OIDs,
+// since every agent has it, and those of a chunk may all belong to a part of the
+// agent that hangs while the rest answers. An agent that answers small requests
+// and never large ones is so waited for as long as it was before, and is asked one
+// more small one a chunk.
+//
 // It terminates: every request either settles its whole chunk, settles one OID
 // and gives back the rest, or splits a chunk of two or more in two. Counting
 // 2n-1 for a chunk of n, each request lowers the total by at least one, so
-// there are at most 2*len(oids) requests.
+// there are at most 2*len(oids) requests, and one for each chunk that was not
+// answered.
 func readOIDs(ctx context.Context, get getFunc, oids []string, results map[string]*Result, errs map[string]string) {
 	var queue [][]string
 	for from := 0; from < len(oids); from += MaxVarbindsPerGet {
@@ -145,6 +188,12 @@ func readOIDs(ctx context.Context, get getFunc, oids []string, results map[strin
 			errs[oid] = msg
 		}
 	}
+	cancelled := func() bool { return ctx != nil && ctx.Err() != nil }
+	leave := func(why string) {
+		for _, chunk := range queue {
+			fail(chunk, notAsked+why)
+		}
+	}
 	for len(queue) > 0 {
 		chunk := queue[0]
 		queue = queue[1:]
@@ -152,7 +201,7 @@ func readOIDs(ctx context.Context, get getFunc, oids []string, results map[strin
 		// Between requests, because that is the granularity a serial loop can
 		// offer: a cancelled poll stops here instead of paying every remaining
 		// timeout.
-		if ctx != nil && ctx.Err() != nil {
+		if cancelled() {
 			fail(chunk, ctx.Err().Error())
 			for _, rest := range queue {
 				fail(rest, ctx.Err().Error())
@@ -162,7 +211,20 @@ func readOIDs(ctx context.Context, get getFunc, oids []string, results map[strin
 
 		packet, err := get(chunk)
 		if err != nil {
-			fail(chunk, fmt.Sprintf("get failed: %v", explain(err)))
+			err = explain(err)
+			why := fmt.Sprintf("get failed: %v", err)
+			fail(chunk, why)
+			if len(queue) == 0 || cancelled() {
+				continue
+			}
+			if silent(err) {
+				_, err = get([]string{oidSysUpTimeInstance})
+				err = explain(err)
+			}
+			if (silent(err) || refusesAll(err)) && !cancelled() {
+				leave(why)
+				return
+			}
 			continue
 		}
 		status, at := packet.Error, int(packet.ErrorIndex)
@@ -186,7 +248,14 @@ func readOIDs(ctx context.Context, get getFunc, oids []string, results map[strin
 				queue = append([][]string{rest}, queue...)
 			}
 		default:
-			fail(chunk, fmt.Sprintf("get failed: %v", answered(status)))
+			why := fmt.Sprintf("get failed: %v", answered(status))
+			fail(chunk, why)
+			// Identifiers that have just read something are not refused: an agent
+			// that says so then means this chunk.
+			if status == gosnmp.AuthorizationError && len(results) == 0 {
+				leave(why)
+				return
+			}
 		}
 	}
 }

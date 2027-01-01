@@ -2,6 +2,8 @@ package snmp
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -212,6 +214,48 @@ func TestGosnmpStillCallsARefusalNotAuthentic(t *testing.T) {
 	_, err := rawV3(t, d, gosnmp.AuthPriv, "not-the-passphrase").Get([]string{oidSysDescr})
 	if err == nil || !strings.Contains(err.Error(), gosnmpNotAuthentic) {
 		t.Errorf("a wrong passphrase now ends in %v, which explain does not recognise", err)
+	}
+}
+
+// readOIDs gives a device up by what gosnmp's errors ARE (silent, refusesAll) and
+// not by their words: one that never answers, whatever the version, one without
+// the user asked as, and a request that was given up, which is neither.
+func TestGosnmpStillTellsSilenceFromARefusal(t *testing.T) {
+	host, port := deadTarget(t)
+	nobody := &gosnmp.UsmSecurityParameters{UserName: "nobody"}
+	dead := func(ctx context.Context, version gosnmp.SnmpVersion) *gosnmp.GoSNMP {
+		g := &gosnmp.GoSNMP{Target: host, Port: uint16(port), Version: version, Community: "public", Context: ctx, Timeout: 200 * time.Millisecond, Retries: 1}
+		if version == gosnmp.Version3 {
+			g.SecurityModel, g.SecurityParameters = gosnmp.UserSecurityModel, nobody.Copy()
+		}
+		if err := g.Connect(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { g.Conn.Close() })
+		return g
+	}
+	for _, version := range []gosnmp.SnmpVersion{gosnmp.Version1, gosnmp.Version2c, gosnmp.Version3} {
+		if _, err := dead(t.Context(), version).Get([]string{oidSysDescr}); !errors.Is(err, gosnmp.ErrMaxRetriesExceeded) {
+			t.Errorf("a silent device asked in v%s now ends in %v", version, err)
+		}
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	g := dead(ctx, gosnmp.Version2c)
+	stop()
+	if _, err := g.Get([]string{oidSysDescr}); err == nil || silent(err) || refusesAll(err) {
+		t.Errorf("a request given up now ends in %v, which reads as the device's", err)
+	}
+
+	d := simtest.Start(t, simulator.Device{Versions: []string{"v3"}, Users: []simulator.User{opsUser}})
+	for user, want := range map[string]error{"nobody": gosnmp.ErrUnknownUsername, "ops": nil} {
+		g := rawV3(t, d, gosnmp.NoAuthNoPriv, "authpass-1")
+		g.Timeout = 30 * time.Second // it answers
+		usp := g.SecurityParameters.(*gosnmp.UsmSecurityParameters)
+		usp.UserName, usp.AuthenticationProtocol = user, gosnmp.NoAuth
+		// A user it has, asked as below its level, is refused by the access control.
+		if p, err := g.Get([]string{oidSysDescr}); !errors.Is(err, want) || want == nil && p.Error != gosnmp.AuthorizationError {
+			t.Errorf("asked without authentication as %s: %v", user, err)
+		}
 	}
 }
 

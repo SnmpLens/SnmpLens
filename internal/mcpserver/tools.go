@@ -400,7 +400,7 @@ func (t tools) get(ctx context.Context, in getIn) (getOut, error) {
 	}
 	// Nothing answered at all is the device's failure, and is said as one.
 	if failed == len(oids) {
-		return getOut{Target: in.Target, Values: []value{}}, errors.New(out.Values[0].Error)
+		return getOut{Target: in.Target, Values: []value{}}, errors.New(snmp.DeviceError(out.Values[0].Error))
 	}
 	return out, nil
 }

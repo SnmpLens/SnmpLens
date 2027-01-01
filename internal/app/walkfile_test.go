@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -51,11 +52,18 @@ func TestSeveralOIDsAreReadAtOnce(t *testing.T) {
 		t.Errorf("a quiet operation is in the history: %d entries", len(entries))
 	}
 
-	// A device that does not answer is in error whole.
+	// A device that does not answer is in error whole, with more OIDs than one
+	// request takes too: those it was not asked for are not errors of their own.
 	d.Stop()
-	ran, err = l.RunOperation(Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.5.0 1.3.6.1.2.1.1.7.0"}, nil)
-	if err != nil || len(ran.Results) != 1 || ran.Results[0].Error == "" || ran.Results[0].Result != nil {
-		t.Errorf("silent: %+v, %v", ran.Results[0], err)
+	oids := make([]string, 2*snmp.MaxVarbindsPerGet)
+	for i := range oids {
+		oids[i] = fmt.Sprintf("1.3.6.1.2.1.2.2.1.10.%d", i+1)
+	}
+	for _, asked := range []string{"1.3.6.1.2.1.1.5.0 1.3.6.1.2.1.1.7.0", strings.Join(oids, " ")} {
+		ran, err = l.RunOperation(Operation{Kind: OpGet, OID: asked}, nil)
+		if err != nil || len(ran.Results) != 1 || !strings.HasPrefix(ran.Results[0].Error, "get failed: ") || ran.Results[0].Result != nil {
+			t.Errorf("silent: %+v, %v", ran.Results[0], err)
+		}
 	}
 }
 

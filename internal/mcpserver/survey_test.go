@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -106,6 +107,15 @@ func TestADeviceThatDoesNotAnswerIsExplained(t *testing.T) {
 		if msg := b.call(name, args, nil); msg == "" || strings.Contains(msg, "recvfrom") || strings.Contains(msg, "Rack 4") {
 			t.Errorf("%s of a closed port: %q", name, msg)
 		}
+	}
+	// The first object named is among those a second request would have asked for,
+	// and what is said is still what the device did.
+	var many []string
+	for i := 40; i > 0; i-- {
+		many = append(many, fmt.Sprintf("ifInOctets.%d", i))
+	}
+	if msg := b.call("snmp_get", map[string]any{"target": closed, "oids": many}, nil); !strings.Contains(msg, "get failed") || strings.Contains(msg, "not asked") {
+		t.Errorf("%d objects of a closed port: %q", len(many), msg)
 	}
 	var out surveyOut
 	b.must("snmp_survey", map[string]any{"objects": []string{"sysName"}}, &out)

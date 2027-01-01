@@ -363,14 +363,15 @@ func (r *eventRouter) flush(batch *[]events.Event) {
 	}
 	pending := *batch
 	*batch = (*batch)[:0]
-	r.eng.joinIncidents(pending)
+	by := r.eng.routing()
+	r.eng.joinIncidents(pending, by)
 
 	groups := make([]storage.RoutedGroup, 0, len(pending))
 	seqs := make([]int64, 0, len(pending))
 	routed := make([]events.Event, 0, len(pending))
 	var failed int
 	for _, e := range pending {
-		g, err := r.eng.routedGroupsFor(e)
+		g, err := r.eng.routedGroupsFor(e, by)
 		if err != nil {
 			// Not routed, so it must NOT be settled: leaving it in flight pins
 			// the watermark below it, and the next launch replays it. Claiming
@@ -519,10 +520,11 @@ func (eng *Engine) replayUnrouted() {
 			break
 		}
 
-		eng.joinIncidents(pending)
+		by := eng.routing()
+		eng.joinIncidents(pending, by)
 		groups := make([]storage.RoutedGroup, 0, len(pending))
 		for _, e := range pending {
-			g, err := eng.routedGroupsFor(e)
+			g, err := eng.routedGroupsFor(e, by)
 			if err != nil {
 				// Stop rather than skip: advancing past an event that could not
 				// be routed would lose it for good, and replay is the last

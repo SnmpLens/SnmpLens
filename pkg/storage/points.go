@@ -3,6 +3,7 @@ package storage
 import (
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,6 +34,16 @@ type DataPoint struct {
 // long enough that keeping more costs memory without buying anything.
 const maxBufferedPoints = 100_000
 
+// flushPoints is how many readings one transaction of a flush writes in SQLite. It has one
+// writer: whoever else wants to write, the trap listener above all, waits for one of these
+// and not for all that is buffered, which is a hundred thousand after the database could not
+// be written for a while.
+const flushPoints = 1_000
+
+// pointsAtOnce is how many readings a statement writes. One each, a transaction takes twice
+// as long, and it does again when a single statement has them all.
+const pointsAtOnce = 50
+
 // QueueDataPoints adds data points to the batch buffer for async insertion.
 func (s *Storage) QueueDataPoints(points []DataPoint) {
 	if len(points) == 0 {
@@ -51,40 +62,51 @@ func (s *Storage) QueueDataPoints(points []DataPoint) {
 // whole batch of monitoring samples with nothing but a log line. Samples are the
 // thing a monitoring session exists to produce; losing them silently makes a
 // chart lie.
+//
+// They are written a part at a time (flushPoints), in order: what was written is not put
+// back, and the part that could not be is, with those after it.
 func (s *Storage) flushBatch() {
+	// One flush at a time, or a copy of the database made after one (SnapshotTo) would lack
+	// the parts another had still to write.
+	s.flushing.Lock()
+	defer s.flushing.Unlock()
+
 	s.mu.Lock()
-	if len(s.batch) == 0 {
-		s.mu.Unlock()
-		return
-	}
 	points := s.batch
 	s.batch = nil
 	s.mu.Unlock()
 
-	err := s.writePoints(points)
-	if err == nil {
-		return
+	atOnce := flushPoints
+	if s.db.Kind() == database.Postgres {
+		atOnce = len(points) // it has as many writers as there are
 	}
-
-	// Transient: keep them, which is what the put-back is for.
-	if !database.Refused(err) {
-		logs.Warnf("storage: %d data points could not be written (%v); keeping them "+
-			"for the next flush", len(points), err)
-		s.restoreBatch(points)
-		return
+	var written, dropped int
+	var refusal error
+	for len(points) > 0 {
+		part := points[:min(atOnce, len(points))]
+		n, err := len(part), s.writePoints(part)
+		if database.Refused(err) {
+			// Permanent: one row has poisoned the part, and putting it back poisons
+			// every flush after it. See writeSalvaging.
+			refusal = err
+			var lost int
+			n, lost, err = s.writeSalvaging(part)
+			dropped += lost
+		}
+		if err != nil {
+			// Transient: keep them, which is what the put-back is for.
+			logs.Warnf("storage: %d data points could not be written (%v); keeping them "+
+				"for the next flush", len(points), err)
+			s.restoreBatch(points)
+			break
+		}
+		written += n
+		points = points[len(part):]
 	}
-
-	// Permanent: one row has poisoned the batch, and putting it back poisons
-	// every batch after it. See writeSalvaging.
-	written, dropped, serr := s.writeSalvaging(points)
-	if serr != nil {
-		logs.Warnf("storage: %d data points could not be written (%v); keeping them "+
-			"for the next flush", len(points), serr)
-		s.restoreBatch(points)
-		return
+	if refusal != nil {
+		logs.Errorf("storage: %d data points the database refuses permanently were dropped "+
+			"(%v); %d written", dropped, refusal, written)
 	}
-	logs.Errorf("storage: %d data points the database refuses permanently were dropped "+
-		"(%v); %d written", dropped, err, written)
 }
 
 // restoreBatch puts unwritten points back at the front of the buffer.
@@ -104,19 +126,27 @@ func (s *Storage) restoreBatch(points []DataPoint) {
 	}
 }
 
-// writePoints inserts a batch in one transaction, all or nothing: a batch silently partial
-// is a chart with a hole in it.
+// writePoints inserts some points in one transaction, all or nothing: silently partial, they
+// are a chart with a hole in it.
 func (s *Storage) writePoints(points []DataPoint) error {
 	if s.db.Kind() == database.Postgres {
 		return s.writeWeeks(points)
 	}
 	return s.db.In(func(tx *database.Tx) error {
-		stmt, err := tx.Prepare(insertPoint)
-		if err != nil {
-			return err
-		}
-		for _, p := range points {
-			if _, err := stmt.Exec(pointRow(p)...); err != nil {
+		var stmt *database.Stmt
+		var row []any
+		for some := range slices.Chunk(points, pointsAtOnce) {
+			if stmt == nil || len(some) < pointsAtOnce { // the last ones
+				var err error
+				if stmt, err = tx.Prepare(insertPoint + strings.Repeat(", "+pointValues, len(some)-1)); err != nil {
+					return err
+				}
+			}
+			row = row[:0]
+			for _, p := range some {
+				row = append(row, pointRow(p)...)
+			}
+			if _, err := stmt.Exec(row...); err != nil {
 				return err
 			}
 		}
@@ -124,8 +154,10 @@ func (s *Storage) writePoints(points []DataPoint) error {
 	})
 }
 
-const insertPoint = `INSERT INTO data_points (session_id, target, timestamp, value, delta, rate, response_time_ms, error, snmp_type, oid)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+const (
+	pointValues = `(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	insertPoint = `INSERT INTO data_points (` + pointColumns + `) VALUES ` + pointValues
+)
 
 func pointRow(p DataPoint) []any {
 	return []any{p.SessionID, p.Target, p.Timestamp, p.Value, p.Delta, p.Rate, p.ResponseTimeMs,
@@ -135,8 +167,8 @@ func pointRow(p DataPoint) []any {
 // writeSalvaging writes a batch one row at a time, dropping only the rows the
 // database refuses permanently, and reports how many of each.
 //
-// It exists because the batch is written as ONE transaction, which is right: a
-// partial batch is a chart with a hole in it. But pairing that with a put-back
+// It exists because each part is ONE transaction, which is right: silently
+// partial, it is a chart with a hole in it. But pairing that with a put-back
 // on EVERY failure had a hole of its own. A data point whose session has been
 // deleted violates `data_points.session_id REFERENCES sessions(id)`, the whole
 // transaction is refused, every point goes back into the buffer, and the next

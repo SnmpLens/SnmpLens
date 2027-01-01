@@ -32,7 +32,7 @@ const (
 	mapVLANs      = 60
 	mapServices   = 30
 	mapSwitches   = 20
-	pathWays      = 6
+	pathWays      = 6    // of a hop, the others counted
 	busyFrom      = 80.0 // percent of a link's speed
 	droppedFrom   = 1.0  // packets a second
 	nameLength    = 200
@@ -56,7 +56,7 @@ type topologyOut struct {
 	Total     *mapTotal     `json:"total,omitempty"`
 	Problems  []mapProblem  `json:"problems,omitempty" jsonschema:"what is not as it should be, on the whole map: the device or the link, and what"`
 	More      int           `json:"moreProblems,omitempty"`
-	Weak      []weakPoint   `json:"dependsOn,omitempty" jsonschema:"the devices the network depends on: those that cut others off from the largest part of it when they stop, the worst first"`
+	Weak      []weakPoint   `json:"dependsOn,omitempty" jsonschema:"the devices the network depends on: those that cut others off from the largest part of it when they stop, the worst first, ten at most"`
 	VLANs     []vlanUse     `json:"vlans,omitempty"`
 	Trees     []spanning    `json:"spanningTrees,omitempty"`
 	Gateways  []sharedGate  `json:"sharedGateways,omitempty"`
@@ -223,7 +223,7 @@ func addMap(s *mcp.Server, rs source) {
 	})
 	add(s, rs, tool[pathIn, pathOut]{
 		name: "network_path", title: "The way to an address", device: true,
-		description: "The way an address is reached from a device, followed from one granted device to the next by their routing tables: which device hands it to which, by which route, and where it is lost when it is.",
+		description: "The way an address is reached from a device, followed from one granted device to the next by their routing tables: which device hands it to which, by which route, and where it is lost when it is. A device that shares what it sends between many routes has six of them listed and the others counted.",
 		asked:       func(in pathIn) (string, string) { return in.From, "to " + in.To },
 		run:         tools.path,
 	})
@@ -711,7 +711,8 @@ type pathOut struct {
 type hop struct {
 	Device  string   `json:"device"`
 	Address string   `json:"address,omitempty"`
-	Ways    []wayOut `json:"ways" jsonschema:"several when the device shares what it sends between routes"`
+	Ways    []wayOut `json:"ways" jsonschema:"several when the device shares what it sends between routes, six at most: those that end there first, when there are more"`
+	More    int      `json:"moreWays,omitempty" jsonschema:"how many other ways this device has, which are not listed and do count in reached"`
 }
 
 type wayOut struct {
@@ -741,6 +742,26 @@ var endWords = map[routes.End]string{
 	routes.Cut:       "is not followed further",
 }
 
+// waysFirst are the ways of a hop in their own order, unless not all of them are given:
+// those that go no further then come first, since reached is decided by them.
+func waysFirst(ways []routes.Way) []routes.Way {
+	if len(ways) <= pathWays {
+		return ways
+	}
+	rank := func(w routes.Way) int {
+		switch {
+		case w.End.Lost():
+			return 0
+		case w.End != routes.Goes:
+			return 1
+		}
+		return 2
+	}
+	ways = slices.Clone(ways)
+	slices.SortStableFunc(ways, func(a, b routes.Way) int { return rank(a) - rank(b) })
+	return ways
+}
+
 func (t tools) path(ctx context.Context, in pathIn) (pathOut, error) {
 	out := pathOut{Hops: []hop{}}
 	p, got, err := t.r.Path(ctx, in.From, in.To, in.VPN)
@@ -749,14 +770,22 @@ func (t tools) path(ctx context.Context, in pathIn) (pathOut, error) {
 	}
 	m := mapWords{got, nodeNames(got)}
 	out.From, out.To = m.names[p.From], p.To.String()
+	out.Hops, out.Reached = m.way(p)
+	return out, ctx.Err()
+}
+
+// way is a path said: each device on it with where it sends the address, and whether the
+// address gets there.
+func (m mapWords) way(p routes.Path) (hops []hop, reached string) {
+	hops = []hop{}
 	addresses := map[string]string{}
 	for i := range m.Nodes {
 		addresses[m.Nodes[i].ID] = m.Nodes[i].Address
 	}
 	arrives, lost, unknown := false, false, false
 	for _, h := range p.Hops {
-		line := hop{Device: m.names[h.Device], Address: addresses[h.Device], Ways: []wayOut{}}
-		for _, w := range h.Ways {
+		line := hop{Device: m.names[h.Device], Address: addresses[h.Device], Ways: []wayOut{}, More: max(0, len(h.Ways)-pathWays)}
+		for _, w := range waysFirst(h.Ways) {
 			switch {
 			case w.End.Lost():
 				lost = true
@@ -780,19 +809,19 @@ func (t tools) path(ctx context.Context, in pathIn) (pathOut, error) {
 			}
 			line.Ways = append(line.Ways, o)
 		}
-		out.Hops = append(out.Hops, line)
+		hops = append(hops, line)
 	}
 	switch {
 	case lost && arrives:
-		out.Reached = "some"
+		reached = "some"
 	case lost:
-		out.Reached = "no"
+		reached = "no"
 	case arrives && !unknown:
-		out.Reached = "yes"
+		reached = "yes"
 	default:
-		out.Reached = "unknown"
+		reached = "unknown"
 	}
-	return out, ctx.Err()
+	return hops, reached
 }
 
 func originWord(p routes.Proto) string {

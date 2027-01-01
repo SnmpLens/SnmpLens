@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"SnmpLens/internal/app"
+	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/topology"
 )
 
@@ -89,4 +91,35 @@ func TestALargeMapIsPlacedAtOnce(t *testing.T) {
 	start = time.Now()
 	placed(g, kept, w, h)
 	t.Log("40 added in", time.Since(start))
+}
+
+// Two switches of one name were one node while they were only heard of: once both are
+// asked, neither takes the place of the other.
+func TestTwoSwitchesOfOneNameHaveAPlaceEach(t *testing.T) {
+	s, p := openMap(t)
+	a, b := "00:00:00:00:0a:01", "00:00:00:00:0b:01"
+	hears := func(chassis string) []topology.Heard {
+		return []topology.Heard{{On: "Gi1/0/1", Neighbour: portmap.Neighbour{Chassis: chassis, Name: "switch", Port: "Gi1/0/1", Protocol: "lldp", Kind: "switch"}}}
+	}
+	s.app.book = &app.TargetBook{List: []app.Target{{Address: "10.0.0.1", Enabled: true}, {Address: "10.0.0.2", Enabled: true}}}
+	s.app.seen = []topology.Sighting{
+		{Address: "10.0.0.1", Name: "switch", Kind: "switch", Chassis: a, Neighbours: hears(b)},
+		{Address: "10.0.0.2", Name: "switch", Kind: "switch", Chassis: b, Neighbours: hears(a)},
+	}
+	p.shown().Spots["n:switch"] = mapSpot{X: 300, Y: 300}
+	s.u.network.bookAt = time.Time{}
+	s.settle("the targets", func() bool { return len(p.targets) == 2 })
+	s.push(&p.refresh)
+	s.settle("the map", func() bool { return p.reading == nil && !p.stale && !p.fresh && len(p.graph.Nodes) == 2 })
+	s.frame()
+	one, two := p.pos["d:10.0.0.1"], p.pos["d:10.0.0.2"]
+	if one == nil || two == nil || math.Hypot(one.X-two.X, one.Y-two.Y) < 20 {
+		t.Fatalf("they are at %v and %v", one, two)
+	}
+	if len(p.graph.Links) != 1 || !p.graph.Links[0].Both {
+		t.Errorf("between them: %+v", p.graph.Links)
+	}
+	if got := onesOwn(map[string][]string{"a": {"n:1", "n:switch"}, "b": {"n:2", "n:switch"}, "c": {"n:c", "n:c"}}); len(got["a"]) != 1 || len(got["b"]) != 1 || len(got["c"]) != 2 {
+		t.Errorf("what each was called: %v", got)
+	}
 }

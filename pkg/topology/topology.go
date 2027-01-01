@@ -294,7 +294,7 @@ func Draw(seen []Sighting) (Graph, []string) {
 	g := Graph{Nodes: []Node{}, Links: []Link{}, Warnings: []string{}}
 	nodes := map[string]*Node{}
 	var order []string
-	byChassis, byName, byAddress := map[string]string{}, map[string]string{}, map[string]string{}
+	who := newIdentities(seen)
 
 	add := func(n Node) string {
 		if _, ok := nodes[n.ID]; !ok {
@@ -304,36 +304,11 @@ func Draw(seen []Sighting) (Graph, []string) {
 		nodes[n.ID] = &nn
 		return n.ID
 	}
-	index := func(id, chassis, name string, addresses ...string) {
-		if c := normChassis(chassis); c != "" {
-			byChassis[c] = id
-		}
-		if nm := normName(name); nm != "" {
-			byName[nm] = id
-		}
-		for _, a := range addresses {
-			if a != "" {
-				byAddress[a] = id
-			}
-		}
-	}
-	find := func(chassis, name, address string) string {
-		if id, ok := byChassis[normChassis(chassis)]; ok && normChassis(chassis) != "" {
-			return id
-		}
-		if id, ok := byName[normName(name)]; ok && normName(name) != "" {
-			return id
-		}
-		if id, ok := byAddress[address]; ok && address != "" {
-			return id
-		}
-		return ""
-	}
 
 	// The devices walked first, so a neighbour that IS one of them finds it.
 	walked := make([]string, len(seen))
 	for i, s := range seen {
-		id := find(s.Chassis, s.Name, s.Address)
+		id := who.walked(s)
 		if id == "" {
 			id = add(s.node())
 		} else if n := nodes[id]; n.Silent && !s.Silent {
@@ -341,31 +316,28 @@ func Draw(seen []Sighting) (Graph, []string) {
 			n.Silent = false
 		}
 		walked[i] = id
-		index(id, s.Chassis, s.Name, append([]string{s.Address}, s.Addresses...)...)
+		who.says(id, s)
 	}
+	who.settle(seen, walked)
 
 	for i, s := range seen {
 		from := walked[i]
 		for _, nb := range s.Neighbours {
-			to := find(nb.Chassis, nb.Name, nb.Address)
+			to := who.heard(from, nb.Neighbour)
 			if to == "" {
-				key := normChassis(nb.Chassis)
-				if key == "" {
-					key = normName(nb.Name)
-				}
-				if key == "" {
-					key = nb.Address
-				}
-				if key == "" {
+				if to = who.call(nb.Neighbour, func(id string) bool { return nodes[id] != nil }); to == "" {
 					continue
 				}
-				name := nb.Name
-				if name == "" {
-					name = nb.Chassis
+				if nodes[to] == nil {
+					name := nb.Name
+					if name == "" {
+						name = nb.Chassis
+					}
+					add(Node{ID: to, Name: name, Address: nb.Address, Kind: nb.Kind, Descr: firstLine(nb.Descr)})
 				}
-				to = add(Node{ID: heardPrefix + key, Name: name, Address: nb.Address, Kind: nb.Kind, Descr: firstLine(nb.Descr)})
-				index(to, nb.Chassis, nb.Name, nb.Address)
-			} else if n := nodes[to]; !n.Managed {
+				who.is(to, nb.Neighbour)
+			}
+			if n := nodes[to]; !n.Managed {
 				// Heard again: fill in what the first sighting lacked.
 				if n.Address == "" {
 					n.Address = nb.Address
@@ -543,21 +515,6 @@ func chassisString(subtype int, v any) string {
 		return s
 	}
 	return net.HardwareAddr(b).String()
-}
-
-func normChassis(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
-
-// normName is a name without its domain, lower-cased: one device answers as
-// "core-sw-01" and its neighbours name it "core-sw-01.corp.example".
-func normName(s string) string {
-	s = strings.ToLower(strings.TrimSpace(s))
-	if net.ParseIP(s) != nil {
-		return s
-	}
-	if i := strings.IndexByte(s, '.'); i > 0 {
-		s = s[:i]
-	}
-	return s
 }
 
 func firstLine(s string) string {

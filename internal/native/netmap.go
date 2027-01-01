@@ -816,11 +816,30 @@ func (p *topoPage) drawnFrom(from *netMap) (g topology.Graph, seen []topology.Si
 		p.addresses[id] = append(append(p.addresses[id], seen[i].Address), seen[i].Addresses...)
 		p.was[id] = append(p.was[id], seen[i].HeardAs()...)
 	}
+	p.was = onesOwn(p.was)
 	if from.HideHeard {
 		g.Nodes = slices.DeleteFunc(g.Nodes, func(n topology.Node) bool { return !n.Managed })
 		g.Links = slices.DeleteFunc(g.Links, func(l topology.Link) bool { return p.asked[l.A] == nil || p.asked[l.B] == nil })
 	}
 	return g, seen, devices, at
+}
+
+// onesOwn leaves out of what each device was called what two were: several switches of one
+// name were one node while they were only heard of, whose place is neither's.
+func onesOwn(was map[string][]string) map[string][]string {
+	of, shared := map[string]string{}, map[string]bool{}
+	for id, names := range was {
+		for _, name := range names {
+			if other, ok := of[name]; ok && other != id {
+				shared[name] = true
+			}
+			of[name] = id
+		}
+	}
+	for id, names := range was {
+		was[id] = slices.DeleteFunc(names, func(name string) bool { return shared[name] })
+	}
+	return was
 }
 
 // redraw draws the map shown from what its devices last said.

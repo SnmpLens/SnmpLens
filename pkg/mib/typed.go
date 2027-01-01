@@ -56,6 +56,15 @@ func (o ObjectInfo) fits(n int) bool {
 	return len(o.Sizes) == 0 || slices.ContainsFunc(o.Sizes, func(s Size) bool { return n >= s.Min && n <= s.Max })
 }
 
+// sizes are its lengths, in words.
+func (o ObjectInfo) sizes() string {
+	parts := make([]string, len(o.Sizes))
+	for i, s := range o.Sizes {
+		parts[i] = s.String()
+	}
+	return strings.Join(parts, ", ")
+}
+
 // Why a value cannot be sent as it was typed.
 const (
 	NotOctets  = "octets"
@@ -63,7 +72,12 @@ const (
 	NotAddress = "address"
 	NotBits    = "bits"
 	NotHint    = "hint"
+	NotPorts   = "ports"
+	NotNumber  = "number"
+	NotSpan    = "span"
+	NotIPv4    = "ipv4"
 	WrongSize  = "size"
+	WrongRange = "range"
 	TwoWays    = "twoWays"
 )
 
@@ -71,8 +85,8 @@ const (
 type TypedError struct {
 	// Name is the object, Text what was typed, and Why one of the constants above.
 	Name, Text, Why string
-	// Octets is how many there would be, and Allowed what its MIB says: the sizes, the names of
-	// its bits, its DISPLAY-HINT.
+	// Octets is how many there would be, and Allowed what its MIB says: the sizes, the ranges, the
+	// names of its bits, its DISPLAY-HINT, what a number of it counts.
 	Octets  int
 	Allowed string
 }
@@ -89,6 +103,19 @@ func (e *TypedError) Error() string {
 		return fmt.Sprintf("%s: %q does not name its bits: %s, or none", e.Name, e.Text, e.Allowed)
 	case NotHint:
 		return fmt.Sprintf("%s: %q is not written as its MIB says to (%s)", e.Name, e.Text, e.Allowed)
+	case NotPorts:
+		return fmt.Sprintf("%s: %q is not a list of ports: it is written ports 1-11, 24, or ports none, or its octets in hexadecimal", e.Name, e.Text)
+	case NotNumber:
+		if e.Allowed != "" {
+			return fmt.Sprintf("%s: %q is not a whole number, and it counts in %s", e.Name, e.Text, e.Allowed)
+		}
+		return fmt.Sprintf("%s: %q is not a whole number that fits its type", e.Name, e.Text)
+	case WrongRange:
+		return fmt.Sprintf("%s: its MIB allows %s, and not %s", e.Name, e.Allowed, e.Text)
+	case NotSpan:
+		return fmt.Sprintf("%s: %q is not a length of time: it is written 1d 02:30:00, or in hundredths of a second", e.Name, e.Text)
+	case NotIPv4:
+		return fmt.Sprintf("%s: %q is not an IPv4 address", e.Name, e.Text)
 	case TwoWays:
 		return fmt.Sprintf("%s: %q may be a text or octets in hexadecimal, and its MIB does not say which: the SET form asks, except in the classic window", e.Name, e.Text)
 	}
@@ -108,16 +135,16 @@ type Sent struct {
 func (o ObjectInfo) Typed(text string, as Reading) (Sent, error) {
 	s := Sent{Type: o.WireType, Value: text}
 	if o.WireType != "OctetString" && o.WireType != "Opaque" {
-		s.Value = strings.TrimSpace(text)
+		var no *TypedError
+		if s.Value, no = o.otherTyped(strings.TrimSpace(text)); no != nil {
+			no.Name, no.Text = o.Name, text
+			return Sent{}, no
+		}
 		return s, nil
 	}
 	b, no := o.octetsTyped(text, as)
 	if no == nil && !o.fits(len(b)) {
-		sizes := make([]string, len(o.Sizes))
-		for i, size := range o.Sizes {
-			sizes[i] = size.String()
-		}
-		no = &TypedError{Why: WrongSize, Octets: len(b), Allowed: strings.Join(sizes, ", ")}
+		no = &TypedError{Why: WrongSize, Octets: len(b), Allowed: o.sizes()}
 	}
 	if no != nil {
 		no.Name, no.Text = o.Name, text
@@ -156,6 +183,12 @@ func (o ObjectInfo) octetsTyped(text string, as Reading) ([]byte, *TypedError) {
 		return orHex(b, ok, NotBits, strings.Join(o.bitNames(), ", "))
 	case text == "", textHintRE.MatchString(w.Hint):
 		return []byte(text), nil
+	case w.Ports && portsRE.MatchString(text):
+		ports, ok := ParsePorts(text)
+		if !ok {
+			return nil, &TypedError{Why: NotPorts}
+		}
+		return PortOctets(ports, 0), nil
 	case w.Address:
 		b, ok := addressOctets(text)
 		if !ok && hostRE.MatchString(text) && strings.ContainsFunc(text, unicode.IsLetter) {

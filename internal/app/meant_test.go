@@ -19,16 +19,18 @@ import (
 // settingMib has an object of each kind whose letters are not what is written.
 const settingMib = `SETTING-MIB DEFINITIONS ::= BEGIN
 IMPORTS
-    MODULE-IDENTITY, OBJECT-TYPE, Unsigned32, enterprises FROM SNMPv2-SMI
+    MODULE-IDENTITY, OBJECT-TYPE, Unsigned32, TimeTicks, enterprises FROM SNMPv2-SMI
     TEXTUAL-CONVENTION, DateAndTime, MacAddress, DisplayString FROM SNMPv2-TC
     InetAddress FROM INET-ADDRESS-MIB;
 settingMib MODULE-IDENTITY LAST-UPDATED "202701010000Z" ORGANIZATION "x" CONTACT-INFO "x" DESCRIPTION "x" ::= { enterprises 99999 }
 PortList ::= TEXTUAL-CONVENTION STATUS current DESCRIPTION "Eight ports an octet." SYNTAX OCTET STRING
+FrontPorts ::= TEXTUAL-CONVENTION STATUS current DESCRIPTION "The first octet specifying ports 1 through 8; the most significant bit represents the lowest numbered port." SYNTAX OCTET STRING
 `
 
 var settings = []struct{ name, syntax string }{
 	{"sCard", "MacAddress"}, {"sDate", "DateAndTime"}, {"sCount", "Unsigned32"}, {"sWhere", "InetAddress"},
 	{"sPorts", "PortList"}, {"sPlain", "OCTET STRING"}, {"sName", "DisplayString"},
+	{"sFront", "FrontPorts"}, {"sSpan", "TimeTicks"},
 }
 
 func setting(name string) string {
@@ -51,8 +53,13 @@ func aDeviceToSet(t *testing.T) (*liveApp, *simtest.Device) {
 	for _, s := range settings {
 		text += s.name + " OBJECT-TYPE SYNTAX " + s.syntax + ` MAX-ACCESS read-write STATUS current DESCRIPTION "x" ::= { settingMib ` + string(setting(s.name)[len("1.3.6.1.4.1.99999.")]) + " }\n"
 		o := simulator.Override{OID: setting(s.name), Type: "OctetString", Value: "-"}
-		if s.name == "sCount" {
+		switch s.name {
+		case "sCount":
 			o.Type, o.Value = "Gauge32", "1"
+		case "sSpan":
+			o.Type, o.Value = "TimeTicks", "100"
+		case "sFront":
+			o.Value = "abcd"
 		}
 		has = append(has, o)
 	}
@@ -123,6 +130,10 @@ func TestWhatIsTypedIsWrittenAsItsObjectSays(t *testing.T) {
 		{"sPlain", "core", "core"},
 		{"sPlain", "AB:CD", "!"},
 		{"sName", "AB:CD", "AB:CD"},
+		{"sFront", "ports 1-8, 24", "\xff\x00\x01"},
+		{"sFront", "ports 0", "!"},
+		{"sSpan", "00:05:30", "33000"},
+		{"sSpan", "soon", "!"},
 	} {
 		for road, write := range roads {
 			oid := setting(c.object)
@@ -213,6 +224,9 @@ func TestAProposalIsWrittenAsItsObjectSays(t *testing.T) {
 		{"sWhere", "2001:db8::1", "2001:db8::1", "\x20\x01\x0d\xb8" + strings.Repeat("\x00", 11) + "\x01"},
 		{"sPorts", "F0:00", "F0:00", "\xf0\x00"},
 		{"sName", "AB:CD", "AB:CD", "AB:CD"},
+		{"sFront", "ports 1-8, 24", "ports 1-8, 24", "\xff\x00\x01\x00"}, // of four octets, as what was there
+		{"sFront", "ports none", "ports none", "\x00\x00\x00\x00"},
+		{"sSpan", "1d 02:30:00", "1d 02:30:00 (9540000)", "9540000"},
 	} {
 		in := propose(c.object, c.typed)
 		plan, err := r.CheckSet(context.Background(), in)

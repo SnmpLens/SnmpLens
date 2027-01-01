@@ -181,6 +181,7 @@ type object struct {
 	Access      string           `json:"access,omitempty"`
 	Status      string           `json:"status,omitempty"`
 	Units       string           `json:"units,omitempty"`
+	Allowed     string           `json:"allowed,omitempty" jsonschema:"what a number may be, or how many octets a text may have"`
 	Values      map[string]int64 `json:"values,omitempty" jsonschema:"the enumeration's names and numbers"`
 	Description string           `json:"description,omitempty"`
 	Vendor      string           `json:"vendor,omitempty" jsonschema:"whose the OID is, when no loaded MIB names it"`
@@ -736,7 +737,7 @@ func objectOf(o mib.ObjectInfo, description int) object {
 	}
 	return object{
 		OID: o.Oid, Name: o.Name, Module: o.Module, Also: o.Also, Instance: o.Instance, Kind: o.Kind, Syntax: o.Syntax,
-		Access: access, Status: o.Status, Units: o.Writing.Counted(), Values: o.EnumValues,
+		Access: access, Status: o.Status, Units: o.Writing.Counted(), Allowed: o.Allows(), Values: o.EnumValues,
 		Description: cut(o.Description, description), Vendor: o.Vendor,
 	}
 }
@@ -755,7 +756,7 @@ func (t tools) search(ctx context.Context, in searchIn) (searchOut, error) {
 	for _, o := range found {
 		// Enough to choose by; mib_describe gives the rest.
 		short := objectOf(o, 160)
-		short.Values = nil
+		short.Values, short.Allowed = nil, ""
 		out.Objects = append(out.Objects, short)
 	}
 	return out, nil

@@ -167,10 +167,9 @@ func (u *ui) loadQuery(i int) {
 	switch k {
 	case opSet:
 		if v, ok := param("value"); ok && rawText(v) != "" {
-			o.set.value.SetText(rawText(v))
-			o.set.forgotten()
+			u.fill(&o.set.value, u.setObject(), strings.TrimSpace(saved.OID), rawText(v), nil)
 			if as, _ := param("reading"); as == string(mib.AsHex) {
-				o.set.as.Selected = 1
+				o.set.value.as.Selected = 1
 			}
 		}
 		if v, ok := param("type"); ok && rawText(v) != "" {

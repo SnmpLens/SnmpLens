@@ -42,6 +42,8 @@ type FieldStyle struct {
 	Said string
 	// InBar is as high as what stands in a bar of one line.
 	InBar bool
+	// End is a button at its very end, which helps with what is typed.
+	End layout.Widget
 }
 
 // Field is a one-line text field over ed, which keeps what is typed.
@@ -50,14 +52,15 @@ func (th *Theme) Field(ed *widget.Editor, placeholder string) FieldStyle {
 	return FieldStyle{th: th, ed: ed, Placeholder: placeholder}
 }
 
-func (f FieldStyle) WithIcon(name string) FieldStyle { f.Icon = name; return f }
-func (f FieldStyle) Code() FieldStyle                { f.Mono = true; return f }
-func (f FieldStyle) Wrong(bad bool) FieldStyle       { f.Invalid = bad; return f }
-func (f FieldStyle) Wide(w unit.Dp) FieldStyle       { f.Width = w; return f }
-func (f FieldStyle) Off(disabled bool) FieldStyle    { f.Disabled = disabled; return f.shut() }
-func (f FieldStyle) Fixed(on bool) FieldStyle        { f.Settled = on; return f.shut() }
-func (f FieldStyle) Saying(s string) FieldStyle      { f.Said = s; return f }
-func (f FieldStyle) Tall() FieldStyle                { f.InBar = true; return f }
+func (f FieldStyle) WithIcon(name string) FieldStyle   { f.Icon = name; return f }
+func (f FieldStyle) Code() FieldStyle                  { f.Mono = true; return f }
+func (f FieldStyle) Wrong(bad bool) FieldStyle         { f.Invalid = bad; return f }
+func (f FieldStyle) Wide(w unit.Dp) FieldStyle         { f.Width = w; return f }
+func (f FieldStyle) Off(disabled bool) FieldStyle      { f.Disabled = disabled; return f.shut() }
+func (f FieldStyle) Fixed(on bool) FieldStyle          { f.Settled = on; return f.shut() }
+func (f FieldStyle) Saying(s string) FieldStyle        { f.Said = s; return f }
+func (f FieldStyle) Tall() FieldStyle                  { f.InBar = true; return f }
+func (f FieldStyle) Ending(w layout.Widget) FieldStyle { f.End = w; return f }
 
 // shut has the editor take nothing that is typed while it is off or settled, whoever
 // reads its events.
@@ -121,7 +124,11 @@ func (f FieldStyle) laid(gtx C) D {
 	size := unit.Sp(f.th.TextSize - 1)
 
 	m := op.Record(gtx.Ops)
-	dims := layout.Inset{Left: 10, Right: 10, Top: f.th.Pad(7), Bottom: f.th.Pad(7)}.Layout(gtx, func(gtx C) D {
+	right := unit.Dp(10)
+	if f.End != nil {
+		right = 42
+	}
+	dims := layout.Inset{Left: 10, Right: right, Top: f.th.Pad(7), Bottom: f.th.Pad(7)}.Layout(gtx, func(gtx C) D {
 		align := layout.Middle
 		if f.Lines > 0 {
 			align = layout.Start
@@ -171,6 +178,15 @@ func (f FieldStyle) laid(gtx C) D {
 	if f.InBar {
 		dims.Size.Y = max(dims.Size.Y, gtx.Dp(f.th.Bar()))
 	}
+	var end op.CallOp
+	var endSize image.Point
+	if f.End != nil {
+		g := gtx
+		g.Constraints.Min = image.Point{}
+		em := op.Record(gtx.Ops)
+		endSize = f.End(g).Size
+		end = em.Stop()
+	}
 	r := image.Rectangle{Max: dims.Size}
 	radius := gtx.Dp(4)
 	border := c.Border
@@ -190,5 +206,9 @@ func (f FieldStyle) laid(gtx C) D {
 	// The whole box is the editor's: a click on its padding focuses it too.
 	defer clip.Rect(r).Push(gtx.Ops).Pop()
 	pointer.CursorText.Add(gtx.Ops)
+	if f.End != nil {
+		defer op.Offset(image.Pt(dims.Size.X-endSize.X-gtx.Dp(4), (dims.Size.Y-endSize.Y)/2)).Push(gtx.Ops).Pop()
+		end.Add(gtx.Ops)
+	}
 	return dims
 }

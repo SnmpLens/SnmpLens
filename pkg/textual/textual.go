@@ -4,6 +4,7 @@ package textual
 import (
 	"encoding/binary"
 	"fmt"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -144,4 +145,47 @@ func ParseDate(s string) ([]byte, bool) {
 	}
 	_, ok := ReadDate(b)
 	return b, ok
+}
+
+// Spans are lengths of time as SNMP counts them, in hundredths of a second (TimeTicks).
+var (
+	clockRE = regexp.MustCompile(`^(?:(\d{1,4})\s*d(?:ays?)?[ ,]*)?(\d{1,6}):([0-5]?\d):([0-5]?\d)(?:[.,](\d{1,2}))?$`)
+	partsRE = regexp.MustCompile(`^(?:(\d{1,4})\s*d)?\s*(?:(\d{1,6})\s*h)?\s*(?:(\d{1,8})\s*m(?:in)?)?\s*(?:(\d{1,9})(?:[.,](\d{1,2}))?\s*s)?$`)
+)
+
+// ParseSpan reads one a person wrote, 1d 02:30:00 or as SpanText and the results write it,
+// 1d 2h 30m 0s. A number alone is none: it is ticks already.
+func ParseSpan(s string) (ticks uint32, ok bool) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	m := clockRE.FindStringSubmatch(s)
+	if m == nil {
+		m = partsRE.FindStringSubmatch(s)
+	}
+	if m == nil || s == "" {
+		return 0, false
+	}
+	total := uint64(0)
+	for i, each := range []uint64{86400, 3600, 60, 1} {
+		n, _ := strconv.ParseUint(m[i+1], 10, 32) // none is none of them
+		total += n * each * 100
+	}
+	hundredths, _ := strconv.ParseUint((m[5] + "00")[:2], 10, 8)
+	if total += hundredths; total > math.MaxUint32 {
+		return 0, false
+	}
+	return uint32(total), true
+}
+
+// SpanText writes one: 00:05:30, with its days before it and its hundredths after it when it has
+// some.
+func SpanText(ticks uint32) string {
+	s := ticks / 100
+	out := fmt.Sprintf("%02d:%02d:%02d", s/3600%24, s/60%60, s%60)
+	if d := s / 86400; d > 0 {
+		out = fmt.Sprintf("%dd %s", d, out)
+	}
+	if h := ticks % 100; h > 0 {
+		out += fmt.Sprintf(".%02d", h)
+	}
+	return out
 }

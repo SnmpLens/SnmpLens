@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"gioui.org/io/key"
 	"github.com/gosnmp/gosnmp"
 
 	"SnmpLens/internal/app"
@@ -30,7 +31,7 @@ func (s *shell) noted() string {
 	if v.err != nil {
 		return "! " + s.u.reason(v.err)
 	}
-	return v.said(s.u)
+	return v.said(s.u, s.u.setObject())
 }
 
 // The form says what the value goes as, sends the octets a person means, and nothing at all
@@ -61,7 +62,10 @@ func TestTheSetFormSaysWhatGoes(t *testing.T) {
 		t.Errorf("half a card: %q", got)
 	}
 	n := len(s.app.fakeOps.asked())
-	s.push(&o.run)
+	s.push(&o.run) // which is off
+	s.gtx.Execute(key.FocusCmd{Tag: &o.set.value.Editor})
+	s.frame()
+	s.press(key.NameReturn, 0)
 	s.settle("the refusal", func() bool { return slices.Contains(s.said, "exCard takes 6 octets, and this is 3.") })
 	if len(s.app.fakeOps.asked()) != n {
 		t.Error("half a card is sent")
@@ -86,7 +90,7 @@ func TestTheSetFormSaysWhatGoes(t *testing.T) {
 		t.Errorf("a text like octets: %q", s.noted())
 	}
 	sent(app.Operation{Kind: app.OpSet, OID: "1.3.6.1.4.1.99999.5.0", Value: "AB:CD", ValueType: "OCTET STRING", Reading: mib.AsText})
-	o.set.as.Selected = 1
+	o.set.value.as.Selected = 1
 	if got := s.noted(); got != "Written as 2 octets: AB:CD" {
 		t.Errorf("octets: %q", got)
 	}
@@ -100,7 +104,7 @@ func TestTheSetFormSaysWhatGoes(t *testing.T) {
 	o.set.value.SetText("AB:CD")
 	s.u.saveQuery()
 	at("exCard")
-	if o.set.as.Selected != 0 {
+	if o.set.value.as.Selected != 0 {
 		t.Error("the choice stays for another object")
 	}
 	s.u.loadQuery(0)
@@ -174,6 +178,7 @@ func TestWhatGoesIsSaidBeforeItIsSent(t *testing.T) {
 	for why, want := range map[string]string{
 		mib.NotDate: "exDate is a date", mib.NotAddress: "exDate is an address, and “x”", mib.NotBits: "or “none”: a, b", mib.NotHint: "“x” is not written as the MIB says exDate is (a, b)",
 		mib.NotOctets: "such as 00:1A:2B, and “x” is not", mib.TwoWays: "“x” may be a text", mib.WrongSize: "takes a, b octets, and this is 3",
+		mib.WrongRange: "exDate takes a, b, and not x.", mib.NotNumber: "counts in a, b, and “x” is no whole number", mib.NotSpan: "exDate is a length of time", mib.NotIPv4: "“x” is not one", mib.NotPorts: "“ports 1-11, 24”",
 	} {
 		if got := s.u.reason(&mib.TypedError{Name: "exDate", Text: "x", Why: why, Octets: 3, Allowed: "a, b"}); !strings.Contains(got, want) {
 			t.Errorf("%s is said %q", why, got)

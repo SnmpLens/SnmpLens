@@ -347,7 +347,9 @@ type newRowForm struct {
 	target  string
 	index   []widget.Editor
 	columns []mib.TableColumn
-	values  []widget.Editor
+	// objects are what the MIBs say of the columns.
+	objects []mib.ObjectInfo
+	values  []valueField
 	enums   []kit.Select
 	status  kit.Select
 	err     string
@@ -392,44 +394,54 @@ func (u *ui) startNewRow(t *opTable, target string) {
 			f.columns = append(f.columns, col)
 		}
 	}
-	f.values = make([]widget.Editor, len(f.columns))
-	f.enums = make([]kit.Select, len(f.columns))
+	f.objects, f.values, f.enums = make([]mib.ObjectInfo, len(f.columns)), make([]valueField, len(f.columns)), make([]kit.Select, len(f.columns))
 	for i := range f.values {
-		single(&f.values[i], "")
+		f.objects[i], _ = u.app.DescribeObject(f.columns[i].Oid)
+		single(&f.values[i].Editor, "")
+		f.values[i].help.inside = true
 	}
 	u.ops.newRow = f
 }
 
 // rowVarbinds is buildRowVarbinds: every column given a value, by its wire
 // type, then the RowStatus last; the index is carried by the instance.
-func rowVarbinds(info *mib.TableInfo, instance string, values map[string]string, status int) []snmp.SetVar {
+func rowVarbinds(info *mib.TableInfo, instance string, values map[string]snmp.SetVar, status int) []snmp.SetVar {
 	var vars []snmp.SetVar
 	for _, col := range info.Columns {
 		if col.IsIndex || col.Oid == info.RowStatusOid {
 			continue
 		}
-		v := values[col.Oid]
-		if v == "" {
+		v, given := values[col.Oid]
+		if !given || v.Value == "" {
 			continue
 		}
-		vars = append(vars, snmp.SetVar{Oid: col.Oid + "." + instance, Value: v, Type: cmpOr(col.WireType, col.Syntax)})
+		v.Oid, v.Type = col.Oid+"."+instance, cmpOr(col.WireType, col.Syntax)
+		vars = append(vars, v)
 	}
 	return append(vars, snmp.SetVar{Oid: info.RowStatusOid + "." + instance, Value: strconv.Itoa(status), Type: "RowStatus"})
 }
 
-// newRowValues is what the dialog's columns say, by OID.
-func (f *newRowForm) newRowValues() map[string]string {
-	out := map[string]string{}
+// newRowValues is what the dialog's columns say, by OID, and why one of them cannot be sent.
+func (u *ui) newRowValues() (out map[string]snmp.SetVar, wrong error) {
+	f := u.ops.newRow
+	out = map[string]snmp.SetVar{}
 	for i, col := range f.columns {
 		if oneOfNames(col) {
 			if _, values := enumOptions(col); f.enums[i].Selected > 0 {
-				out[col.Oid] = strconv.FormatInt(values[f.enums[i].Selected-1], 10)
+				out[col.Oid] = snmp.SetVar{Value: strconv.FormatInt(values[f.enums[i].Selected-1], 10)}
 			}
 			continue
 		}
-		out[col.Oid] = f.values[i].Text()
+		if f.values[i].Text() == "" {
+			continue
+		}
+		v := u.typedIn(&f.values[i], f.objects[i])
+		if v.err != nil && wrong == nil {
+			wrong = v.err
+		}
+		out[col.Oid] = v.inRow()
 	}
-	return out
+	return out, wrong
 }
 
 // submitNewRow encodes the index in Go, then writes the row and closes the
@@ -440,12 +452,20 @@ func (u *ui) submitNewRow(t *opTable) {
 	if f == nil || f.busy {
 		return
 	}
+	columns, wrong := u.newRowValues()
+	if wrong != nil {
+		for i := range f.values {
+			f.values[i].tried = true
+		}
+		f.err = u.reason(wrong)
+		return
+	}
 	f.busy, f.err = true, ""
 	values := make([]string, len(f.index))
 	for i := range f.index {
 		values[i] = f.index[i].Text()
 	}
-	columns, status := f.newRowValues(), []int{4, 5}[max(0, min(1, f.status.Selected))]
+	status := []int{4, 5}[max(0, min(1, f.status.Selected))]
 	src := u.app
 	go func() {
 		instance, err := src.MibEncodeIndex(t.info.Oid, values)
@@ -656,10 +676,21 @@ func (u *ui) newRowDialog(gtx C, t *opTable) {
 		rows = append(rows, th.Label(13, th.C.Muted, tr.T("results.newRowColumnsHint")).Wrapped(3).Layout)
 	}
 	for i, col := range f.columns {
-		w := th.Field(&f.values[i], "").Code().Layout
+		var w layout.Widget
 		if oneOfNames(col) {
 			labels, _ := enumOptions(col)
 			w = th.Select(&f.enums[i], labels...).Layout
+		} else {
+			value, object := &f.values[i], f.objects[i]
+			v := u.typedIn(value, object)
+			parts := []layout.Widget{u.valueInput(value, object, v).Layout}
+			if note := u.valueNote(value, object, v); note != nil && v.typed != "" {
+				parts = append(parts, note)
+			}
+			if value.help.isOpen() {
+				parts = append(parts, u.helpIn(value, object))
+			}
+			w = func(gtx C) D { return u.rows(gtx, 6, parts...) }
 		}
 		rows = append(rows, labelled(col.Name, col.Syntax, w))
 	}
@@ -711,6 +742,11 @@ func (u *ui) newRowUpdate(gtx C, t *opTable) {
 	for i := range f.enums {
 		labels, _ := enumOptions(f.columns[i])
 		f.enums[i].Update(gtx, len(labels))
+	}
+	for i := range f.values {
+		if !oneOfNames(f.columns[i]) {
+			u.valueUpdate(gtx, &f.values[i], f.objects[i])
+		}
 	}
 	f.status.Update(gtx, 2)
 	if f.dlg.Dismissed(gtx) || f.cancel.Clicked(gtx) {

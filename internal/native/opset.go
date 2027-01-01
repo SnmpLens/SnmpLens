@@ -20,9 +20,9 @@ import (
 
 // setForm is the SET's value and its confirmation.
 type setForm struct {
-	// value is the value as it is sent; the enumeration's list and the
+	// value is the value as it is typed; the enumeration's list and the
 	// switch of a two-valued one write it.
-	value widget.Editor
+	value valueField
 	enum  kit.Select
 	flag  kit.Choice
 	// typ is the MIB's syntax, and the type the value is sent as when no loaded MIB
@@ -35,14 +35,10 @@ type setForm struct {
 	object mib.ObjectInfo
 	about  string
 	loads  int
-	// read is what a GET filled the value with, and octets those it was read of. as is
-	// what a value that may be either is: a text, or octets in hexadecimal.
-	read   string
-	octets []byte
-	as     kit.Choice
-	// asking is the SET waiting for its confirmation, nil when none is, and askingSaid
-	// what its value goes as.
+	// asking is the SET waiting for its confirmation, nil when none is, and askingValue
+	// and askingSaid its value as it was typed and what that goes as.
 	asking         *app.Operation
+	askingValue    string
 	askingSaid     string
 	askingTargets  []string
 	dlg            kit.Dialog
@@ -126,7 +122,7 @@ func numeric(syntax string) bool {
 // it does not name.
 func (f *setForm) to(n *mib.Node, v string) {
 	f.value.SetText(v)
-	f.forgotten()
+	f.value.forget()
 	f.flag.Selected = 0
 	if _, on, ok := flagOf(n); ok && v == strconv.FormatInt(on.value, 10) {
 		f.flag.Selected = 1
@@ -171,6 +167,18 @@ func autoFilled(n *mib.Node, results []*snmp.BulkResult, resolve func(string) mi
 	return value, said, nil, true
 }
 
+// setTargets are the devices a SET goes to.
+func (u *ui) setTargets() (targets []string) {
+	if b := u.app.Targets(); b != nil {
+		for _, t := range b.List {
+			if !u.isolated.on() && t.Enabled || u.isolated.has(t.Address) {
+				targets = append(targets, t.Address)
+			}
+		}
+	}
+	return targets
+}
+
 // askSet is the SET button: refused for an object that cannot be written or
 // with no target, sent at once when the settings say not to ask, asked
 // otherwise.
@@ -183,14 +191,7 @@ func (u *ui) askSet() {
 		u.m.tell(u.setRefusal(), kit.StateBad)
 		return
 	}
-	var targets []string
-	if b := u.app.Targets(); b != nil {
-		for _, t := range b.List {
-			if !u.isolated.on() && t.Enabled || u.isolated.has(t.Address) {
-				targets = append(targets, t.Address)
-			}
-		}
-	}
+	targets := u.setTargets()
 	if len(targets) == 0 && u.isolated.on() {
 		u.isolationGone(u.isolatedNames())
 		return
@@ -201,6 +202,7 @@ func (u *ui) askSet() {
 	}
 	v := u.written()
 	if v.err != nil {
+		o.set.value.tried = true
 		u.failed(v.err)
 		return
 	}
@@ -209,7 +211,8 @@ func (u *ui) askSet() {
 		u.send(opSet, op)
 		return
 	}
-	o.set.asking, o.set.askingSaid, o.set.askingTargets = &op, v.said(u), targets
+	object := u.setObject()
+	o.set.asking, o.set.askingValue, o.set.askingSaid, o.set.askingTargets = &op, v.shown(object), v.said(u, object), targets
 	o.set.dontAsk.Value = false
 }
 
@@ -259,10 +262,10 @@ func (u *ui) confirmDialog(gtx C) {
 	if n := u.ops.node; n != nil && n.Name != "" {
 		oid += " (" + n.Name + ")"
 	}
-	value := th.Code(13, th.C.Text, op.Value).Wrapped(6).Layout
+	value := th.Code(13, th.C.Text, f.askingValue).Wrapped(6).Layout
 	if f.askingSaid != "" {
 		value = func(gtx C) D {
-			return u.rows(gtx, 3, th.Code(13, th.C.Text, op.Value).Wrapped(6).Layout, th.Label(12, th.C.Muted, f.askingSaid).Wrapped(4).Layout)
+			return u.rows(gtx, 3, th.Code(13, th.C.Text, f.askingValue).Wrapped(6).Layout, th.Label(12, th.C.Muted, f.askingSaid).Wrapped(4).Layout)
 		}
 	}
 	th.Dialog(&f.dlg, tr.T("operations.setConfirm.title")).WithIcon("triangle-alert").Wide(520).Fitted().Layout(gtx,
@@ -300,15 +303,15 @@ func (u *ui) setUpdate(gtx C) {
 	if off, on, ok := flagOf(f.of); ok && f.flag.Update(gtx) {
 		f.value.SetText(strconv.FormatInt([2]enumOption{off, on}[f.flag.Selected].value, 10))
 	}
-	f.as.Update(gtx)
-	for {
-		ev, ok := f.value.Update(gtx)
-		if !ok {
-			break
-		}
-		if _, ok := ev.(widget.SubmitEvent); ok && o.tab.Selected == opSet {
-			u.askSet()
-		}
+	object := u.setObject()
+	send := u.valueUpdate(gtx, &f.value, object)
+	if o.tab.Selected != opSet {
+		f.value.help.close()
+		return
+	}
+	u.readHelped(&f.value, object, strings.TrimSpace(o.oid[opSet].Text()))
+	if send {
+		u.askSet()
 	}
 }
 
@@ -316,13 +319,16 @@ func (u *ui) setUpdate(gtx C) {
 func (u *ui) setLine(gtx C) D {
 	o := &u.ops
 	th, tr := u.th, u.tr
-	n := o.set.of
+	n, object := o.set.of, u.setObject()
+	before, end := 0, 0 // where the field ends
 	value := func(gtx C) D {
-		o.set.value.Filter = ""
-		if n != nil && numeric(cmpOr(u.setObject().WireType, n.Syntax)) {
+		field := u.valueInput(&o.set.value, object, u.written())
+		if object.WireType == "" && n != nil && numeric(n.Syntax) {
 			o.set.value.Filter = "-0123456789"
 		}
-		return th.Field(&o.set.value, "").Code().Tall().Layout(gtx)
+		dims := field.Tall().Layout(gtx)
+		end = before + dims.Size.X
+		return dims
 	}
 	said := o.set.typ
 	if offSide, onSide, ok := flagOf(n); ok {
@@ -337,11 +343,16 @@ func (u *ui) setLine(gtx C) D {
 		}
 		value = th.Select(&o.set.enum, names...).Tall().Layout
 	}
-	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Rigid(th.Label(13, th.C.Muted, tr.T("operations.valueLabel")).Layout),
-		layout.Rigid(layout.Spacer{Width: 10}.Layout),
+	dims := layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Rigid(func(gtx C) D {
+			dims := layout.Inset{Right: 10}.Layout(gtx, th.Label(13, th.C.Muted, tr.T("operations.valueLabel")).Layout)
+			before = dims.Size.X
+			return dims
+		}),
 		layout.Flexed(1, value),
 		layout.Rigid(layout.Spacer{Width: 12}.Layout),
 		layout.Rigid(th.Code(12, th.C.Muted, said).Layout),
 	)
+	u.helpUnder(gtx, &o.set.value, object, dims.Size, end, gtx.Constraints.Max.Y-o.bar.lines[0].Max.Y)
+	return dims
 }

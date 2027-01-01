@@ -33,8 +33,10 @@ type ObjectInfo struct {
 	Writing Writing
 	// WireType is the ASN.1 type a SET carries it as, and Sizes how many octets one of octets
 	// may have, none when its MIB does not say.
-	WireType    string
-	Sizes       []Size
+	WireType string
+	Sizes    []Size
+	// Ranges is what a number of it may be, none when its MIB does not say.
+	Ranges      []Range
 	Description string
 	EnumValues  map[string]int64
 	// Vendor is whose the OID is under enterprises, when no loaded MIB says.
@@ -121,7 +123,7 @@ func describeNode(n *gm.Node) ObjectInfo {
 	if o := n.Object(); o != nil {
 		info.Syntax, info.Access, info.Units, info.EnumValues = gomibSyntax(o), gomibAccess(o.Access()), o.Units(), gomibEnums(o)
 		info.Writing = writingOf(o)
-		info.WireType, info.Sizes = gomibWireType(o.Type()), sizesOf(o)
+		info.WireType, info.Sizes, info.Ranges = gomibWireType(o.Type()), sizesOf(o), rangesOf(o)
 	}
 	return info
 }

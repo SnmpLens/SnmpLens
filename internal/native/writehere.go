@@ -9,6 +9,7 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
+	"gioui.org/unit"
 	"gioui.org/widget"
 
 	"SnmpLens/internal/app"
@@ -29,7 +30,7 @@ type writing struct {
 	at  image.Point
 	to  *writePlace
 	// value is what is typed, few one of a few named values and many one of more.
-	value        widget.Editor
+	value        valueField
 	few          kit.Choice
 	many         kit.Select
 	send, cancel widget.Clickable
@@ -64,22 +65,9 @@ type writePlace struct {
 	busy  bool // sent, and not answered yet
 }
 
-// typable says that the values of that object can be typed: a number, a name of a list, a
-// text. What is octets is not, a list of ports or an address of a card.
-func typable(o mib.ObjectInfo) bool {
-	switch o.WireType {
-	case "", "Opaque":
-		return false
-	case "OctetString":
-		s := strings.ToLower(o.Syntax)
-		return !strings.HasPrefix(s, "bits") && !slices.Contains([]string{"macaddress", "physaddress", "portlist", "dateandtime"}, s)
-	}
-	return true
-}
-
 // writableObject says that the loaded MIBs let that object be written.
 func writableObject(o mib.ObjectInfo) bool {
-	return (o.Kind == "Column" || o.Kind == "Scalar") && strings.Contains(strings.ToLower(o.Access), "write") && o.Instance != ""
+	return (o.Kind == "Column" || o.Kind == "Scalar") && strings.Contains(strings.ToLower(o.Access), "write") && o.Instance != "" && o.WireType != ""
 }
 
 // mayWriteAt says that the value at that OID can be written from here.
@@ -96,10 +84,10 @@ func (u *ui) mayWriteAt(c *resultCard, oid string) bool {
 	may, known := w.may[oid]
 	if !known {
 		info, err := u.app.DescribeObject(oid)
-		may = err == nil && writableObject(info) && typable(info)
+		may = err == nil && writableObject(info)
 		w.may[oid] = may
 	}
-	return may && !c.octets[oid]
+	return may
 }
 
 // writable is a value with the pencil before it when it may be written, which asks for the
@@ -225,12 +213,10 @@ func (u *ui) openWriting(c *resultCard, oid, of, now, raw string, again func()) 
 		p.names = slices.DeleteFunc(p.names, func(e enumOption) bool { return e.value != 1 && e.value != 2 })
 	}
 	*w = writing{to: p, at: u.th.PressedAt().Add(image.Pt(-20, 14)), focusing: true, pencils: w.pencils, frame: w.frame, may: w.may, loads: w.loads}
-	w.value.SingleLine, w.value.Submit = true, true
-	if numeric(info.WireType) {
-		w.value.Filter = "-0123456789"
-	}
-	w.value.SetText(raw)
-	w.value.SetCaret(len([]rune(raw)), 0)
+	w.value.SingleLine, w.value.Submit, w.value.help.inside = true, true, true
+	octets := c.octetsAt(p.oid)
+	u.fill(&w.value, info, p.oid, cmpOr(u.octetsWritten(info, octets), raw), octets)
+	w.value.SetCaret(w.value.Len(), 0)
 	at := slices.IndexFunc(p.names, func(e enumOption) bool { return strconv.FormatInt(e.value, 10) == raw })
 	w.few.Selected, w.many.Selected = at, at
 	w.pop.Open()
@@ -247,41 +233,42 @@ func (p *writePlace) side() bool {
 	return len(p.names) <= fewNames && long <= fewLong
 }
 
-// asked is the value asked for and how it is said, and whether it is another than the one
+// askedHere is the value asked for and how it is said, and whether it is another than the one
 // there is.
-func (w *writing) asked() (value, said string, other bool) {
+func (u *ui) askedHere() (v setValue, said string, other bool) {
+	w := &u.ops.writing
 	p := w.to
 	if len(p.names) == 0 {
-		v := w.value.Text()
-		return v, v, v != p.raw
+		v = u.typedIn(&w.value, p.info)
+		return v, v.shown(p.info), v.differs(w.value.was)
 	}
 	at := w.many.Selected
 	if p.side() {
 		at = w.few.Selected
 	}
 	if at < 0 || at >= len(p.names) {
-		return "", "", false
+		return v, "", false
 	}
 	e := p.names[at]
-	value = strconv.FormatInt(e.value, 10)
-	return value, e.name + "(" + value + ")", value != p.raw
+	v.text = strconv.FormatInt(e.value, 10)
+	return v, e.name + "(" + v.text + ")", v.text != p.raw
 }
 
 // write sends it, to that device alone.
 func (u *ui) write() {
 	w := &u.ops.writing
 	p := w.to
-	value, said, other := w.asked()
+	v, said, other := u.askedHere()
 	if p.busy || !other || !u.team.now.MayWrite() {
 		return
 	}
-	if err := snmp.CheckSetValue(snmp.SetVar{Oid: p.oid, Value: value, Type: p.info.WireType}); err != nil {
-		w.err = err.Error()
+	if v.err != nil {
+		w.value.tried = true // which the note says why
 		return
 	}
 	p.busy, w.err = true, ""
 	src, device := u.app, u.anon.shownAs(p.card.res.Target, p.card.label)
-	op := app.Operation{Kind: app.OpSet, Targets: []string{p.card.res.Target}, OID: p.oid, Value: value, ValueType: p.info.WireType}
+	op := app.Operation{Kind: app.OpSet, Targets: []string{p.card.res.Target}, OID: p.oid, Value: v.text, ValueType: p.info.WireType, Reading: v.reading, Octets: v.octets}
 	go func() {
 		ran, err := src.RunOperation(op, app.NewOpRun())
 		why := ""
@@ -365,17 +352,13 @@ func (u *ui) writingUpdate(gtx C) {
 	if w.cancel.Clicked(gtx) {
 		w.pop.Close()
 	}
-	for {
-		ev, ok := w.value.Update(gtx)
-		if !ok {
-			break
-		}
-		switch ev.(type) {
-		case widget.ChangeEvent:
-			w.err = ""
-		case widget.SubmitEvent:
-			u.write()
-		}
+	was := w.value.Text()
+	send := u.valueUpdate(gtx, &w.value, w.to.info)
+	if w.value.Text() != was {
+		w.err = ""
+	}
+	if send {
+		u.write()
 	}
 	if w.few.Update(gtx) || w.many.Update(gtx, len(w.to.names)) {
 		w.err = ""
@@ -398,14 +381,15 @@ func (u *ui) writingView(gtx C) {
 	}
 	th, tr := u.th, u.tr
 	if w.focusing && len(p.names) == 0 {
-		gtx.Execute(key.FocusCmd{Tag: &w.value})
+		gtx.Execute(key.FocusCmd{Tag: &w.value.Editor})
 	}
 	w.focusing = false
-	_, _, other := w.asked()
-	var field layout.Widget
+	v, _, other := u.askedHere()
+	wide := unit.Dp(360)
+	var field, note layout.Widget
 	switch {
 	case len(p.names) == 0:
-		field = th.Field(&w.value, "").Code().Tall().Layout
+		field, note = u.valueInput(&w.value, p.info, v).Tall().Layout, u.valueNote(&w.value, p.info, v)
 	case p.side():
 		names := make([]string, len(p.names))
 		for i, e := range p.names {
@@ -435,6 +419,12 @@ func (u *ui) writingView(gtx C) {
 		},
 		field,
 	}
+	if note != nil {
+		rows = append(rows, note)
+	}
+	if w.value.help.isOpen() {
+		rows, wide = append(rows, u.helpIn(&w.value, p.info)), max(wide, helpWide(p.info))
+	}
 	if w.err != "" {
 		rows = append(rows, func(gtx C) D {
 			return layout.Flex{}.Layout(gtx,
@@ -450,9 +440,9 @@ func (u *ui) writingView(gtx C) {
 	}
 	rows = append(rows, dialogButtons(
 		th.Button(&w.cancel, kit.Ghost, tr.T("common.cancel")).Smaller().Layout,
-		th.Button(&w.send, kit.Primary, label).WithIcon(glyph).Smaller().Off(!other || p.busy).Layout))
+		th.Button(&w.send, kit.Primary, label).WithIcon(glyph).Smaller().Off(!other || p.busy || v.err != nil && v.typed != "").Layout))
 	gtx.Constraints.Min = image.Point{}
-	th.Popover(&w.pop, 360).Within().Layout(gtx, w.at, kit.PanelPart(func(gtx C) D {
+	th.Popover(&w.pop, wide).High(gtx.Constraints.Max.Y).Within().Layout(gtx, w.at, kit.PanelPart(func(gtx C) D {
 		return layout.Inset{Top: 4, Bottom: 2}.Layout(gtx, func(gtx C) D { return u.rows(gtx, 10, rows...) })
 	}))
 }

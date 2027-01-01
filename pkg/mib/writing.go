@@ -25,6 +25,8 @@ type Writing struct {
 	Bits bool `json:"bits,omitempty"`
 	// Address says that it is an InetAddress: of which kind, another object says.
 	Address bool `json:"address,omitempty"`
+	// Ports says that it is a set of ports, eight an octet, of which the first is 1.
+	Ports bool `json:"ports,omitempty"`
 	// Percent says that it is a percentage by its range or its description, for
 	// an object that has no UNITS.
 	Percent bool `json:"percent,omitempty"`
@@ -35,7 +37,7 @@ func writingOf(o *gm.Object) Writing {
 	w := Writing{Hint: o.EffectiveDisplayHint(), Units: o.Units(), Bits: len(o.EffectiveEnums()) == 0 && len(o.EffectiveBits()) > 0}
 	if t := o.Type(); t != nil {
 		w.Address = w.Hint == "" && t.Name() == "InetAddress"
-		if w.Hint == "" && t.Name() == "PortList" {
+		if w.Ports = portList(t.Name(), t.Description()); w.Hint == "" && (w.Ports || t.Name() == "PortList") {
 			// Eight ports an octet, as only its DESCRIPTION says: one of them is no letter.
 			w.Hint = "1x:"
 		}

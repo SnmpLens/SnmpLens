@@ -251,6 +251,9 @@ func countFileVerdicts(m map[string]fileVerdict) map[string]int {
 // with something to look at alone when asked.
 func shownFiles(files []mib.FileInfo, filter string, onlyProblems bool, verdicts map[string]fileVerdict) []mib.FileInfo {
 	q := strings.ToLower(filter)
+	if q == "" && !onlyProblems {
+		return files
+	}
 	var out []mib.FileInfo
 	for _, f := range files {
 		if (q == "" || strings.Contains(strings.ToLower(f.Name), q)) && (!onlyProblems || isProblem(verdicts[f.Name].level)) {

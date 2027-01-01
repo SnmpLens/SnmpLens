@@ -10,7 +10,9 @@ import (
 	"sync"
 	"testing"
 
+	"gioui.org/f32"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 
 	"SnmpLens/internal/app"
 	"SnmpLens/pkg/mib"
@@ -565,5 +567,140 @@ func TestEveryEditorWordIsTranslated(t *testing.T) {
 	}
 	if s.u.severityWord("hint") != s.u.severityWord("info") {
 		t.Error("an unknown severity is not info")
+	}
+}
+
+// A folder has thousands of files and a file hundreds of problems: what is done to them is read
+// from the rows that are drawn, and what is said of them is worked out once.
+func TestTheEditorGoesThroughWhatIsDrawn(t *testing.T) {
+	s, e := editorShell(t)
+	s.openFile(e, "ACME-MIB")
+	files, statuses := slices.Clone(e.files), slices.Clone(e.statuses)
+	for i := range 3000 {
+		name := fmt.Sprintf("VENDOR-%04d-MIB", i)
+		files = append(files, mib.FileInfo{Name: name})
+		statuses = append(statuses, app.MibFileStatus{Name: name, Verdict: mib.Verdict{Level: "warning", Count: 1}})
+	}
+	e.setFiles(files)
+	e.statuses = statuses
+	e.an.Diagnostics, e.an.Outline = nil, nil
+	for i := range 600 {
+		e.an.Diagnostics = append(e.an.Diagnostics, mib.Diagnostic{Severity: "warning", Code: "unused-import", Line: i + 1, Message: "not used"})
+		e.an.Outline = append(e.an.Outline, mib.OutlineItem{Name: fmt.Sprintf("acmeThing%d", i), Kind: "object", Line: i + 1})
+	}
+	s.frame()
+	if n := len(e.fa.rowTags); n == 0 || n > 200 {
+		t.Errorf("%d rows of files are listened to", n)
+	}
+	if n, m := len(e.table.drawn), len(e.outlineDrawn); n == 0 || n > 100 || m == 0 || m > 100 {
+		t.Errorf("%d problems and %d definitions are listened to", n, m)
+	}
+	if n := testing.AllocsPerRun(10, func() { e.verdicts() }); n != 0 {
+		t.Errorf("the verdicts were worked out again, with nothing changed: %v allocations", n)
+	}
+
+	press := func(at f32.Point, button pointer.Buttons, mods key.Modifiers) {
+		s.r.Queue(
+			pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: button, Position: at, Modifiers: mods},
+			pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: at, Modifiers: mods},
+		)
+		s.frame()
+	}
+	at := f32.Pt(450, 100)
+	for ; len(e.fa.menuNames) == 0 && at.Y < 700; at.Y += 10 {
+		press(at, pointer.ButtonSecondary, 0)
+	}
+	at.Y -= 10
+	s.press(key.NameEscape, 0)
+	// A row is pressed as soon as it is seen, before another frame is drawn.
+	e.fileList.ScrollTo(2000)
+	s.frame()
+	drawn := slices.Clone(e.fa.drawn)
+	press(at, pointer.ButtonSecondary, 0)
+	if got := e.fa.menuNames; len(got) != 1 || !slices.Contains(drawn, got[0]) {
+		t.Errorf("the menu is about %v, and the rows were those of %v", got, drawn)
+	}
+	s.press(key.NameEscape, 0)
+
+	// Shift goes from one row to another through those that are not drawn.
+	press(at, pointer.ButtonPrimary, 0)
+	s.frame()
+	first := e.fa.anchor
+	e.fileList.ScrollTo(2500)
+	s.frame()
+	press(at, pointer.ButtonPrimary, key.ModShift)
+	s.frame()
+	if got := e.fa.selected; len(got) != 501 || got[0] != first {
+		t.Errorf("from %s to 500 files further, %d are selected", first, len(got))
+	}
+	// Those that are gone leave the selection.
+	e.setFiles(files[:2400])
+	if got := e.fa.selected; len(got) == 0 || got[len(got)-1] != files[2399].Name {
+		t.Errorf("of the files that are left, %d are selected", len(got))
+	}
+}
+
+// What is kept of one frame to the next is what would be worked out again, whatever changed.
+func TestWhatTheEditorKeepsIsNeverOld(t *testing.T) {
+	s, e := editorShell(t)
+	s.openFile(e, "ACME-MIB")
+	said := func(level string) []app.MibFileStatus {
+		return []app.MibFileStatus{{Name: "ACME-MIB", Verdict: mib.Verdict{Level: level, Count: 1}, Loaded: true}, {Name: "OTHER-MIB", Verdict: mib.Verdict{Level: "ok"}}}
+	}
+	other := *e.src
+	other.Name = "OTHER-MIB"
+	outside := other
+	outside.External = true
+	for _, c := range []struct {
+		what   string
+		change func()
+	}{
+		{"as it opened", func() {}},
+		{"another list", func() { e.statuses = said("warning") }},
+		{"another list of the same size", func() { e.statuses = said("error") }},
+		{"typed in", func() { e.buffer += "-- mine"; e.an.Verdict = mib.Verdict{Level: "failed", Count: 1} }},
+		{"analysed again", func() { e.an.Verdict = mib.Verdict{Level: "warning", Count: 4} }},
+		{"the same level, another count", func() { e.an.Verdict.Count = 5 }},
+		{"another file", func() { e.src = &other }},
+		{"a file from outside", func() { e.src = &outside }},
+		{"as it was read", func() { e.src = &other; e.buffer = other.Content }},
+		{"nothing open", func() { e.src = nil }},
+		{"no list", func() { e.statuses = nil }},
+	} {
+		c.change()
+		var live *mib.Verdict
+		if e.dirty() {
+			live = &e.an.Verdict
+		}
+		want := verdictMap(e.statuses, e.openName(), live)
+		if got, counts := e.verdicts(); !maps.Equal(got, want) || !maps.Equal(counts, countFileVerdicts(want)) {
+			t.Errorf("%s: %v, %v\nwant %v", c.what, got, counts, want)
+		}
+	}
+
+	names := func(names ...string) (c mib.Catalogue) {
+		for _, n := range names {
+			c.Symbols = append(c.Symbols, mib.Symbol{Name: n})
+		}
+		return c
+	}
+	for _, c := range []struct {
+		what   string
+		change func()
+		want   int
+	}{
+		{"one letter", func() { e.catalogue = names("acmeTemp", "acmeFan"); e.symbolFilter.SetText("a") }, 0},
+		{"two", func() { e.symbolFilter.SetText("ac") }, 2},
+		{"another filter", func() { e.symbolFilter.SetText("FAN") }, 1},
+		{"other names, as many", func() { e.catalogue = names("acmeFan", "acmeFans") }, 2},
+		{"no name", func() { e.catalogue = names() }, 0},
+	} {
+		c.change()
+		if got := e.foundSymbols(); len(got) != c.want {
+			t.Errorf("%s: %v", c.what, got)
+		}
+		if n := testing.AllocsPerRun(10, func() { e.foundSymbols() }); n > 1 { // the filter's text
+			t.Errorf("%s: looked for again, with nothing changed: %v allocations", c.what, n)
+		}
 	}
 }

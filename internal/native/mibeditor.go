@@ -109,6 +109,7 @@ type mibEditor struct {
 
 	files    []mib.FileInfo
 	statuses []app.MibFileStatus
+	judged   judgedFiles
 	filter   widget.Editor
 	// onlyProblems is FileList's toggle: the files with something to look at.
 	onlyProblems                 bool
@@ -146,6 +147,7 @@ type mibEditor struct {
 	symbolsOpen                                        bool
 	symbolFilter                                       widget.Editor
 	symbolRows                                         map[string]*widget.Clickable
+	symbolsFound                                       foundSymbols
 	symbolList                                         kit.Rows
 
 	// textMenu is the text's context menu (mibeditormenu.go).
@@ -155,6 +157,7 @@ type mibEditor struct {
 	outlineHead   widget.Clickable
 	outlineFilter widget.Editor
 	outlineRows   map[int]*widget.Clickable
+	outlineDrawn  []drawnRow[mib.OutlineItem]
 	outlineList   kit.Rows
 
 	table problemTable
@@ -199,6 +202,8 @@ type problemTable struct {
 	jump     []widget.Clickable
 	fix      []widget.Clickable
 	mute     []widget.Clickable
+	// drawn are the rows of the last frame, which are all there is to read.
+	drawn []drawnRow[mib.Diagnostic]
 
 	// height is the rows' height, dragged from the grip above the table or
 	// moved by the arrows, 0 until it is: problemsDefault. drawnAt is the
@@ -209,6 +214,12 @@ type problemTable struct {
 	drawnAt int
 	grab    float32
 	limit   int
+}
+
+// drawnRow is what was drawn on a row of a list, by its place there.
+type drawnRow[T any] struct {
+	row  int
+	what T
 }
 
 // dirty is isDirty: a file open whose text is not the text read.
@@ -231,14 +242,54 @@ func (e *mibEditor) listed() []mib.Diagnostic {
 	return withoutMuted(e.an.Diagnostics, muted)
 }
 
+// judgedFiles is every file's verdict and how many there are at each level, kept
+// with what it was worked out of: a folder has thousands, and each frame asks.
+type judgedFiles struct {
+	of     judgedOf
+	byFile map[string]fileVerdict
+	counts map[string]int
+}
+
+// judgedOf is the list Go gave, known by where it is, since another takes its
+// place and nothing is written in it, and the open file as it is typed.
+type judgedOf struct {
+	first *app.MibFileStatus
+	n     int
+	open  string
+	dirty bool
+	live  mib.Verdict
+}
+
 // verdicts is verdictMap over what Go last said, the open file judged as it
-// is typed while it has changes.
-func (e *mibEditor) verdicts() map[string]fileVerdict {
-	var live *mib.Verdict
-	if e.dirty() {
-		live = &e.an.Verdict
+// is typed while it has changes, and countFileVerdicts over that.
+func (e *mibEditor) verdicts() (map[string]fileVerdict, map[string]int) {
+	of := judgedOf{n: len(e.statuses), open: e.openName(), dirty: e.dirty()}
+	if of.n > 0 {
+		of.first = &e.statuses[0]
 	}
-	return verdictMap(e.statuses, e.openName(), live)
+	var live *mib.Verdict
+	if of.dirty {
+		of.live = e.an.Verdict
+		live = &of.live
+	}
+	if e.judged.byFile == nil || e.judged.of != of {
+		byFile := verdictMap(e.statuses, of.open, live)
+		e.judged = judgedFiles{of, byFile, countFileVerdicts(byFile)}
+	}
+	return e.judged.byFile, e.judged.counts
+}
+
+// setFiles takes the folder's files. One renamed or deleted leaves the
+// selection with the list, and what was done to its row is about no file.
+func (e *mibEditor) setFiles(files []mib.FileInfo) {
+	there := map[string]bool{}
+	for _, f := range files {
+		there[f.Name] = true
+	}
+	gone := func(name string) bool { return !there[name] }
+	e.files = files
+	e.fa.selected = slices.DeleteFunc(e.fa.selected, gone)
+	e.fa.drawn = slices.DeleteFunc(e.fa.drawn, gone)
 }
 
 // startEditor reads what the view shows the first time it is drawn.
@@ -295,7 +346,8 @@ func (u *ui) editorRefreshFiles() {
 				u.failed(err)
 				return
 			}
-			e.files, e.statuses = files, statuses
+			e.setFiles(files)
+			e.statuses = statuses
 		})
 	}()
 }
@@ -666,7 +718,7 @@ func (u *ui) editorReload() {
 			e.loadSeen = u.mib.loads
 			e.listAsked++
 			if ferr == nil {
-				e.files = files
+				e.setFiles(files)
 			}
 			e.statuses, e.catalogue = statuses, cat
 			switch {
@@ -873,6 +925,28 @@ func (u *ui) editorJump(line, col int) {
 	}
 	e.surface.jumpTo(line, max(col, 1))
 	e.focus = true
+}
+
+// foundSymbols is what matchingSymbols last found, and of what: the names of a
+// large folder are hundreds of thousands, gone through to the last when few match.
+type foundSymbols struct {
+	first  *mib.Symbol
+	n      int
+	filter string
+	found  []mib.Symbol
+}
+
+// foundSymbols is matchingSymbols for the names there are and the filter typed.
+func (e *mibEditor) foundSymbols() []mib.Symbol {
+	of := foundSymbols{n: len(e.catalogue.Symbols), filter: e.symbolFilter.Text()}
+	if of.n > 0 {
+		of.first = &e.catalogue.Symbols[0]
+	}
+	if f := &e.symbolsFound; f.first != of.first || f.n != of.n || f.filter != of.filter {
+		of.found = matchingSymbols(e.catalogue, of.filter)
+		*f = of
+	}
+	return e.symbolsFound.found
 }
 
 // matchingSymbols is the Symbols menu's: from two characters, the first sixty

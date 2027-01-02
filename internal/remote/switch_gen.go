@@ -13,6 +13,7 @@ import (
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/timewatch"
+	"SnmpLens/pkg/vitals"
 	"time"
 )
 
@@ -370,4 +371,12 @@ func (s *Switch) RecentHistory(n int) ([]map[string]interface{}, error) {
 
 func (s *Switch) HistoryEntry(id string) (map[string]interface{}, error) {
 	return s.Current().HistoryEntry(id)
+}
+
+func (s *Switch) SupervisionVitals() (vitals.Process, error) {
+	return s.Current().SupervisionVitals()
+}
+
+func (s *Switch) SupervisionWork() (engine.Work, error) {
+	return s.Current().SupervisionWork()
 }

@@ -13,9 +13,9 @@ import (
 	"SnmpLens/pkg/snmp"
 )
 
-// The SNMP debug panel is DebugPanel.svelte's: opened from the settings'
-// Debug button under the pages, it switches the client's debug log on and
-// reads it every second while it is shown.
+// The SNMP debug panel is DebugPanel.svelte's: opened under the pages from the Diagnostic
+// of the settings, it switches the client's debug log on and reads it every second while it
+// is shown.
 
 // debugSource is the client's debug log.
 type debugSource interface {
@@ -30,6 +30,8 @@ type debugPanel struct {
 	// with off each time it is shown, as this one does.
 	enabled                bool
 	toggle, refresh, clear widget.Clickable
+	hide                   widget.Clickable
+	hideTip                kit.Tip
 	entries                []snmp.DebugEntry
 	list                   widget.List
 	// stop ends the reading every second; nil while nothing reads.
@@ -102,6 +104,10 @@ func (u *ui) updateDebug(gtx C) {
 	if d.refresh.Clicked(gtx) && d.enabled {
 		u.readDebugLog()
 	}
+	if d.hide.Clicked(gtx) {
+		u.showDebug(false)
+		return
+	}
 	if d.clear.Clicked(gtx) {
 		d.entries = nil
 		go u.app.SnmpClearDebugLog()
@@ -139,6 +145,10 @@ func (u *ui) debugView(gtx C) D {
 						layout.Rigid(th.Button(&d.clear, kit.Secondary, tr.T("debug.clear")).Smaller().Layout),
 						layout.Rigid(layout.Spacer{Width: 14}.Layout),
 						layout.Rigid(th.Label(12, c.Muted, strconv.Itoa(len(d.entries))+" "+tr.T("debug.entries")).Layout),
+						layout.Rigid(layout.Spacer{Width: 6}.Layout),
+						layout.Rigid(func(gtx C) D {
+							return th.Tip(&d.hideTip, tr.T("common.close")).Layout(gtx, th.IconButton(&d.hide, "x").Smaller().Layout)
+						}),
 					)
 				})
 			}))

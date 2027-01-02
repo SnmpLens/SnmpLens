@@ -610,8 +610,9 @@ try {
     <a href="#authorization-error">authorizationError</a>.
   </p>
   <p>
-    <strong>The exchange can be watched.</strong> The <em data-ui="debug.button">Debug</em> button at the bottom left of
-    Settings (<kbd>Ctrl ,</kbd>) opens the <em data-ui="debug.title">SNMP Debug</em> panel; press <em data-ui="debug.enable">Enable</em>, make the
+    <strong>The exchange can be watched.</strong> <span data-old>The Debug button at the bottom left of
+    Settings (<kbd>Ctrl ,</kbd>)</span><span data-next hidden><em data-ui="native.diag.exchanges">SNMP exchanges</em>, in
+    <em data-go="settings/diagnostic" data-ui="app.settings settings.tabs.diagnostic">Settings › Diagnostic</em>,</span> opens the <em data-ui="debug.title">SNMP Debug</em> panel; press <em data-ui="debug.enable">Enable</em>, make the
     request, then <em data-ui="debug.refresh">Refresh</em>. It lists what discovery returned — the engine ID, boots and
     time, as <code>Parsed authoritativeEngineID …</code> — and the answer set aside as not authentic,
     with communities, passphrases and packet bytes left out.

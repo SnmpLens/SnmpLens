@@ -68,6 +68,10 @@ const connectionFile = "connection.json"
 // reaches nothing but what its browser does.
 const CanJoin = runtime.GOOS != "js"
 
+// CanDiagnose says whether what SnmpLens costs can be read: a page knows nothing of the
+// computer it is on.
+const CanDiagnose = runtime.GOOS != "js"
+
 func (c connection) keep(dir string) error {
 	raw, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {

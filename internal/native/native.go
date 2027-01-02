@@ -255,6 +255,7 @@ type windowSource interface {
 	watchSource
 	availabilitySource
 	modelSource
+	selfSource
 	// StateSave writes one of the interface's documents: the favourites.
 	StateSave(key, value string) error
 	// KeptIn is where this computer keeps everything.

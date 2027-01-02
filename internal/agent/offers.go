@@ -295,7 +295,7 @@ var Places = map[string]string{
 	"simulator": WithNothing, "simulator/network": WithNothing, "simulator/device": WithName,
 	"settings/general": WithNothing, "settings/mibs": WithNothing, "settings/presets": WithNothing, "settings/snmp": WithNothing,
 	"settings/notify": WithNothing, "settings/server": WithNothing, "settings/service": WithNothing, "settings/agent": WithNothing,
-	"settings/backup": WithNothing,
+	"settings/backup": WithNothing, "settings/diagnostic": WithNothing,
 }
 
 func placeNames() string { return strings.Join(slices.Sorted(maps.Keys(Places)), ", ") }

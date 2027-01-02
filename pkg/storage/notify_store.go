@@ -501,6 +501,15 @@ func (s *Storage) keepNewest(state string, keep int) (int64, error) {
 	return n, nil
 }
 
+// Owed is how many alerts have not left yet: those that are only to be sent, and those a
+// rule's pace holds for now.
+func (s *Storage) Owed() (pending, held int, err error) {
+	err = s.db.QueryRow(`
+		SELECT COALESCE(SUM(CASE WHEN state = 'pending' THEN 1 ELSE 0 END), 0), COUNT(*)
+		FROM notify_outbox WHERE state IN ('pending', 'waiting', 'held')`).Scan(&pending, &held)
+	return pending, held - pending, err
+}
+
 // TrimOutbox drops delivered rows older than the retention window. Dead letters
 // are not covered here — they have their own ceiling, MaxDeadLetters, because
 // age is the wrong axis for a record the operator has not read yet.

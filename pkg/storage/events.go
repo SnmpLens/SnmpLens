@@ -307,6 +307,30 @@ func boolToInt(b bool) int {
 	return 0
 }
 
+// CountSince is how many events of a category there have been since a moment, as many as
+// most: past that, how many matters to nobody.
+func (s *Storage) CountSince(category string, since time.Time, most int) (int, error) {
+	// From the newest back, so that what is read is what is counted, whatever the journal
+	// holds.
+	rows, err := s.db.Query(`SELECT ts FROM events WHERE category = ? ORDER BY seq DESC LIMIT ?`, category, most)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		var ts string
+		if err := rows.Scan(&ts); err != nil {
+			return n, err
+		}
+		if at, err := time.Parse(time.RFC3339, ts); err != nil || at.Before(since) {
+			break
+		}
+		n++
+	}
+	return n, rows.Err()
+}
+
 // QueryEvents returns one page, newest first, using keyset pagination.
 //
 // Keyset rather than OFFSET: the journal is written to while it is being read,
